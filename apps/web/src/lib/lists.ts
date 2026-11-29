@@ -66,6 +66,13 @@ export const useRemoveEntries = () =>
     (vars) => [['lists'], ['list', vars.id], ['lists-membership'], ['postcards-discover']],
   );
 
+export const useRetagEntries = () =>
+  useListMutation(
+    (vars: { id: string; entries: { variantKey: string; gender?: EntryGender; shiny: boolean; tag: ListEntry['tag'] }[]; newTag: ListEntry['tag'] }) =>
+      api<{ list: ListDetail }>(`/lists/${vars.id}/entries/tag`, { method: 'PATCH', body: { entries: vars.entries, newTag: vars.newTag } }),
+    (vars) => [['lists'], ['list', vars.id], ['lists-membership'], ['postcards-discover']],
+  );
+
 export const useShareList = () =>
   useListMutation(
     (vars: { id: string; on: boolean }) =>

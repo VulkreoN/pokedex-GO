@@ -3,7 +3,7 @@
  * shared across the in-collection Quick Add drawer, the Pokédex target banner, and the add sheets.
  */
 import { useSyncExternalStore } from 'react';
-import { ENTRY_TAGS, neutralKey, type EntryGender, type EntryTag } from '@mydexpogo/shared';
+import { canonicalEntryTag, isEntryTag, neutralKey, type EntryGender, type EntryTag } from '@mydexpogo/shared';
 import type { VariantGroup } from '../components/AddToList.js';
 import { entryGenders, type DatasetIndex } from './dataset.js';
 
@@ -17,7 +17,7 @@ export interface AddPrefs {
   version: AddVersionPref;
   /** Default gender filter when adding from Quick Add or 1-tap mode. */
   gender: AddGenderPref;
-  /** Default trait (e.g. '' | 'lucky' | 'shadow' ...). */
+  /** Default trait (single or combined, e.g. '' | 'lucky' | 'hundo+lucky' | 'c:Échange'). */
   tag: EntryTag;
   /** When browsing `/dex?to=<listId>`, tapping a card adds immediately using these presets instead of opening a sheet. */
   oneTap: boolean;
@@ -25,7 +25,6 @@ export interface AddPrefs {
 
 const KEY = 'addPrefs:v1';
 const DEFAULT_PREFS: AddPrefs = { done: false, version: 'normal', gender: 'both', tag: '', oneTap: false };
-const VALID_TAGS = new Set<string>(ENTRY_TAGS);
 
 function load(): AddPrefs {
   try {
@@ -33,7 +32,7 @@ function load(): AddPrefs {
     if (!raw || typeof raw !== 'object') return DEFAULT_PREFS;
     const version: AddVersionPref = raw.version === 'shiny' || raw.version === 'both' ? raw.version : 'normal';
     const gender: AddGenderPref = raw.gender === 'm' || raw.gender === 'f' ? raw.gender : 'both';
-    const tag: EntryTag = typeof raw.tag === 'string' && VALID_TAGS.has(raw.tag) ? (raw.tag as EntryTag) : '';
+    const tag: EntryTag = typeof raw.tag === 'string' && isEntryTag(raw.tag) ? canonicalEntryTag(raw.tag) : '';
     return { done: raw.done === true, version, gender, tag, oneTap: raw.oneTap === true };
   } catch {
     return DEFAULT_PREFS;

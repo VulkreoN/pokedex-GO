@@ -1,19 +1,21 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { ENTRY_TAGS, neutralKey, type EntryTag, type ListDetail, type Species, type Variant, type VariantKind } from '@mydexpogo/shared';
+import { hasEntryTag, neutralKey, type EntryTag, type ListDetail, type Species, type Variant, type VariantKind } from '@mydexpogo/shared';
 import { AddToListSheet, groupVariants, type VariantGroup } from './AddToList.js';
 import { ImportSearch } from './ImportSearch.js';
 import { Sparkle, Sprite } from './Sprite.js';
+import { TagPicker } from './TagPicker.js';
 import { useToast } from './toast.js';
 import { Badge, Button, Chip, Empty, Sheet } from './ui.js';
 import { buildQuickEntries, useAddPrefs, type AddGenderPref, type AddVersionPref } from '../lib/addPrefs.js';
-import { normalize, type DatasetIndex } from '../lib/dataset.js';
+import { normalize, tagLabel, type DatasetIndex } from '../lib/dataset.js';
 import { matchesDexToken, suggestListTag } from '../lib/dexSearch.js';
 import { errorMessage } from '../lib/errors.js';
 import { feedback } from '../lib/feedback.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { LIST_TEMPLATES, buildTemplateEntries, type ListTemplateId } from '../lib/listTemplates.js';
 import { useRemoveEntries, useUpsertEntries } from '../lib/lists.js';
+import { useTools } from '../lib/tools.js';
 import { isRecent } from '../pages/PokedexPage.js';
 
 type QuickTab = 'search' | 'import' | 'templates';
@@ -32,6 +34,7 @@ export function AddPresetsBar({
 }) {
   const t = useT();
   const [prefs, setPrefs] = useAddPrefs();
+  const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const activeTag = tagOverride !== undefined ? tagOverride : prefs.tag;
   const setTag = (tg: EntryTag) => {
     setPrefs({ tag: tg });
@@ -39,97 +42,100 @@ export function AddPresetsBar({
   };
 
   return (
-    <div className={`flex flex-wrap items-center gap-1.5 ${compact ? '' : 'rounded-2xl bg-paper-2/60 p-2'}`} aria-label={t.quick_add_presets}>
-      {/* Normal / Shiny / Both */}
-      <span className="inline-flex rounded-full bg-card p-0.5 ring-1 ring-line">
-        {([
-          ['normal', t.normal],
-          ['shiny', t.shiny],
-          ['both', t.add_version_both],
-        ] as [AddVersionPref, string][]).map(([v, label]) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={prefs.version === v}
-            onClick={() => setPrefs({ version: v })}
-            className={`inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition ${
-              prefs.version === v
-                ? v === 'shiny' ? 'bg-shiny text-on-shiny' : 'bg-ink text-card'
-                : 'text-ink-2 hover:text-ink'
-            }`}
-          >
-            {v === 'shiny' && <Sparkle className="h-3 w-3" />}
-            {label}
-          </button>
-        ))}
-      </span>
-
-      {/* Gender */}
-      <span className="inline-flex rounded-full bg-card p-0.5 ring-1 ring-line">
-        {([
-          ['both', '♂♀', t.gender_both],
-          ['m', '♂', t.male],
-          ['f', '♀', t.female],
-        ] as [AddGenderPref, string, string][]).map(([g, sym, label]) => (
-          <button
-            key={g}
-            type="button"
-            aria-pressed={prefs.gender === g}
-            aria-label={label}
-            title={label}
-            onClick={() => setPrefs({ gender: g })}
-            className={`inline-flex min-h-7 min-w-8 items-center justify-center rounded-full px-2 text-xs font-bold transition ${
-              prefs.gender === g ? 'bg-ink text-card' : 'text-ink-2 hover:text-ink'
-            }`}
-          >
-            {sym}
-          </button>
-        ))}
-      </span>
-
-      {/* Initial status: Missing vs Already caught */}
-      <span className="inline-flex rounded-full bg-card p-0.5 ring-1 ring-line">
-        <button
-          type="button"
-          aria-pressed={!prefs.done}
-          onClick={() => setPrefs({ done: false })}
-          className={`inline-flex min-h-7 items-center rounded-full px-2.5 text-xs font-semibold transition ${
-            !prefs.done ? 'bg-ink text-card' : 'text-ink-2 hover:text-ink'
-          }`}
-        >
-          {t.add_status_missing}
-        </button>
-        <button
-          type="button"
-          aria-pressed={prefs.done}
-          onClick={() => setPrefs({ done: true })}
-          className={`inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition ${
-            prefs.done ? 'bg-go text-white' : 'text-ink-2 hover:text-ink'
-          }`}
-        >
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
-          {t.add_status_caught}
-        </button>
-      </span>
-
-      {/* Trait selector */}
-      <label className="inline-flex items-center">
-        <span className="sr-only">{t.trait}</span>
-        <select
-          value={activeTag}
-          onChange={(e) => setTag(e.target.value as EntryTag)}
-          aria-label={t.trait}
-          className={`min-h-8 rounded-full border px-2.5 text-xs font-semibold transition ${
-            activeTag ? 'border-go bg-go-soft text-go-ink' : 'border-line bg-card text-ink-2'
-          }`}
-        >
-          {ENTRY_TAGS.map((tg) => (
-            <option key={tg} value={tg}>
-              {tg ? t[`tag_${tg}`] : `${t.trait} : ${t.tag_}`}
-            </option>
+    <div className={`space-y-1.5 ${compact ? '' : 'rounded-2xl bg-paper-2/60 p-2'}`} aria-label={t.quick_add_presets}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {/* Normal / Shiny / Both */}
+        <span className="inline-flex rounded-full bg-card p-0.5 ring-1 ring-line">
+          {([
+            ['normal', t.normal],
+            ['shiny', t.shiny],
+            ['both', t.add_version_both],
+          ] as [AddVersionPref, string][]).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={prefs.version === v}
+              onClick={() => setPrefs({ version: v })}
+              className={`inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition ${
+                prefs.version === v
+                  ? v === 'shiny' ? 'bg-shiny text-on-shiny' : 'bg-ink text-card'
+                  : 'text-ink-2 hover:text-ink'
+              }`}
+            >
+              {v === 'shiny' && <Sparkle className="h-3 w-3" />}
+              {label}
+            </button>
           ))}
-        </select>
-      </label>
+        </span>
+
+        {/* Gender */}
+        <span className="inline-flex rounded-full bg-card p-0.5 ring-1 ring-line">
+          {([
+            ['both', '♂♀', t.gender_both],
+            ['m', '♂', t.male],
+            ['f', '♀', t.female],
+          ] as [AddGenderPref, string, string][]).map(([g, sym, label]) => (
+            <button
+              key={g}
+              type="button"
+              aria-pressed={prefs.gender === g}
+              aria-label={label}
+              title={label}
+              onClick={() => setPrefs({ gender: g })}
+              className={`inline-flex min-h-7 min-w-8 items-center justify-center rounded-full px-2 text-xs font-bold transition ${
+                prefs.gender === g ? 'bg-ink text-card' : 'text-ink-2 hover:text-ink'
+              }`}
+            >
+              {sym}
+            </button>
+          ))}
+        </span>
+
+        {/* Initial status: Missing vs Already caught */}
+        <span className="inline-flex rounded-full bg-card p-0.5 ring-1 ring-line">
+          <button
+            type="button"
+            aria-pressed={!prefs.done}
+            onClick={() => setPrefs({ done: false })}
+            className={`inline-flex min-h-7 items-center rounded-full px-2.5 text-xs font-semibold transition ${
+              !prefs.done ? 'bg-ink text-card' : 'text-ink-2 hover:text-ink'
+            }`}
+          >
+            {t.add_status_missing}
+          </button>
+          <button
+            type="button"
+            aria-pressed={prefs.done}
+            onClick={() => setPrefs({ done: true })}
+            className={`inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition ${
+              prefs.done ? 'bg-go text-white' : 'text-ink-2 hover:text-ink'
+            }`}
+          >
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+            {t.add_status_caught}
+          </button>
+        </span>
+
+        {/* Combinable & custom trait selector trigger */}
+        <button
+          type="button"
+          aria-expanded={tagMenuOpen}
+          onClick={() => setTagMenuOpen((v) => !v)}
+          className={`inline-flex min-h-8 max-w-full items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition ${
+            activeTag ? 'border-go bg-go-soft text-go-ink' : 'border-line bg-card text-ink-2 hover:border-ink-3'
+          }`}
+        >
+          <span className="truncate">
+            {activeTag ? tagLabel(undefined, activeTag, t) : `${t.trait} : ${t.tag_}`}
+          </span>
+          <span aria-hidden="true" className="text-[10px] opacity-70">{tagMenuOpen ? '▴' : '▾'}</span>
+        </button>
+      </div>
+      {tagMenuOpen && (
+        <div className="rounded-xl border border-line bg-card p-2">
+          <TagPicker value={activeTag} onChange={setTag} compact showHint />
+        </div>
+      )}
     </div>
   );
 }
@@ -168,6 +174,8 @@ export function QuickAddSheet({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [fineTuning, setFineTuning] = useState<VariantGroup | null>(null);
   const [templateBusy, setTemplateBusy] = useState<ListTemplateId | null>(null);
+  const [templateTag, setTemplateTag] = useState<EntryTag>('');
+  const tools = useTools();
 
   const suggestedTag = useMemo(() => suggestListTag(list.entries), [list.entries]);
   const [activeTag, setActiveTag] = useState<EntryTag>(suggestedTag || prefs.tag);
@@ -320,7 +328,7 @@ export function QuickAddSheet({
   };
 
   const applyTemplate = async (tid: ListTemplateId) => {
-    const raw = buildTemplateEntries(idx, tid);
+    const raw = buildTemplateEntries(idx, tid, { tag: templateTag, tools: tools.data });
     if (!raw.length) return;
     const entries = raw.map((e) => ({ ...e, done: prefs.done }));
     setTemplateBusy(tid);
@@ -420,7 +428,7 @@ export function QuickAddSheet({
                       {prefs.gender === 'm' ? '♂' : prefs.gender === 'f' ? '♀' : '♂♀'}
                       {' · '}
                       {prefs.done ? `✓ ${t.add_status_caught}` : t.add_status_missing}
-                      {activeTag ? ` · ${t[`tag_${activeTag as ''}`] ?? activeTag}` : ''}
+                      {activeTag ? ` · ${tagLabel(idx, activeTag, t)}` : ''}
                     </span>
                     <span className="shrink-0 font-semibold text-sky">{t.quick_add_presets_edit} {presetsOpen ? '▴' : '▾'}</span>
                   </button>
@@ -535,18 +543,31 @@ export function QuickAddSheet({
             {tab === 'templates' && (
               <div className="space-y-3">
                 <p className="text-sm text-ink-2">{t.template_hint}</p>
+                <div className="rounded-xl border border-line bg-paper-2/40 p-2.5 space-y-2">
+                  <p className="text-xs font-semibold text-ink-2">{t.template_tags_label}</p>
+                  <TagPicker value={templateTag} onChange={setTemplateTag} includeBackground={false} compact showHint />
+                  {(hasEntryTag(templateTag, 'shadow') || hasEntryTag(templateTag, 'purified')) && (
+                    <p className="text-xs font-medium text-sky">
+                      {t.template_shadow_only_note(buildTemplateEntries(idx, 'living_released', { tag: templateTag, tools: tools.data }).length)}
+                    </p>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {LIST_TEMPLATES.filter((tid) => tid !== 'empty').map((tid) => {
                     const isBusy = templateBusy === tid;
+                    const count = buildTemplateEntries(idx, tid, { tag: templateTag, tools: tools.data }).length;
                     return (
                       <button
                         key={tid}
                         type="button"
-                        disabled={templateBusy !== null}
+                        disabled={templateBusy !== null || count === 0}
                         onClick={() => void applyTemplate(tid)}
                         className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-line bg-card px-3.5 py-2.5 text-left text-sm font-semibold text-ink transition hover:border-go hover:bg-go-soft/30 disabled:opacity-50"
                       >
-                        <span className="truncate">{t.templates[tid]}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {t.templates[tid]}
+                          <span className="tnum ml-1.5 text-xs font-normal text-ink-3">({count})</span>
+                        </span>
                         <Badge tone="grass">{isBusy ? t.template_filling : `+ ${t.add}`}</Badge>
                       </button>
                     );

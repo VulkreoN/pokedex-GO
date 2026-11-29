@@ -62,6 +62,10 @@ describe('pvp maths', () => {
     expect(powerUpCost(data, 20, 40, 'lucky')).toEqual({ stardust: 112500, candy: 248, xlCandy: 0 });
     expect(powerUpCost(data, 40, 50, 'lucky')).toEqual({ stardust: 125000, candy: 0, xlCandy: 296 });
     expect(powerUpCost(data, 40, 50, 'luckyPurified')).toEqual({ stardust: 112500, candy: 0, xlCandy: 272 });
+    // Eternatus (#890) official Game Master override: 8,900 Candy (15→40) & 8,900 XL (40→50)
+    expect(powerUpCost(data, 15, 40, 'normal', '890')).toEqual({ stardust: 246400, candy: 8900, xlCandy: 0 });
+    expect(powerUpCost(data, 40, 50, 'normal', '890')).toEqual({ stardust: 250000, candy: 0, xlCandy: 8900 });
+    expect(powerUpCost(data, 15, 50, 'normal', 890)).toEqual({ stardust: 496400, candy: 8900, xlCandy: 8900 });
   });
 
   it('recovers the level from CP', () => {

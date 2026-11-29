@@ -171,6 +171,81 @@ function readParagraphs(body: string): string[] {
     .filter((s) => s.length > 6 && s.length < 280 && !isBoilerplate(s));
 }
 
+/**
+ * Extracts a concise sub-group label from the prose immediately preceding a `<ul class="pkmn-list-flex">`
+ * (e.g. Community Day Saturday vs Sunday blocks, hourly habitats, "last 10 minutes of each hour", or rare bonus spawns).
+ */
+function labelFromPreamble(preambleHtml: string, activeDay: string | null): { label: string | null; nextDay: string | null } {
+  const candidates: string[] = [];
+  for (const m of preambleHtml.matchAll(/<(?:h4|strong|p)[^>]*>([\s\S]*?)<\/(?:h4|strong|p)>/gi)) {
+    const txt = stripTags(m[1]!);
+    if (txt) candidates.push(txt);
+  }
+  // Check most recent heading/strong/paragraph first.
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const txt = candidates[i]!;
+    // "During the last 10 minutes of each hour..."
+    if (/last\s+\d+\s+minutes\s+of\s+each\s+hour/i.test(txt)) {
+      return { label: 'Last 10 minutes of each hour', nextDay: activeDay };
+    }
+    // "The following Pokémon will be featured on Saturday, December 12, 2026, from 2:00 p.m. to 5:00 p.m. local time."
+    const dayMatch = /\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+([A-Z][a-z]+\s+\d{1,2})(?:,?\s+\d{4})?/i.exec(txt);
+    const timeMatch = /(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*(?:to|–|-)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)/i.exec(txt);
+    if (dayMatch) {
+      const dayLabel = `${dayMatch[1]}, ${dayMatch[2]}`;
+      const label = timeMatch ? `${dayLabel} · ${timeMatch[1]} – ${timeMatch[2]}` : dayLabel;
+      return { label, nextDay: dayLabel };
+    }
+    // Pure time-window habitat ("10:00 a.m. to 11:00 a.m." / "2:00 p.m. – 3:00 p.m.")
+    if (timeMatch && txt.length <= 90) {
+      const label = `${timeMatch[1]} – ${timeMatch[2]}`;
+      return { label: activeDay ? `${activeDay} · ${label}` : label, nextDay: activeDay };
+    }
+    // Rare / bonus follow-up ("You might even encounter Piplup!", "If you're lucky, you might encounter...")
+    if (/\b(?:might even encounter|if you['’]re lucky|rare(?:ly)?|bonus spawns?)\b/i.test(txt)) {
+      return { label: activeDay ? `${activeDay} · Rare spawns` : 'Rare spawns', nextDay: activeDay };
+    }
+    // Short explicit heading (e.g. "Day 1", "Hour 1: Jungle", "Volcano Habitat")
+    if (txt.length <= 60 && !/\.\s+\w/.test(txt) && !/shiny|background|outside of these times/i.test(txt)) {
+      return { label: txt.replace(/[:.]+$/, '').trim(), nextDay: activeDay };
+    }
+  }
+  return { label: null, nextDay: activeDay };
+}
+
+/**
+ * Splits a section's HTML into labeled sub-groups whenever it contains multiple `<ul class="pkmn-list-flex">`
+ * blocks (e.g. December Community Day Saturday / Rare / Sunday / Rare, or hourly spawns).
+ * Falls back to a single group using `fallbackLabel` when there is only one list or plain `<li class="pkmn-list-item">`.
+ */
+function readMonSubGroups(content: string, fallbackLabel: string): EventMonGroup[] {
+  const ulMatches = [...content.matchAll(/<ul[^>]*class="[^"]*pkmn-list-flex[^"]*"[^>]*>[\s\S]*?<\/ul>/gi)];
+  if (ulMatches.length < 2) {
+    const mons = readMons(content);
+    return mons.length ? [{ label: fallbackLabel, mons }] : [];
+  }
+  const out: EventMonGroup[] = [];
+  let cursor = 0;
+  let activeDay: string | null = null;
+  for (const um of ulMatches) {
+    const startIdx = um.index ?? 0;
+    const preamble = content.slice(cursor, startIdx);
+    cursor = startIdx + um[0].length;
+    const mons = readMons(um[0]);
+    if (!mons.length) continue;
+    const { label, nextDay } = labelFromPreamble(preamble, activeDay);
+    activeDay = nextDay;
+    const finalLabel = label ?? fallbackLabel;
+    const prev = out[out.length - 1];
+    if (prev && prev.label === finalLabel) {
+      for (const m of mons) if (!prev.mons.some((x) => x.image === m.image)) prev.mons.push(m);
+    } else {
+      out.push({ label: finalLabel, mons });
+    }
+  }
+  return out;
+}
+
 /** Parses one Leek Duck event page HTML into structured sections for the infographic templates. */
 export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
   const startIdx = html.indexOf('class="event-description"');
@@ -302,10 +377,9 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
       continue;
     }
 
-    // 8. Spawns (including dated h3 sub-groups or Day 1 / Day 2)
+    // 8. Spawns (including dated h3 sub-groups, Day 1 / Day 2, Saturday / Sunday, or hourly sub-lists)
     if (parentH2 === 'spawns' || id === 'spawns' || id === 'wild-encounters') {
-      const mons = readMons(content);
-      if (mons.length) spawnGroups.push({ label: level === 3 ? title : 'Spawns', mons });
+      spawnGroups.push(...readMonSubGroups(content, level === 3 ? title : 'Spawns'));
       continue;
     }
 
@@ -480,6 +554,46 @@ async function loadRawEvents(): Promise<LiveEvent[]> {
   return all;
 }
 
+function placeholderCategory(name: string): string | null {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  if (/^(?:max battle day|gigantamax battle day|dynamax battle day|max battle weekend|max monday)$/i.test(clean)) return 'max';
+  if (/^(?:raid day|mega raid day|super mega raid day|shadow raid day|raid hour|raid weekend)$/i.test(clean)) return 'raid';
+  if (/^(?:community day(?:\s+classic)?)$/i.test(clean)) return 'community_day';
+  if (/^hatch day$/i.test(clean)) return 'hatch';
+  if (/^research day$/i.test(clean)) return 'research';
+  if (/^(?:pok[eé]mon\s+)?spotlight hour$/i.test(clean)) return 'spotlight';
+  return null;
+}
+
+function eventCategoryForDedup(e: Pick<LiveEvent, 'name' | 'eventType'>): string | null {
+  const t = `${e.eventType} ${e.name}`.toLowerCase();
+  if (e.eventType === 'max-battles' || e.eventType === 'max-mondays' || /max battle|gigantamax|dynamax|max monday/.test(t)) return 'max';
+  if (e.eventType === 'raid-day' || e.eventType === 'raid-hour' || /raid day|raid hour/.test(t)) return 'raid';
+  if (e.eventType === 'community-day' || /community day/.test(t)) return 'community_day';
+  if (/hatch day/.test(t)) return 'hatch';
+  if (e.eventType === 'research-day' || /research day/.test(t)) return 'research';
+  if (e.eventType === 'pokemon-spotlight-hour' || /spotlight hour/.test(t)) return 'spotlight';
+  return null;
+}
+
+function dedupePlaceholders<T extends Pick<LiveEvent, 'name' | 'eventType' | 'start' | 'end'>>(events: T[]): T[] {
+  const specifics = events.filter((e) => !placeholderCategory(e.name));
+  return events.filter((e) => {
+    const ph = placeholderCategory(e.name);
+    if (!ph || !e.start) return true;
+    const eDay = e.start.slice(0, 10);
+    const a0 = new Date(e.start).getTime();
+    const a1 = e.end ? new Date(e.end).getTime() : a0 + 3 * 3600_000;
+    return !specifics.some((s) => {
+      if (eventCategoryForDedup(s) !== ph || !s.start) return false;
+      if (s.start.slice(0, 10) === eDay) return true;
+      const b0 = new Date(s.start).getTime();
+      const b1 = s.end ? new Date(s.end).getTime() : b0 + 3 * 3600_000;
+      return !Number.isNaN(a0) && !Number.isNaN(b0) && a0 < b1 && b0 < a1;
+    });
+  });
+}
+
 /** Active and upcoming events (next 30 days) enriched from Leek Duck + regional/real-world wiki events, ordered soonest first. */
 export async function getRichEvents(speciesLookup?: SpeciesSpriteLookup): Promise<RichGameEvent[]> {
   if (listCache && Date.now() - listCache.at < CACHE_MS) return listCache.events;
@@ -490,12 +604,14 @@ export async function getRichEvents(speciesLookup?: SpeciesSpriteLookup): Promis
     ]);
     const now = Date.now();
     const horizon = now + 30 * 86_400_000;
-    const wanted = all.filter((e) => {
-      if (!e.link || SKIP_TYPES.has(e.eventType)) return false;
-      const start = e.start ? new Date(e.start).getTime() : now;
-      const end = e.end ? new Date(e.end).getTime() : Infinity;
-      return end >= now && start <= horizon;
-    });
+    const wanted = dedupePlaceholders(
+      all.filter((e) => {
+        if (!e.link || SKIP_TYPES.has(e.eventType)) return false;
+        const start = e.start ? new Date(e.start).getTime() : now;
+        const end = e.end ? new Date(e.end).getTime() : Infinity;
+        return end >= now && start <= horizon;
+      }),
+    );
     const out: RichGameEvent[] = [];
     for (let i = 0; i < wanted.length; i += 4) {
       const batch = await Promise.all(

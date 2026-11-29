@@ -1,4 +1,4 @@
-import { ENTRY_TAGS, neutralKey, type EntryGender, type EntryTag } from '@mydexpogo/shared';
+import { canonicalEntryTag, hasEntryTag, neutralKey, parseEntryTags, serializeEntryTags, type EntryGender, type EntryTag } from '@mydexpogo/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { InitialStatusField, loadLastAddLists, saveLastAddLists, type VariantGroup } from './AddToList.js';
@@ -10,6 +10,7 @@ import { feedback } from '../lib/feedback.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useCreateList, useLists, useUpsertEntries } from '../lib/lists.js';
 import { Sparkle, Sprite } from './Sprite.js';
+import { TagPicker } from './TagPicker.js';
 import { useToast } from './toast.js';
 import { Button, Chip, IconButton, Sheet, TextField } from './ui.js';
 
@@ -84,7 +85,7 @@ export function BulkAddSheet({
   const upsert = useUpsertEntries();
   const create = useCreateList();
   const [prefs, setPrefs] = useAddPrefs();
-  const [tags, setTags] = useState<Set<EntryTag>>(new Set(['']));
+  const [tag, setTag] = useState<EntryTag>('');
   const [bgs, setBgs] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [listFilter, setListFilter] = useState('');
@@ -93,7 +94,7 @@ export function BulkAddSheet({
 
   useEffect(() => {
     if (!open) return;
-    setTags(new Set([defaultTag !== undefined ? defaultTag : prefs.tag]));
+    setTag(canonicalEntryTag(defaultTag !== undefined ? defaultTag : prefs.tag));
     setBgs(new Set());
     setListFilter('');
     if (targetListId) {
@@ -104,21 +105,19 @@ export function BulkAddSheet({
     }
   }, [open, targetListId, defaultTag]);
 
-  const toggleTag = (tg: EntryTag) =>
-    setTags((prev) => {
-      if (tg === '') return new Set(['']);
-      const n = new Set(prev);
-      n.delete('');
-      n.has(tg) ? n.delete(tg) : n.add(tg);
-      return n.size ? n : new Set(['']);
-    });
-
   const availableBgs = idx
     ? [...new Set(picks.flatMap((p) => p.group.variants.flatMap((v) => v.backgrounds ?? [])))]
         .map((id) => idx.ds.backgrounds?.[id])
         .filter((b): b is NonNullable<typeof b> => !!b)
     : [];
-  const effectiveTags: EntryTag[] = [...tags].flatMap((tg) => (tg === 'background' && bgs.size ? [...bgs].map((id) => `bg:${id}` as EntryTag) : [tg]));
+  const effectiveTags: EntryTag[] = (() => {
+    const tokens = parseEntryTags(tag);
+    if (hasEntryTag(tag, 'background') && bgs.size > 0) {
+      const others = tokens.filter((tk) => tk !== 'background' && !tk.startsWith('bg:'));
+      return [...bgs].map((id) => serializeEntryTags([...others, `bg:${id}`]));
+    }
+    return [serializeEntryTags(tokens)];
+  })();
 
   // The same four switches as under the cards, for every card at once. Lit while every card has it on.
   const ALL: PickCombo[] = [{ sex: 'm', shiny: false }, { sex: 'f', shiny: false }, { sex: 'm', shiny: true }, { sex: 'f', shiny: true }];
@@ -239,12 +238,8 @@ export function BulkAddSheet({
 
           <div>
             <p className="mb-1.5 text-xs font-medium text-ink-3">{t.trait}</p>
-            <div className="flex flex-wrap gap-1.5">
-              {ENTRY_TAGS.map((tg) => (
-                <Chip key={tg} active={tags.has(tg)} onClick={() => toggleTag(tg)} className="min-h-8 px-2.5 text-xs">{t[`tag_${tg}`]}</Chip>
-              ))}
-            </div>
-            {tags.has('background') && availableBgs.length > 0 && (
+            <TagPicker value={tag} onChange={setTag} showHint />
+            {hasEntryTag(tag, 'background') && availableBgs.length > 0 && (
               <>
                 <p className="mb-1.5 mt-2.5 text-xs font-medium text-ink-3">{t.which_backgrounds}</p>
                 <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">

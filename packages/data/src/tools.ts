@@ -66,6 +66,12 @@ export interface ToolsContext {
   moveText: (num: string) => LocalizedText | undefined;
   /** An evolution task's goal in the game's words ("Defeat 30 Ghost- or Psychic-type Pokémon"). */
   questText: (templateId: string) => LocalizedText | undefined;
+  /** Resolves a Game Master form name to the Pokédex's form token (keeping species prefix when assets use it, e.g. BURMY_PLANT). */
+  resolveForm?: (dex: number, pokemonId: string, form: string) => string | null;
+  /** Formless keys folded into their first real form in the Pokédex (e.g. "412" -> "412.fBURMY_PLANT"). */
+  aliases?: Record<string, string>;
+  /** True when the Pokédex has a formless base variant for this species (false for form-only species like Burmy, Wormadam, Deerling). */
+  hasBaseVariant?: (dex: number) => boolean;
 }
 
 /** "GLAIVE_RUSH" -> "Glaive Rush", for a move the texts do not name yet. */
@@ -83,7 +89,7 @@ const EXTRA_SIGNATURE_MOVES: Record<string, string[]> = {
   '647.fRESOLUTE': ['SECRET_SWORD'],
 };
 /** Alternate forms whose Game Master template carries a copied `shadow` block even though their Shadow is not out. */
-const UNRELEASED_SHADOW_FORMS = new Set([
+export const UNRELEASED_SHADOW_FORMS = new Set([
   '144.fGALARIAN', '145.fGALARIAN', '146.fGALARIAN',
   '150.fA',
   '249.fS', '250.fS',
@@ -164,14 +170,23 @@ export function extractTools(gm: GmEntry[], ctx: ToolsContext, version: string):
   const templates = gm
     .map((t) => ({ m: /^V(\d{4})_POKEMON_/.exec(t.templateId), ps: t.data.pokemonSettings }))
     .filter((x): x is { m: RegExpExecArray; ps: NonNullable<GmEntry['data']['pokemonSettings']> } => !!x.m && !!x.ps?.stats?.baseAttack)
-    .sort((a, b) => (a.ps.form?.endsWith('_NORMAL') ? 0 : 1) - (b.ps.form?.endsWith('_NORMAL') ? 0 : 1));
+    .sort((a, b) => (a.ps.form?.endsWith('_NORMAL') ? 0 : a.ps.form ? 1 : 2) - (b.ps.form?.endsWith('_NORMAL') ? 0 : b.ps.form ? 1 : 2));
+  const formOnlyTarget = new Map<number, string>();
   for (const { m, ps } of templates) {
     const dex = Number(m[1]);
-    const token = tokenOf(ps.pokemonId, ps.form);
+    const token = ps.form ? (ctx.resolveForm ? ctx.resolveForm(dex, ps.pokemonId, ps.form) : tokenOf(ps.pokemonId, ps.form)) : null;
     if (token && (ctx.isCostume(dex, token) || /COPY|_\d{4}$|^\d{4}$/.test(token))) continue;
     const key = makeVariantKey({ dex, form: token, costume: null, gender: null });
+    // Skip formless duplicate templates when the species only exists as named forms in the Pokédex (e.g. Burmy, Wormadam, Deerling).
+    const foldedTarget = !token ? (ctx.aliases?.[key] ?? (ctx.hasBaseVariant && !ctx.hasBaseVariant(dex) ? formOnlyTarget.get(dex) : undefined)) : undefined;
+    if (foldedTarget) {
+      keyOf.set(`${ps.pokemonId}|`, foldedTarget);
+      keyOf.set(`${ps.pokemonId}|${ps.pokemonId}_NORMAL`, foldedTarget);
+      continue;
+    }
     // Raid-boss-only forms (Eternamax) and internal "_S" shadow templates (except Apex Lugia/Ho-Oh).
     if (token === 'ETERNAMAX' || (token === 'S' && !APEX_FORMS.has(key))) continue;
+    if (token && !formOnlyTarget.has(dex)) formOnlyTarget.set(dex, key);
     keyOf.set(`${ps.pokemonId}|${ps.form ?? ''}`, key);
     if (!ps.form) keyOf.set(`${ps.pokemonId}|${ps.pokemonId}_NORMAL`, key);
     if (pokemon.has(key)) continue;

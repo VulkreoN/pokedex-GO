@@ -17,7 +17,7 @@
  * Numbers that cannot break a clause are left out of it (no need to list Bulbasaur under "!hisui": there is no
  * Hisuian Bulbasaur), which keeps the string short. No length limit by default: players use much longer strings.
  */
-import type { EntryGender, EntryTag, Gender, Variant } from './types.js';
+import { hasEntryTag, parseEntryTags, type EntryGender, type EntryTag, type Gender, type Variant } from './types.js';
 
 export type Region = 'alola' | 'galar' | 'hisui' | 'paldea';
 
@@ -143,10 +143,15 @@ export function regionsByDex(variants: Variant[]): Map<number, Region[]> {
  */
 export type GameLang = 'en' | 'fr';
 const KEYWORDS: Record<GameLang, Record<string, string | null>> = {
-  en: {},
+  en: {
+    custom_tag: null,
+  },
   fr: {
     traded: 'échangé',
     '4*': '4*',
+    '0attack': '0attaque',
+    '0defense': '0défense',
+    '0hp': '0pv',
     shiny: 'chromatique',
     male: 'mâle',
     female: 'femelle',
@@ -161,6 +166,7 @@ const KEYWORDS: Record<GameLang, Record<string, string | null>> = {
     hisui: 'hisui',
     paldea: 'paldea',
     background: null,
+    custom_tag: null,
     dynamax: 'dynamax',
     gigantamax: 'gigamax',
     // Appraisal stars per stat: "0-1attaque&3-4défense&3-4pv".
@@ -174,7 +180,7 @@ export const keyword = (id: string, lang: GameLang = 'en'): string | null => {
     const k = keyword(id.slice(1), lang);
     return k === null ? null : `!${k}`;
   }
-  return lang === 'en' ? id : KEYWORDS[lang][id] === undefined ? id : KEYWORDS[lang][id]!;
+  return KEYWORDS[lang][id] === undefined ? id : KEYWORDS[lang][id]!;
 };
 
 /** What a species can be, to leave out numbers that cannot break a clause (no Hisuian Bulbasaur...). */
@@ -228,7 +234,16 @@ function cubeOf(t: SearchTarget): Lit[] {
   if (t.gender === 'm') lits.push({ dim: 'male', pos: true });
   if (t.gender === 'f') lits.push({ dim: 'female', pos: true });
   if (t.shiny !== undefined) lits.push({ dim: 'shiny', pos: t.shiny });
-  if (t.tag) lits.push({ dim: t.tag.startsWith('bg:') ? 'background' : t.tag, pos: true }); // lucky, shadow, purified, xxl, xxs...
+  if (t.tag) {
+    for (const tok of parseEntryTags(t.tag)) {
+      if (tok === 'hundo') lits.push({ dim: '4*', pos: true });
+      else if (tok === 'nundo') {
+        lits.push({ dim: '0attack', pos: true }, { dim: '0defense', pos: true }, { dim: '0hp', pos: true });
+      } else if (tok.startsWith('bg:')) lits.push({ dim: 'background', pos: true });
+      else if (tok.startsWith('c:')) lits.push({ dim: 'custom_tag', pos: true });
+      else lits.push({ dim: tok, pos: true }); // lucky, shadow, purified, dynamax, xxl, xxs, background
+    }
+  }
   return lits;
 }
 
@@ -291,7 +306,13 @@ export function buildSearchStrings(
   const dexes = [...new Set(targets.map((t) => t.dex))].sort((a, b) => a - b);
   // Whole-search exclusions, unless the list wants that very thing (a shiny entry with "not shiny" would vanish).
   const wants = (dim: string) =>
-    targets.some((t) => (dim === 'shiny' && t.shiny) || (dim === 'costume' && t.costume) || (['shadow', 'purified', 'lucky'].includes(dim) && t.tag === dim));
+    targets.some(
+      (t) =>
+        (dim === 'shiny' && t.shiny) ||
+        (dim === 'costume' && t.costume) ||
+        (dim === '4*' && hasEntryTag(t.tag, 'hundo')) ||
+        (['shadow', 'purified', 'lucky'].includes(dim) && hasEntryTag(t.tag, dim)),
+    );
   const askedOut = (options.exclude ?? []).filter((d) => keyword(d, lang) !== null);
   const prefix = askedOut.filter((d) => !wants(d));
   const skipped = askedOut.filter((d) => wants(d));

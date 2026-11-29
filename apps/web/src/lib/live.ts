@@ -497,11 +497,62 @@ export function currentRaidBosses(raids: RaidBoss[], events: GameEvent[], now = 
 /** Raid Hours and Raid Days now or within two weeks; raid-battle announcements still to come. */
 export function raidSchedule(events: GameEvent[], now = Date.now()) {
   const soon = now + 14 * 86_400_000;
-  const dated = events.filter((e) => e.start && e.end && eventStatus(e, now) !== 'past').sort((a, b) => a.start!.localeCompare(b.start!));
+  const dated = dedupeEventPlaceholders(events)
+    .filter((e) => e.start && e.end && eventStatus(e, now) !== 'past')
+    .sort((a, b) => a.start!.localeCompare(b.start!));
   return {
     moments: dated.filter((e) => (e.eventType === 'raid-hour' || e.eventType === 'raid-day') && new Date(e.start!).getTime() <= soon),
     next: dated.filter((e) => e.eventType === 'raid-battles' && eventStatus(e, now) === 'upcoming'),
   };
+}
+
+/**
+ * Category for generic unannounced placeholder events ("Max Battle Day", "Raid Day", "Community Day"…)
+ * that Leek Duck / ScrapedDuck sometimes keep alongside the revealed named event for the exact same date.
+ */
+function placeholderCategory(name: string): 'max' | 'raid' | 'community_day' | 'hatch' | 'research' | 'spotlight' | null {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  if (/^(?:max battle day|gigantamax battle day|dynamax battle day|max battle weekend|max monday)$/i.test(clean)) return 'max';
+  if (/^(?:raid day|mega raid day|super mega raid day|shadow raid day|raid hour|raid weekend)$/i.test(clean)) return 'raid';
+  if (/^(?:community day(?:\s+classic)?)$/i.test(clean)) return 'community_day';
+  if (/^hatch day$/i.test(clean)) return 'hatch';
+  if (/^research day$/i.test(clean)) return 'research';
+  if (/^(?:pok[eé]mon\s+)?spotlight hour$/i.test(clean)) return 'spotlight';
+  return null;
+}
+
+function eventCategoryForDedup(e: Pick<GameEvent, 'name' | 'eventType'>): 'max' | 'raid' | 'community_day' | 'hatch' | 'research' | 'spotlight' | null {
+  const t = `${e.eventType} ${e.name}`.toLowerCase();
+  if (e.eventType === 'max-battles' || e.eventType === 'max-mondays' || /max battle|gigantamax|dynamax|max monday/.test(t)) return 'max';
+  if (e.eventType === 'raid-day' || e.eventType === 'raid-hour' || /raid day|raid hour/.test(t)) return 'raid';
+  if (e.eventType === 'community-day' || /community day/.test(t)) return 'community_day';
+  if (/hatch day/.test(t)) return 'hatch';
+  if (e.eventType === 'research-day' || /research day/.test(t)) return 'research';
+  if (e.eventType === 'pokemon-spotlight-hour' || /spotlight hour/.test(t)) return 'spotlight';
+  return null;
+}
+
+function sameCalendarDayOrOverlap(a: { start: string | null; end: string | null }, b: { start: string | null; end: string | null }): boolean {
+  if (!a.start || !b.start) return false;
+  if (a.start.slice(0, 10) === b.start.slice(0, 10)) return true;
+  const a0 = new Date(a.start).getTime();
+  const a1 = a.end ? new Date(a.end).getTime() : a0 + 3 * 3600_000;
+  const b0 = new Date(b.start).getTime();
+  const b1 = b.end ? new Date(b.end).getTime() : b0 + 3 * 3600_000;
+  return !Number.isNaN(a0) && !Number.isNaN(b0) && a0 < b1 && b0 < a1;
+}
+
+/**
+ * Drops generic unannounced placeholders (e.g. "Max Battle Day") when a specific revealed event of the same category
+ * (e.g. "Gigantamax Inteleon Max Battle Day") overlaps the same day or time window.
+ */
+export function dedupeEventPlaceholders<T extends Pick<GameEvent, 'name' | 'eventType' | 'start' | 'end'>>(events: T[]): T[] {
+  const specifics = events.filter((e) => !placeholderCategory(e.name));
+  return events.filter((e) => {
+    const ph = placeholderCategory(e.name);
+    if (!ph) return true;
+    return !specifics.some((s) => eventCategoryForDedup(s) === ph && sameCalendarDayOrOverlap(e, s));
+  });
 }
 
 /**
@@ -558,7 +609,7 @@ export const DAILY_DISCOVERIES: readonly (DailyDiscovery | null)[] = [
     dow: 6,
     icon: '🗺️',
     accent: 'border-sky-400/35 bg-sky-950/35',
-    fr: { title: 'Dimanche Balade', lines: ['+ de Pokémon & Encens sur Routes', 'Mateo jusqu’à 3×'] },
+    fr: { title: 'Dimanche en plein air', lines: ['+ de Pokémon & Encens sur Routes', 'Mateo jusqu’à 3×'] },
     en: { title: 'Scenic Sunday', lines: ['More spawns & Incense on Routes', 'Encounter Mateo up to 3×'] },
   },
 ];

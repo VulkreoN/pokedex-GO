@@ -1180,7 +1180,7 @@ export function eventLabelFr(raw: string, lang = 'fr', species?: SpeciesNames, m
     [/^Elite Raids$/i, () => 'Raids d’élite'],
     [/^Raids$/i, () => 'Raids'],
     [/^Max Battles$/i, () => 'Combats Max'],
-    [/^Wild Encounters|Spawns$/i, () => 'Dans la nature'],
+    [/^(?:Wild Encounters|Spawns)$/i, () => 'Dans la nature'],
     [/^Additional Spawns$/i, () => 'Apparitions supplémentaires'],
     [/^Event-Exclusive Spawns$/i, () => 'Apparitions de l’événement'],
     [/^Incense Encounters$/i, () => 'Avec Encens'],
@@ -1217,13 +1217,29 @@ export function eventLabelFr(raw: string, lang = 'fr', species?: SpeciesNames, m
     [/^Limited-time Evolution Requirement$/i, () => 'Condition d’évolution spéciale'],
     [/^Global Challenge$/i, () => 'Défi mondial'],
     [/^Day (\d+)$/i, (m) => `Jour ${m[1]}`],
+    [/^Last 10 minutes of each hour$/i, () => '10 dernières minutes de chaque heure'],
+    [/^(.+?)\s*·\s*Rare spawns$/i, (m) => `${eventLabelFr(m[1]!, 'fr', species, moveNames)} · Apparitions rares`],
+    [/^Rare spawns$/i, () => 'Apparitions rares'],
     [/^(.+?)\s+to\s+(.+)$/i, (m) => `${datesToFr(m[1]!)} – ${datesToFr(m[2]!)}`],
   ];
   for (const [re, fn] of map) {
     const m = re.exec(s);
     if (m) return fn(m);
   }
-  const translatedMove = mv(s);
-  if (translatedMove !== s) return translatedMove;
-  return mons(datesToFr(s));
+  // Translate weekdays, dates & 12h time windows inside sub-group labels ("Saturday, December 12 · 2:00 p.m. – 5:00 p.m.")
+  const withTime = s
+    .replace(/\bMonday,?\s*/gi, 'Lundi ')
+    .replace(/\bTuesday,?\s*/gi, 'Mardi ')
+    .replace(/\bWednesday,?\s*/gi, 'Mercredi ')
+    .replace(/\bThursday,?\s*/gi, 'Jeudi ')
+    .replace(/\bFriday,?\s*/gi, 'Vendredi ')
+    .replace(/\bSaturday,?\s*/gi, 'Samedi ')
+    .replace(/\bSunday,?\s*/gi, 'Dimanche ')
+    .replace(/\b(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*(?:to|–|-)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)/gi, (_, a: string, b: string) => `${time12To24Fr(a)} – ${time12To24Fr(b)}`)
+    .replace(/\blocal time\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const translatedMove = mv(withTime);
+  if (translatedMove !== withTime) return translatedMove;
+  return mons(datesToFr(withTime));
 }

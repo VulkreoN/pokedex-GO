@@ -108,6 +108,15 @@ export function gameFormLabel(
 const COSTUME_HINT =
   /(^|_)(20\d\d|GOFEST|GOTOUR|GOWA|WILDAREA|HALLOWEEN|FALL|WINTER|SPRING|SUMMER|HOLIDAY|ANNIVERSARY|ANNIV|FASHION|HAT|CAP|TSHIRT|FLYING|COSTUME|DOCTOR|KARIYUSHI|POP_STAR|ROCK_STAR|HORIZONS|JEJU|KURTA|DIWALI|WCS|PXP|BB|VISOR|FOSSIL|GOGGLES|MONOCLE|TIARA|SCARF|HELMET|ROYAL|NIGHTCAP|PI|SAFARI|TCG|COPY|ADVENTURE|OKINAWA|TRAIN_CONDUCTOR|GLASS)(_|$)/;
 
-export function looksLikeCostume(form: string): boolean {
+/** Species-specific canonical forms whose names collide with seasonal or costume words (Deerling/Sawsbuck seasons, Arceus/Silvally Flying). */
+const NON_COSTUME_FORMS: Record<number, Set<string>> = {
+  493: new Set(['FLYING']),
+  585: new Set(['SPRING', 'SUMMER', 'AUTUMN', 'WINTER']),
+  586: new Set(['SPRING', 'SUMMER', 'AUTUMN', 'WINTER']),
+  773: new Set(['FLYING']),
+};
+
+export function looksLikeCostume(form: string, dex?: number): boolean {
+  if (dex !== undefined && NON_COSTUME_FORMS[dex]?.has(form)) return false;
   return COSTUME_HINT.test(form);
 }

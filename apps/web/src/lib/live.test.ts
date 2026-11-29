@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DAILY_DISCOVERIES,
   countdownOf,
+  dedupeEventPlaceholders,
   eventStatus,
   formatLocationBadge,
   isLocalEvent,
@@ -122,7 +123,18 @@ describe('isLocalEvent & DAILY_DISCOVERIES', () => {
     expect(DAILY_DISCOVERIES[1]?.fr.lines[0]).toContain('Concours PokéStop');
     expect(DAILY_DISCOVERIES[4]?.fr.title).toBe('Vendredi Amitié');
     expect(DAILY_DISCOVERIES[5]).toBeNull();
-    expect(DAILY_DISCOVERIES[6]?.fr.title).toBe('Dimanche Balade');
+    expect(DAILY_DISCOVERIES[6]?.fr.title).toBe('Dimanche en plein air');
+  });
+
+  it('deduplicates generic event placeholders when a named event shares the same date', () => {
+    const deduped = dedupeEventPlaceholders([
+      ev('Max Battle Day', '2026-12-05T14:00:00.000', '2026-12-05T17:00:00.000', { eventID: 'max-dec', eventType: 'max-battles' }),
+      ev('Gigantamax Inteleon Max Battle Day', '2026-12-05T14:00:00.000', '2026-12-05T17:00:00.000', { eventID: 'gmax-inteleon', eventType: 'max-battles' }),
+      ev('Max Battle Day', '2027-01-23T14:00:00.000', '2027-01-23T17:00:00.000', { eventID: 'max-jan', eventType: 'max-battles' }),
+      ev('Super Mega Raid Day', '2026-11-28T14:00:00.000', '2026-11-28T17:00:00.000', { eventID: 'raid-ph', eventType: 'raid-day' }),
+      ev('Mega Clefable Super Mega Raid Day', '2026-11-28T14:00:00.000', '2026-11-28T17:00:00.000', { eventID: 'raid-clef', eventType: 'raid-day' }),
+    ]);
+    expect(deduped.map((e) => e.eventID)).toEqual(['gmax-inteleon', 'max-jan', 'raid-clef']);
   });
 
   it('formats regional location badges with flags and French names', () => {

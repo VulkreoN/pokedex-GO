@@ -82,11 +82,11 @@ describe('medals & collection stats', () => {
     const entries = [
       { variantKey: '1', shiny: false, tag: '' as const, done: true },
       { variantKey: '1', shiny: true, tag: '' as const, done: true }, // same species: counts once for National Dex
-      { variantKey: '1', shiny: false, tag: 'lucky' as const, done: true },
-      { variantKey: '4', shiny: true, tag: 'xxl' as const, done: true },
-      { variantKey: '6.fMEGA_X', shiny: false, tag: '' as const, done: true },
-      { variantKey: '25.cHAT', shiny: true, tag: 'bg:PARIS_2026' as const, done: true },
-      { variantKey: '52.fGALARIAN', shiny: false, tag: '' as const, done: true },
+      { variantKey: '1', shiny: false, tag: 'hundo+lucky' as const, done: true },
+      { variantKey: '4', shiny: true, tag: 'hundo+xxl' as const, done: true },
+      { variantKey: '6.fMEGA_X', shiny: false, tag: 'hundo' as const, done: true },
+      { variantKey: '25.cHAT', shiny: true, tag: 'bg:PARIS_2026+hundo' as const, done: true },
+      { variantKey: '52.fGALARIAN', shiny: false, tag: 'hundo' as const, done: true },
       { variantKey: '150', shiny: true, tag: 'shadow' as const, done: true },
       { variantKey: '152', shiny: false, tag: 'purified' as const, done: true },
       { variantKey: '155', shiny: false, tag: 'dynamax' as const, done: false }, // not caught
@@ -116,7 +116,7 @@ describe('medals & collection stats', () => {
     expect(challenges.find((m) => m.id === 'shiny_legendary')?.value).toBe(1);
     expect(challenges.find((m) => m.id === 'shiny_costume')?.value).toBe(1);
     expect(challenges.find((m) => m.id === 'size_dex')?.value).toBe(1);
-    expect(challenges.find((m) => m.id === 'completed_lists')?.tier).toBe(2); // silver (3)
+    expect(challenges.find((m) => m.id === 'hundo_dex')).toMatchObject({ value: 5, tier: 1, thresholds: [5, 25, 100, 250] });
 
     // Gen 1: all 6 released species caught -> Platinum; Gen 9 unreleased 999 does NOT count
     expect(regions.find((m) => m.id === 'gen_1')?.tier).toBe(4);
@@ -143,9 +143,9 @@ describe('medals & collection stats', () => {
     expect(pokedex.find((m) => m.id === 'variants_dex')?.tier).toBe(2); // Silver, not Platinum (needs costumes & megas too)
   });
 
-  it('computes collection stats by gen, kind, shiny, and tag', () => {
+  it('computes collection stats by gen, kind, shiny, and combined tags', () => {
     const stats = computeCollectionStats(ds, [
-      { variantKey: '1', shiny: false, tag: '', done: true },
+      { variantKey: '1', shiny: false, tag: 'hundo+lucky', done: true },
       { variantKey: '4', shiny: true, tag: '', done: false },
       { variantKey: '6.fMEGA_X', shiny: false, tag: '', done: true },
       { variantKey: '152', shiny: false, tag: 'shadow', done: true },
@@ -157,6 +157,6 @@ describe('medals & collection stats', () => {
     expect(stats.shinyDone).toBe(0);
     expect(stats.byGen).toEqual([{ gen: 1, total: 3, done: 2 }, { gen: 2, total: 1, done: 1 }]);
     expect(stats.byKind.map((x) => x.kind)).toEqual(['base', 'mega']);
-    expect(stats.byTag).toEqual([{ tag: 'shadow', total: 1, done: 1 }]);
+    expect(stats.byTag.map((x) => x.tag).sort()).toEqual(['hundo', 'lucky', 'shadow']);
   });
 });

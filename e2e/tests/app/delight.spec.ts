@@ -111,7 +111,7 @@ test('Me leads to an About page: who made the app, the Discord, the version', as
   await page.getByRole('link', { name: /À propos/ }).click();
   await expect(page).toHaveURL(/\/about$/);
   await expect(page.getByText('Hakim', { exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Rejoindre le Discord/ })).toHaveAttribute('href', 'https://discord.gg/9P6XF7SPge');
+  await expect(page.getByRole('link', { name: /Rejoindre le Discord/ })).toHaveAttribute('href', /^https:\/\/discord\.(?:gg|com\/invite)\//);
   await expect(page.getByText('Version de l’appli')).toBeVisible();
   await expect(page.getByText(/^\d+ Pokémon · \d+ variantes/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Confidentialité et cookies' })).toBeVisible();

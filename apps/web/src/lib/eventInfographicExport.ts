@@ -9,7 +9,9 @@ import {
   eventLabelFr,
   eventTextFr,
   eventTitle,
+  inferRaidTier,
   moveFr,
+  raidBossSummary,
   resolveLiveKey,
   type EventBonusItem,
   type EventDetailMon,
@@ -145,6 +147,8 @@ export interface EventExportLabels {
   weekly_until: (d: string) => string;
   weekly_ongoing: string;
   weekly_gbl_rotation: string;
+  raid_players_solo: string;
+  raid_players_range: (min: number, rec: number) => string;
 }
 
 /** Translates an English Pokémon GO move name (including "+" / "++" suffixes) via the game master moveNames table. */
@@ -613,7 +617,13 @@ async function buildEventInfographicCanvas(
   const showHeroShowcase = (event.template === 'max' || event.template === 'spotlight' || event.template === 'raid_day') && resolvedHero.length > 0;
 
   const heroTopH = Math.max(120, 44 + titleLines.length * 48 + (summaryLines.length ? 12 + summaryLines.length * 26 : 0));
-  const heroShowcaseH = showHeroShowcase ? 232 : 0;
+  const heroRaidInfos =
+    event.template === 'raid_day' && tools
+      ? resolvedHero.slice(0, 4).map((h) => (h.counterTarget ? raidBossSummary(tools, h.counterTarget, inferRaidTier(`${event.name} ${h.label}`), idx?.ds.pvp?.cpm) : null))
+      : [];
+  const hasHeroRaidStats = heroRaidInfos.some(Boolean);
+  const hasHeroNewShiny = resolvedHero.slice(0, 4).some((h) => h.mon.newShiny);
+  const heroShowcaseH = showHeroShowcase ? (hasHeroRaidStats ? (hasHeroNewShiny ? 286 : 258) : 232) : 0;
   const heroH = 28 + heroTopH + (showHeroShowcase ? 18 + heroShowcaseH : 0) + 28;
 
   // Layout sections
@@ -1226,16 +1236,33 @@ async function buildEventInfographicCanvas(
           }
         }
 
+        const raidInfo = heroRaidInfos[i] ?? null;
+        let nextY = boxY + 200;
+        if (raidInfo) {
+          const playersTxt = raidInfo.recommendedPlayers === 1 ? t.raid_players_solo : t.raid_players_range(raidInfo.minPlayers, raidInfo.recommendedPlayers);
+          const statText = `💯 ${raidInfo.cpMin20}–${raidInfo.cp20} PC  ·  🌤️ ${raidInfo.cpMin25}–${raidInfo.cp25}  ·  👥 ${playersTxt}`;
+          ctx.font = `700 13px ${FONT}`;
+          const fitted = fitText(ctx, statText, slotW - 24);
+          const sw = Math.min(slotW - 14, ctx.measureText(fitted).width + 22);
+          roundRect(ctx, cx - sw / 2, nextY, sw, 26, 13);
+          ctx.fillStyle = 'rgba(0,0,0,0.42)';
+          ctx.fill();
+          ctx.fillStyle = '#fef3c7';
+          ctx.textAlign = 'center';
+          ctx.fillText(fitted, cx, nextY + 17);
+          nextY += 34;
+        }
+
         if (m.newShiny) {
           const nsText = `✨ ${t.events_new_shiny.toUpperCase()}`;
           ctx.font = `900 12px ${FONT}`;
           const nw = ctx.measureText(nsText).width + 20;
-          roundRect(ctx, cx - nw / 2, boxY + 200, nw, 22, 11);
+          roundRect(ctx, cx - nw / 2, nextY, nw, 22, 11);
           ctx.fillStyle = '#fbbf24';
           ctx.fill();
           ctx.fillStyle = '#0f172a';
           ctx.textAlign = 'center';
-          ctx.fillText(nsText, cx, boxY + 215);
+          ctx.fillText(nsText, cx, nextY + 15);
         }
         ctx.textAlign = 'left';
       });

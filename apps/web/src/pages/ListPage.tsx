@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import type { EntryTag, ListDetail, ListDetailEntry, ListVisibility } from '@mydexpogo/shared';
+import { hasEntryTag, parseEntryTags, type EntryTag, type ListDetail, type ListDetailEntry, type ListVisibility } from '@mydexpogo/shared';
 import { BannerSlot } from '../components/BannerSlot.js';
 import { ExportSheet } from '../components/ExportSheet.js';
 import { ListHistory } from '../components/ListHistory.js';
@@ -9,14 +9,15 @@ import { QuickAddSheet } from '../components/QuickAddSheet.js';
 import { SearchStrings } from '../components/SearchStrings.js';
 import { PageTourButton } from '../components/PageTour.js';
 import { Sparkle, Sprite } from '../components/Sprite.js';
+import { TagPicker } from '../components/TagPicker.js';
 import { useToast } from '../components/toast.js';
 import { Badge, Button, CardsSkeleton, Chip, Empty, HoldButton, IconButton, Progress, Sheet, SwitchThumb, TextField, TopBar, buttonClass, useRolling } from '../components/ui.js';
 import { copyText } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
-import { entryVariant, genderSymbol, matchesQuery, normalize, tagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
+import { entryVariant, genderSymbol, matchesQuery, normalize, singleTagLabel, tagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { buildTemplateEntries, type ListTemplateId } from '../lib/listTemplates.js';
-import { useCopyList, useDeleteList, useList, useRemoveEntries, useShareList, useSharedList, useUpdateList, useUpsertEntries, type ListAccess } from '../lib/lists.js';
+import { useCopyList, useDeleteList, useList, useRemoveEntries, useRetagEntries, useShareList, useSharedList, useUpdateList, useUpsertEntries, type ListAccess } from '../lib/lists.js';
 import { VisibilityField } from './ListsPage.js';
 import { flushOfferNotifications, useFollowList, useOffer, type OfferVariantInput } from '../lib/social.js';
 import { CARD_SORTS, cardDone, cardMissing, cardsOf, sortCards, type CardSort, type EntryCard } from '../lib/cards.js';
@@ -118,6 +119,9 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<EntryCard | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [tagDraft, setTagDraft] = useState<EntryTag>('');
+  const [bulkRetagOpen, setBulkRetagOpen] = useState(false);
+  const [bulkTagDraft, setBulkTagDraft] = useState<EntryTag>('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [quickAddTab, setQuickAddTab] = useState<'search' | 'import' | 'templates' | null>(null);
@@ -133,6 +137,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
   const [bulkBusy, setBulkBusy] = useState(false);
   const upsert = useUpsertEntries();
   const remove = useRemoveEntries();
+  const retag = useRetagEntries();
   const update = useUpdateList(list.id);
   const del = useDeleteList();
   const share = useShareList();
@@ -155,7 +160,13 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
   const rank = useMemo(() => new Map(idx.ds.variants.map((v, i) => [v.key, i])), [idx]);
   const allCards = useMemo(() => cardsOf(list.entries), [list.entries]);
   const hasMixedShiny = useMemo(() => allCards.some((c) => c.shiny) && allCards.some((c) => !c.shiny), [allCards]);
-  const presentTags = useMemo(() => [...new Set(allCards.map((c) => c.tag).filter((tg): tg is EntryTag => tg !== ''))], [allCards]);
+  const presentTags = useMemo(() => {
+    const tokens = new Set<string>();
+    for (const c of allCards) {
+      for (const tok of parseEntryTags(c.tag)) tokens.add(tok);
+    }
+    return [...tokens];
+  }, [allCards]);
   const hasAnyOffer = useMemo(
     () => allCards.some((c) => (owner ? c.members.some((m) => !m.done && m.offers?.length) : c.members.some((m) => m.offeredByMe))),
     [allCards, owner],
@@ -169,7 +180,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
           if (!(view === 'all' || (view === 'caught' ? c.members.some((m) => m.done) : cardMissing(c)))) return false;
           if (shinyFilter === 'shiny' && !c.shiny) return false;
           if (shinyFilter === 'normal' && c.shiny) return false;
-          if (tagFilter !== 'all' && c.tag !== tagFilter) return false;
+          if (tagFilter !== 'all' && !hasEntryTag(c.tag, tagFilter)) return false;
           if (offeredOnly) {
             const hasOffer = owner ? c.members.some((m) => !m.done && m.offers?.length) : c.members.some((m) => m.offeredByMe);
             if (!hasOffer) return false;
@@ -197,16 +208,52 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
   const openOptions = (c: EntryCard) => {
     setSelected(c);
     setNoteDraft(c.members.find((m) => m.note)?.note ?? '');
+    setTagDraft(c.tag);
   };
-  const saveNote = async () => {
+  const saveOptions = async () => {
     if (!selected || !owner) return;
-    const clean = noteDraft.trim() || null;
-    await upsert.mutateAsync({
-      id: list.id,
-      entries: selected.members.map((m) => ({ variantKey: m.variantKey, gender: m.gender, shiny: m.shiny, tag: m.tag, done: m.done, note: clean })),
-    });
-    toast(t.entry_note_saved);
+    const prevNote = selected.members.find((m) => m.note)?.note ?? null;
+    const cleanNote = noteDraft.trim() || null;
+    const tagChanged = tagDraft !== selected.tag;
+    const noteChanged = cleanNote !== prevNote;
+
+    if (tagChanged) {
+      await retag.mutateAsync({
+        id: list.id,
+        entries: selected.members.map((m) => ({ variantKey: m.variantKey, gender: m.gender, shiny: m.shiny, tag: m.tag })),
+        newTag: tagDraft,
+      });
+    }
+    if (noteChanged || !tagChanged) {
+      await upsert.mutateAsync({
+        id: list.id,
+        entries: selected.members.map((m) => ({
+          variantKey: m.variantKey,
+          gender: m.gender,
+          shiny: m.shiny,
+          tag: tagChanged ? tagDraft : m.tag,
+          done: m.done,
+          note: cleanNote,
+        })),
+      });
+    }
+    toast(tagChanged && !noteChanged ? t.entry_retag_saved : t.entry_note_saved);
     setSelected(null);
+  };
+  const runBulkRetag = () => {
+    if (!pickedMembers.length) return;
+    setBulkRetagOpen(false);
+    const items = pickedMembers;
+    void bulk(async () => {
+      await inParts(items, (part) =>
+        retag.mutateAsync({
+          id: list.id,
+          entries: part.map((m) => ({ variantKey: m.variantKey, gender: m.gender, shiny: m.shiny, tag: m.tag })),
+          newTag: bulkTagDraft,
+        }),
+      );
+      toast(t.entry_retag_saved);
+    });
   };
   const fillTemplate = async (tid: ListTemplateId) => {
     const entries = buildTemplateEntries(idx, tid);
@@ -405,7 +452,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
             )}
             {presentTags.map((tg) => (
               <Chip key={tg} active={tagFilter === tg} onClick={() => setTagFilter((v) => (v === tg ? 'all' : tg))}>
-                {tagLabel(idx, tg, t)}
+                {singleTagLabel(idx, tg, t)}
               </Chip>
             ))}
           </div>
@@ -650,6 +697,19 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                 </>
               )}
               {friend && <Button tone="primary" className="min-h-10 flex-1 px-3 text-sm" disabled={!pickedMembers.some((m) => !m.done) || bulkBusy} onClick={bulkOffer}>{t.pick_offer}</Button>}
+              {owner && (
+                <Button
+                  className="min-h-10 flex-1 px-3 text-sm"
+                  disabled={!pickedMembers.length || bulkBusy}
+                  onClick={() => {
+                    const common = pickedMembers.every((m) => m.tag === pickedMembers[0]?.tag) ? (pickedMembers[0]?.tag ?? '') : '';
+                    setBulkTagDraft(common);
+                    setBulkRetagOpen(true);
+                  }}
+                >
+                  🏷️ {t.pick_retag}
+                </Button>
+              )}
               <Button className="min-h-10 flex-1 px-3 text-sm" disabled={!pickedMembers.length || bulkBusy} onClick={toBasket}>{t.pick_basket}</Button>
               {owner && <Button tone="danger" className="min-h-10 flex-1 px-3 text-sm" disabled={!pickedMembers.length || bulkBusy} onClick={bulkRemove}>{t.pick_remove}</Button>}
             </div>
@@ -715,7 +775,11 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                 ))}
               </div>
               {owner && (
-                <div className="space-y-2 rounded-card border border-line p-3">
+                <div className="space-y-3 rounded-card border border-line p-3">
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold text-ink-2">{t.entry_retag_title}</p>
+                    <TagPicker value={tagDraft} onChange={setTagDraft} compact showHint />
+                  </div>
                   <TextField
                     label={t.entry_note_label}
                     placeholder={t.entry_note_placeholder}
@@ -723,7 +787,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                     onChange={(e) => setNoteDraft(e.target.value)}
                     maxLength={200}
                   />
-                  <Button tone="primary" className="min-h-10 w-full text-sm" disabled={upsert.isPending} onClick={() => void saveNote()}>
+                  <Button tone="primary" className="min-h-10 w-full text-sm" disabled={retag.isPending || upsert.isPending} onClick={() => void saveOptions()}>
                     {t.save}
                   </Button>
                 </div>
@@ -764,6 +828,17 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
       </Sheet>
 
       <CollectionStatsSheet open={statsOpen} onClose={() => setStatsOpen(false)} idx={idx} list={list} />
+      <Sheet open={bulkRetagOpen} onClose={() => setBulkRetagOpen(false)} title={t.pick_retag_title(pickedMembers.length)}>
+        {bulkRetagOpen && (
+          <div className="space-y-3">
+            <TagPicker value={bulkTagDraft} onChange={setBulkTagDraft} showHint />
+            <div className="flex gap-2">
+              <Button tone="quiet" className="flex-1" onClick={() => setBulkRetagOpen(false)}>{t.cancel}</Button>
+              <Button tone="primary" className="flex-1" disabled={bulkBusy} onClick={runBulkRetag}>{t.save}</Button>
+            </div>
+          </div>
+        )}
+      </Sheet>
       <Sheet open={confirmBulkRemove} onClose={() => setConfirmBulkRemove(false)} title={t.remove_entry}>
         {confirmBulkRemove && (
           <div className="space-y-3">

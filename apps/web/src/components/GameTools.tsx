@@ -1,12 +1,12 @@
 /** The Game tab's tools: best counters (raids, Team GO Rocket, any Pokémon), costs, buddy distances, the GO Battle League. */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { buildHuntMatcher, cupNameFr, entryMatchesLive, gblSeasonFr, inferHuntSource, neutralKey, nextFullMoons, powerUpCost, rankCounters, resolveLiveKey, weaknesses, type HuntMatcher, type HuntSource, type MembershipEntry, type PokemonType, type PowerUpKind, type ToolPokemon, type ToolsData } from '@mydexpogo/shared';
+import { ETERNATUS_DEX, buildHuntMatcher, cupNameFr, entryMatchesLive, gblSeasonFr, inferHuntSource, neutralKey, nextFullMoons, powerUpCost, raidBossSummary, rankCounters, resolveLiveKey, weaknesses, type HuntMatcher, type HuntSource, type MembershipEntry, type PokemonType, type PowerUpKind, type RaidDifficultyTier, type ToolPokemon, type ToolsData } from '@mydexpogo/shared';
 import { Sprite } from './Sprite.js';
 import { TYPE_COLORS, TypeBadge } from './TypeBadge.js';
 import { Badge, Button, Chip, Empty, Sheet, Spinner } from './ui.js';
 import { useMe } from '../lib/auth.js';
-import { normalize, useDataset, type DatasetIndex } from '../lib/dataset.js';
+import { entryVariant, normalize, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { typeName, useLang, useT } from '../lib/i18n.js';
 import { useLists, useMembership } from '../lib/lists.js';
 import { useQuery } from '@tanstack/react-query';
@@ -87,9 +87,20 @@ function Loading({ state }: { state: 'loading' | 'error' }) {
   return state === 'loading' ? <Spinner /> : <Empty>{t.live_error}</Empty>;
 }
 
-/** The picture of a form: its own when the Pokédex has it, the species' otherwise. */
-function FormSprite({ idx, p, size = 48 }: { idx: DatasetIndex; p: Pick<ToolPokemon, 'key' | 'dex'>; size?: number }) {
-  const v = idx.variantByKey.get(p.key) ?? idx.coverOf.get(p.dex);
+/** The picture of a form: its own when the Pokédex has it (including gender-specific art), the species' otherwise. */
+function FormSprite({ idx, p, size = 48, gender }: { idx: DatasetIndex; p: Pick<ToolPokemon, 'key' | 'dex'>; size?: number; gender?: 'm' | 'f' }) {
+  const direct = gender ? entryVariant(idx, p.key, gender) : idx.variantByKey.get(p.key);
+  let v = direct;
+  if (!v) {
+    // Resilient suffix match if a cached tools.json uses stripped form token ("412.fSANDY") while Pokédex uses "412.fBURMY_SANDY".
+    const fm = /^\d+\.f([A-Z0-9_]+)$/.exec(p.key);
+    if (fm) {
+      const suffix = `_${fm[1]}`;
+      const found = idx.variantsByDex.get(p.dex)?.find((x) => x.form === fm[1] || x.form?.endsWith(suffix));
+      if (found) v = gender ? entryVariant(idx, found.key, gender) ?? found : found;
+    }
+  }
+  v ??= gender ? entryVariant(idx, String(p.dex), gender) ?? idx.coverOf.get(p.dex) : idx.coverOf.get(p.dex);
   return v ? <Sprite idx={idx} variant={v} size={size} /> : <span style={{ width: size, height: size }} />;
 }
 
@@ -248,7 +259,15 @@ function rocketQuote(name: string, type: string): { fr: string; en: string } | n
 }
 
 /** Counters in a sheet over the page: seen at once, wherever the Pokémon was picked. */
-export function CountersSheet({ target, onClose }: { target: ToolPokemon | null; onClose: () => void }) {
+export function CountersSheet({
+  target,
+  initialTier,
+  onClose,
+}: {
+  target: ToolPokemon | null;
+  initialTier?: RaidDifficultyTier;
+  onClose: () => void;
+}) {
   const t = useT();
   const { lang } = useLang();
   const data = useToolData();
@@ -257,7 +276,7 @@ export function CountersSheet({ target, onClose }: { target: ToolPokemon | null;
   const [noElite, setNoElite] = useState(false);
   return (
     <Sheet open={!!target} onClose={onClose} title={target ? t.counters_title(local(target.name, lang)) : ''}>
-      {target && (typeof data === 'string' ? <Loading state={data} /> : <CounterList idx={data.idx} tools={data.tools} target={target} megas={megas} setMegas={setMegas} shadows={shadows} setShadows={setShadows} noElite={noElite} setNoElite={setNoElite} />)}
+      {target && (typeof data === 'string' ? <Loading state={data} /> : <CounterList idx={data.idx} tools={data.tools} target={target} initialTier={initialTier} megas={megas} setMegas={setMegas} shadows={shadows} setShadows={setShadows} noElite={noElite} setNoElite={setNoElite} />)}
     </Sheet>
   );
 }
@@ -462,10 +481,13 @@ export function RocketTab() {
   );
 }
 
+const COUNTER_TIERS: RaidDifficultyTier[] = ['3', 'mega', '5', 'shadow5', 'super_mega'];
+
 function CounterList({
   idx,
   tools,
   target,
+  initialTier,
   megas,
   setMegas,
   shadows,
@@ -476,6 +498,7 @@ function CounterList({
   idx: DatasetIndex;
   tools: ToolsData;
   target: ToolPokemon;
+  initialTier?: RaidDifficultyTier;
   megas: boolean;
   setMegas: (v: boolean) => void;
   shadows: boolean;
@@ -485,27 +508,60 @@ function CounterList({
 }) {
   const t = useT();
   const { lang } = useLang();
+  const defaultTier: RaidDifficultyTier = initialTier ?? (target.mega ? 'mega' : '5');
+  const [tier, setTier] = useState<RaidDifficultyTier>(defaultTier);
+  useEffect(() => {
+    setTier(initialTier ?? (target.mega ? 'mega' : '5'));
+  }, [target.key, initialTier]);
+
   // Hundos at level 40, the usual reference for raids.
   const cpm = idx.ds.pvp?.cpm[39] ?? 0.7903;
   const counters = useMemo(() => rankCounters(tools, { types: target.types, def: target.def }, { cpm, megas, shadows, noElite, limit: 12 }), [tools, target, cpm, megas, shadows, noElite]);
+  const summary = useMemo(() => raidBossSummary(tools, target, tier, idx.ds.pvp?.cpm), [tools, target, tier, idx.ds.pvp?.cpm]);
+  const playersLabel = summary.recommendedPlayers === 1 ? t.raid_players_solo : t.raid_players_range(summary.minPlayers, summary.recommendedPlayers);
   const weak = weaknesses(target.types);
   const top = counters[0]?.score ?? 1;
   return (
     <section aria-label={t.counters_title(local(target.name, lang))} className="space-y-3 overflow-x-hidden pb-2">
-      <div className="card flex items-center gap-3 p-3">
-        <FormSprite idx={idx} p={target} size={56} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <p className="min-w-0 flex-1 truncate font-bold">{local(target.name, lang)}</p>
-            <Link to={`/dex/${target.dex}`} className="shrink-0 text-xs font-semibold text-sky hover:underline">{t.counters_dex_link} ›</Link>
+      <div className="card space-y-2.5 p-3">
+        <div className="flex items-center gap-3">
+          <FormSprite idx={idx} p={target} size={56} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <p className="min-w-0 flex-1 truncate font-bold">{local(target.name, lang)}</p>
+              <Link to={`/dex/${target.dex}`} className="shrink-0 text-xs font-semibold text-sky hover:underline">{t.counters_dex_link} ›</Link>
+            </div>
+            <div className="mt-0.5 flex flex-wrap gap-1">{target.types.map((ty) => <TypeBadge key={ty} type={ty} small />)}</div>
+            <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-ink-2">
+              {t.counters_weak}
+              {weak.map((w) => (
+                <span key={w.type} className="inline-flex items-center gap-0.5"><TypeBadge type={w.type} small />{w.times > 2 && <span className="font-bold">×2</span>}</span>
+              ))}
+            </p>
           </div>
-          <div className="mt-0.5 flex flex-wrap gap-1">{target.types.map((ty) => <TypeBadge key={ty} type={ty} small />)}</div>
-          <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-ink-2">
-            {t.counters_weak}
-            {weak.map((w) => (
-              <span key={w.type} className="inline-flex items-center gap-0.5"><TypeBadge type={w.type} small />{w.times > 2 && <span className="font-bold">×2</span>}</span>
+        </div>
+        <div className="border-t border-line pt-2.5">
+          <div className="mb-2 flex flex-wrap gap-1">
+            {COUNTER_TIERS.map((k) => (
+              <Chip key={k} active={tier === k} onClick={() => setTier(k)} className="min-h-7 px-2 text-[11px]">
+                {t.raid_diff_tier[k] ?? k}
+              </Chip>
             ))}
-          </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="tnum flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-ink-2">
+              <span>
+                <span className="text-ink-3">{t.raid_cp_label} :</span> {summary.cpMin20}–<strong className="font-bold text-ink">{summary.cp20}</strong> <span className="text-[10px] text-ink-3">({t.game_hundo})</span>
+              </span>
+              <span title={t.boosted}>
+                🌤️ {summary.cpMin25}–<strong className="font-bold text-ink">{summary.cp25}</strong>
+              </span>
+            </div>
+            <Badge tone={summary.recommendedPlayers <= 2 ? 'grass' : 'datamined'}>
+              👥 {playersLabel}
+            </Badge>
+          </div>
+          <p className="mt-1 text-[11px] text-ink-3">{t.raid_players_hint}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -571,6 +627,7 @@ export function CostsTool() {
   const [from, setFrom] = useState(20);
   const [to, setTo] = useState(40);
   const [kind, setKind] = useState<PowerUpKind>('normal');
+  const [eternatus, setEternatus] = useState(false);
   if (typeof data === 'string') return <Loading state={data} />;
   const { idx, tools } = data;
   const pvp = idx.ds.pvp;
@@ -579,15 +636,39 @@ export function CostsTool() {
   const levels = pvp ? Array.from({ length: (pvp.maxLevel - 1) * 2 + 1 }, (_, i) => 1 + i / 2) : [];
   const lo = Math.min(from, to);
   const hi = Math.max(from, to);
-  const cost = pvp ? powerUpCost(pvp, lo, hi, kind) : null;
-  const presets: [number, number][] = [
-    [15, 40],
-    [20, 40],
-    [20, 50],
-    [25, 40],
-    [25, 50],
-    [40, 50],
-  ];
+  const effectiveKind: PowerUpKind = eternatus ? 'normal' : kind;
+  const cost = pvp ? powerUpCost(pvp, lo, hi, effectiveKind, eternatus ? ETERNATUS_DEX : undefined) : null;
+  const presets: [number, number][] = eternatus
+    ? [
+        [15, 40],
+        [15, 50],
+        [20, 40],
+        [20, 50],
+        [40, 50],
+      ]
+    : [
+        [8, 40],
+        [15, 40],
+        [20, 40],
+        [20, 50],
+        [25, 40],
+        [25, 50],
+        [40, 50],
+      ];
+
+  const selectEternatus = () => {
+    setEternatus((prev) => {
+      const next = !prev;
+      if (next) {
+        setKind('normal');
+        if (from === 20 && to === 40) {
+          setFrom(15);
+          setTo(50);
+        }
+      }
+      return next;
+    });
+  };
 
   return (
     <div className="space-y-5">
@@ -635,19 +716,25 @@ export function CostsTool() {
         </div>
         <div className="flex flex-wrap gap-1.5">
           {(['normal', 'shadow', 'purified', 'lucky', 'luckyPurified'] as const).map((k) => (
-            <Chip key={k} active={kind === k} onClick={() => setKind(k)} className="min-h-8 px-2.5 text-xs">
+            <Chip key={k} active={!eternatus && kind === k} onClick={() => { setEternatus(false); setKind(k); }} className="min-h-8 px-2.5 text-xs">
               {t.costs_kind[k]}
             </Chip>
           ))}
+          <Chip active={eternatus} onClick={selectEternatus} className="min-h-8 px-2.5 text-xs">
+            🐉 {t.costs_eternatus}
+          </Chip>
         </div>
         {cost && (
-          <dl className="card grid grid-cols-3 gap-2 p-3 text-center">
+          <dl className={`card grid grid-cols-3 gap-2 p-3 text-center ${eternatus ? 'ring-1 ring-fuchsia-500/45' : ''}`}>
             <div><dt className="text-xs text-ink-3">{t.costs_stardust}</dt><dd className="tnum font-bold">{fmt(cost.stardust)}</dd></div>
             <div><dt className="text-xs text-ink-3">{t.costs_candy}</dt><dd className="tnum font-bold">{fmt(cost.candy)}</dd></div>
             <div><dt className="text-xs text-ink-3">{t.costs_xl}</dt><dd className="tnum font-bold">{fmt(cost.xlCandy)}</dd></div>
           </dl>
         )}
-        {kind !== 'normal' && (
+        {eternatus && (
+          <p className="text-xs text-ink-3">{t.costs_eternatus_note}</p>
+        )}
+        {!eternatus && kind !== 'normal' && (
           <p className="text-xs text-ink-3">
             {t.costs_rounding_note}
             {(kind === 'purified' || kind === 'luckyPurified') && from < 25 ? ` ${t.costs_purified_note}` : ''}
@@ -820,6 +907,34 @@ const evoGroup = (e: Evo): EvoGroup | null =>
 /** Its groups: the usual one, and Eevee's nickname trick besides. */
 const evoGroups = (e: Evo): EvoGroup[] => [evoGroup(e), e.nickname ? ('nickname' as const) : null].filter((g): g is EvoGroup => !!g);
 
+/** French fallbacks for evolution items missing or placeholder ("Pièce ??????") in older game text dumps. */
+const EVO_ITEM_FR: Record<string, string> = {
+  ITEM_OTHER_EVOLUTION_STONE_A: 'Pièces de Mordudor',
+  'Gimmighoul Coins': 'Pièces de Mordudor',
+  ITEM_BEANS: 'Cellule de Zygarde',
+  'Zygarde Cell': 'Cellule de Zygarde',
+  ITEM_OTHER_EVOLUTION_STONE_MAPLE_A: 'Pomme Sucrée',
+  'Sweet Apple': 'Pomme Sucrée',
+  ITEM_OTHER_EVOLUTION_STONE_MAPLE_B: 'Pomme Acidulée',
+  'Tart Apple': 'Pomme Acidulée',
+  ITEM_OTHER_EVOLUTION_STONE_MAPLE_C: 'Pomme Nectar',
+  'Syrupy Apple': 'Pomme Nectar',
+};
+
+function evoItemLabel(tools: ToolsData, id: string, lang: string, count?: number): string {
+  const entry = tools.items[id];
+  const raw = lang === 'fr'
+    ? (EVO_ITEM_FR[id] ?? (entry?.fr && entry.fr !== entry.en && !/\?\?/.test(entry.fr) ? entry.fr : EVO_ITEM_FR[entry?.en ?? ''] ?? entry?.fr ?? entry?.en ?? id))
+    : (entry?.en ?? id);
+  if (lang === 'fr' && count && count > 1) {
+    if (raw === 'Cellule de Zygarde') return 'Cellules de Zygarde';
+    if (raw === 'Pomme Sucrée') return 'Pommes Sucrées';
+    if (raw === 'Pomme Acidulée') return 'Pommes Acidulées';
+    if (raw === 'Pomme Nectar') return 'Pommes Nectar';
+  }
+  return raw;
+}
+
 /** What it takes, in words: "pendant la pleine lune · 100 bonbons". */
 function useEvoNotes() {
   const t = useT();
@@ -833,8 +948,8 @@ function useEvoNotes() {
       e.upsideDown && t.evo_upside,
       e.questText && local(e.questText, lang),
       e.buddyKm && !e.questText && t.costs_buddy_km(e.buddyKm),
-      e.item && `${e.itemCount ? `${e.itemCount} × ` : ''}${local(tools.items[e.item], lang, e.item)}`,
-      e.lure && local(tools.items[e.lure], lang, e.lure),
+      e.item && `${e.itemCount ? `${e.itemCount} × ` : ''}${evoItemLabel(tools, e.item, lang, e.itemCount)}`,
+      e.lure && evoItemLabel(tools, e.lure, lang),
       e.tradeFree && t.costs_trade_free,
       e.gender && (e.gender === 'm' ? t.evo_male : t.evo_female),
       e.byStat && t.evo_by_stat[e.byStat],
@@ -844,22 +959,47 @@ function useEvoNotes() {
     ].filter(Boolean).join(' · ');
 }
 
-function EvoRow({ idx, from, to, notes }: { idx: DatasetIndex; from: ToolPokemon; to: ToolPokemon; notes: string }) {
+function evoPokemonName(idx: DatasetIndex, p: ToolPokemon, lang: string): string {
+  // Prefer the Pokédex's localized form label when available (fixes older tools.json caches with English "(Plant)"/"(Sandy)"/"(Trash)").
+  const sp = idx.speciesByDex.get(p.dex);
+  const direct = idx.variantByKey.get(p.key);
+  let v = direct;
+  if (!v) {
+    const fm = /^\d+\.f([A-Z0-9_]+)$/.exec(p.key);
+    if (fm) {
+      const suffix = `_${fm[1]}`;
+      v = idx.variantsByDex.get(p.dex)?.find((x) => x.form === fm[1] || x.form?.endsWith(suffix));
+    }
+  }
+  if (sp && v?.label) {
+    const base = lang === 'fr' ? (sp.name.fr ?? sp.name.en) : sp.name.en;
+    const lbl = lang === 'fr' ? (v.label.fr ?? v.label.en) : v.label.en;
+    if (lbl && !lbl.startsWith(`${base} `) && !lbl.endsWith(` ${base}`)) return `${base} (${lbl})`;
+    if (lbl) return lbl;
+  }
+  return local(p.name, lang);
+}
+
+function EvoRow({ idx, from, to, notes, gender }: { idx: DatasetIndex; from: ToolPokemon; to: ToolPokemon; notes: string; gender?: 'm' | 'f' }) {
   const { lang } = useLang();
   return (
     <li className="flex items-center gap-2">
-      <Link to={`/dex/${from.dex}`} className="shrink-0"><FormSprite idx={idx} p={from} size={40} /></Link>
+      <Link to={`/dex/${from.dex}`} className="shrink-0"><FormSprite idx={idx} p={from} size={40} gender={gender} /></Link>
       <span className="text-ink-3" aria-hidden="true">→</span>
       <Link to={`/dex/${to.dex}`} className="shrink-0"><FormSprite idx={idx} p={to} size={40} /></Link>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold">{local(from.name, lang)} → {local(to.name, lang)}</p>
+        <p className="truncate text-sm font-semibold">{evoPokemonName(idx, from, lang)} → {evoPokemonName(idx, to, lang)}</p>
         <p className="text-xs text-ink-2">{notes}</p>
       </div>
     </li>
   );
 }
 
-/** Every evolution of released Pokémon, one per (species, form it becomes): Burmy's cloaks all evolve the same way. */
+/**
+ * Every evolution of released Pokémon, preserving distinct 1-to-1 form pairs (Burmy cloaks -> Wormadam cloaks,
+ * Deerling seasons -> Sawsbuck seasons, Flabébé colors…) while collapsing forms that converge on the exact same
+ * target (e.g. all 3 Burmy cloaks -> Mothim).
+ */
 function evolutionLinks(tools: ToolsData) {
   const byKey = new Map(tools.pokemon.map((p) => [p.key, p]));
   const out: { from: ToolPokemon; to: ToolPokemon; e: Evo }[] = [];
@@ -868,8 +1008,11 @@ function evolutionLinks(tools: ToolsData) {
     if (!p.released || p.mega) continue;
     for (const e of p.evolutions ?? []) {
       const to = byKey.get(e.to);
-      if (!to || seen.has(`${p.dex}>${e.to}`)) continue;
-      seen.add(`${p.dex}>${e.to}`);
+      if (!to) continue;
+      // Distinct form targets keep their exact source form; convergent targets (e.g. all Burmy cloaks -> Mothim) show once.
+      const dedupKey = `${p.dex}>${e.to}`;
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
       out.push({ from: p, to, e });
     }
   }
@@ -926,7 +1069,7 @@ export function EvolutionsTool() {
                   </div>
                 )}
                 <ul className="space-y-2">
-                  {groups.get(g)!.map(({ from, to, e }) => <EvoRow key={`${from.key}>${to.key}`} idx={idx} from={from} to={to} notes={notesOf(tools, e)} />)}
+                  {groups.get(g)!.map(({ from, to, e }) => <EvoRow key={`${from.key}>${to.key}`} idx={idx} from={from} to={to} notes={notesOf(tools, e)} gender={e.gender} />)}
                 </ul>
               </div>
             )}
@@ -937,9 +1080,11 @@ export function EvolutionsTool() {
   );
 }
 
+const EVO_COLLAPSE_AFTER = 4;
+
 /**
  * On a Pokémon's page: how it evolves and how it is evolved into, with what it takes (candy, and any particular
- * condition). Nothing for a Pokémon outside any evolution.
+ * condition). Collapses smoothly behind a toggle when a species has more than 4 form evolutions (e.g. Flabébé, Vivillon).
  */
 export function EvolutionCard({ dex }: { dex: number }) {
   const t = useT();
@@ -947,15 +1092,27 @@ export function EvolutionCard({ dex }: { dex: number }) {
   const tools = useTools();
   const dataset = useDataset();
   const notesOf = useEvoNotes();
+  const [expanded, setExpanded] = useState(false);
   const links = useMemo(() => (tools.data ? evolutionLinks(tools.data).filter((l) => l.from.dex === dex || l.to.dex === dex) : []), [tools.data, dex]);
   if (!tools.data || !dataset.data || !links.length) return null;
   const moon = links.some((l) => l.e.fullMoon) ? nextFullMoons(new Date(), 1)[0] : null;
+  const collapsible = links.length > EVO_COLLAPSE_AFTER;
+  const visible = collapsible && !expanded ? links.slice(0, EVO_COLLAPSE_AFTER) : links;
   return (
     <section aria-label={t.evo_card} className="card mb-4 p-3">
       <h2 className="mb-2 text-sm font-bold">{t.evo_card}</h2>
       <ul className="space-y-2">
-        {links.map(({ from, to, e }) => <EvoRow key={`${from.key}>${to.key}`} idx={dataset.data!} from={from} to={to} notes={notesOf(tools.data!, e)} />)}
+        {visible.map(({ from, to, e }) => <EvoRow key={`${from.key}>${to.key}`} idx={dataset.data!} from={from} to={to} notes={notesOf(tools.data!, e)} gender={e.gender} />)}
       </ul>
+      {collapsible && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-2.5 text-xs font-semibold text-sky hover:underline"
+        >
+          {expanded ? t.show_less : t.evo_show_all_forms(links.length - EVO_COLLAPSE_AFTER)}
+        </button>
+      )}
       {moon && <p className="mt-2 text-xs text-ink-2">🌕 {t.evo_next_moon(moon.toLocaleString(lang, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}</p>}
     </section>
   );

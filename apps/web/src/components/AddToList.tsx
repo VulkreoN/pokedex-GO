@@ -1,6 +1,6 @@
 import { errorMessage } from '../lib/errors.js';
 import { useEffect, useMemo, useState } from 'react';
-import { ENTRY_TAGS, neutralKey, type EntryGender, type EntryTag, type Variant } from '@mydexpogo/shared';
+import { canonicalEntryTag, hasEntryTag, neutralKey, parseEntryTags, serializeEntryTags, type EntryGender, type EntryTag, type Variant } from '@mydexpogo/shared';
 import { Link } from 'react-router';
 import { useAddPrefs } from '../lib/addPrefs.js';
 import { entryGenders, entryVariant, genderSymbol, normalize, type DatasetIndex } from '../lib/dataset.js';
@@ -8,6 +8,7 @@ import { feedback } from '../lib/feedback.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useCreateList, useLists, useMembership, useUpsertEntries } from '../lib/lists.js';
 import { Sparkle, Sprite } from './Sprite.js';
+import { TagPicker } from './TagPicker.js';
 import { useToast } from './toast.js';
 import { Badge, Button, Chip, Sheet, TextField } from './ui.js';
 
@@ -131,8 +132,8 @@ export function AddToListSheet({
   const [listFilter, setListFilter] = useState('');
   const [newName, setNewName] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  /** Traits are multi-select: picking "lucky" and "none" adds both a plain and a lucky entry per version. */
-  const [tags, setTags] = useState<Set<EntryTag>>(new Set(['']));
+  /** Combinable traits & custom tags stored as one canonical "+"-joined EntryTag (e.g. "hundo+lucky"). */
+  const [tag, setTag] = useState<EntryTag>('');
   /** Specific backgrounds picked under the "special background" trait; empty = any background. */
   const [bgs, setBgs] = useState<Set<string>>(new Set());
   const options = group ? optionsOf(idx, group) : [];
@@ -145,7 +146,7 @@ export function AddToListSheet({
     const opts = optionsOf(idx, group);
     const look = opts.filter((o) => o.shiny === initialShiny);
     setPicked(new Set((look.length ? look : opts.filter((o) => !o.shiny)).map((o) => o.id)));
-    setTags(new Set([defaultTag !== undefined ? defaultTag : prefs.tag]));
+    setTag(canonicalEntryTag(defaultTag !== undefined ? defaultTag : prefs.tag));
     setBgs(new Set());
     setListFilter('');
     if (targetListId) {
@@ -168,18 +169,19 @@ export function AddToListSheet({
     });
   }, [group, targetListId, lists.data]);
 
-  /** Effective tags: "background" expands to one tag per picked specific background. */
-  const effectiveTags = (): EntryTag[] =>
-    [...tags].flatMap((tg) => (tg === 'background' && bgs.size ? [...bgs].map((id) => `bg:${id}` as EntryTag) : [tg]));
-
-  const toggleTag = (tg: EntryTag) =>
-    setTags((prev) => {
-      if (tg === '') return new Set(['']);
-      const n = new Set(prev);
-      n.delete('');
-      n.has(tg) ? n.delete(tg) : n.add(tg);
-      return n.size ? n : new Set(['']);
-    });
+  /**
+   * Effective tags: combined traits stay on ONE Pokémon (e.g. "hundo+lucky").
+   * When specific special backgrounds are chosen alongside other tags, each background gets the other tags too ("bg:paris+hundo+lucky").
+   */
+  const effectiveTags = (): EntryTag[] => {
+    const tokens = parseEntryTags(tag);
+    const wantsBg = hasEntryTag(tag, 'background');
+    if (wantsBg && bgs.size > 0) {
+      const others = tokens.filter((tk) => tk !== 'background' && !tk.startsWith('bg:'));
+      return [...bgs].map((id) => serializeEntryTags([...others, `bg:${id}`]));
+    }
+    return [serializeEntryTags(tokens)];
+  };
   const presets: { label: string; ids: string[] }[] = options.length > 1
     ? [
         { label: twoGenders ? `${t.normal} ♂♀` : t.normal, ids: options.filter((o) => !o.shiny).map((o) => o.id) },
@@ -317,17 +319,11 @@ export function AddToListSheet({
           {/* 2. Initial status: Missing vs Already caught */}
           <InitialStatusField done={prefs.done} onChange={(done) => setPrefs({ done })} />
 
-          {/* 3. Trait + optional specific backgrounds */}
+          {/* 3. Combinable traits + custom tags + optional specific backgrounds */}
           <div>
             <p className="mb-1.5 text-xs font-medium text-ink-3">{t.trait}</p>
-            <div className="flex flex-wrap gap-1.5">
-              {ENTRY_TAGS.map((tg) => (
-                <Chip key={tg} active={tags.has(tg)} onClick={() => toggleTag(tg)} className="min-h-8 px-2.5 text-xs">
-                  {t[`tag_${tg}`]}
-                </Chip>
-              ))}
-            </div>
-            {tags.has('background') && availableBgs.length > 0 && (
+            <TagPicker value={tag} onChange={setTag} showHint />
+            {hasEntryTag(tag, 'background') && availableBgs.length > 0 && (
               <>
                 <p className="mb-1.5 mt-2.5 text-xs font-medium text-ink-3">{t.which_backgrounds}</p>
                 <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">

@@ -1,4 +1,4 @@
-import type { ListEntry } from '@mydexpogo/shared';
+import { hasEntryTag, type ListEntry } from '@mydexpogo/shared';
 
 export type ExportThemeId = 'classic' | 'shiny' | 'lucky' | 'shadow' | 'male' | 'female' | 'night' | 'minimal';
 export type ExportThemeChoice = 'auto' | ExportThemeId;
@@ -269,8 +269,8 @@ export function suggestExportTheme(entries: ListEntry[], onlyMissing = true): Ex
   const active = onlyMissing ? entries.filter((e) => !e.done) : entries;
   const pool = active.length ? active : entries;
   if (!pool.length) return 'classic';
-  const lucky = pool.filter((e) => e.tag === 'lucky').length;
-  const shadow = pool.filter((e) => e.tag === 'shadow').length;
+  const lucky = pool.filter((e) => hasEntryTag(e.tag, 'lucky')).length;
+  const shadow = pool.filter((e) => hasEntryTag(e.tag, 'shadow')).length;
   const shiny = pool.filter((e) => e.shiny).length;
   const half = pool.length / 2;
   if (lucky >= half) return 'lucky';

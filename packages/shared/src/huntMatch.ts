@@ -19,7 +19,7 @@
  */
 import { neutralKey } from './keys.js';
 import { regionOfForm } from './search.js';
-import type { Dataset, Species, Variant } from './types.js';
+import { parseEntryTags, type Dataset, type Species, type Variant } from './types.js';
 
 export type HuntSource = 'wild' | 'egg' | 'research' | 'raid' | 'megaRaid' | 'shadowRaid' | 'rocket' | 'max' | 'gmax';
 
@@ -444,12 +444,17 @@ export function candidateTargetKeys(index: HuntIndex | null, lives: Pick<LiveMon
 
 /** True when a collection entry's tag can be obtained from the given live source. */
 export function sourceMatchesTag(source: HuntSource, tag: string, isMegaKey = false): boolean {
-  if (source === 'rocket' || source === 'shadowRaid') return !isMegaKey && (tag === '' || tag === 'shadow' || tag === 'purified');
-  if (source === 'gmax') return tag === '' || tag === 'dynamax';
-  if (source === 'max') return !isMegaKey && (tag === '' || tag === 'dynamax');
-  if (source === 'megaRaid') return tag === '';
-  // wild, egg, research, raid: plain catches only (never shadow, purified, lucky, dynamax, background, xxl/xxs)
-  return !isMegaKey && tag === '';
+  const tokens = parseEntryTags(tag);
+  const hasShadowOrPurified = tokens.includes('shadow') || tokens.includes('purified');
+  const hasDynamax = tokens.includes('dynamax');
+  const hasUnmatchable = tokens.some((t) => t !== 'shadow' && t !== 'purified' && t !== 'dynamax');
+  if (hasUnmatchable) return false;
+  if (source === 'rocket' || source === 'shadowRaid') return !isMegaKey && !hasDynamax && (tokens.length === 0 || hasShadowOrPurified);
+  if (source === 'gmax') return !hasShadowOrPurified && (tokens.length === 0 || hasDynamax);
+  if (source === 'max') return !isMegaKey && !hasShadowOrPurified && (tokens.length === 0 || hasDynamax);
+  if (source === 'megaRaid') return tokens.length === 0;
+  // wild, egg, research, raid: plain catches only (never shadow, purified, lucky, dynamax, background, xxl/xxs, iv, custom)
+  return !isMegaKey && tokens.length === 0;
 }
 
 function canLiveBeShiny(index: HuntIndex | null, live: LiveMonRef): boolean {
@@ -511,11 +516,16 @@ type SourceBucket = 'plain' | 'shadowRaid' | 'rocket' | 'max' | 'gmax' | 'mega';
 const ALL_PLAIN_BUCKETS: SourceBucket[] = ['plain', 'max', 'rocket', 'shadowRaid'];
 
 function bucketsForEntry(entry: HuntEntry, isMegaTarget: boolean, isGmaxTarget: boolean): SourceBucket[] {
-  if (isGmaxTarget) return entry.tag === '' || entry.tag === 'dynamax' ? ['gmax'] : [];
-  if (isMegaTarget) return entry.tag === '' ? ['mega'] : [];
-  if (entry.tag === '') return ALL_PLAIN_BUCKETS;
-  if (entry.tag === 'dynamax') return ['max'];
-  if (entry.tag === 'shadow' || entry.tag === 'purified') return ['shadowRaid', 'rocket'];
+  const tokens = parseEntryTags(entry.tag);
+  const hasShadowOrPurified = tokens.includes('shadow') || tokens.includes('purified');
+  const hasDynamax = tokens.includes('dynamax');
+  const hasUnmatchable = tokens.some((t) => t !== 'shadow' && t !== 'purified' && t !== 'dynamax');
+  if (hasUnmatchable) return [];
+  if (isGmaxTarget) return !hasShadowOrPurified && (tokens.length === 0 || hasDynamax) ? ['gmax'] : [];
+  if (isMegaTarget) return tokens.length === 0 ? ['mega'] : [];
+  if (tokens.length === 0) return ALL_PLAIN_BUCKETS;
+  if (hasDynamax && !hasShadowOrPurified) return ['max'];
+  if (hasShadowOrPurified && !hasDynamax) return ['shadowRaid', 'rocket'];
   return [];
 }
 

@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator';
 import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { isEntryTag, isValidVariantKey, neutralKey, type EntryGender, type EntryTag, type ListDetail, type ListOffer, type ListSummary } from '@mydexpogo/shared';
+import { canonicalEntryTag, isEntryTag, isValidVariantKey, neutralKey, type EntryGender, type EntryTag, type ListDetail, type ListOffer, type ListSummary } from '@mydexpogo/shared';
 import { z } from 'zod';
 import { requireAuth, userFromRequest, type AuthEnv, type AuthUser } from '../auth.js';
 import { db, schema } from '../db/index.js';
@@ -306,8 +306,12 @@ export const listRoutes = new Hono<AuthEnv>()
       if (e instanceof GenderError) return c.json({ error: e.code, variantKey: e.variantKey }, 400);
       throw e;
     }
-    // One row per target: the last occurrence wins (an upsert cannot touch the same row twice).
-    entries = [...new Map(entries.map((e) => [entryId(e), e])).values()];
+    // One row per target: canonicalize combined tags ("lucky+hundo" -> "hundo+lucky") and keep the last occurrence.
+    entries = [...new Map(entries.map((e) => {
+      const tag = canonicalEntryTag(e.tag as string);
+      const norm = { ...e, tag };
+      return [entryId(norm), norm];
+    })).values()];
     const before = new Map((await db.select().from(schema.listEntries).where(eq(schema.listEntries.listId, list.id))).map((e) => [entryId(e), { done: e.done, note: e.note }]));
     if (insertOnly) {
       entries = entries.filter((e) => !before.has(entryId(e)));
@@ -396,6 +400,142 @@ export const listRoutes = new Hono<AuthEnv>()
     void broadcastList(list);
     return c.json({ list: await listDetail(list.id, true, me.id) });
   })
+  /** Retags one or many existing entries in place (merging cleanly when the destination tag already exists). */
+  .patch(
+    '/:id/entries/tag',
+    zValidator(
+      'json',
+      z.object({
+        entries: z
+          .array(
+            z.object({
+              variantKey: z.string().refine(isValidVariantKey),
+              shiny: z.boolean(),
+              tag: z.string().refine(isEntryTag, 'invalid tag').default(''),
+              gender: gender.optional(),
+            }),
+          )
+          .min(1)
+          .max(3000),
+        newTag: z.string().refine(isEntryTag, 'invalid tag'),
+      }),
+    ),
+    async (c) => {
+      const me = c.get('user');
+      const list = await getList(c.req.param('id'));
+      if (!list || list.ownerId !== me.id) return c.json({ error: 'not_found' }, 404);
+      const { entries, newTag: rawNewTag } = c.req.valid('json');
+      const newTag = canonicalEntryTag(rawNewTag);
+      const now = new Date();
+      let changed = 0;
+
+      await db.transaction(async (tx) => {
+        for (const e of entries) {
+          const vKey = neutralKey(e.variantKey);
+          const rows = await tx
+            .select()
+            .from(schema.listEntries)
+            .where(
+              and(
+                eq(schema.listEntries.listId, list.id),
+                eq(schema.listEntries.variantKey, vKey),
+                eq(schema.listEntries.shiny, e.shiny),
+                eq(schema.listEntries.tag, e.tag),
+                e.gender !== undefined ? eq(schema.listEntries.gender, e.gender) : sql`true`,
+              ),
+            );
+          for (const row of rows) {
+            if (row.tag === newTag) continue;
+            const [existing] = await tx
+              .select()
+              .from(schema.listEntries)
+              .where(
+                and(
+                  eq(schema.listEntries.listId, list.id),
+                  eq(schema.listEntries.variantKey, row.variantKey),
+                  eq(schema.listEntries.gender, row.gender),
+                  eq(schema.listEntries.shiny, row.shiny),
+                  eq(schema.listEntries.tag, newTag),
+                ),
+              )
+              .limit(1);
+
+            const oldWhere = and(
+              eq(schema.listEntries.listId, list.id),
+              eq(schema.listEntries.variantKey, row.variantKey),
+              eq(schema.listEntries.gender, row.gender),
+              eq(schema.listEntries.shiny, row.shiny),
+              eq(schema.listEntries.tag, row.tag),
+            );
+            const oldOffers = await tx
+              .select()
+              .from(schema.listOffers)
+              .where(
+                and(
+                  eq(schema.listOffers.listId, list.id),
+                  eq(schema.listOffers.variantKey, row.variantKey),
+                  eq(schema.listOffers.gender, row.gender),
+                  eq(schema.listOffers.shiny, row.shiny),
+                  eq(schema.listOffers.tag, row.tag),
+                ),
+              );
+
+            if (existing) {
+              await tx
+                .update(schema.listEntries)
+                .set({
+                  done: existing.done || row.done,
+                  note: existing.note ?? row.note,
+                  updatedAt: now,
+                })
+                .where(
+                  and(
+                    eq(schema.listEntries.listId, list.id),
+                    eq(schema.listEntries.variantKey, row.variantKey),
+                    eq(schema.listEntries.gender, row.gender),
+                    eq(schema.listEntries.shiny, row.shiny),
+                    eq(schema.listEntries.tag, newTag),
+                  ),
+                );
+              await tx.delete(schema.listEntries).where(oldWhere);
+            } else {
+              await tx
+                .update(schema.listEntries)
+                .set({ tag: newTag, updatedAt: now })
+                .where(oldWhere);
+            }
+            if (oldOffers.length) {
+              for (const o of oldOffers) {
+                await tx
+                  .insert(schema.listOffers)
+                  .values({ listId: o.listId, variantKey: o.variantKey, gender: o.gender, shiny: o.shiny, tag: newTag, userId: o.userId })
+                  .onConflictDoNothing();
+                await tx
+                  .delete(schema.listOffers)
+                  .where(
+                    and(
+                      eq(schema.listOffers.listId, o.listId),
+                      eq(schema.listOffers.variantKey, o.variantKey),
+                      eq(schema.listOffers.gender, o.gender),
+                      eq(schema.listOffers.shiny, o.shiny),
+                      eq(schema.listOffers.tag, o.tag),
+                      eq(schema.listOffers.userId, o.userId),
+                    ),
+                  );
+              }
+            }
+            changed++;
+          }
+        }
+        if (changed > 0) {
+          await tx.update(schema.lists).set({ updatedAt: now }).where(eq(schema.lists.id, list.id));
+        }
+      });
+
+      if (changed > 0) void broadcastList(list);
+      return c.json({ list: await listDetail(list.id, true, me.id) });
+    },
+  )
   /** A friend says they have (or no longer have) one of the entries. */
   .post(
     '/:id/offers',

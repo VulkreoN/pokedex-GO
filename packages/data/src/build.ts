@@ -27,7 +27,7 @@ import {
 import { ASSET_BASE, BACKGROUND_IMAGE_BASE, MEGA_BASE, POKEAPI_ARTWORK, POKEAPI_HOME, SOURCES, existingUrls, fetchJson, fetchPictureList, type FetchOptions } from './sources.js';
 import { gameFormLabel, humanizeToken, localizeHumanized, looksLikeCostume } from './labels.js';
 import { updateEventArchive } from './events.js';
-import { extractTools } from './tools.js';
+import { extractTools, UNRELEASED_SHADOW_FORMS } from './tools.js';
 import { extractPvp } from './pvp.js';
 
 export interface BuildOptions {
@@ -83,6 +83,7 @@ interface GmTemplate {
       evolutionBranch?: { evolution?: string; temporaryEvolution?: string }[];
       /** "_NOEVOLVE" costumes this species may evolve with all the same. */
       allowNoevolveEvolution?: string[];
+      shadow?: { purificationStardustNeeded?: number };
     };
     formSettings?: { pokemon: string; forms?: { form: string; isCostume?: boolean }[] };
   };
@@ -120,13 +121,13 @@ function textsToMap(t: Texts): Map<string, string> {
   return m;
 }
 
-function kindOf(form: string | null, costume: string | null, isGmCostume: boolean): VariantKind {
+function kindOf(form: string | null, costume: string | null, isGmCostume: boolean, dex?: number): VariantKind {
   if (costume) return 'costume';
   if (!form) return 'base';
   if (/^(MEGA(?:_[A-Z0-9_]+)?|PRIMAL)$/.test(form)) return 'mega';
   if (/^(GIGANTAMAX|ETERNAMAX)$/.test(form)) return 'gmax';
   if (/^(ALOLA|GALAR|HISUI|PALDEA)/.test(form)) return 'regional';
-  if (isGmCostume || looksLikeCostume(form)) return 'costume';
+  if (isGmCostume || looksLikeCostume(form, dex)) return 'costume';
   return 'form';
 }
 
@@ -178,6 +179,9 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
   /** What a species or one of its forms can do: evolve, Mega Evolve. `${dex}` for the species, `${dex}:${token}` for a form. */
   const abilities = new Map<string, { evolves: boolean; megas: boolean }>();
   const noevolveAllowed = new Map<number, Set<string>>();
+  /** Keys (`${dex}` or `${dex}.f${token}`) that carry a `shadow` block in Game Master (excluding unreleased shadow form copies). */
+  const shadowKeys = new Set<string>();
+  const shadowSpecies = new Set<number>();
   for (const t of gm) {
     const m = /^V(\d{4})_POKEMON_(.+)$/.exec(t.templateId);
     const ps = t.data.pokemonSettings;
@@ -185,6 +189,16 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     const dex = Number(m[1]);
     const types = [typeOf(ps.type), typeOf(ps.type2)].filter((x): x is PokemonType => !!x);
     const can = { evolves: (ps.evolutionBranch ?? []).some((b) => b.evolution), megas: (ps.evolutionBranch ?? []).some((b) => b.temporaryEvolution) || !!ps.tempEvoOverrides?.length };
+    if (ps.shadow) {
+      const stripped = ps.form ? (ps.form.startsWith(`${ps.pokemonId}_`) ? ps.form.slice(ps.pokemonId.length + 1) : ps.form) : null;
+      const cleanToken = stripped && stripped !== 'NORMAL' ? stripped : null;
+      const sKey = makeVariantKey({ dex, form: cleanToken, costume: null, gender: null });
+      if (!UNRELEASED_SHADOW_FORMS.has(sKey)) {
+        shadowKeys.add(sKey);
+        if (ps.form && ps.form !== `${ps.pokemonId}_NORMAL`) shadowKeys.add(`${dex}.f${ps.form}`);
+        shadowSpecies.add(dex);
+      }
+    }
     if (!ps.form) {
       abilities.set(`${dex}`, can);
       if (ps.allowNoevolveEvolution?.length) noevolveAllowed.set(dex, new Set(ps.allowNoevolveEvolution));
@@ -336,7 +350,7 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
   const push = (sp: Species & { gmForms: Map<string, boolean>; tempEvos: Set<string> }, g: AssetGroup | null, form: string | null, costume: string | null, gender: 'm' | 'f' | null) => {
     const key = makeVariantKey({ dex: sp.dex, form, costume, gender });
     const gmCostume = form ? sp.gmForms.get(form) : undefined;
-    const kind = kindOf(form, costume, gmCostume === true);
+    const kind = kindOf(form, costume, gmCostume === true, sp.dex);
     let inGameMaster: boolean;
     if (kind === 'mega') inGameMaster = sp.tempEvos.has(form!) || (form === 'MEGA' && sp.tempEvos.size > 0);
     else if (kind === 'gmax') inGameMaster = true; // not modelled as forms in the game master
@@ -602,13 +616,30 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
 
   const species: Species[] = [...speciesByDex.values()]
     .sort((a, b) => a.dex - b.dex)
-    .map(({ gmForms: _f, tempEvos: _t, ...s }) => s);
+    .map(({ gmForms: _f, tempEvos: _t, ...s }) => (shadowSpecies.has(s.dex) && s.released ? { ...s, shadow: true } : s));
+
+  for (const v of variants) {
+    if (v.kind === 'mega' || v.kind === 'gmax' || v.kind === 'costume' || v.datamined) continue;
+    const nk = neutralKey(v.key);
+    if (shadowKeys.has(nk) || (v.kind === 'form' && !UNRELEASED_SHADOW_FORMS.has(nk) && shadowKeys.has(String(v.dex)))) {
+      v.shadow = true;
+    }
+  }
 
   const speciesFull = new Map(species.map((s) => [s.dex, s]));
+  const variantByKey = new Map(variants.map((v) => [v.key, v]));
+  const resolveForm = (dex: number, pokemonId: string, form: string): string | null => {
+    if (pokemonId.startsWith('NIDORAN_') && form === 'NIDORAN_NORMAL') return null;
+    const stripped = form.startsWith(`${pokemonId}_`) ? form.slice(pokemonId.length + 1) : form;
+    if (stripped === 'NORMAL') return null;
+    if (variantByKey.has(`${dex}.f${form}`)) return form;
+    return stripped;
+  };
   const pvp = extractPvp(gm as Parameters<typeof extractPvp>[0], {
-    isCostume: (dex, token) => speciesByDex.get(dex)?.gmForms.get(token) === true || looksLikeCostume(token),
+    isCostume: (dex, token) => speciesByDex.get(dex)?.gmForms.get(token) === true || looksLikeCostume(token, dex),
     released: (dex) => speciesFull.get(dex)?.released === true,
     dexOf: (id) => speciesById.get(id)?.dex,
+    resolveForm,
     name: (dex, token) => {
       const sp = speciesFull.get(dex)!;
       const label = token ? labelFor(sp, token, null) : null;
@@ -626,11 +657,10 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
   }
 
   // The Tools tab: same forms as the PvP data, plus Megas, their moves and costs.
-  const variantByKey = new Map(variants.map((v) => [v.key, v]));
   const battleFormSet = new Set(Object.keys((overridesFile as { battleForms?: Record<string, string> }).battleForms ?? {}));
   const names = pvp?.moves ?? moveNames(gm as { templateId: string }[], texts);
   const tools = extractTools(gm as Parameters<typeof extractTools>[0], {
-    isCostume: (dex, token) => speciesByDex.get(dex)?.gmForms.get(token) === true || looksLikeCostume(token),
+    isCostume: (dex, token) => speciesByDex.get(dex)?.gmForms.get(token) === true || looksLikeCostume(token, dex),
     released: (dex) => speciesFull.get(dex)?.released === true,
     formReleased: (dex, key) => {
       if (speciesFull.get(dex)?.released !== true) return false;
@@ -640,6 +670,9 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     },
     megaReleased: (key) => variantByKey.has(key) && !variantByKey.get(key)!.datamined,
     dexOf: (id) => speciesById.get(id)?.dex,
+    resolveForm,
+    aliases,
+    hasBaseVariant: (dex) => variantByKey.has(String(dex)),
     name: (dex, token) => {
       const sp = speciesFull.get(dex)!;
       const label = token ? labelFor(sp, token, null) : null;
@@ -652,11 +685,29 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     },
     text: (id) => {
       if (id.startsWith('ITEM_')) {
+        const FALLBACK: Record<string, LocalizedText> = {
+          ITEM_OTHER_EVOLUTION_STONE_A: { en: 'Gimmighoul Coins', fr: 'Pièces de Mordudor' },
+          ITEM_BEANS: { en: 'Zygarde Cell', fr: 'Cellule de Zygarde' },
+          ITEM_OTHER_EVOLUTION_STONE_MAPLE_A: { en: 'Sweet Apple', fr: 'Pomme Sucrée' },
+          ITEM_OTHER_EVOLUTION_STONE_MAPLE_B: { en: 'Tart Apple', fr: 'Pomme Acidulée' },
+          ITEM_OTHER_EVOLUTION_STONE_MAPLE_C: { en: 'Syrupy Apple', fr: 'Pomme Nectar' },
+          ITEM_SUN_STONE: { en: 'Sun Stone', fr: 'Pierre Soleil' },
+          ITEM_KINGS_ROCK: { en: "King's Rock", fr: 'Roche Royale' },
+          ITEM_METAL_COAT: { en: 'Metal Coat', fr: 'Peau Métal' },
+          ITEM_DRAGON_SCALE: { en: 'Dragon Scale', fr: 'Écaille Draco' },
+          ITEM_UP_GRADE: { en: 'Upgrade', fr: 'Améliorator' },
+          ITEM_GEN4_EVOLUTION_STONE: { en: 'Sinnoh Stone', fr: 'Pierre Sinnoh' },
+          ITEM_GEN5_EVOLUTION_STONE: { en: 'Unova Stone', fr: 'Pierre Unys' },
+          ITEM_TROY_DISK_MAGNETIC: { en: 'Magnetic Lure Module', fr: 'Leurre Magnétique' },
+          ITEM_TROY_DISK_MOSSY: { en: 'Mossy Lure Module', fr: 'Leurre Moussu' },
+          ITEM_TROY_DISK_GLACIAL: { en: 'Glacial Lure Module', fr: 'Leurre Glacial' },
+          ITEM_TROY_DISK_RAINY: { en: 'Rainy Lure Module', fr: 'Leurre Pluvieux' },
+        };
         const k = `${id.toLowerCase()}_name`;
-        const en = texts.en.get(k);
-        const fr = texts.fr.get(k);
-        // Some French texts are placeholders ("Pièce ??????"): the English name then.
-        return en ? { en, fr: fr && !/\?\?/.test(fr) ? fr : en } : undefined;
+        const en = texts.en.get(k) ?? FALLBACK[id]?.en;
+        const rawFr = texts.fr.get(k);
+        const fr = (rawFr && !/\?\?/.test(rawFr) ? rawFr : undefined) ?? FALLBACK[id]?.fr;
+        return en ? { en, fr: fr ?? en } : FALLBACK[id];
       }
       return names[id.replace(/_FAST$/, '')];
     },

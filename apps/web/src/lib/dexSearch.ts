@@ -64,7 +64,7 @@ export function suggestListTag(entries: Pick<ListEntry, 'tag'>[]): EntryTag {
       max = n;
     }
   }
-  return best && !best.startsWith('bg:') && max / entries.length >= 0.7 ? best : '';
+  return best && !best.includes('bg:') && max / entries.length >= 0.7 ? best : '';
 }
 
 export interface LiveAppearance {

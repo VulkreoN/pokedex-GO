@@ -52,6 +52,16 @@ describe('buildSearchStrings', () => {
   it('adds trait keywords last', () => {
     expect(buildSearchStrings([{ dex: 25, shiny: true, tag: 'lucky' }, { dex: 1, tag: 'background' }]).map((s) => s.text)).toEqual(['1,25&background,25&lucky,1&shiny,1']);
   });
+  it('supports combined tags, hundo (4*), nundo (0%), and ignores custom tags gracefully', () => {
+    const [hl] = buildSearchStrings([{ dex: 25, tag: 'hundo+lucky' }], { lang: 'fr', exclude: ['4*', 'traded'] });
+    expect(hl!.text).toBe('!échangé&25&4*&chanceux');
+    expect(hl!.skippedExclusions).toEqual(['4*']);
+    const [nundo] = buildSearchStrings([{ dex: 1, tag: 'nundo+xxl' }], { lang: 'fr' });
+    expect(nundo!.text).toBe('1&0attaque&0défense&0pv&xxl');
+    const [custom] = buildSearchStrings([{ dex: 4, tag: 'c:Échange+hundo' }], { lang: 'fr' });
+    expect(custom!.text).toBe('4&4*');
+    expect(custom!.unsupported).toEqual(['custom_tag']);
+  });
   it('orders modifiers consistently', () => {
     const [s] = buildSearchStrings([{ dex: 19, region: 'alola', gender: 'f', shiny: true }]);
     expect(s!.text).toBe('19&alola&female&shiny');

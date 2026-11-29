@@ -13,7 +13,7 @@ import {
 } from '@mydexpogo/shared';
 import { Badge, Button, Progress, Sheet } from './ui.js';
 import { useMe } from '../lib/auth.js';
-import { tagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
+import { singleTagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { useT } from '../lib/i18n.js';
 import { useLists, useMembership } from '../lib/lists.js';
 
@@ -42,7 +42,7 @@ const MEDAL_GLYPHS: Record<MedalId, string> = {
   shiny_legendary: '🌟',
   shiny_costume: '🎀',
   size_dex: '📏',
-  completed_lists: '🏆',
+  hundo_dex: '💯',
   gen_1: 'I',
   gen_2: 'II',
   gen_3: 'III',
@@ -309,7 +309,7 @@ export function CollectionStatsSheet({ open, onClose, idx, list }: { open: boole
               title={t.stats_by_tag}
               rows={stats.byTag.map((tg) => ({
                 key: tg.tag,
-                label: tg.tag === 'background' ? t.tag_background : tagLabel(idx, tg.tag as ListDetail['entries'][number]['tag'], t),
+                label: tg.tag === 'background' ? t.tag_background : singleTagLabel(idx, tg.tag, t),
                 done: tg.done,
                 total: tg.total,
               }))}

@@ -1,5 +1,5 @@
 /** PvP data from the game master: base stats per battle-relevant form, level multipliers, power-up costs, evolutions. */
-import { LEAGUES, makeVariantKey, rankTable, type LocalizedText, type PokemonType, type PvpData, type PvpPokemon, type PvpTop } from '@mydexpogo/shared';
+import { LEAGUES, makeVariantKey, rankTable, type LocalizedText, type PokemonType, type PowerUpTable, type PvpData, type PvpPokemon, type PvpTop } from '@mydexpogo/shared';
 
 interface GmEntry {
   templateId: string;
@@ -23,6 +23,8 @@ export interface PvpContext {
   released: (dex: number) => boolean;
   name: (dex: number, token: string | null) => LocalizedText;
   dexOf: (pokemonId: string) => number | undefined;
+  /** Resolves a Game Master form name to the Pokédex's form token (keeping species prefix when assets use it, e.g. BURMY_PLANT). */
+  resolveForm?: (dex: number, pokemonId: string, form: string) => string | null;
 }
 
 const typeOf = (t?: string) => (t ? (t.replace('POKEMON_TYPE_', '').toLowerCase() as PokemonType) : null);
@@ -51,7 +53,7 @@ export function extractPvp(gm: GmEntry[], ctx: PvpContext): PvpData | undefined 
     .sort((a, b) => rankOf(a.ps) - rankOf(b.ps));
   for (const { m, ps } of templates) {
     const dex = Number(m[1]);
-    const token = tokenOf(ps.pokemonId, ps.form);
+    const token = ps.form ? (ctx.resolveForm ? ctx.resolveForm(dex, ps.pokemonId, ps.form) : tokenOf(ps.pokemonId, ps.form)) : null;
     if (!ctx.released(dex)) continue;
     if (token && (ctx.isCostume(dex, token) || /COPY|_\d{4}$|^\d{4}$/.test(token))) continue;
     const types = [typeOf(ps.type), typeOf(ps.type2)].filter((x): x is PokemonType => !!x);
@@ -84,6 +86,20 @@ export function extractPvp(gm: GmEntry[], ctx: PvpContext): PvpData | undefined 
   };
   for (const p of pokemon) p.top = { great: top(p, LEAGUES.great), ultra: top(p, LEAGUES.ultra) };
 
+  const overrides: Record<string, PowerUpTable> = {};
+  for (const t of gm) {
+    const om = /^POKEMON_UPGRADE_OVERRIDE_SETTINGS_V(\d{4})_POKEMON_/.exec(t.templateId);
+    const ou = t.data.pokemonUpgrades;
+    if (!om || !ou) continue;
+    overrides[String(Number(om[1]))] = {
+      stardust: ou.stardustCost,
+      candy: ou.candyCost,
+      xlCandy: ou.xlCandyCost,
+      xlFrom: ou.xlCandyMinPokemonLevel ?? 40,
+      ...(ou.maxNormalUpgradeLevel ? { maxLevel: ou.maxNormalUpgradeLevel } : {}),
+    };
+  }
+
   return {
     cpm,
     stardust: up.stardustCost,
@@ -91,6 +107,7 @@ export function extractPvp(gm: GmEntry[], ctx: PvpContext): PvpData | undefined 
     xlCandy: up.xlCandyCost,
     xlFrom: up.xlCandyMinPokemonLevel ?? 40,
     maxLevel,
+    ...(Object.keys(overrides).length ? { overrides } : {}),
     pokemon,
   };
 }

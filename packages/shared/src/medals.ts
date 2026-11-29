@@ -4,7 +4,7 @@
  * and regional Pokédexes (Kanto → Paldea), with dynamic Platinum thresholds scaled to the released Pokédex.
  */
 import { neutralKey } from './keys.js';
-import type { Dataset, MembershipEntry, Species, Variant, VariantKind } from './types.js';
+import { parseEntryTags, type Dataset, type MembershipEntry, type Species, type Variant, type VariantKind } from './types.js';
 import { vivillonPatternFromKey } from './vivillon.js';
 
 export type MedalTier = 0 | 1 | 2 | 3 | 4; // locked | bronze | silver | gold | platinum
@@ -30,11 +30,11 @@ export type MedalId =
   | 'shiny_legendary'
   | 'shiny_costume'
   | 'size_dex'
-  | 'completed_lists'
+  | 'hundo_dex'
   // Regional Pokédexes Gen 1–9 (9)
   | `gen_${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
 
-/** Minimum entries a collection must have to count toward the Completionist medal (prevents 1-Pokémon list cheese). */
+/** Kept exported for backwards compatibility with older callers. */
 export const MEDAL_MIN_LIST_ENTRIES = 25;
 
 export interface Medal {
@@ -51,8 +51,8 @@ export interface Medal {
 
 export interface MedalsInput {
   entries: Pick<MembershipEntry, 'variantKey' | 'shiny' | 'tag' | 'done'>[];
-  completedLists: number;
   /** Kept optional for backwards compatibility with older profile payloads. */
+  completedLists?: number;
   friendsCount?: number;
   pvpCount?: number;
 }
@@ -76,7 +76,7 @@ const FIXED_THRESHOLDS = {
   unown: [3, 10, 26, 28] as const,        // Exact Pokémon GO Unown medal
   vivillon: [1, 9, 15, 18] as const,      // Exact Pokémon GO Vivillon Collector medal
   size_dex: [15, 75, 200, 500] as const,  // Matches Pokémon GO 500 Platinum for Jumbo/Tiny
-  completed_lists: [1, 3, 7, 15] as const,
+  hundo_dex: [5, 25, 100, 250] as const,  // Distinct caught 100 % IV Pokémon (Bronze 5 → Platinum 250)
 };
 
 /** Computes strictly increasing Bronze / Silver / Gold / Platinum thresholds scaled to the live released pool. */
@@ -180,6 +180,7 @@ export function computeMedals(
   const caughtRare = new Set<number>();
   const caughtShinyRare = new Set<number>();
   const caughtSizes = new Set<string>();
+  const caughtHundos = new Set<string>();
   const caughtDexByGen = new Map<number, Set<number>>();
 
   for (const e of input.entries) {
@@ -191,6 +192,7 @@ export function computeMedals(
     const spReleased = !!sp?.released;
     const varReleased = v ? isVariantReleased(v) : spReleased;
     const shinyEligible = e.shiny && spReleased && sp.shinyReleased !== false && (!v || isVariantShinyReleased(v));
+    const tags = parseEntryTags(e.tag);
 
     if (spReleased && sp) {
       caughtSpecies.add(sp.dex);
@@ -198,11 +200,13 @@ export function computeMedals(
         (caughtDexByGen.get(sp.gen) ?? caughtDexByGen.set(sp.gen, new Set()).get(sp.gen)!).add(sp.dex);
       }
       if (sp.rarity !== 'normal') caughtRare.add(sp.dex);
-      if (e.tag === 'lucky') caughtLuckySpecies.add(sp.dex);
-      if (e.tag === 'shadow') caughtShadowSpecies.add(sp.dex);
-      if (e.tag === 'purified') caughtPurifiedSpecies.add(sp.dex);
-      if (e.tag === 'dynamax') caughtMax.add(`dmax:${sp.dex}`);
-      if (e.tag === 'xxl' || e.tag === 'xxs') caughtSizes.add(`${sp.dex}|${e.tag}`);
+      if (tags.includes('lucky')) caughtLuckySpecies.add(sp.dex);
+      if (tags.includes('shadow')) caughtShadowSpecies.add(sp.dex);
+      if (tags.includes('purified')) caughtPurifiedSpecies.add(sp.dex);
+      if (tags.includes('dynamax')) caughtMax.add(`dmax:${sp.dex}`);
+      if (tags.includes('xxl')) caughtSizes.add(`${sp.dex}|xxl`);
+      if (tags.includes('xxs')) caughtSizes.add(`${sp.dex}|xxs`);
+      if (tags.includes('hundo') && varReleased) caughtHundos.add(k);
     }
 
     if (shinyEligible && sp) {
@@ -248,7 +252,7 @@ export function computeMedals(
     makeMedal('shiny_legendary', 'challenge', caughtShinyRare.size, scaledThresholds(releasedShinyRareSet.size, [0.15, 0.4, 0.75, 0.95])),
     makeMedal('shiny_costume', 'challenge', caughtShinyCostumes.size, scaledThresholds(releasedShinyCostumes, [0.1, 0.3, 0.6, 0.85])),
     makeMedal('size_dex', 'challenge', caughtSizes.size, FIXED_THRESHOLDS.size_dex),
-    makeMedal('completed_lists', 'challenge', input.completedLists, FIXED_THRESHOLDS.completed_lists),
+    makeMedal('hundo_dex', 'challenge', caughtHundos.size, FIXED_THRESHOLDS.hundo_dex),
   ];
 
   // Regional Pokédex medals (Gen 1–9): Gold at 85 %, Platinum at 100 % of released species in each region.
@@ -311,8 +315,8 @@ export function computeCollectionStats(
       kd.total++;
       if (e.done) kd.done++;
     }
-    if (e.tag) {
-      const tgKey = e.tag.startsWith('bg:') ? 'background' : e.tag;
+    for (const rawTok of parseEntryTags(e.tag)) {
+      const tgKey = rawTok.startsWith('bg:') ? 'background' : rawTok;
       const tg = tagMap.get(tgKey) ?? tagMap.set(tgKey, { total: 0, done: 0 }).get(tgKey)!;
       tg.total++;
       if (e.done) tg.done++;

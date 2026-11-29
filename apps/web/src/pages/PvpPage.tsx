@@ -731,7 +731,7 @@ function LeagueCard({ league, p, idx, pvp, iv, level, floor, maxLevel, costKind,
         ) : (
           <div className="text-sm">
             <span className="text-ink-2">{t.pvp_from(level)}</span>
-            <Cost pvp={pvp} from={level} to={r.level} kind={costKind} />
+            <Cost pvp={pvp} from={level} to={r.level} kind={costKind} pokemonKey={p.key} />
           </div>
         )}
       </div>
@@ -785,10 +785,10 @@ function BetterSearch({ league, p, idx, pvp, maxLevel }: { league: League; p: Pv
   );
 }
 
-function Cost({ pvp, from, to, kind = 'normal' }: { pvp: PvpData; from: number; to: number; kind?: PowerUpKind }) {
+function Cost({ pvp, from, to, kind = 'normal', pokemonKey }: { pvp: PvpData; from: number; to: number; kind?: PowerUpKind; pokemonKey?: string }) {
   const t = useT();
   const { lang } = useLang();
-  const c = powerUpCost(pvp, from, to, kind);
+  const c = powerUpCost(pvp, from, to, kind, pokemonKey);
   const n = (x: number) => x.toLocaleString(lang);
   const buddyOnly = to > pvp.maxLevel;
   return (

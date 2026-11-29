@@ -36,6 +36,8 @@ export interface Species {
   shinyReleased: boolean | null;
   /** False when the species has no asset in the game yet. */
   released: boolean;
+  /** True when this species is available as a Shadow Pokémon in Pokémon GO. */
+  shadow?: boolean;
 }
 
 export interface Variant {
@@ -73,6 +75,8 @@ export interface Variant {
   genders?: Gender[];
   /** The game master has no gender data for this form yet (newer than the published file): genders are the species'. */
   gendersGuessed?: boolean;
+  /** True when this specific form is available as a Shadow Pokémon in Pokémon GO. */
+  shadow?: boolean;
 }
 
 export interface BackgroundInfo {
@@ -194,6 +198,14 @@ export interface ToolsData {
   pokemon: ToolPokemon[];
 }
 
+export interface PowerUpTable {
+  stardust: number[];
+  candy: number[];
+  xlCandy: number[];
+  xlFrom: number;
+  maxLevel?: number;
+}
+
 export interface PvpData {
   /** CP multiplier per whole level: cpm[0] is level 1. */
   cpm: number[];
@@ -205,6 +217,8 @@ export interface PvpData {
   xlFrom: number;
   /** Highest level reachable by powering up (best buddy adds one on top). */
   maxLevel: number;
+  /** Per-Pokémon upgrade cost overrides from the game master (e.g. "890" for Eternatus). */
+  overrides?: Record<string, PowerUpTable>;
   pokemon: PvpPokemon[];
   /** Move names by the game's move id ("MUD_SHOT"), the same ids PvPoke uses. */
   moves?: Record<string, LocalizedText>;
@@ -221,12 +235,106 @@ export interface DatasetManifest {
 
 export type ListVisibility = 'private' | 'friends' | 'link';
 
-/** Optional extra trait of a hunted Pokémon. Empty string = none. */
-export const ENTRY_TAGS = ['', 'lucky', 'background', 'shadow', 'purified', 'dynamax', 'xxl', 'xxs'] as const;
-/** One of ENTRY_TAGS, or "bg:<background id>" for one specific special background. */
-export type EntryTag = (typeof ENTRY_TAGS)[number] | `bg:${string}`;
-export const isEntryTag = (s: string): s is EntryTag => (ENTRY_TAGS as readonly string[]).includes(s) || /^bg:[A-Za-z0-9_.-]{1,80}$/.test(s);
-export const backgroundIdOf = (tag: EntryTag): string | null => (tag.startsWith('bg:') ? tag.slice(3) : null);
+/** Optional extra traits of a hunted Pokémon. Empty string = none. Multiple traits can be combined with "+". */
+export const BUILTIN_ENTRY_TAGS = ['hundo', 'nundo', 'lucky', 'shadow', 'purified', 'dynamax', 'xxl', 'xxs', 'background'] as const;
+export type BuiltinEntryTag = (typeof BUILTIN_ENTRY_TAGS)[number];
+export const ENTRY_TAGS = ['', ...BUILTIN_ENTRY_TAGS] as const;
+/** Maximum number of combined tag tokens on a single entry (e.g. "hundo+lucky+xxl"). */
+export const MAX_ENTRY_TAG_TOKENS = 5;
+/**
+ * '' (none), a built-in tag, "bg:<id>" for a specific special background, "c:<label>" for a custom user tag,
+ * or a canonical "+"-joined combination of up to 5 tokens (e.g. "hundo+lucky", "bg:paris+hundo+lucky", "c:Échange+xxl").
+ */
+export type EntryTag = string;
+
+const BUILTIN_TAG_SET = new Set<string>(BUILTIN_ENTRY_TAGS);
+const BG_TOKEN_RE = /^bg:[A-Za-z0-9_.-]{1,80}$/;
+/** Custom tag label after "c:": 1–24 visible characters, no "+" or "|" separators or control chars. */
+const CUSTOM_TOKEN_RE = /^c:[^\s+|<>][\p{L}\p{N} _\-'.!?★%()]{0,23}$/u;
+
+export const isCustomTag = (token: string): boolean => CUSTOM_TOKEN_RE.test(token) && !/\s$/.test(token);
+export const customTagLabelOf = (token: string): string | null => (isCustomTag(token) ? token.slice(2) : null);
+
+/** Builds a valid custom tag token ("c:<label>") from user input, or null if blank / invalid. */
+export function makeCustomTag(raw: string): string | null {
+  const clean = raw
+    .replace(/[+|<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24)
+    .trim();
+  if (!clean) return null;
+  const tok = `c:${clean}`;
+  return isCustomTag(tok) ? tok : null;
+}
+
+export function isEntryTagToken(token: string): boolean {
+  return BUILTIN_TAG_SET.has(token) || BG_TOKEN_RE.test(token) || isCustomTag(token);
+}
+
+/** Splits an EntryTag string into its individual valid tokens ('' -> []). */
+export function parseEntryTags(tag: string | null | undefined): string[] {
+  if (!tag) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of tag.split('+')) {
+    if (!part || seen.has(part) || !isEntryTagToken(part)) continue;
+    seen.add(part);
+    out.push(part);
+    if (out.length >= MAX_ENTRY_TAG_TOKENS) break;
+  }
+  return out;
+}
+
+const BUILTIN_ORDER = new Map<string, number>(BUILTIN_ENTRY_TAGS.map((t, i) => [t, i]));
+
+/** Serializes a set/list of tag tokens into a canonical "+"-joined EntryTag ('' when empty). */
+export function serializeEntryTags(tokens: Iterable<string>): EntryTag {
+  const unique = new Set<string>();
+  for (const raw of tokens) {
+    if (!raw) continue;
+    for (const part of raw.split('+')) {
+      if (part && isEntryTagToken(part)) unique.add(part);
+    }
+  }
+  // A specific background ("bg:...") supersedes generic "background".
+  if ([...unique].some((t) => t.startsWith('bg:'))) unique.delete('background');
+  const sorted = [...unique].sort((a, b) => {
+    const ra = BUILTIN_ORDER.get(a) ?? (a.startsWith('bg:') ? 100 : 200);
+    const rb = BUILTIN_ORDER.get(b) ?? (b.startsWith('bg:') ? 100 : 200);
+    return ra - rb || a.localeCompare(b);
+  });
+  return sorted.slice(0, MAX_ENTRY_TAG_TOKENS).join('+');
+}
+
+export const canonicalEntryTag = (tag: string): EntryTag => serializeEntryTags(parseEntryTags(tag));
+
+export const hasEntryTag = (tag: string | null | undefined, token: string): boolean => {
+  if (!token) return !tag;
+  if (!tag) return false;
+  if (token === 'background') return parseEntryTags(tag).some((t) => t === 'background' || t.startsWith('bg:'));
+  return parseEntryTags(tag).includes(token);
+};
+
+export const isEntryTag = (s: string): s is EntryTag => {
+  if (s === '') return true;
+  if (s.length > 120) return false;
+  const parts = s.split('+');
+  if (parts.length > MAX_ENTRY_TAG_TOKENS) return false;
+  const seen = new Set<string>();
+  for (const p of parts) {
+    if (!p || seen.has(p) || !isEntryTagToken(p)) return false;
+    seen.add(p);
+  }
+  return true;
+};
+
+export const backgroundIdOf = (tag: EntryTag): string | null => {
+  for (const tok of parseEntryTags(tag)) {
+    if (tok.startsWith('bg:')) return tok.slice(3);
+  }
+  return null;
+};
 
 /** '' for genderless Pokémon, otherwise the gender this entry tracks. */
 export type EntryGender = '' | Gender;

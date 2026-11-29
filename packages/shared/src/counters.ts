@@ -3,6 +3,7 @@
  * with its best moveset, by damage per second weighted by how long it holds (DPS × (Def × HP)^¼). Hundos at the
  * level given, no weather, no friendship bonus: a ranking, not a simulation.
  */
+import { cpOf, cpmAt } from './pvp.js';
 import { effectiveness, TYPES } from './typeChart.js';
 import type { PokemonType, ToolMove, ToolPokemon, ToolsData } from './types.js';
 
@@ -87,4 +88,105 @@ export function weaknesses(types: PokemonType[]): { type: PokemonType; times: nu
   return TYPES.map((type) => ({ type, times: effectiveness(type, types) }))
     .filter((w) => w.times > 1)
     .sort((a, b) => b.times - a.times);
+}
+
+export type RaidDifficultyTier = '1' | '3' | '4' | 'mega' | '5' | 'shadow5' | '6' | 'primal' | 'super_mega';
+
+/** Official Pokémon GO Raid Boss HP, battle timer (seconds) and shadow enraged/gem factor by tier. */
+export const RAID_TIER_STATS: Record<RaidDifficultyTier, { hp: number; seconds: number; factor?: number; minFloor?: number }> = {
+  '1': { hp: 600, seconds: 180 },
+  '3': { hp: 3600, seconds: 180 },
+  '4': { hp: 9000, seconds: 300 },
+  mega: { hp: 9000, seconds: 300 },
+  '5': { hp: 15000, seconds: 300 },
+  shadow5: { hp: 15000, seconds: 300, factor: 1.15, minFloor: 2 },
+  '6': { hp: 22500, seconds: 300 },
+  primal: { hp: 22500, seconds: 300 },
+  super_mega: { hp: 22500, seconds: 300 },
+};
+
+/** Infers the Pokémon GO raid difficulty tier from an event name, raid heading, or boss name. */
+export function inferRaidTier(label: string): RaidDifficultyTier {
+  const s = label.toLowerCase();
+  if (/super\s*mega/.test(s)) return 'super_mega';
+  if (/primal|primo|6[- ]?star|six[- ]?star|6★/.test(s)) return '6';
+  if (/shadow|obscur/.test(s)) {
+    if (/3[- ]?star|three[- ]?star|3★/.test(s)) return '3';
+    if (/1[- ]?star|one[- ]?star|1★/.test(s)) return '1';
+    return 'shadow5';
+  }
+  if (/mega|méga|4[- ]?star|four[- ]?star|4★/.test(s)) return 'mega';
+  if (/3[- ]?star|three[- ]?star|3★/.test(s)) return '3';
+  if (/1[- ]?star|one[- ]?star|1★/.test(s)) return '1';
+  return '5';
+}
+
+export interface RaidBossSummary {
+  tier: RaidDifficultyTier;
+  /** Lv 20 minimum catch CP (IV floor 10/10/10, or 6/6/6 for Shadow Raids). */
+  cpMin20: number;
+  /** Lv 20 100 % IV catch CP (using base species stats for Mega / Primal raids). */
+  cp20: number;
+  /** Lv 25 weather-boosted minimum catch CP. */
+  cpMin25: number;
+  /** Lv 25 weather-boosted 100 % IV catch CP. */
+  cp25: number;
+  /** Minimum players with strong Lv 40 counters. */
+  minPlayers: number;
+  /** Comfortable recommended players for typical lobbies. */
+  recommendedPlayers: number;
+}
+
+const HUNDO_IV = { atk: 15, def: 15, sta: 15 } as const;
+const RAID_FLOOR_IV = { atk: 10, def: 10, sta: 10 } as const;
+const SHADOW_RAID_FLOOR_IV = { atk: 6, def: 6, sta: 6 } as const;
+const DEFAULT_CPM_20 = 0.5974;
+const DEFAULT_CPM_25 = 0.667934;
+const DEFAULT_CPM_40 = 0.7903;
+
+/**
+ * Computes a Raid Boss's catch CPs (min & 100 % IV at Lv 20 & Lv 25 weather-boosted, automatically resolving Mega/Primal bosses
+ * back to their catchable base form) and estimates the minimum & recommended player count from our Lv 40 counter DPS engine.
+ */
+export function raidBossSummary(
+  tools: ToolsData,
+  boss: ToolPokemon,
+  tier: RaidDifficultyTier,
+  cpm?: number[],
+): RaidBossSummary {
+  // Mega / Primal bosses are caught in their non-Mega base form after the raid.
+  const catchable = boss.mega
+    ? (tools.pokemon.find((p) => p.key === String(boss.dex)) ??
+      tools.pokemon.find((p) => p.dex === boss.dex && !p.mega && !p.key.includes('.')) ??
+      tools.pokemon.find((p) => p.dex === boss.dex && !p.mega) ??
+      boss)
+    : boss;
+
+  const m20 = cpm && cpm.length >= 20 ? cpmAt(cpm, 20) : DEFAULT_CPM_20;
+  const m25 = cpm && cpm.length >= 25 ? cpmAt(cpm, 25) : DEFAULT_CPM_25;
+  const m40 = cpm && cpm.length >= 40 ? cpmAt(cpm, 40) : DEFAULT_CPM_40;
+  const floorIv = tier === 'shadow5' ? SHADOW_RAID_FLOOR_IV : RAID_FLOOR_IV;
+
+  const cpMin20 = cpOf(catchable, floorIv, m20);
+  const cp20 = cpOf(catchable, HUNDO_IV, m20);
+  const cpMin25 = cpOf(catchable, floorIv, m25);
+  const cp25 = cpOf(catchable, HUNDO_IV, m25);
+
+  const spec = RAID_TIER_STATS[tier];
+  const requiredDps = (spec.hp * (spec.factor ?? 1)) / spec.seconds;
+
+  // Rank realistic Lv 40 non-Mega, non-Shadow counters to avoid assuming full teams of Shadows/Megas.
+  const ranked = rankCounters(tools, { types: boss.types, def: boss.def }, { cpm: m40, megas: false, shadows: false, limit: 10 });
+  const top3 = ranked.slice(0, 3);
+  const top8 = ranked.slice(0, 8);
+  const avgTop3 = top3.length ? top3.reduce((s, c) => s + c.dps, 0) / top3.length : 18;
+  const avgTop8 = top8.length ? top8.reduce((s, c) => s + c.dps, 0) / top8.length : avgTop3;
+
+  // Real-world raid efficiency factors (fainting, relobbying, boss charged moves & non-perfect teams).
+  const rawMin = Math.ceil(requiredDps / Math.max(1, avgTop3 * 0.8));
+  const minPlayers = Math.max(spec.minFloor ?? 1, Math.min(20, rawMin));
+  const rawRec = Math.ceil(requiredDps / Math.max(1, avgTop8 * 0.62));
+  const recommendedPlayers = Math.max(minPlayers, Math.min(20, rawRec));
+
+  return { tier, cpMin20, cp20, cpMin25, cp25, minPlayers, recommendedPlayers };
 }

@@ -96,6 +96,53 @@ export function rankOf(data: Pick<PvpData, 'cpm'>, base: BaseStats, iv: Ivs, cap
 export interface PowerUpCost { stardust: number; candy: number; xlCandy: number }
 export type PowerUpKind = 'normal' | 'shadow' | 'purified' | 'lucky' | 'luckyPurified';
 
+/**
+ * Exact Eternatus (#890) power-up override from Niantic's Game Master
+ * (`POKEMON_UPGRADE_OVERRIDE_SETTINGS_V0890_POKEMON_ETERNATUS`):
+ * 15 → 40 = 8,900 Candy, 40 → 50 = 8,900 XL Candy, same Stardust table as normal Pokémon.
+ */
+export const ETERNATUS_DEX = 890;
+export const ETERNATUS_UPGRADE_COSTS = {
+  stardust: [
+    200, 200, 400, 400, 600, 600, 800, 800, 1000, 1000,
+    1300, 1300, 1600, 1600, 1900, 1900, 2200, 2200, 2500, 2500,
+    3000, 3000, 3500, 3500, 4000, 4000, 4500, 4500, 5000, 5000,
+    6000, 6000, 7000, 7000, 8000, 8000, 9000, 9000, 10000, 10000,
+    11000, 11000, 12000, 12000, 13000, 13000, 14000, 14000, 15000,
+  ],
+  candy: [
+    30, 30, 30, 30, 30, 30, 30, 30, 30, 30,
+    60, 60, 60, 60, 60, 60, 60, 60, 60, 60,
+    90, 90, 90, 90, 90, 120, 120, 120, 120, 120,
+    175, 175, 225, 225, 300, 300, 375, 375, 890,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  ],
+  xlCandy: [100, 100, 200, 200, 400, 400, 635, 635, 890, 890],
+  xlFrom: 40,
+  maxLevel: 50,
+} as const;
+
+type PowerUpSource = Pick<PvpData, 'stardust' | 'candy' | 'xlCandy' | 'xlFrom' | 'maxLevel'> & Pick<Partial<PvpData>, 'overrides'>;
+
+/** Returns the species-specific upgrade table when one exists (Eternatus #890), otherwise the standard table. */
+export function upgradeTableFor(data: PowerUpSource, pokemonKey?: string | number | null): Pick<PvpData, 'stardust' | 'candy' | 'xlCandy' | 'xlFrom' | 'maxLevel'> {
+  if (pokemonKey === undefined || pokemonKey === null || pokemonKey === '') return data;
+  const raw = String(pokemonKey);
+  const dex = raw.split('.')[0]!;
+  const ov = data.overrides?.[raw] ?? data.overrides?.[dex];
+  if (ov) return { stardust: ov.stardust, candy: ov.candy, xlCandy: ov.xlCandy, xlFrom: ov.xlFrom, maxLevel: ov.maxLevel ?? data.maxLevel };
+  if (dex === String(ETERNATUS_DEX)) {
+    return {
+      stardust: [...ETERNATUS_UPGRADE_COSTS.stardust],
+      candy: [...ETERNATUS_UPGRADE_COSTS.candy],
+      xlCandy: [...ETERNATUS_UPGRADE_COSTS.xlCandy],
+      xlFrom: ETERNATUS_UPGRADE_COSTS.xlFrom,
+      maxLevel: data.maxLevel,
+    };
+  }
+  return data;
+}
+
 /** Exact integer ceiling of n * num / den (avoids IEEE-754 rounding errors like 1.2 * 14000). */
 function ceilRatio(n: number, num: number, den: number): number {
   return n <= 0 ? 0 : Math.floor((n * num + den - 1) / den);
@@ -106,22 +153,25 @@ function ceilRatio(n: number, num: number, den: number): number {
  * Levels above maxLevel come from best buddy and cost nothing.
  * Shadow (+20 %), Purified (−10 %) and Lucky (−50 % stardust) modifiers are rounded up per power-up step,
  * matching Pokémon GO's exact in-game rules (e.g. 40→50 XL: 296 normal, 360 shadow, 272 purified).
+ * Pass `pokemonKey` (e.g. `'890'` or `890`) to apply species-specific tables such as Eternatus.
  */
 export function powerUpCost(
-  data: Pick<PvpData, 'stardust' | 'candy' | 'xlCandy' | 'xlFrom' | 'maxLevel'>,
+  data: PowerUpSource,
   from: number,
   to: number,
   kind: PowerUpKind = 'normal',
+  pokemonKey?: string | number | null,
 ): PowerUpCost {
+  const table = upgradeTableFor(data, pokemonKey);
   const cost = { stardust: 0, candy: 0, xlCandy: 0 };
   const start = Math.round(from * 2);
-  const end = Math.round(Math.min(to, data.maxLevel) * 2);
+  const end = Math.round(Math.min(to, table.maxLevel) * 2);
   for (let step = start; step < end; step++) {
     const level = Math.floor(step / 2);
     const i = level - 1;
-    const baseDust = data.stardust[i] ?? 0;
-    const baseCandy = level < data.xlFrom ? (data.candy[i] ?? 0) : 0;
-    const baseXl = level >= data.xlFrom ? (data.xlCandy[level - data.xlFrom] ?? 0) : 0;
+    const baseDust = table.stardust[i] ?? 0;
+    const baseCandy = level < table.xlFrom ? (table.candy[i] ?? 0) : 0;
+    const baseXl = level >= table.xlFrom ? (table.xlCandy[level - table.xlFrom] ?? 0) : 0;
     if (kind === 'shadow') {
       cost.stardust += ceilRatio(baseDust, 12, 10);
       cost.candy += ceilRatio(baseCandy, 12, 10);

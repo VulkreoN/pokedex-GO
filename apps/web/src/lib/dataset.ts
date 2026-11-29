@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { buildHuntIndex, neutralKey, variantImageUrl, type Dataset, type EntryGender, type HuntIndex, type PvpPokemon, type Species, type Variant } from '@mydexpogo/shared';
+import { buildHuntIndex, customTagLabelOf, neutralKey, parseEntryTags, variantImageUrl, type Dataset, type EntryGender, type HuntIndex, type PvpPokemon, type Species, type Variant } from '@mydexpogo/shared';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 
 export interface DatasetIndex {
@@ -84,10 +84,21 @@ export function imageUrl(idx: DatasetIndex, v: Variant, shiny = false): string |
   return variantImageUrl(idx.ds, v, shiny);
 }
 
-/** Human label for an entry tag; "bg:<id>" resolves to the background name. */
+/** Human label for a single tag token ("hundo", "bg:<id>", "c:<label>", …). */
+export function singleTagLabel(idx: DatasetIndex | undefined, token: string, t: { [k: string]: unknown }): string {
+  if (!token) return (t.tag_ as string | undefined) ?? '';
+  if (token.startsWith('bg:')) return idx?.ds.backgrounds?.[token.slice(3)]?.label ?? token.slice(3);
+  const custom = customTagLabelOf(token);
+  if (custom) return custom;
+  return (t[`tag_${token}`] as string | undefined) ?? token;
+}
+
+/** Human label for an entry tag (single or "+"-combined, e.g. "hundo+lucky" -> "100 % · Chanceux"). */
 export function tagLabel(idx: DatasetIndex | undefined, tag: string, t: { [k: string]: unknown }): string {
-  if (tag.startsWith('bg:')) return idx?.ds.backgrounds?.[tag.slice(3)]?.label ?? tag.slice(3);
-  return (t[`tag_${tag}`] as string | undefined) ?? tag;
+  if (!tag) return (t.tag_ as string | undefined) ?? '';
+  const tokens = parseEntryTags(tag);
+  if (!tokens.length) return singleTagLabel(idx, tag, t);
+  return tokens.map((tok) => singleTagLabel(idx, tok, t)).join(' · ');
 }
 
 export function matchesQuery(idx: DatasetIndex, dex: number, q: string): boolean {

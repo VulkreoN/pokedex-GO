@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { eventLabelFr } from '@mydexpogo/shared';
 import { parseEventHtml, templateOf } from './eventDetails.js';
 
 const baseEvent = (overrides: Partial<Parameters<typeof parseEventHtml>[1]> = {}) => ({
@@ -95,5 +96,50 @@ describe('eventDetails parser', () => {
     expect(ev.goPass?.price).toBe('US$4.99');
     expect(ev.goPass?.freeRewards).toEqual(['Lucky Egg', 'Rare Candy']);
     expect(ev.goPass?.deluxeRewards).toEqual(['Premium Battle Pass']);
+  });
+
+  it('splits multi-day Community Day spawns by Saturday / Sunday, rare bonuses, and hourly windows', () => {
+    const html = `<div class="event-description">
+      <p>December Community Day features Pokémon from 2026.</p>
+      <h2 id="spawns">Spawns</h2>
+      <p><strong>The following Pokémon will be featured on Saturday, December 12, 2026, from 2:00 p.m. to 5:00 p.m. local time.</strong></p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm810.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Grookey</div></li>
+      </ul>
+      <p><strong>You might even encounter Piplup!</strong></p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm393.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Piplup</div></li>
+      </ul>
+      <hr />
+      <p><br /><strong>The following Pokémon will be featured on Sunday, December 13, 2026, from 2:00 p.m. to 5:00 p.m. local time.</strong></p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm813.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Scorbunny</div></li>
+      </ul>
+      <p><strong>During the last 10 minutes of each hour between 2:00 p.m. and 5:00 p.m.</strong></p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm133.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Eevee</div></li>
+      </ul>
+    </div><footer></footer>`;
+
+    const ev = parseEventHtml(html, baseEvent({ eventType: 'community-day', name: 'December Community Day 2026' }));
+    expect(ev.template).toBe('community_day');
+    expect(ev.spawnGroups.map((g) => g.label)).toEqual([
+      'Saturday, December 12 · 2:00 p.m. – 5:00 p.m.',
+      'Saturday, December 12 · Rare spawns',
+      'Sunday, December 13 · 2:00 p.m. – 5:00 p.m.',
+      'Last 10 minutes of each hour',
+    ]);
+    expect(ev.spawnGroups.map((g) => g.mons.map((m) => m.name))).toEqual([
+      ['Grookey'],
+      ['Piplup'],
+      ['Scorbunny'],
+      ['Eevee'],
+    ]);
+    expect(ev.spawnGroups.map((g) => eventLabelFr(g.label, 'fr'))).toEqual([
+      'Samedi 12 décembre · 14h00 – 17h00',
+      'Samedi 12 décembre · Apparitions rares',
+      'Dimanche 13 décembre · 14h00 – 17h00',
+      '10 dernières minutes de chaque heure',
+    ]);
   });
 });

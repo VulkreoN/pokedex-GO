@@ -11,10 +11,13 @@ import {
   eventLabelFr,
   eventTextFr,
   eventTitle,
+  inferRaidTier,
+  raidBossSummary,
   type EventBonusItem,
   type EventDetailMon,
   type EventTemplateKind,
   type HuntSource,
+  type RaidDifficultyTier,
   type RichGameEvent,
   type ToolPokemon,
 } from '@mydexpogo/shared';
@@ -33,6 +36,7 @@ import { useLang, useT } from '../lib/i18n.js';
 import {
   countdownOf,
   DAILY_DISCOVERIES,
+  dedupeEventPlaceholders,
   dexFromImage,
   eventStatus,
   formatLocationBadge,
@@ -397,11 +401,11 @@ function WeeklySchedule({
         : `${first.dayNum} ${first.monthShort} – ${last.dayNum} ${last.monthShort}`;
 
     // Merge ScrapedDuck live events + richEvents so mocked/server-only rich events also show up cleanly!
-    const merged = new Map<string, GameEvent>();
-    for (const e of liveEvents.data ?? []) merged.set(e.eventID, e);
+    const mergedMap = new Map<string, GameEvent>();
+    for (const e of liveEvents.data ?? []) mergedMap.set(e.eventID, e);
     for (const r of richEvents) {
-      if (!merged.has(r.eventID)) {
-        merged.set(r.eventID, {
+      if (!mergedMap.has(r.eventID)) {
+        mergedMap.set(r.eventID, {
           eventID: r.eventID,
           name: r.name,
           eventType: r.eventType,
@@ -414,6 +418,7 @@ function WeeklySchedule({
         });
       }
     }
+    const merged = new Map(dedupeEventPlaceholders([...mergedMap.values()]).map((e) => [e.eventID, e]));
 
     interface DayEntry {
       ev: GameEvent;
@@ -1159,7 +1164,7 @@ export function EventDetailModal({
   const richList = useRichEvents();
   const tools = useTools();
   const fromImage = useFromImage(tools.data);
-  const [counterTarget, setCounterTarget] = useState<ToolPokemon | null>(null);
+  const [counterTarget, setCounterTarget] = useState<{ target: ToolPokemon; tier?: RaidDifficultyTier } | null>(null);
 
   const cached = event ? richList.data?.find((r) => r.eventID === event.eventID) : undefined;
   const needsFetch = !!event && !cached;
@@ -1176,9 +1181,9 @@ export function EventDetailModal({
     : null;
   const loadingDetails = needsFetch && detailQuery.isFetching && !detailQuery.data;
 
-  const pickCounter = (m: EventDetailMon, resolved?: ToolPokemon | null) => {
+  const pickCounter = (m: EventDetailMon, resolved?: ToolPokemon | null, tier?: RaidDifficultyTier) => {
     const found = resolved ?? fromImage(m.image, m.name) ?? tools.data?.pokemon.find((p) => p.dex === dexFromImage(m.image) && !p.mega);
-    if (found) setCounterTarget(found);
+    if (found) setCounterTarget({ target: found, tier });
   };
 
   return (
@@ -1190,7 +1195,7 @@ export function EventDetailModal({
         onClose={onClose}
         onPickCounter={pickCounter}
       />
-      <CountersSheet target={counterTarget} onClose={() => setCounterTarget(null)} />
+      <CountersSheet target={counterTarget?.target ?? null} initialTier={counterTarget?.tier} onClose={() => setCounterTarget(null)} />
     </>
   );
 }
@@ -1211,7 +1216,7 @@ export function EventFeed({ now }: { now: number }) {
   const [onlyHunts, setOnlyHunts] = useState(false);
   const [hideLocal, setHideLocal] = useState(() => readBoolPref(HIDE_LOCAL_KEY, false));
   const [selected, setSelected] = useState<{ event: RichGameEvent; needsFetch: boolean } | null>(null);
-  const [counterTarget, setCounterTarget] = useState<ToolPokemon | null>(null);
+  const [counterTarget, setCounterTarget] = useState<{ target: ToolPokemon; tier?: RaidDifficultyTier } | null>(null);
 
   const toggleHideLocal = () => {
     setHideLocal((prev) => {
@@ -1261,7 +1266,7 @@ export function EventFeed({ now }: { now: number }) {
   };
 
   const events = useMemo(() => {
-    const all = (q.data ?? []).filter((e) => eventStatus(e, now) !== 'past');
+    const all = dedupeEventPlaceholders((q.data ?? []).filter((e) => eventStatus(e, now) !== 'past'));
     return all.map((e) => ({ e, status: eventStatus(e, now), hunts: countHunts(e), isLocal: isLocalEvent(e) }));
   }, [q.data, now, hasMissing, isWanted, isWantedKey, idx, tools.data, lang]);
 
@@ -1297,9 +1302,9 @@ export function EventFeed({ now }: { now: number }) {
   const current = visible.filter((x) => x.status === 'current');
   const upcoming = visible.filter((x) => x.status === 'upcoming');
 
-  const pickCounter = (m: EventDetailMon, resolved?: ToolPokemon | null) => {
+  const pickCounter = (m: EventDetailMon, resolved?: ToolPokemon | null, tier?: RaidDifficultyTier) => {
     const found = resolved ?? fromImage(m.image, m.name) ?? tools.data?.pokemon.find((p) => p.dex === dexFromImage(m.image) && !p.mega);
-    if (found) setCounterTarget(found);
+    if (found) setCounterTarget({ target: found, tier });
   };
 
   if (q.isPending) return <Spinner />;
@@ -1519,7 +1524,7 @@ export function EventFeed({ now }: { now: number }) {
         onClose={() => setSelected(null)}
         onPickCounter={pickCounter}
       />
-      <CountersSheet target={counterTarget} onClose={() => setCounterTarget(null)} />
+      <CountersSheet target={counterTarget?.target ?? null} initialTier={counterTarget?.tier} onClose={() => setCounterTarget(null)} />
     </>
   );
 }
@@ -1536,13 +1541,14 @@ function EventInfographicSheet({
   loadingDetails?: boolean;
   now: number;
   onClose: () => void;
-  onPickCounter: (m: EventDetailMon, resolved?: ToolPokemon | null) => void;
+  onPickCounter: (m: EventDetailMon, resolved?: ToolPokemon | null, tier?: RaidDifficultyTier) => void;
 }) {
   const t = useT();
   const { lang } = useLang();
   const toast = useToast();
   const idx = useDataset().data;
   const tools = useTools();
+  const fromImage = useFromImage(tools.data);
   const { isWanted } = useMissingHunts();
   const [exporting, setExporting] = useState<'image' | 'pdf' | 'copy' | 'share' | null>(null);
 
@@ -1596,11 +1602,14 @@ function EventInfographicSheet({
     }
   };
 
-  const renderMonTile = (m: EventDetailMon, src: HuntSource, asCounter = false) => {
+  const renderMonTile = (m: EventDetailMon, src: HuntSource, asCounter = false, raidTier?: RaidDifficultyTier) => {
     const wanted = isWanted(m.image, m.name, src, m.canBeShiny);
     const dex = dexFromImage(m.image);
     const label = liveName(m.name, m.image, idx, lang);
     const { main, form } = splitLiveLabel(label);
+    const toolMon = asCounter && tools.data ? (fromImage(m.image, m.name) ?? tools.data.pokemon.find((p) => p.dex === dex && !p.mega)) : undefined;
+    const raidInfo = asCounter && raidTier && toolMon && tools.data ? raidBossSummary(tools.data, toolMon, raidTier, idx?.ds.pvp?.cpm) : null;
+    const widthCls = raidInfo ? 'w-[5.7rem]' : 'w-[4.8rem]';
     const content = (
       <span className="flex flex-col items-center text-center">
         <span className="relative">
@@ -1614,14 +1623,24 @@ function EventInfographicSheet({
             </span>
           )}
         </span>
-        <span className="mt-1 line-clamp-1 w-[4.8rem] text-[11px] font-semibold leading-tight">{main}</span>
-        {form && <span className="line-clamp-2 w-[4.8rem] text-[9.5px] font-medium leading-tight text-sky">{form}</span>}
+        <span className={`mt-1 line-clamp-1 ${widthCls} text-[11px] font-semibold leading-tight`}>{main}</span>
+        {form && <span className={`line-clamp-2 ${widthCls} text-[9.5px] font-medium leading-tight text-sky`}>{form}</span>}
+        {raidInfo && (
+          <span className={`tnum mt-0.5 flex flex-col items-center ${widthCls} text-[9.5px] leading-tight text-ink-2`}>
+            <span>
+              💯 <strong className="text-ink">{raidInfo.cp20}</strong> · 🌤️{raidInfo.cp25}
+            </span>
+            <span className="text-ink-3">
+              👥 {raidInfo.recommendedPlayers === 1 ? t.raid_players_solo : t.raid_players_range(raidInfo.minPlayers, raidInfo.recommendedPlayers)}
+            </span>
+          </span>
+        )}
       </span>
     );
     const cls = `rounded-xl p-1 transition hover:bg-paper-2 ${wanted ? 'bg-go-soft/55 ring-2 ring-go/70' : ''}`;
     if (asCounter) {
       return (
-        <button key={m.image} type="button" onClick={() => onPickCounter(m)} className={cls} title={t.counters_title(label)}>
+        <button key={m.image} type="button" onClick={() => onPickCounter(m, toolMon, raidTier)} className={cls} title={t.counters_title(label)}>
           {content}
         </button>
       );
@@ -1706,6 +1725,10 @@ function EventInfographicSheet({
               {event.featured.map((m) => {
                 const hero = resolveHeroMon(event, m, idx, tools.data, lang);
                 const isRaid = event.template === 'raid_day';
+                const raidInfo =
+                  isRaid && hero.counterTarget && tools.data
+                    ? raidBossSummary(tools.data, hero.counterTarget, inferRaidTier(`${event.name} ${hero.label}`), idx?.ds.pvp?.cpm)
+                    : null;
                 return (
                   <div key={m.image} className="flex flex-col items-center text-center">
                     <div className="relative">
@@ -1718,12 +1741,27 @@ function EventInfographicSheet({
                         {hero.types.map((ty) => <TypeBadge key={ty} type={ty} small />)}
                       </div>
                     )}
+                    {raidInfo && (
+                      <div className="tnum mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg bg-black/35 px-2.5 py-1 text-[11px] font-medium text-white/90">
+                        <span>
+                          💯 {raidInfo.cpMin20}–<strong className="font-extrabold text-amber-200">{raidInfo.cp20}</strong> PC
+                        </span>
+                        <span className="text-white/40">·</span>
+                        <span>
+                          🌤️ {raidInfo.cpMin25}–<strong className="font-extrabold text-sky-200">{raidInfo.cp25}</strong>
+                        </span>
+                        <span className="text-white/40">·</span>
+                        <span>
+                          👥 {raidInfo.recommendedPlayers === 1 ? t.raid_players_solo : t.raid_players_range(raidInfo.minPlayers, raidInfo.recommendedPlayers)}
+                        </span>
+                      </div>
+                    )}
                     <div className="mt-1.5 flex flex-wrap justify-center gap-1">
                       {m.newShiny && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950">✨ {t.events_new_shiny}</span>}
                       {isRaid && (
                         <button
                           type="button"
-                          onClick={() => onPickCounter(m, hero.counterTarget)}
+                          onClick={() => onPickCounter(m, hero.counterTarget, raidInfo?.tier)}
                           className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/30"
                         >
                           ⚔️ {t.tool_counters}
@@ -1809,7 +1847,7 @@ function EventInfographicSheet({
               <div key={i} className="rounded-xl border border-line p-2.5">
                 <p className="mb-1.5 text-xs font-bold text-ink-2">{eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames)}</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {g.mons.map((m) => renderMonTile(m, raidSourceOf(g.label, m.name), true))}
+                  {g.mons.map((m) => renderMonTile(m, raidSourceOf(g.label, m.name), true, inferRaidTier(`${g.label} ${m.name}`)))}
                 </div>
               </div>
             ))}

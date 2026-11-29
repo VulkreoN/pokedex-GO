@@ -1,13 +1,120 @@
+import { useQuery } from '@tanstack/react-query';
 import { TopBar } from '../components/ui.js';
 import { relativeTime, useDataStatus } from '../lib/admin.js';
 import { useDataset } from '../lib/dataset.js';
 import { Changelog } from '../components/WhatsNew.js';
 import { useLang, useT } from '../lib/i18n.js';
 
-const DISCORD = 'https://discord.gg/9P6XF7SPge';
+const DISCORD_SERVER_ID = '1574498006265233528';
+const DISCORD_WIDGET_URL = `https://discord.com/api/guilds/${DISCORD_SERVER_ID}/widget.json`;
+const DISCORD_FALLBACK = 'https://discord.gg/9P6XF7SPge';
 const VERSION = import.meta.env.VITE_APP_VERSION || 'dev';
 const COMMIT = (import.meta.env.VITE_APP_COMMIT as string | undefined) || '';
 const BUILT = import.meta.env.VITE_BUILD_DATE as string | undefined;
+
+interface DiscordWidgetData {
+  id: string;
+  name: string;
+  instant_invite: string | null;
+  presence_count: number;
+  channels?: { id: string; name: string; position?: number }[];
+  members?: { id: string; username: string; status: 'online' | 'idle' | 'dnd' | string; avatar_url?: string }[];
+}
+
+const STATUS_DOT: Record<string, string> = {
+  online: 'bg-emerald-400',
+  idle: 'bg-amber-400',
+  dnd: 'bg-rose-500',
+};
+
+function DiscordWidgetCard() {
+  const t = useT();
+  const { data } = useQuery({
+    queryKey: ['discord-widget', DISCORD_SERVER_ID],
+    queryFn: async () => {
+      const res = await fetch(DISCORD_WIDGET_URL);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as DiscordWidgetData;
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const invite = data?.instant_invite || DISCORD_FALLBACK;
+  const members = data?.members ?? [];
+  const channels = data?.channels ?? [];
+  const visibleMembers = members.slice(0, 8);
+  const extraMembers = Math.max(0, (data?.presence_count ?? members.length) - visibleMembers.length);
+
+  return (
+    <section aria-label="Discord" className="overflow-hidden rounded-card border border-[#5865F2]/35 bg-card shadow-card">
+      <div className="flex flex-wrap items-center gap-3 bg-[#5865F2] p-4 text-white">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="shrink-0">
+          <path d="M19.3 5.3A16.6 16.6 0 0 0 15.2 4l-.5 1a15.4 15.4 0 0 0-5.4 0l-.5-1a16.6 16.6 0 0 0-4.1 1.3C2.1 9.2 1.4 13 1.7 16.7a16.7 16.7 0 0 0 5 2.6l1.1-1.7a10.8 10.8 0 0 1-1.7-.8l.4-.3a11.9 11.9 0 0 0 11 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.6c.4-4.3-.7-8-3-11.4ZM8.7 14.4c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z" />
+        </svg>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="truncate font-bold leading-tight">{data?.name || t.about_discord}</h2>
+            {typeof data?.presence_count === 'number' && (
+              <span className="tnum inline-flex items-center gap-1.5 rounded-full bg-black/25 px-2 py-0.5 text-xs font-semibold">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+                {t.about_discord_online(data.presence_count)}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-sm opacity-90">{t.about_discord_hint}</p>
+        </div>
+        <a
+          href={invite}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={t.about_discord}
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3.5 text-sm font-bold text-[#4752C4] shadow-sm transition hover:bg-white/90 active:scale-[0.98]"
+        >
+          {t.about_discord_join}
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
+        </a>
+      </div>
+      {(visibleMembers.length > 0 || channels.length > 0) && (
+        <div className="space-y-2.5 p-3.5 text-xs">
+          {visibleMembers.length > 0 && (
+            <ul className="flex flex-wrap items-center gap-2">
+              {visibleMembers.map((m) => (
+                <li key={m.id} className="inline-flex items-center gap-1.5 rounded-full bg-paper-2 py-1 pl-1 pr-2.5 font-medium text-ink">
+                  <span className="relative h-5 w-5 shrink-0">
+                    {m.avatar_url ? (
+                      <img src={m.avatar_url} alt="" width={20} height={20} loading="lazy" className="h-5 w-5 rounded-full object-cover" />
+                    ) : (
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#5865F2] text-[10px] font-bold text-white">
+                        {m.username.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-paper-2 ${STATUS_DOT[m.status] ?? 'bg-emerald-400'}`} aria-hidden="true" />
+                  </span>
+                  <span className="max-w-[9rem] truncate">{m.username}</span>
+                </li>
+              ))}
+              {extraMembers > 0 && (
+                <li className="tnum rounded-full bg-paper-2 px-2 py-1 font-semibold text-ink-3">+{extraMembers}</li>
+              )}
+            </ul>
+          )}
+          {channels.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-ink-3">
+              <span className="font-semibold">{t.about_discord_channels} :</span>
+              {channels.slice(0, 4).map((ch) => (
+                <span key={ch.id} className="inline-flex items-center gap-1 rounded-md bg-paper-2 px-2 py-0.5 font-medium text-ink-2">
+                  <span aria-hidden="true">🔊</span>
+                  {ch.name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
 
 /** Who made the app, where to talk about it, which version runs, and where its data comes from. */
 export function AboutPage() {
@@ -31,16 +138,7 @@ export function AboutPage() {
           </p>
         </section>
 
-        <a href={DISCORD} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-card bg-[#5865F2] p-4 text-white shadow-card transition hover:brightness-110 active:scale-[0.99]">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="shrink-0">
-            <path d="M19.3 5.3A16.6 16.6 0 0 0 15.2 4l-.5 1a15.4 15.4 0 0 0-5.4 0l-.5-1a16.6 16.6 0 0 0-4.1 1.3C2.1 9.2 1.4 13 1.7 16.7a16.7 16.7 0 0 0 5 2.6l1.1-1.7a10.8 10.8 0 0 1-1.7-.8l.4-.3a11.9 11.9 0 0 0 11 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.6c.4-4.3-.7-8-3-11.4ZM8.7 14.4c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z" />
-          </svg>
-          <span className="min-w-0 flex-1">
-            <span className="block font-bold">{t.about_discord}</span>
-            <span className="block text-sm opacity-90">{t.about_discord_hint}</span>
-          </span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 opacity-80" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
-        </a>
+        <DiscordWidgetCard />
 
         <section className="card p-4 text-sm">
           <h2 className="mb-2 text-base font-bold">{t.about_version_title}</h2>
