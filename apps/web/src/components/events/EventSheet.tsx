@@ -1,0 +1,515 @@
+/** One event's infographic: bonuses, featured Pokémon, raids, research… with its exports. */
+
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { bonusFr, eventLabelFr, eventTextFr, eventTitle, inferRaidTier, raidBossSummary, type EventBonusItem, type EventDetailMon, type HuntSource, type RaidDifficultyTier, type RichGameEvent, type ToolPokemon } from '@mydexpogo/shared';
+import { useDataset } from '../../lib/dataset.js';
+import { exportEventIcs } from '../../lib/eventIcal.js';
+import { exportEventInfographicPdf, moveNameLocalized, renderEventInfographicImage, resolveHeroMon } from '../../lib/eventInfographicExport.js';
+import { useLang, useT } from '../../lib/i18n.js';
+import { countdownOf, dexFromImage, formatLocationBadge, isLocalEvent, liveName, splitLiveLabel } from '../../lib/live.js';
+import { canCopyPicture, canSharePictures, copyPicture, downloadBlob, sharePictures } from '../../lib/shareImage.js';
+import { useTools } from '../../lib/tools.js';
+import { useFromImage, useMissingHunts } from '../GameTools.js';
+import { Sparkle } from '../Sprite.js';
+import { useToast } from '../toast.js';
+import { TypeBadge } from '../TypeBadge.js';
+import { Badge, Button, Sheet, buttonClass } from '../ui.js';
+import { TEMPLATE_THEMES } from '../EventInfographic.js';
+import { DateTiles, raidSourceOf } from './shared.js';
+
+/** Full multi-section visual infographic sheet tailored to the event's template. */
+export function EventInfographicSheet({
+  event,
+  loadingDetails = false,
+  now,
+  onClose,
+  onPickCounter,
+}: {
+  event: RichGameEvent | null;
+  loadingDetails?: boolean;
+  now: number;
+  onClose: () => void;
+  onPickCounter: (m: EventDetailMon, resolved?: ToolPokemon | null, tier?: RaidDifficultyTier) => void;
+}) {
+  const t = useT();
+  const { lang } = useLang();
+  const toast = useToast();
+  const idx = useDataset().data;
+  const tools = useTools();
+  const fromImage = useFromImage(tools.data);
+  const { isWanted } = useMissingHunts();
+  const [exporting, setExporting] = useState<'image' | 'pdf' | 'copy' | 'share' | null>(null);
+
+  if (!event) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
+
+  const theme = TEMPLATE_THEMES[event.template];
+  const title = eventTitle(event.name, idx?.speciesByDex, lang);
+  const cd = countdownOf(event, lang, now);
+  const freeBonuses = event.bonuses.filter((b) => !b.paid);
+  const deluxeBonuses = event.bonuses.filter((b) => b.paid);
+  const moveNames = tools.data?.moveNames;
+
+  const exportEvent = async (kind: 'image' | 'pdf' | 'copy' | 'share') => {
+    setExporting(kind);
+    try {
+      if (kind === 'pdf') {
+        await exportEventInfographicPdf(event, idx, lang, t, tools.data);
+        toast(t.events_export_saved_pdf);
+      } else {
+        const { blob, filename } = await renderEventInfographicImage(event, idx, lang, t, tools.data);
+        if (kind === 'image') {
+          downloadBlob(blob, filename);
+          toast(t.events_export_saved_img);
+        } else if (kind === 'copy') {
+          await copyPicture(blob);
+          toast(t.image_copied);
+        } else {
+          const res = await sharePictures([blob], [filename], title);
+          if (res === 'needs-gesture') {
+            downloadBlob(blob, filename);
+            toast(t.events_export_saved_img);
+          }
+        }
+      }
+    } catch {
+      toast(t.err_generic);
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const highlightBadge = (kind: RichGameEvent['highlights'][number]['kind']) => {
+    switch (kind) {
+      case 'debut': return t.events_debut;
+      case 'shiny': return `✨ ${t.events_new_shiny}`;
+      case 'background': return `🎴 ${t.events_special_bg}`;
+      case 'move': return `💥 ${t.events_new_move}`;
+      case 'super_max': return `⚡ ${t.events_super_max}`;
+      case 'evolution': return `🧬 ${t.events_evo_req}`;
+      default: return t.events_highlights;
+    }
+  };
+
+  const renderMonTile = (m: EventDetailMon, src: HuntSource, asCounter = false, raidTier?: RaidDifficultyTier) => {
+    const wanted = isWanted(m.image, m.name, src, m.canBeShiny);
+    const dex = dexFromImage(m.image);
+    const label = liveName(m.name, m.image, idx, lang);
+    const { main, form } = splitLiveLabel(label);
+    const toolMon = asCounter && tools.data ? (fromImage(m.image, m.name) ?? tools.data.pokemon.find((p) => p.dex === dex && !p.mega)) : undefined;
+    const raidInfo = asCounter && raidTier && toolMon && tools.data ? raidBossSummary(tools.data, toolMon, raidTier, idx?.ds.pvp?.cpm) : null;
+    const widthCls = raidInfo ? 'w-[5.7rem]' : 'w-[4.8rem]';
+    const content = (
+      <span className="flex flex-col items-center text-center">
+        <span className="relative">
+          <img src={m.image} alt="" width={52} height={52} loading="lazy" className="h-[52px] w-[52px] object-contain" />
+          {m.canBeShiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
+          {wanted && <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white">★</span>}
+          {asCounter && <span className="absolute -bottom-0.5 -right-1 rounded-full bg-card/90 px-0.5 text-[9px] leading-none shadow-sm" aria-hidden="true">⚔️</span>}
+          {m.newShiny && (
+            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-amber-400 px-1 text-[8px] font-black uppercase text-slate-950">
+              {t.new_badge}
+            </span>
+          )}
+        </span>
+        <span className={`mt-1 line-clamp-1 ${widthCls} text-[11px] font-semibold leading-tight`}>{main}</span>
+        {form && <span className={`line-clamp-2 ${widthCls} text-[9.5px] font-medium leading-tight text-sky`}>{form}</span>}
+        {raidInfo && (
+          <span className={`tnum mt-0.5 flex flex-col items-center ${widthCls} text-[9.5px] leading-tight text-ink-2`}>
+            <span>
+              💯 <strong className="text-ink">{raidInfo.cp20}</strong> · 🌤️{raidInfo.cp25}
+            </span>
+            <span className="text-ink-3">
+              👥 {raidInfo.recommendedPlayers === 1 ? t.raid_players_solo : t.raid_players_range(raidInfo.minPlayers, raidInfo.recommendedPlayers)}
+            </span>
+          </span>
+        )}
+      </span>
+    );
+    const cls = `rounded-xl p-1 transition hover:bg-paper-2 ${wanted ? 'bg-go-soft/55 ring-2 ring-go/70' : ''}`;
+    if (asCounter) {
+      return (
+        <button key={m.image} type="button" onClick={() => onPickCounter(m, toolMon, raidTier)} className={cls} title={t.counters_title(label)}>
+          {content}
+        </button>
+      );
+    }
+    return dex ? (
+      <Link key={m.image} to={`/dex/${dex}`} onClick={onClose} className={cls}>
+        {content}
+      </Link>
+    ) : (
+      <span key={m.image} className={cls}>{content}</span>
+    );
+  };
+
+  const renderBonusList = (items: EventBonusItem[]) => {
+    // Group bonuses by optional group label (e.g. "Palier 1 · Rang 10", or extended time window).
+    const grouped = new Map<string, EventBonusItem[]>();
+    for (const b of items) {
+      const k = b.group ?? '';
+      (grouped.get(k) ?? grouped.set(k, []).get(k)!).push(b);
+    }
+    return (
+      <div className="space-y-2.5">
+        {[...grouped.entries()].map(([group, list]) => (
+          <div key={group || '_main'}>
+            {group && (
+              <div className="mb-1.5 inline-flex items-center gap-1 rounded-md bg-paper-2 px-2 py-0.5 text-[11px] font-bold text-ink-2">
+                {eventLabelFr(group, lang, idx?.speciesByDex, moveNames)}
+              </div>
+            )}
+            <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {list.map((b, i) => (
+                <li key={i} className={`flex items-center gap-2 rounded-xl border p-2 text-xs ${b.paid ? 'border-amber-400/50 bg-shiny-soft/25' : 'border-line bg-paper-2/40'}`}>
+                  {b.image ? (
+                    <img src={b.image} alt="" width={24} height={24} loading="lazy" className="h-6 w-6 shrink-0 object-contain" />
+                  ) : (
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-go-soft text-xs font-bold text-go-ink">★</span>
+                  )}
+                  <span className="min-w-0 flex-1 font-medium leading-snug">{bonusFr(b.text, idx?.speciesByDex, lang)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <Sheet open={!!event} onClose={onClose} title={title}>
+      <div className="space-y-4">
+        {/* Hero infographic banner */}
+        <div className="relative overflow-hidden rounded-2xl p-4 text-white shadow-md" style={{ background: theme.heroBg }}>
+          {event.image && !event.image.includes('default') && (
+            <img src={event.image} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20 mix-blend-luminosity" />
+          )}
+          <div className="relative flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${theme.pillClass}`}>
+                  {theme.icon} {t.events_templates[event.template] ?? event.heading}
+                </span>
+                {(event.location || isLocalEvent(event)) && (
+                  <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-amber-400/25 px-2 py-0.5 text-[10px] font-bold text-amber-100 ring-1 ring-amber-300/45">
+                    📍 {formatLocationBadge(event.location, lang) ?? t.weekly_local_badge}
+                  </span>
+                )}
+                {cd && (
+                  <span className="tnum rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-bold">
+                    {cd.kind === 'ends' ? t.countdown_ends_in(cd.text) : t.countdown_starts_in(cd.text)}
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-1.5 text-lg font-black leading-tight">{title}</h2>
+              {event.summary && <p className="mt-1 text-xs leading-relaxed text-white/85">{eventTextFr(event.summary, idx?.speciesByDex, lang, moveNames)}</p>}
+            </div>
+            <DateTiles start={event.start} end={event.end} lang={lang} ongoingLabel={isLocalEvent(event) && !event.end ? t.weekly_ongoing : undefined} />
+          </div>
+
+          {/* Max Battle / Spotlight / Raid Day centered hero showcase */}
+          {(event.template === 'max' || event.template === 'spotlight' || event.template === 'raid_day') && event.featured.length > 0 && (
+            <div className="relative mt-3 flex flex-wrap items-center justify-center gap-4 rounded-xl bg-black/25 p-3">
+              {event.featured.map((m) => {
+                const hero = resolveHeroMon(event, m, idx, tools.data, lang);
+                const isRaid = event.template === 'raid_day';
+                const raidInfo =
+                  isRaid && hero.counterTarget && tools.data
+                    ? raidBossSummary(tools.data, hero.counterTarget, inferRaidTier(`${event.name} ${hero.label}`), idx?.ds.pvp?.cpm)
+                    : null;
+                return (
+                  <div key={m.image} className="flex flex-col items-center text-center">
+                    <div className="relative">
+                      <img src={hero.image} alt={hero.label} width={96} height={96} className="h-[96px] w-[96px] object-contain drop-shadow-lg" />
+                      {m.canBeShiny && <Sparkle className="absolute right-0 top-0 h-5 w-5 text-amber-300" />}
+                    </div>
+                    <span className="mt-1 text-sm font-extrabold">{hero.label}</span>
+                    {hero.types.length > 0 && (
+                      <div className="mt-1 flex flex-wrap justify-center gap-1">
+                        {hero.types.map((ty) => <TypeBadge key={ty} type={ty} small />)}
+                      </div>
+                    )}
+                    {raidInfo && (
+                      <div className="tnum mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg bg-black/35 px-2.5 py-1 text-[11px] font-medium text-white/90">
+                        <span>
+                          💯 {raidInfo.cpMin20}–<strong className="font-extrabold text-amber-200">{raidInfo.cp20}</strong> PC
+                        </span>
+                        <span className="text-white/40">·</span>
+                        <span>
+                          🌤️ {raidInfo.cpMin25}–<strong className="font-extrabold text-sky-200">{raidInfo.cp25}</strong>
+                        </span>
+                        <span className="text-white/40">·</span>
+                        <span>
+                          👥 {raidInfo.recommendedPlayers === 1 ? t.raid_players_solo : t.raid_players_range(raidInfo.minPlayers, raidInfo.recommendedPlayers)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="mt-1.5 flex flex-wrap justify-center gap-1">
+                      {m.newShiny && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950">✨ {t.events_new_shiny}</span>}
+                      {isRaid && (
+                        <button
+                          type="button"
+                          onClick={() => onPickCounter(m, hero.counterTarget, raidInfo?.tier)}
+                          className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/30"
+                        >
+                          ⚔️ {t.tool_counters}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Subtle loading hint when fetching full infographic details for a calendar-only event */}
+        {loadingDetails && (
+          <p className="text-center text-xs text-ink-3">{t.events_loading_details}</p>
+        )}
+
+        {/* Highlights: Pokémon Debut, New Shiny, Special Background, New Move, Super Max, Evo Requirement */}
+        {event.highlights.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_highlights}</h3>
+            {event.highlights.map((h, i) => (
+              <div key={i} className="rounded-xl border border-line bg-paper-2/40 p-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge tone={h.kind === 'debut' || h.kind === 'shiny' ? 'shiny' : h.kind === 'super_max' ? 'datamined' : 'grass'}>
+                    {highlightBadge(h.kind)}
+                  </Badge>
+                  <span className="text-xs font-bold">{eventLabelFr(h.title, lang, idx?.speciesByDex, moveNames)}</span>
+                </div>
+                {h.text && <p className="mt-1 text-xs leading-relaxed text-ink-2">{eventTextFr(h.text, idx?.speciesByDex, lang, moveNames)}</p>}
+                {h.mons && h.mons.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {h.mons.map((m) => {
+                      const ctxText = `${event.name} ${h.title} ${m.name}`;
+                      const src: HuntSource =
+                        event.template === 'raid_day'
+                          ? /\bshadow\b/i.test(ctxText)
+                            ? 'shadowRaid'
+                            : /\bmega\b|primal/i.test(ctxText)
+                              ? 'megaRaid'
+                              : 'raid'
+                          : 'wild';
+                      return renderMonTile(m, src);
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Free & milestone bonuses */}
+        {freeBonuses.length > 0 && (
+          <section>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">
+              {event.ticket ? t.events_bonuses_free : t.events_bonuses}
+            </h3>
+            {renderBonusList(freeBonuses)}
+          </section>
+        )}
+
+        {/* Wild spawns (including dated sub-groups like Additional Spawns Dec 4-7 or Day 1 / Day 2) */}
+        {event.spawnGroups.length > 0 && (
+          <section className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_spawns}</h3>
+            {event.spawnGroups.map((g, i) => (
+              <div key={i} className="rounded-xl border border-line p-2.5">
+                {g.label !== 'Spawns' && (
+                  <p className="mb-1.5 text-xs font-bold text-ink-2">{eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames)}</p>
+                )}
+                <div className="flex flex-wrap gap-1.5">{g.mons.map((m) => renderMonTile(m, 'wild'))}</div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Tiered Raids (1★, 3★, 5★, Mega, Shadow) — tap any boss for raid counters! */}
+        {event.raidGroups.length > 0 && (
+          <section className="space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_raids}</h3>
+            {event.raidGroups.map((g, i) => (
+              <div key={i} className="rounded-xl border border-line p-2.5">
+                <p className="mb-1.5 text-xs font-bold text-ink-2">{eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames)}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {g.mons.map((m) => renderMonTile(m, raidSourceOf(g.label, m.name), true, inferRaidTier(`${g.label} ${m.name}`)))}
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Eggs by distance */}
+        {event.eggGroups.length > 0 && (
+          <section className="space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_eggs}</h3>
+            {event.eggGroups.map((g, i) => (
+              <div key={i} className="rounded-xl border border-line p-2.5">
+                <p className="mb-1.5 text-xs font-bold text-ink-2">{eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames)}</p>
+                <div className="flex flex-wrap gap-1.5">{g.mons.map((m) => renderMonTile(m, 'egg'))}</div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Field Research */}
+        {(event.research.length > 0 || event.researchNote) && (
+          <section>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_research}</h3>
+            <div className="rounded-xl border border-line p-2.5">
+              {event.researchNote && <p className="mb-2 text-xs text-ink-2">{eventTextFr(event.researchNote, idx?.speciesByDex, lang, moveNames)}</p>}
+              {event.research.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">{event.research.map((m) => renderMonTile(m, 'research'))}</div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Community Day exclusive moves */}
+        {event.moves.length > 0 && (
+          <section>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_moves}</h3>
+            <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {event.moves.map((mv, i) => (
+                <li key={i} className="flex items-center gap-2 rounded-xl border border-line p-2 text-xs">
+                  {mv.mons[0] && <img src={mv.mons[0].image} alt="" width={32} height={32} loading="lazy" className="h-8 w-8 shrink-0 object-contain" />}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-bold">{bonusFr(mv.pokemon, idx?.speciesByDex, lang)}</div>
+                    <div className="truncate text-ink-2">{moveNameLocalized(mv.move, tools.data?.moveNames, lang)}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* GO Pass & GO Pass Deluxe */}
+        {(event.goPass || deluxeBonuses.length > 0) && (
+          <section className="rounded-2xl border border-amber-400/50 bg-shiny-soft/20 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-extrabold">🎫 {event.goPass?.title ? eventTitle(event.goPass.title, idx?.speciesByDex, lang) : t.events_gopass}</span>
+              {event.goPass?.price && <Badge tone="shiny">{t.events_gopass_deluxe} · {event.goPass.price}</Badge>}
+            </div>
+            {deluxeBonuses.length > 0 && <div className="mt-2">{renderBonusList(deluxeBonuses)}</div>}
+            {event.goPass && (event.goPass.freeRewards.length > 0 || event.goPass.deluxeRewards.length > 0) && (
+              <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {event.goPass.freeRewards.length > 0 && (
+                  <div className="rounded-xl bg-card/80 p-2.5">
+                    <p className="mb-1 text-[11px] font-bold uppercase text-ink-3">{t.events_gopass_free}</p>
+                    <ul className="space-y-0.5 text-xs text-ink-2">
+                      {event.goPass.freeRewards.map((r, i) => <li key={i}>• {bonusFr(r, idx?.speciesByDex, lang)}</li>)}
+                    </ul>
+                  </div>
+                )}
+                {event.goPass.deluxeRewards.length > 0 && (
+                  <div className="rounded-xl bg-card/80 p-2.5">
+                    <p className="mb-1 text-[11px] font-bold uppercase text-amber-700 dark:text-amber-300">👑 {t.events_gopass_deluxe}</p>
+                    <ul className="space-y-0.5 text-xs text-ink-2">
+                      {event.goPass.deluxeRewards.map((r, i) => <li key={i}>• {bonusFr(r, idx?.speciesByDex, lang)}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Paid Event Ticket / Timed Research */}
+        {event.ticket && (
+          <section className="rounded-2xl border border-fuchsia-400/40 bg-fuchsia-500/10 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-extrabold">🎟️ {eventLabelFr(event.ticket.title, lang, idx?.speciesByDex, moveNames) || t.events_ticket}</span>
+              {event.ticket.price && <Badge tone="shiny">{event.ticket.price}</Badge>}
+            </div>
+            {event.ticket.rewards.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {event.ticket.rewards.map((r, i) => (
+                  <span key={i} className="rounded-lg bg-card px-2 py-1 text-xs font-bold shadow-sm">
+                    {bonusFr(r, idx?.speciesByDex, lang)}
+                  </span>
+                ))}
+              </div>
+            )}
+            {event.ticket.bonuses.length > 0 && (
+              <div className="mt-2.5">
+                <p className="mb-1 text-[11px] font-bold uppercase text-ink-3">{t.events_bonuses_ticket}</p>
+                {renderBonusList(event.ticket.bonuses)}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Export / Share infographic as PNG image or PDF */}
+        <section className="rounded-2xl border border-line bg-paper-2/50 p-3">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_export_title}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button tone="primary" className="min-h-9 flex-1 text-xs" disabled={!!exporting} onClick={() => exportEvent('image')}>
+              {exporting === 'image' ? t.events_export_working : `🖼️ ${t.events_export_image}`}
+            </Button>
+            <Button className="min-h-9 flex-1 text-xs" disabled={!!exporting} onClick={() => exportEvent('pdf')}>
+              {exporting === 'pdf' ? t.events_export_working : `📄 ${t.events_export_pdf}`}
+            </Button>
+            {event.start && (
+              <Button
+                tone="ghost"
+                className="min-h-9 bg-card text-xs"
+                onClick={() => {
+                  if (exportEventIcs(event, idx, lang, tools.data)) toast(t.events_export_saved_ical);
+                }}
+              >
+                📅 {t.events_export_ical}
+              </Button>
+            )}
+            {canCopyPicture() && (
+              <Button tone="ghost" className="min-h-9 bg-card text-xs" disabled={!!exporting} onClick={() => exportEvent('copy')}>
+                {exporting === 'copy' ? t.events_export_working : `📋 ${t.events_export_copy}`}
+              </Button>
+            )}
+            {canSharePictures() && (
+              <Button tone="ghost" className="min-h-9 bg-card text-xs" disabled={!!exporting} onClick={() => exportEvent('share')}>
+                {exporting === 'share' ? t.events_export_working : `↗ ${t.events_export_share}`}
+              </Button>
+            )}
+          </div>
+        </section>
+
+        {/* Optional Leek Duck graphic + MyDexPoGo shortcut & source link */}
+        {event.graphicUrl && (
+          <details className="rounded-xl border border-line p-2.5">
+            <summary className="cursor-pointer text-xs font-semibold text-sky">{t.events_graphic_ld}</summary>
+            <img src={event.graphicUrl} alt={title} loading="lazy" className="mt-2 w-full rounded-lg" />
+          </details>
+        )}
+        {(() => {
+          const inApp =
+            event.eventType === 'raid-battles' || event.eventType === 'raid-hour' || event.template === 'raid_day'
+              ? { to: '/game?tab=raids', label: t.events_open_raids }
+              : event.template === 'max' || event.eventType === 'max-mondays' || event.eventType === 'max-battles'
+                ? { to: '/game?tab=max', label: t.events_open_max }
+                : event.eventType === 'go-battle-league'
+                  ? { to: '/pvp', label: t.events_open_pvp }
+                  : null;
+          return (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {inApp && (
+                <Link to={inApp.to} onClick={onClose} className={buttonClass('primary', 'flex-1 text-sm')}>
+                  {inApp.label}
+                </Link>
+              )}
+              {event.link && (
+                <a href={event.link} target="_blank" rel="noreferrer" className={buttonClass('quiet', `${inApp ? 'shrink-0' : 'flex-1'} text-sm`)}>
+                  {t.open_leekduck} ↗
+                </a>
+              )}
+              <Button tone={inApp ? 'quiet' : 'primary'} className="shrink-0 text-sm" onClick={onClose}>{t.close}</Button>
+            </div>
+          );
+        })()}
+      </div>
+    </Sheet>
+  );
+}
