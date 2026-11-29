@@ -196,15 +196,15 @@ export function useEventMarks(kind: 'raids' | 'eggs' | 'research' | 'rocket') {
   }, [events, announced, kind, known, idx, lang]);
 }
 
-/** The look of a Pokémon an event brings: a blue wash, and the event's name for whoever asks. */
+/** The look of a Pokémon an event brings: a wash and a ring in the theme's accent, explained by EventLegend. */
 export const EVENT_MARK = 'bg-sky/15 ring-2 ring-sky/60';
 
-/** "Blue background: brought by Twilight Wishes", naming the events among `marks` (nothing when none). */
+/** The event mark explained next to a sample of it, naming the events among `marks` (nothing when none). */
 export function EventLegend({ marks, className = 'mb-3' }: { marks: (string | undefined)[]; className?: string }) {
   const t = useT();
   const names = [...new Set(marks.filter((m): m is string => !!m))];
   if (!names.length) return null;
-  return <p className={`flex items-center gap-2 text-sm text-ink-2 ${className}`}><span className={`inline-block h-4 w-4 shrink-0 rounded ${EVENT_MARK}`} aria-hidden="true" />{t.event_legend(names.join(', '))}</p>;
+  return <p className={`flex items-center gap-2 text-sm text-ink-2 ${className}`}><span className={`inline-block h-4 w-4 shrink-0 rounded ${EVENT_MARK}`} aria-hidden="true" />{t.event_legend(names)}</p>;
 }
 
 export function useFromImage(tools: ToolsData | undefined) {
