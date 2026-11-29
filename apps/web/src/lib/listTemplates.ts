@@ -54,11 +54,11 @@ export const LIST_TEMPLATE_GROUPS: readonly { id: 'dex' | 'hunts' | 'forms' | 'r
 export const LIST_TEMPLATES: readonly ListTemplateId[] = ['empty', ...LIST_TEMPLATE_GROUPS.flatMap((g) => g.templates)];
 
 export interface TemplateBuildOptions {
-  /** Optional tag(s) stamped onto every generated entry (e.g. 'hundo', 'hundo+lucky', 'shadow', 'xxl', 'c:Top'). */
+  /** The tag(s) for every entry (e.g. 'hundo', 'hundo+lucky', 'xxl+xxs' for both sizes, 'c:Top'); the template's own when left out. */
   tag?: EntryTag;
 }
 
-/** The tag a template puts on every entry by itself, before the player's own (Lucky for "Lucky", 100 % for "100 %"…). */
+/** The tags a template starts with (Lucky for "Lucky", 100 % for "100 %"…), pre-selected in the tag picker. */
 const TEMPLATE_TAGS: Partial<Record<ListTemplateId, string[]>> = {
   lucky_released: ['lucky'],
   lucky_costumes: ['lucky'],
@@ -68,18 +68,20 @@ const TEMPLATE_TAGS: Partial<Record<ListTemplateId, string[]>> = {
   sizes: ['xxl', 'xxs'], // one entry per size
 };
 
+export const templateDefaultTag = (id: ListTemplateId): EntryTag => serializeEntryTags(TEMPLATE_TAGS[id] ?? []);
+
 /** Builds deduplicated gender-neutral entries for a collection template, with optional tag(s). */
 export function buildTemplateEntries(idx: DatasetIndex, id: ListTemplateId, opts: TemplateBuildOptions = {}): EntryInput[] {
   if (id === 'empty') return [];
   const genMatch = /^gen(\d)$/.exec(id);
   const targetGen = genMatch ? Number(genMatch[1]) : 0;
 
-  const extraTag = opts.tag ? canonicalEntryTag(opts.tag) : '';
-  // Several tags give one entry each (XXL and XXS); otherwise one tag, the template's and the player's together.
-  const own = TEMPLATE_TAGS[id] ?? [];
-  const extra = parseEntryTags(extraTag);
-  const tags: EntryTag[] = own.length > 1 ? own.map((tg) => serializeEntryTags([tg, ...extra])) : [serializeEntryTags([...own, ...extra])];
-  const allTags = tags.join('+');
+  // The tags picked (the template's own when none were given). XXL and XXS together mean one entry for each size.
+  const chosen = parseEntryTags(opts.tag !== undefined ? canonicalEntryTag(opts.tag) : templateDefaultTag(id));
+  const bothSizes = chosen.includes('xxl') && chosen.includes('xxs');
+  const tags: EntryTag[] = bothSizes
+    ? ['xxl', 'xxs'].map((size) => serializeEntryTags(chosen.filter((tok) => tok !== (size === 'xxl' ? 'xxs' : 'xxl'))))
+    : [serializeEntryTags(chosen)];
 
   // Every Pokémon goes in, whatever its tag: one the game does not allow yet (a Lucky Mew…) gets an hourglass in the
   // collection, gone by itself the day the game allows it.

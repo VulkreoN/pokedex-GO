@@ -49,7 +49,10 @@ describe('buildTemplateEntries', () => {
   it('the whole Pokédex, sizes as two entries, a player tag merged in, every Pokémon whatever the tag', () => {
     expect(buildTemplateEntries(idx, 'everything').map((e) => e.variantKey)).toEqual(['25', '25.cHAT', '26.fALOLA', '26.fMEGA', '152']);
     expect(buildTemplateEntries(idx, 'all_forms').map((e) => e.variantKey)).toEqual(['25', '26.fALOLA', '152']);
-    expect(buildTemplateEntries(idx, 'sizes', { tag: 'hundo' })).toEqual([
+    // The picker's tags replace the template's; XXL and XXS together give one entry per size.
+    expect(buildTemplateEntries(idx, 'sizes').map((e) => e.tag)).toEqual(['xxl', 'xxs', 'xxl', 'xxs']);
+    expect(buildTemplateEntries(idx, 'hundo', { tag: '' }).map((e) => e.tag)).toEqual(['', '']);
+    expect(buildTemplateEntries(idx, 'sizes', { tag: 'hundo+xxl+xxs' })).toEqual([
       { variantKey: '25', shiny: false, tag: 'hundo+xxl', done: false },
       { variantKey: '25', shiny: false, tag: 'hundo+xxs', done: false },
       { variantKey: '152', shiny: false, tag: 'hundo+xxl', done: false },

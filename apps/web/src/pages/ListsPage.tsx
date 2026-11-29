@@ -11,7 +11,7 @@ import { TagPicker } from '../components/TagPicker.js';
 import { useToast } from '../components/toast.js';
 import { normalize, useDataset } from '../lib/dataset.js';
 import { errorMessage } from '../lib/errors.js';
-import { LIST_TEMPLATE_GROUPS, buildTemplateEntries, type ListTemplateId } from '../lib/listTemplates.js';
+import { LIST_TEMPLATE_GROUPS, buildTemplateEntries, templateDefaultTag, type ListTemplateId } from '../lib/listTemplates.js';
 import { useAllFriendLists } from '../lib/social.js';
 import { useT } from '../lib/i18n.js';
 import { useCreateList, useLists, usePinList, useReorderLists, useUpsertEntries } from '../lib/lists.js';
@@ -91,6 +91,8 @@ export function ListsPage() {
   const pickTemplate = (id: ListTemplateId) => {
     const prevAuto = template !== 'empty' ? (t.templates[template] ?? '') : '';
     setTemplate(id);
+    // The template's own tags, pre-selected: what is ticked below is exactly what goes on every Pokémon.
+    setTemplateTag(templateDefaultTag(id));
     if (id !== 'empty' && (!name.trim() || name.trim() === prevAuto)) {
       setName((t.templates[id] ?? '').slice(0, 60));
     }

@@ -326,7 +326,7 @@ export function QuickAddSheet({
   };
 
   const applyTemplate = async (tid: ListTemplateId) => {
-    const raw = buildTemplateEntries(idx, tid, { tag: templateTag });
+    const raw = buildTemplateEntries(idx, tid, templateTag ? { tag: templateTag } : {});
     if (!raw.length) return;
     const entries = raw.map((e) => ({ ...e, done: prefs.done }));
     setTemplateBusy(tid);
@@ -552,7 +552,7 @@ export function QuickAddSheet({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {g.templates.map((tid) => {
                     const isBusy = templateBusy === tid;
-                    const count = buildTemplateEntries(idx, tid, { tag: templateTag }).length;
+                    const count = buildTemplateEntries(idx, tid, templateTag ? { tag: templateTag } : {}).length;
                     return (
                       <button
                         key={tid}
