@@ -122,7 +122,10 @@ export function useLiveHunts(now: number) {
   return { hasMissing, wantedRaids, wantedSpawns, wantedMax, wantedRockets, wantedResearch, wantedEggs, total, allLoading };
 }
 
-/** Compact collection pills + 1-tap "Caught ✓" action (with Undo) shown inside "For me" hunts. */
+/**
+ * Compact collection pills + 1-tap "Caught ✓" action (with Undo) shown inside "For me" hunts. Wanted in more
+ * collections than fit, "+N" unfolds them all, each with its own link and "Caught" (one catch fills one of them).
+ */
 function HuntActions({
   idx,
   matches,
@@ -139,38 +142,79 @@ function HuntActions({
   busy: boolean;
 }) {
   const t = useT();
+  const [open, setOpen] = useState(false);
   if (!matches.length) return null;
-  const primary = matches[0]!;
+  const shown = compact ? 1 : 2;
+  const exact = matches.filter((m) => m.exact);
+  const key = (m: WantedMatchGroup) => `${m.listId}-${m.shiny ? 1 : 0}-${m.tag}`;
+  const pill = (m: WantedMatchGroup) => (
+    <Link
+      key={key(m)}
+      to={`/lists/${m.listId}`}
+      onClick={(e) => e.stopPropagation()}
+      className="inline-flex min-w-0 max-w-[9.5rem] items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-[10px] font-semibold text-ink-2 hover:text-ink"
+      title={m.listName}
+    >
+      {m.shiny && <Sparkle className="h-2.5 w-2.5 shrink-0 text-shiny" />}
+      <span className="truncate">{m.listName}</span>
+      {m.tag && <span className="shrink-0 opacity-75">· {tagLabel(idx, m.tag, t)}</span>}
+    </Link>
+  );
+  const caught = (m: WantedMatchGroup, label: string) => (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={(e) => {
+        e.stopPropagation();
+        onMarkCaught(m, monName);
+      }}
+      aria-label={`${t.hunts_mark_caught} · ${m.listName}`}
+      className="inline-flex min-h-6 shrink-0 items-center gap-0.5 rounded-full bg-go px-2 py-0.5 text-[10px] font-bold text-white transition hover:brightness-110 active:scale-95 disabled:opacity-50"
+    >
+      {label}
+    </button>
+  );
+  const toggle = (e: { stopPropagation: () => void }) => {
+    e.stopPropagation();
+    setOpen((o) => !o);
+  };
   return (
-    <div className={`flex flex-wrap items-center gap-1 ${compact ? 'mt-1 justify-center' : 'mt-1.5'}`}>
-      {matches.slice(0, compact ? 1 : 2).map((m) => (
-        <Link
-          key={`${m.listId}-${m.shiny ? 1 : 0}-${m.tag}`}
-          to={`/lists/${m.listId}`}
-          onClick={(e) => e.stopPropagation()}
-          className="inline-flex max-w-[9.5rem] items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-[10px] font-semibold text-ink-2 hover:text-ink"
-          title={m.listName}
-        >
-          {m.shiny && <Sparkle className="h-2.5 w-2.5 shrink-0 text-shiny" />}
-          <span className="truncate">{m.listName}</span>
-          {m.tag && <span className="shrink-0 opacity-75">· {tagLabel(idx, m.tag, t)}</span>}
-        </Link>
-      ))}
-      {matches.length > (compact ? 1 : 2) && (
-        <span className="tnum text-[10px] font-semibold text-ink-3">+{matches.length - (compact ? 1 : 2)}</span>
-      )}
-      {primary.exact && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={(e) => {
-            e.stopPropagation();
-            onMarkCaught(primary, monName);
-          }}
-          className="inline-flex min-h-6 items-center gap-0.5 rounded-full bg-go px-2 py-0.5 text-[10px] font-bold text-white transition hover:brightness-110 active:scale-95 disabled:opacity-50"
-        >
-          ✓ {t.hunts_mark_caught}
-        </button>
+    <div className={compact ? 'mt-1' : 'mt-1.5'}>
+      <div className={`flex flex-wrap items-center gap-1 ${compact ? 'justify-center' : ''}`}>
+        {!open && matches.slice(0, shown).map(pill)}
+        {(matches.length > shown || open) && (
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={open}
+            aria-label={open ? t.hunts_lists_hide : t.hunts_lists_show(matches.length)}
+            className="tnum inline-flex min-h-6 items-center rounded-full px-1.5 text-[10px] font-semibold text-ink-3 hover:bg-paper-2 hover:text-ink"
+          >
+            {open ? `${t.hunts_lists_count(matches.length)} ▴` : `+${matches.length - shown} ▾`}
+          </button>
+        )}
+        {/* One collection: caught there. Several: the list opens so the player picks which one. */}
+        {!open && exact.length === 1 && caught(exact[0]!, `✓ ${t.hunts_mark_caught}`)}
+        {!open && exact.length > 1 && (
+          <button
+            type="button"
+            onClick={toggle}
+            className="inline-flex min-h-6 items-center gap-0.5 rounded-full bg-go px-2 py-0.5 text-[10px] font-bold text-white transition hover:brightness-110 active:scale-95"
+          >
+            ✓ {t.hunts_mark_caught} ▾
+          </button>
+        )}
+      </div>
+      {open && (
+        <ul className="mt-1 space-y-1 text-left">
+          {matches.map((m) => (
+            <li key={key(m)} className="flex items-center gap-1">
+              {pill(m)}
+              <span className="flex-1" />
+              {m.exact && caught(m, '✓')}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
