@@ -78,6 +78,7 @@ interface GmTemplate {
       type2?: string;
       familyId?: string;
       pokemonClass?: string;
+      isTradable?: boolean;
       parentPokemonId?: string;
       tempEvoOverrides?: { tempEvoId?: string }[];
       evolutionBranch?: { evolution?: string; temporaryEvolution?: string }[];
@@ -86,6 +87,8 @@ interface GmTemplate {
       shadow?: { purificationStardustNeeded?: number };
     };
     formSettings?: { pokemon: string; forms?: { form: string; isCostume?: boolean }[] };
+    /** How each Pokémon that can Max looks in Max Battles: "BREAD_MODE" Dynamax, "BREAD_DOUGH_MODE" Gigantamax. */
+    breadPokemonScalingSettings?: { visualSettings?: { pokemonId: string; pokemonFormData?: { pokemonForm?: string; visualData?: { breadMode?: string }[] }[] }[] };
   };
 }
 interface Texts { data: string[] }
@@ -182,12 +185,15 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
   /** Keys (`${dex}` or `${dex}.f${token}`) that carry a `shadow` block in Game Master (excluding unreleased shadow form copies). */
   const shadowKeys = new Set<string>();
   const shadowSpecies = new Set<number>();
+  /** Species the game lets trade (so they can be Lucky): Mew, Deoxys, Eternatus… never carry the flag. */
+  const tradableSpecies = new Set<number>();
   for (const t of gm) {
     const m = /^V(\d{4})_POKEMON_(.+)$/.exec(t.templateId);
     const ps = t.data.pokemonSettings;
     if (!m || !ps) continue;
     const dex = Number(m[1]);
     const types = [typeOf(ps.type), typeOf(ps.type2)].filter((x): x is PokemonType => !!x);
+    if (ps.isTradable) tradableSpecies.add(dex);
     const can = { evolves: (ps.evolutionBranch ?? []).some((b) => b.evolution), megas: (ps.evolutionBranch ?? []).some((b) => b.temporaryEvolution) || !!ps.tempEvoOverrides?.length };
     if (ps.shadow) {
       const stripped = ps.form ? (ps.form.startsWith(`${ps.pokemonId}_`) ? ps.form.slice(ps.pokemonId.length + 1) : ps.form) : null;
@@ -229,6 +235,13 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     }
   }
   const speciesById = new Map([...speciesByDex.values()].map((s) => [s.id, s]));
+  // Species that can Dynamax in Pokémon GO: the game gives each one its look in Max Battles.
+  const dynamaxIds = new Set<string>();
+  for (const t of gm) {
+    for (const p of t.data.breadPokemonScalingSettings?.visualSettings ?? []) {
+      if ((p.pokemonFormData ?? []).some((f) => (f.visualData ?? []).some((v) => v.breadMode === 'BREAD_MODE'))) dynamaxIds.add(p.pokemonId);
+    }
+  }
   // Evolution parents, for the family order in the Pokédex (Pichu, Pikachu, Raichu).
   for (const t of gm) {
     const m = /^V(\d{4})_POKEMON_(.+)$/.exec(t.templateId);
@@ -616,7 +629,9 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
 
   const species: Species[] = [...speciesByDex.values()]
     .sort((a, b) => a.dex - b.dex)
-    .map(({ gmForms: _f, tempEvos: _t, ...s }) => (shadowSpecies.has(s.dex) && s.released ? { ...s, shadow: true } : s));
+    .map(({ gmForms: _f, tempEvos: _t, ...s }) => (shadowSpecies.has(s.dex) && s.released ? { ...s, shadow: true } : s))
+    .map((s) => (s.released && !tradableSpecies.has(s.dex) ? { ...s, tradable: false as const } : s))
+    .map((s) => (s.released && dynamaxIds.has(s.id) ? { ...s, dynamax: true as const } : s));
 
   for (const v of variants) {
     if (v.kind === 'mega' || v.kind === 'gmax' || v.kind === 'costume' || v.datamined) continue;

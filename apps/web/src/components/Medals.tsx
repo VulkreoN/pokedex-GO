@@ -34,6 +34,7 @@ const MEDAL_GLYPHS: Record<MedalId, string> = {
   purified_dex: '🪽',
   mega_dex: '🧬',
   max_dex: '⚡',
+  gmax_dex: '☁️',
   costume_dex: '🎩',
   unown: '🔤',
   vivillon: '🦋',

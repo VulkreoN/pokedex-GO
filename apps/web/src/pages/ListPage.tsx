@@ -778,7 +778,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                 <div className="space-y-3 rounded-card border border-line p-3">
                   <div className="space-y-1.5">
                     <p className="text-xs font-semibold text-ink-2">{t.entry_retag_title}</p>
-                    <TagPicker value={tagDraft} onChange={setTagDraft} compact showHint />
+                    <TagPicker value={tagDraft} onChange={setTagDraft} compact showHint variants={[idx.variantByKey.get(selected.variantKey)].filter((v) => !!v)} />
                   </div>
                   <TextField
                     label={t.entry_note_label}
@@ -831,7 +831,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
       <Sheet open={bulkRetagOpen} onClose={() => setBulkRetagOpen(false)} title={t.pick_retag_title(pickedMembers.length)}>
         {bulkRetagOpen && (
           <div className="space-y-3">
-            <TagPicker value={bulkTagDraft} onChange={setBulkTagDraft} showHint />
+            <TagPicker value={bulkTagDraft} onChange={setBulkTagDraft} showHint variants={pickedMembers.map((m) => idx.variantByKey.get(m.variantKey)).filter((v) => !!v)} />
             <div className="flex gap-2">
               <Button tone="quiet" className="flex-1" onClick={() => setBulkRetagOpen(false)}>{t.cancel}</Button>
               <Button tone="primary" className="flex-1" disabled={bulkBusy} onClick={runBulkRetag}>{t.save}</Button>

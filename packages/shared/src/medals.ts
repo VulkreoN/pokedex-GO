@@ -12,7 +12,7 @@ export type MedalTier = 0 | 1 | 2 | 3 | 4; // locked | bronze | silver | gold | 
 export type MedalCategory = 'pokedex' | 'challenge' | 'region';
 
 export type MedalId =
-  // In-game Pokédex categories (9)
+  // In-game Pokédex categories (10)
   | 'national_dex'
   | 'shiny_dex'
   | 'variants_dex'
@@ -20,7 +20,8 @@ export type MedalId =
   | 'shadow_dex'
   | 'purified_dex'
   | 'mega_dex'
-  | 'max_dex'
+  | 'max_dex' // Dynamax: species tagged Dynamax that can Dynamax
+  | 'gmax_dex'
   | 'costume_dex'
   // Iconic Pokémon GO & collector challenges (8)
   | 'unown'
@@ -70,13 +71,14 @@ export interface CollectionStats {
 
 /** Fixed thresholds for medals whose real game pool is not enumerated per-species in Dataset (or is exact in Pokémon GO). */
 const FIXED_THRESHOLDS = {
+  // Only for a dataset that does not say which species can be Shadow (built before pipeline v29).
   shadow_dex: [25, 100, 225, 400] as const,
   purified_dex: [25, 100, 225, 400] as const,
+  // Only for a dataset that does not say which species can Dynamax (built before pipeline v33).
   max_dex: [15, 45, 100, 200] as const,
   unown: [3, 10, 26, 28] as const,        // Exact Pokémon GO Unown medal
   vivillon: [1, 9, 15, 18] as const,      // Exact Pokémon GO Vivillon Collector medal
   size_dex: [15, 75, 200, 500] as const,  // Matches Pokémon GO 500 Platinum for Jumbo/Tiny
-  hundo_dex: [5, 25, 100, 250] as const,  // Distinct caught 100 % IV Pokémon (Bronze 5 → Platinum 250)
 };
 
 /** Computes strictly increasing Bronze / Silver / Gold / Platinum thresholds scaled to the live released pool. */
@@ -132,18 +134,26 @@ export function computeMedals(
     isVariantReleased(v) && v.hasShiny && v.shinyReleased !== false && speciesByDex.get(v.dex)?.shinyReleased !== false;
 
   // Live released pools for dynamic thresholds.
+  // Platinum is everything that exists in the game: it rises by itself when new Pokémon come out.
   let releasedSpecies = 0;
   let releasedRare = 0;
+  let releasedTradable = 0;
+  let releasedShadow = 0;
+  let releasedDynamax = 0;
   const releasedByGen = new Map<number, number>();
   for (const s of ds.species) {
     if (!s.released) continue;
     releasedSpecies++;
+    if (s.tradable !== false) releasedTradable++;
+    if (s.shadow) releasedShadow++;
+    if (s.dynamax) releasedDynamax++;
     if (s.rarity !== 'normal') releasedRare++;
     if (s.gen >= 1 && s.gen <= 9) releasedByGen.set(s.gen, (releasedByGen.get(s.gen) ?? 0) + 1);
   }
 
   let releasedVariants = 0;
   let releasedMegas = 0;
+  let releasedGmax = 0;
   let releasedCostumes = 0;
   let releasedShinyCostumes = 0;
   let releasedRegionals = 0;
@@ -154,6 +164,7 @@ export function computeMedals(
     if (!isVariantReleased(v)) continue;
     releasedVariants++;
     if (v.kind === 'mega') releasedMegas++;
+    if (v.kind === 'gmax') releasedGmax++;
     if (v.kind === 'costume') releasedCostumes++;
     if (v.kind === 'regional') releasedRegionals++;
     if (isVariantShinyReleased(v)) {
@@ -171,7 +182,8 @@ export function computeMedals(
   const caughtShadowSpecies = new Set<number>();
   const caughtPurifiedSpecies = new Set<number>();
   const caughtMegas = new Set<string>();
-  const caughtMax = new Set<string>();
+  const caughtDynamax = new Set<number>();
+  const caughtGmax = new Set<string>();
   const caughtCostumes = new Set<string>();
   const caughtShinyCostumes = new Set<string>();
   const caughtRegionals = new Set<string>();
@@ -200,13 +212,14 @@ export function computeMedals(
         (caughtDexByGen.get(sp.gen) ?? caughtDexByGen.set(sp.gen, new Set()).get(sp.gen)!).add(sp.dex);
       }
       if (sp.rarity !== 'normal') caughtRare.add(sp.dex);
-      if (tags.includes('lucky')) caughtLuckySpecies.add(sp.dex);
-      if (tags.includes('shadow')) caughtShadowSpecies.add(sp.dex);
-      if (tags.includes('purified')) caughtPurifiedSpecies.add(sp.dex);
-      if (tags.includes('dynamax')) caughtMax.add(`dmax:${sp.dex}`);
+      // What the game cannot have does not count (a Lucky Mew, a Shadow Pikachu), when the data says so.
+      if (tags.includes('lucky') && sp.tradable !== false) caughtLuckySpecies.add(sp.dex);
+      if (tags.includes('shadow') && (sp.shadow || !releasedShadow)) caughtShadowSpecies.add(sp.dex);
+      if (tags.includes('purified') && (sp.shadow || !releasedShadow)) caughtPurifiedSpecies.add(sp.dex);
+      if (tags.includes('dynamax') && (sp.dynamax || !releasedDynamax)) caughtDynamax.add(sp.dex);
       if (tags.includes('xxl')) caughtSizes.add(`${sp.dex}|xxl`);
       if (tags.includes('xxs')) caughtSizes.add(`${sp.dex}|xxs`);
-      if (tags.includes('hundo') && varReleased) caughtHundos.add(k);
+      if (tags.includes('hundo')) caughtHundos.add(String(sp.dex));
     }
 
     if (shinyEligible && sp) {
@@ -217,7 +230,7 @@ export function computeMedals(
     if (v && varReleased) {
       caughtVariants.add(k);
       if (v.kind === 'mega') caughtMegas.add(k);
-      if (v.kind === 'gmax') caughtMax.add(`gmax:${k}`);
+      if (v.kind === 'gmax') caughtGmax.add(k);
       if (v.kind === 'costume') {
         caughtCostumes.add(k);
         if (shinyEligible) caughtShinyCostumes.add(k);
@@ -234,14 +247,15 @@ export function computeMedals(
 
   const pokedex: Medal[] = [
     makeMedal('national_dex', 'pokedex', caughtSpecies.size, scaledThresholds(releasedSpecies, [0.2, 0.5, 0.85, 1])),
-    makeMedal('shiny_dex', 'pokedex', caughtShinySpecies.size, scaledThresholds(releasedShinySpeciesSet.size, [0.15, 0.4, 0.75, 0.95])),
-    makeMedal('variants_dex', 'pokedex', caughtVariants.size, scaledThresholds(releasedVariants, [0.2, 0.5, 0.8, 0.95])),
-    makeMedal('lucky_dex', 'pokedex', caughtLuckySpecies.size, scaledThresholds(releasedSpecies, [0.1, 0.3, 0.6, 0.85])),
-    makeMedal('shadow_dex', 'pokedex', caughtShadowSpecies.size, FIXED_THRESHOLDS.shadow_dex),
-    makeMedal('purified_dex', 'pokedex', caughtPurifiedSpecies.size, FIXED_THRESHOLDS.purified_dex),
+    makeMedal('shiny_dex', 'pokedex', caughtShinySpecies.size, scaledThresholds(releasedShinySpeciesSet.size, [0.15, 0.4, 0.75, 1])),
+    makeMedal('variants_dex', 'pokedex', caughtVariants.size, scaledThresholds(releasedVariants, [0.2, 0.5, 0.8, 1])),
+    makeMedal('lucky_dex', 'pokedex', caughtLuckySpecies.size, scaledThresholds(releasedTradable, [0.1, 0.3, 0.6, 1])),
+    makeMedal('shadow_dex', 'pokedex', caughtShadowSpecies.size, releasedShadow ? scaledThresholds(releasedShadow, [0.05, 0.2, 0.5, 1]) : FIXED_THRESHOLDS.shadow_dex),
+    makeMedal('purified_dex', 'pokedex', caughtPurifiedSpecies.size, releasedShadow ? scaledThresholds(releasedShadow, [0.05, 0.2, 0.5, 1]) : FIXED_THRESHOLDS.purified_dex),
     makeMedal('mega_dex', 'pokedex', caughtMegas.size, scaledThresholds(releasedMegas, [0.2, 0.5, 0.8, 1])),
-    makeMedal('max_dex', 'pokedex', caughtMax.size, FIXED_THRESHOLDS.max_dex),
-    makeMedal('costume_dex', 'pokedex', caughtCostumes.size, scaledThresholds(releasedCostumes, [0.15, 0.4, 0.75, 0.95])),
+    makeMedal('max_dex', 'pokedex', caughtDynamax.size, releasedDynamax ? scaledThresholds(releasedDynamax, [0.1, 0.3, 0.6, 1]) : FIXED_THRESHOLDS.max_dex),
+    makeMedal('gmax_dex', 'pokedex', caughtGmax.size, scaledThresholds(releasedGmax, [0.15, 0.4, 0.75, 1])),
+    makeMedal('costume_dex', 'pokedex', caughtCostumes.size, scaledThresholds(releasedCostumes, [0.15, 0.4, 0.75, 1])),
   ];
 
   const challenges: Medal[] = [
@@ -249,10 +263,11 @@ export function computeMedals(
     makeMedal('vivillon', 'challenge', caughtVivillons.size, FIXED_THRESHOLDS.vivillon),
     makeMedal('regional_dex', 'challenge', caughtRegionals.size, scaledThresholds(releasedRegionals, [0.25, 0.55, 0.85, 1])),
     makeMedal('legendary', 'challenge', caughtRare.size, scaledThresholds(releasedRare, [0.25, 0.55, 0.85, 1])),
-    makeMedal('shiny_legendary', 'challenge', caughtShinyRare.size, scaledThresholds(releasedShinyRareSet.size, [0.15, 0.4, 0.75, 0.95])),
-    makeMedal('shiny_costume', 'challenge', caughtShinyCostumes.size, scaledThresholds(releasedShinyCostumes, [0.1, 0.3, 0.6, 0.85])),
+    makeMedal('shiny_legendary', 'challenge', caughtShinyRare.size, scaledThresholds(releasedShinyRareSet.size, [0.15, 0.4, 0.75, 1])),
+    makeMedal('shiny_costume', 'challenge', caughtShinyCostumes.size, scaledThresholds(releasedShinyCostumes, [0.1, 0.3, 0.6, 1])),
     makeMedal('size_dex', 'challenge', caughtSizes.size, FIXED_THRESHOLDS.size_dex),
-    makeMedal('hundo_dex', 'challenge', caughtHundos.size, FIXED_THRESHOLDS.hundo_dex),
+    // Species at 100 %: the first tiers stay within reach (5, about 30, about 100), Platinum is every species.
+    makeMedal('hundo_dex', 'challenge', caughtHundos.size, scaledThresholds(releasedSpecies, [0.005, 0.03, 0.1, 1])),
   ];
 
   // Regional Pokédex medals (Gen 1–9): Gold at 85 %, Platinum at 100 % of released species in each region.

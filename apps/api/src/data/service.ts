@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { FIRST_SEEN_BEFORE_TRACKING, PIPELINE_VERSION, applyManualOverrides, repairFirstSeen, buildDataset, fetchLiveEvents, mergeEvents, type ArchivedEvent, type ManualOverrides } from '@mydexpogo/data';
-import { buildHuntIndex, type Dataset, type Gender, type HuntIndex, type LocalizedText, type Variant, type VariantKind } from '@mydexpogo/shared';
+import { buildHuntIndex, makeTagRules, type Dataset, type TagRules, type Gender, type HuntIndex, type LocalizedText, type Variant, type VariantKind } from '@mydexpogo/shared';
 import { db, schema } from '../db/index.js';
 import { lastSlot, nextSlot } from '../lib/slots.js';
 import { env } from '../env.js';
@@ -95,6 +95,14 @@ class DataService {
   /** Variant keys the dataset folded into others. */
   aliases(): Record<string, string> | undefined {
     return this.raw?.aliases;
+  }
+
+  private tagRulesCache: { raw: unknown; rules: TagRules } | null = null;
+  /** Which of the game's tags each Pokémon can carry (Lucky, Shadow, Purified, Dynamax); null until a dataset is loaded. */
+  async tagRules(): Promise<TagRules | null> {
+    if (!this.raw) return null;
+    if (this.tagRulesCache?.raw !== this.raw) this.tagRulesCache = { raw: this.raw, rules: makeTagRules(this.raw.species) };
+    return this.tagRulesCache.rules;
   }
 
   /** Species names by dex number (null until a dataset is loaded). */

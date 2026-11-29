@@ -322,7 +322,7 @@ export function AddToListSheet({
           {/* 3. Combinable traits + custom tags + optional specific backgrounds */}
           <div>
             <p className="mb-1.5 text-xs font-medium text-ink-3">{t.trait}</p>
-            <TagPicker value={tag} onChange={setTag} showHint />
+            <TagPicker value={tag} onChange={setTag} showHint variants={group?.variants} />
             {hasEntryTag(tag, 'background') && availableBgs.length > 0 && (
               <>
                 <p className="mb-1.5 mt-2.5 text-xs font-medium text-ink-3">{t.which_backgrounds}</p>

@@ -38,6 +38,10 @@ export interface Species {
   released: boolean;
   /** True when this species is available as a Shadow Pokémon in Pokémon GO. */
   shadow?: boolean;
+  /** False when the game never lets it be traded, so it can never be Lucky (Mew, Deoxys, Eternatus…). */
+  tradable?: false;
+  /** True when it can Dynamax in Pokémon GO (from the game's Max Battle settings). */
+  dynamax?: true;
 }
 
 export interface Variant {

@@ -238,7 +238,7 @@ export function BulkAddSheet({
 
           <div>
             <p className="mb-1.5 text-xs font-medium text-ink-3">{t.trait}</p>
-            <TagPicker value={tag} onChange={setTag} showHint />
+            <TagPicker value={tag} onChange={setTag} showHint variants={picks.map((p) => p.group.variants[0]!)} />
             {hasEntryTag(tag, 'background') && availableBgs.length > 0 && (
               <>
                 <p className="mb-1.5 mt-2.5 text-xs font-medium text-ink-3">{t.which_backgrounds}</p>

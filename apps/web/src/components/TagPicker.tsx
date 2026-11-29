@@ -10,9 +10,12 @@ import {
   makeCustomTag,
   parseEntryTags,
   serializeEntryTags,
+  makeTagRules,
   type BuiltinEntryTag,
   type EntryTag,
+  type TagRuleVariant,
 } from '@mydexpogo/shared';
+import { useDataset } from '../lib/dataset.js';
 import { useMe } from '../lib/auth.js';
 import { useT } from '../lib/i18n.js';
 import { useMembership } from '../lib/lists.js';
@@ -85,6 +88,7 @@ export function TagPicker({
   extraCustomTags,
   showHint = false,
   compact = false,
+  variants,
 }: {
   value: EntryTag;
   onChange: (next: EntryTag) => void;
@@ -93,8 +97,16 @@ export function TagPicker({
   extraCustomTags?: string[];
   showHint?: boolean;
   compact?: boolean;
+  /**
+   * The Pokémon being tagged: a game tag none of them can carry (Lucky for Mew, Shadow for Pikachu, Dynamax for most)
+   * is greyed out; one only some can carry goes on those only (the server leaves it out for the others too).
+   */
+  variants?: readonly TagRuleVariant[];
 }) {
   const t = useT();
+  const species = useDataset().data?.ds.species;
+  const rules = useMemo(() => (species ? makeTagRules(species) : null), [species]);
+  const fits = (tg: string) => (!rules || !variants?.length ? variants?.length ?? 1 : variants.filter((v) => rules.possible(tg, v)).length);
   const savedCustom = useMyCustomTags();
   const [draft, setDraft] = useState('');
   const [addingCustom, setAddingCustom] = useState(false);
@@ -134,13 +146,15 @@ export function TagPicker({
         {builtins.map((tg) => {
           const active = tg === 'background' ? hasBg : activeSet.has(tg);
           const icon = TAG_ICONS[tg];
+          const impossible = fits(tg) === 0;
           return (
             <Chip
               key={tg}
-              active={active}
-              disabled={!active && activeTokens.length >= MAX_ENTRY_TAG_TOKENS && !CONFLICTS[tg]}
+              active={active && !impossible}
+              disabled={impossible || (!active && activeTokens.length >= MAX_ENTRY_TAG_TOKENS && !CONFLICTS[tg])}
               onClick={() => onChange(toggleTagToken(value, tg))}
               className={chipCls}
+              title={impossible ? t.tag_impossible : undefined}
             >
               {icon ? `${icon} ` : ''}{t[`tag_${tg}`]}
             </Chip>
@@ -171,6 +185,10 @@ export function TagPicker({
         )}
       </div>
 
+      {variants && variants.length > 1 && (() => {
+        const partial = activeTokens.filter((tok) => { const n = fits(tok); return n > 0 && n < variants.length; });
+        return partial.length ? <p className="text-xs text-ink-3">{t.tag_partial(partial.map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))}</p> : null;
+      })()}
       {allowCustom && addingCustom && (
         <div className="flex items-center gap-1.5">
           <input

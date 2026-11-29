@@ -116,7 +116,10 @@ describe('medals & collection stats', () => {
     expect(challenges.find((m) => m.id === 'shiny_legendary')?.value).toBe(1);
     expect(challenges.find((m) => m.id === 'shiny_costume')?.value).toBe(1);
     expect(challenges.find((m) => m.id === 'size_dex')?.value).toBe(1);
-    expect(challenges.find((m) => m.id === 'hundo_dex')).toMatchObject({ value: 5, tier: 1, thresholds: [5, 25, 100, 250] });
+    // Platinum is every released species: the 6 released ones of the fixture (unreleased #999 not counted).
+    const hundo = challenges.find((m) => m.id === 'hundo_dex')!;
+    expect(hundo.value).toBe(5);
+    expect(hundo.thresholds[3]).toBe(pokedex.find((m) => m.id === 'national_dex')!.thresholds[3]);
 
     // Gen 1: all 6 released species caught -> Platinum; Gen 9 unreleased 999 does NOT count
     expect(regions.find((m) => m.id === 'gen_1')?.tier).toBe(4);
@@ -158,5 +161,30 @@ describe('medals & collection stats', () => {
     expect(stats.byGen).toEqual([{ gen: 1, total: 3, done: 2 }, { gen: 2, total: 1, done: 1 }]);
     expect(stats.byKind.map((x) => x.kind)).toEqual(['base', 'mega']);
     expect(stats.byTag.map((x) => x.tag).sort()).toEqual(['hundo', 'lucky', 'shadow']);
+  });
+
+  it('Platinum is everything that exists, and rises with new releases; what the game cannot have does not count', () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ ...sp(i + 1, 1), ...(i < 20 ? { shadow: true } : {}) }));
+    many[0] = { ...many[0]!, tradable: false }; // never tradable, so never Lucky (Mew-like)
+    const data = { species: many, variants: many.map((s) => vr(String(s.dex), s.dex, 'base')) };
+    const entries = [
+      { variantKey: '1', shiny: false, tag: 'lucky', done: true },
+      { variantKey: '2', shiny: false, tag: 'lucky', done: true },
+      { variantKey: '3', shiny: false, tag: 'shadow', done: true },
+      { variantKey: '30', shiny: false, tag: 'shadow', done: true }, // not a Shadow species
+    ];
+    const before = computeMedals(data, { entries }).pokedex;
+    const lucky = before.find((m) => m.id === 'lucky_dex')!;
+    expect(lucky.value).toBe(1);
+    expect(lucky.thresholds[3]).toBe(39);
+    const shadow = before.find((m) => m.id === 'shadow_dex')!;
+    expect(shadow.value).toBe(1);
+    expect(shadow.thresholds[3]).toBe(20);
+    expect(before.find((m) => m.id === 'purified_dex')!.thresholds[3]).toBe(20);
+    // Ten new species come out: every Platinum moves up with them.
+    const more = [...many, ...Array.from({ length: 10 }, (_, i) => sp(41 + i, 1))];
+    const after = computeMedals({ species: more, variants: more.map((s) => vr(String(s.dex), s.dex, 'base')) }, { entries }).pokedex;
+    expect(after.find((m) => m.id === 'national_dex')!.thresholds[3]).toBe(50);
+    expect(after.find((m) => m.id === 'lucky_dex')!.thresholds[3]).toBe(49);
   });
 });
