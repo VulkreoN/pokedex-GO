@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { apiCreateList, apiRegister } from '../fixtures.js';
+import { adminLogin, apiCreateList, apiRegister } from '../fixtures.js';
 
 test('a collection keeps a history of what happened in it and lets the owner undo operations', async ({ page }) => {
   await apiRegister(page.request);
@@ -382,4 +382,29 @@ test('a collection made from a template takes new releases, never what the playe
   // Switched off: nothing comes in any more.
   await page.request.patch(`/api/lists/${id}`, { data: { template: null } });
   expect(await sync(['3.fMEGA', '15.fMEGA'])).toEqual([]);
+});
+
+test('an existing collection can start following a template: only later releases come in', async ({ page }) => {
+  await apiRegister(page.request);
+  const id = await apiCreateList(page.request, 'Mes costumes', ['1']);
+  await page.request.patch(`/api/lists/${id}`, { data: { template: { id: 'costumes', tag: '' } } });
+  const sync = async (keys: string[], baseline = false) => (await (await page.request.post(`/api/lists/${id}/template/sync`, { data: { keys, baseline } })).json()).fresh as string[];
+  // Today's costumes count as seen, none is added; a new one later is.
+  expect(await sync(['25.cHAT', '7.cSUNGLASSES'], true)).toEqual([]);
+  expect(await sync(['25.cHAT', '7.cSUNGLASSES', '1.cPARTY'])).toEqual(['1.cPARTY']);
+});
+
+test("a manager says what the game lets a species be, when the game master lags behind", async ({ browser }) => {
+  const ctx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.8.4.1' } });
+  const page = await ctx.newPage();
+  await adminLogin(page.request);
+  const speciesOf = async (dex: number) => ((await (await page.request.get('/api/data/pokedex.json')).json()).species as { dex: number; dynamax?: boolean; tradable?: boolean }[]).find((s) => s.dex === dex)!;
+  // Mew can never be traded in the game master; a manager says it now can (and can Dynamax), then back to automatic.
+  expect((await page.request.put('/api/overrides/151/abilities', { data: { lucky: true, shadow: null, dynamax: true } })).ok()).toBe(true);
+  const mew = await speciesOf(151);
+  expect(mew.tradable).toBeUndefined();
+  expect(mew.dynamax).toBe(true);
+  await page.request.put('/api/overrides/151/abilities', { data: { lucky: null, shadow: null, dynamax: null } });
+  expect((await speciesOf(151)).tradable).toBe(false);
+  await ctx.close();
 });

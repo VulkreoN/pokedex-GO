@@ -138,6 +138,11 @@ export const variantOverrides = pgTable('variant_overrides', {
   kind: text('kind'),
   /** true = hidden/removed from the Pokédex (does not exist in-game), null/false = visible. */
   hidden: boolean('hidden'),
+  /**
+   * On a species (its key is its number): what the game lets it be, when the game master lags behind (Deino can Dynamax
+   * from launch day): Lucky (traded), Shadow, Dynamax; true / false, or absent for automatic.
+   */
+  abilities: jsonb('abilities').$type<{ lucky?: boolean; shadow?: boolean; dynamax?: boolean }>(),
   updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

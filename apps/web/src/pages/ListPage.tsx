@@ -16,7 +16,7 @@ import { copyText } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
 import { entryVariant, genderSymbol, matchesQuery, normalize, singleTagLabel, tagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { LIST_TEMPLATES, buildTemplateEntries, markTemplateSynced, templateSyncedWith, type ListTemplateId } from '../lib/listTemplates.js';
+import { LIST_TEMPLATES, buildTemplateEntries, markTemplateSynced, templateDefaultTag, templateSyncedWith, type ListTemplateId } from '../lib/listTemplates.js';
 import { useCopyList, useDeleteList, useList, useRemoveEntries, useRetagEntries, useShareList, useSharedList, useUpdateList, useUpsertEntries, type ListAccess, syncTemplate } from '../lib/lists.js';
 import { VisibilityField } from './ListsPage.js';
 import { flushOfferNotifications, useFollowList, useOffer, type OfferVariantInput } from '../lib/social.js';
@@ -912,7 +912,16 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
           onClose={() => setEditing(false)}
           list={list}
           shareUrl={shareUrl}
-          onSave={async (body) => { await update.mutateAsync(body); setEditing(false); }}
+          onSave={async (body) => {
+            await update.mutateAsync(body);
+            // Starts following a template: today's ones count as seen, only later releases will come in.
+            if (body.template) {
+              const keys = [...new Set(buildTemplateEntries(idx, body.template.id as ListTemplateId, { tag: body.template.tag }).map((e) => e.variantKey))];
+              await syncTemplate(list.id, keys, true);
+              markTemplateSynced(list.id, idx.ds.version);
+            }
+            setEditing(false);
+          }}
           onShare={async (on) => { await share.mutateAsync({ id: list.id, on }); }}
           onDuplicate={async () => {
             const r = await copy.mutateAsync({ id: list.id });
@@ -944,7 +953,7 @@ function EditSheet({
   onClose: () => void;
   list: ListDetail;
   shareUrl: string | null;
-  onSave: (b: { name: string; description: string | null; visibility: ListVisibility; alertPreEvolutions: boolean; template?: null }) => Promise<void>;
+  onSave: (b: { name: string; description: string | null; visibility: ListVisibility; alertPreEvolutions: boolean; template?: { id: string; tag: string } | null }) => Promise<void>;
   onShare: (on: boolean) => Promise<void>;
   onDuplicate: () => Promise<void>;
   onDelete: () => Promise<void>;
@@ -956,9 +965,12 @@ function EditSheet({
   const [visibility, setVisibility] = useState<ListVisibility>(list.visibility);
   const [alertPreEvolutions, setAlertPreEvolutions] = useState(!!list.alertPreEvolutions);
   const [keepUp, setKeepUp] = useState(!!list.autoTemplate);
+  // An existing collection can start following a template: only what comes out from now on is added.
+  const [follow, setFollow] = useState<ListTemplateId | ''>('');
   useEffect(() => {
     if (!open) return;
     setKeepUp(!!list.autoTemplate);
+    setFollow('');
     setName(list.name);
     setDescription(list.description ?? '');
     setVisibility(list.visibility);
@@ -993,7 +1005,17 @@ function EditSheet({
               <SwitchThumb on={keepUp} />
             </button>
           )}
-          <Button tone="primary" className="w-full" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), description: description.trim() || null, visibility, alertPreEvolutions, ...(list.autoTemplate && !keepUp ? { template: null } : {}) })}>{t.save}</Button>
+          {!list.autoTemplate && (
+            <label className="block rounded-card border border-line px-3 py-2.5">
+              <span className="block text-sm font-semibold">{t.list_follow}</span>
+              <span className="mb-2 block text-xs text-ink-3">{t.list_follow_hint}</span>
+              <select value={follow} onChange={(e) => setFollow(e.target.value as ListTemplateId | '')} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] text-ink">
+                <option value="">{t.list_follow_none}</option>
+                {LIST_TEMPLATES.filter((id) => id !== 'empty').map((id) => <option key={id} value={id}>{t.templates[id] ?? id}</option>)}
+              </select>
+            </label>
+          )}
+          <Button tone="primary" className="w-full" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), description: description.trim() || null, visibility, alertPreEvolutions, ...(list.autoTemplate && !keepUp ? { template: null } : {}), ...(!list.autoTemplate && follow ? { template: { id: follow, tag: templateDefaultTag(follow) } } : {}) })}>{t.save}</Button>
           <div className="rounded-card border border-line p-3">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold">{t.share} {shareUrl && <Badge tone="grass">{t.share_on}</Badge>}</div>
             {shareUrl ? (

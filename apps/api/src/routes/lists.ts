@@ -431,7 +431,7 @@ export const listRoutes = new Hono<AuthEnv>()
    * A collection kept up with its template: the app sends every Pokémon the template gives today, the server answers
    * with the ones it never brought before (to add) and remembers them all, so one the player removed stays removed.
    */
-  .post('/:id/template/sync', zValidator('json', z.object({ keys: z.array(z.string().refine(isValidVariantKey)).max(5000) })), async (c) => {
+  .post('/:id/template/sync', zValidator('json', z.object({ keys: z.array(z.string().refine(isValidVariantKey)).max(5000), baseline: z.boolean().optional() })), async (c) => {
     const me = c.get('user');
     const list = await getList(c.req.param('id'));
     if (!list || list.ownerId !== me.id) return c.json({ error: 'not_found' }, 404);
@@ -441,7 +441,8 @@ export const listRoutes = new Hono<AuthEnv>()
     if (fresh.length) {
       await db.update(schema.lists).set({ template: { ...list.template, keys: [...known, ...fresh] } }).where(eq(schema.lists.id, list.id));
     }
-    return c.json({ fresh });
+    // Baseline: an existing collection starts following a template; what exists today counts as seen, nothing is added.
+    return c.json({ fresh: c.req.valid('json').baseline ? [] : fresh });
   })
   /** Retags one or many existing entries in place (merging cleanly when the destination tag already exists). */
   .patch(

@@ -28,7 +28,8 @@ export interface OverrideMeta {
   noMega?: boolean;
   genders?: Gender[] | null;
 }
-export interface Override { variantKey: string; released: boolean | null; label: LocalizedText | null; genders: Gender[] | null; shinyReleased: boolean | null; noEvolve: boolean | null; noMega: boolean | null; kind: VariantKind | null; hidden: boolean | null; meta?: OverrideMeta | null; updatedBy: string | null; updatedAt: string }
+export type SpeciesAbilities = { lucky?: boolean; shadow?: boolean; dynamax?: boolean };
+export interface Override { variantKey: string; released: boolean | null; label: LocalizedText | null; genders: Gender[] | null; shinyReleased: boolean | null; noEvolve: boolean | null; noMega: boolean | null; kind: VariantKind | null; hidden: boolean | null; abilities?: SpeciesAbilities | null; meta?: OverrideMeta | null; updatedBy: string | null; updatedAt: string }
 export type OverrideLabelInput = { en?: string; fr?: string } | null;
 
 export const useDataStatus = () => useQuery({ queryKey: ['data-status'], queryFn: () => api<DataStatus>('/data/status'), refetchInterval: (q) => (q.state.data?.running ? 5000 : false) });
@@ -59,6 +60,18 @@ export function useSetOverride() {
       }),
     onSuccess: () => {
       for (const k of [['overrides'], ['dataset'], ['lists'], ['list'], ['lists-membership'], ['postcards-discover']]) void qc.invalidateQueries({ queryKey: k });
+    },
+  });
+}
+
+/** Managers: what the game lets a species be (Lucky, Shadow, Dynamax), each true / false / null for automatic. */
+export function useSetAbilities() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { dex: number; lucky: boolean | null; shadow: boolean | null; dynamax: boolean | null }) =>
+      api<{ ok: true }>(`/overrides/${vars.dex}/abilities`, { method: 'PUT', body: { lucky: vars.lucky, shadow: vars.shadow, dynamax: vars.dynamax } }),
+    onSuccess: () => {
+      for (const k of [['overrides'], ['dataset'], ['lists'], ['list']]) void qc.invalidateQueries({ queryKey: k });
     },
   });
 }

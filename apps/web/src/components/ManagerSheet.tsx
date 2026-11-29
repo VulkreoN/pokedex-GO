@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Gender, Variant, VariantKind } from '@mydexpogo/shared';
 import type { VariantGroup } from './AddToList.js';
-import { useOverrides, useSetOverride, type OverrideLabelInput } from '../lib/admin.js';
-import type { DatasetIndex } from '../lib/dataset.js';
+import { useOverrides, useSetOverride, type OverrideLabelInput, useSetAbilities, type Override } from '../lib/admin.js';
+import { useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { Sparkle, Sprite } from './Sprite.js';
 import { useToast } from './toast.js';
@@ -301,6 +301,8 @@ export function ManagerSheet({ idx, group, onClose }: { idx?: DatasetIndex; grou
             </div>
           </div>
 
+          <SpeciesAbilitiesField dex={primary.dex} overrides={overrides.data} />
+
           <p className="text-xs text-ink-3">{t.manage_hint}</p>
 
           <div className="space-y-2 border-t border-line pt-3">
@@ -313,5 +315,40 @@ export function ManagerSheet({ idx, group, onClose }: { idx?: DatasetIndex; grou
         </div>
       )}
     </Sheet>
+  );
+}
+
+/**
+ * What the game lets this species be when the game master lags behind (Deino can Dynamax from launch day): it decides
+ * the ⏳ in collections and what counts in medals. Saved at once, apart from the rest of the sheet.
+ */
+function SpeciesAbilitiesField({ dex, overrides }: { dex: number; overrides: Override[] | undefined }) {
+  const t = useT();
+  const toast = useToast();
+  const save = useSetAbilities();
+  const idx = useDataset().data;
+  const current = overrides?.find((o) => o.variantKey === String(dex))?.abilities ?? {};
+  const sp = idx?.speciesByDex.get(dex);
+  // What the game master says, shown next to "Automatic".
+  const auto = { lucky: sp?.tradable !== false, shadow: !!sp?.shadow, dynamax: !!sp?.dynamax };
+  const setOne = (which: 'lucky' | 'shadow' | 'dynamax', value: boolean | null) => {
+    const next = { lucky: current.lucky ?? null, shadow: current.shadow ?? null, dynamax: current.dynamax ?? null, [which]: value };
+    save.mutate({ dex, ...next }, { onSuccess: () => toast(t.saved), onError: () => toast(t.err_generic) });
+  };
+  return (
+    <div className="space-y-2 rounded-card border border-line p-3">
+      <p className="text-xs font-medium text-ink-2">{t.abilities_title}</p>
+      <p className="text-xs text-ink-3">{t.abilities_hint}</p>
+      {(['lucky', 'shadow', 'dynamax'] as const).map((which) => (
+        <div key={which} className="flex flex-wrap items-center gap-1.5">
+          <span className="w-24 shrink-0 text-xs font-semibold">{t[`tag_${which}`]}</span>
+          <Chip active={current[which] === true} disabled={save.isPending} onClick={() => setOne(which, true)}>{t.abilities_yes}</Chip>
+          <Chip active={current[which] === false} disabled={save.isPending} onClick={() => setOne(which, false)}>{t.abilities_no}</Chip>
+          <Chip active={current[which] === undefined} disabled={save.isPending} onClick={() => setOne(which, null)}>
+            {t.mark_auto} ({auto[which] ? t.abilities_yes : t.abilities_no})
+          </Chip>
+        </div>
+      ))}
+    </div>
   );
 }

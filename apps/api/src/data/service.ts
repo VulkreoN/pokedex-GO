@@ -97,12 +97,9 @@ class DataService {
     return this.raw?.aliases;
   }
 
-  private tagRulesCache: { raw: unknown; rules: TagRules } | null = null;
-  /** Which of the game's tags each Pokémon can carry (Lucky, Shadow, Purified, Dynamax); null until a dataset is loaded. */
+  /** Which of the game's tags each Pokémon can carry (Lucky, Shadow, Purified, Dynamax), managers' corrections included. */
   async tagRules(): Promise<TagRules | null> {
-    if (!this.raw) return null;
-    if (this.tagRulesCache?.raw !== this.raw) this.tagRulesCache = { raw: this.raw, rules: makeTagRules(this.raw.species) };
-    return this.tagRulesCache.rules;
+    return (await this.ensureVariantIndex())?.tagRules ?? null;
   }
 
   /** Species names by dex number (null until a dataset is loaded). */
@@ -110,7 +107,7 @@ class DataService {
     return this.raw ? new Map(this.raw.species.map((s) => [s.dex, s.name])) : null;
   }
 
-  private variantIndex: { version: string; manual: ManualOverrides; byKey: Map<string, Variant>; hunt: HuntIndex } | null = null;
+  private variantIndex: { version: string; manual: ManualOverrides; byKey: Map<string, Variant>; hunt: HuntIndex; tagRules: TagRules } | null = null;
   /** What players see for a variant right now (corrections included), for the admin journal's before / after. */
   async shownState(key: string): Promise<{ released: boolean; label: LocalizedText | null; genders: Gender[] | null; shinyReleased: boolean; noEvolve: boolean; noMega: boolean; kind: VariantKind; hidden: boolean } | null> {
     const manual = await this.loadOverrides();
@@ -170,6 +167,8 @@ class DataService {
         manual,
         byKey: new Map(merged.variants.map((v) => [v.key, v])),
         hunt: buildHuntIndex(merged),
+        // Managers' "can be Lucky / Shadow / Dynamax" included.
+        tagRules: makeTagRules(merged.species),
       };
     }
     return this.variantIndex;
@@ -403,6 +402,7 @@ class DataService {
         noMega: r.noMega,
         kind: r.kind as VariantKind | null,
         hidden: r.hidden,
+        abilities: r.abilities,
       };
     }
     this.overridesCache = manual;

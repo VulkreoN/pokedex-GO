@@ -56,6 +56,8 @@ export type ManualOverrides = Record<
     kind?: VariantKind | null;
     /** true = removed/hidden from the served Pokédex (variant does not exist in-game); restorable anytime. */
     hidden?: boolean | null;
+    /** On a species key: what the game lets it be (Lucky, Shadow, Dynamax), when the game master lags behind. */
+    abilities?: { lucky?: boolean; shadow?: boolean; dynamax?: boolean } | null;
   }
 >;
 
@@ -829,8 +831,21 @@ function humanizeBackground(id: string): string {
 export function applyManualOverrides(dataset: Dataset, manual: ManualOverrides): Dataset {
   if (!Object.keys(manual).length) return dataset;
   const speciesReleased = new Map<number, boolean>();
-  const species = dataset.species.map((sp) => {
-    const m = manual[String(sp.dex)];
+  const abilitiesOf = (dex: number) => manual[String(dex)]?.abilities ?? null;
+  const species = dataset.species.map((sp0) => {
+    const m = manual[String(sp0.dex)];
+    // What the game lets it be, as a manager says (Lucky = can be traded).
+    const ab = abilitiesOf(sp0.dex);
+    let sp: Species = sp0;
+    if (ab) {
+      sp = { ...sp };
+      if (ab.lucky === true) delete sp.tradable;
+      else if (ab.lucky === false) sp.tradable = false;
+      if (ab.shadow === true) sp.shadow = true;
+      else if (ab.shadow === false) delete sp.shadow;
+      if (ab.dynamax === true) sp.dynamax = true;
+      else if (ab.dynamax === false) delete sp.dynamax;
+    }
     if (m && m.released !== null && m.released !== undefined && m.released !== sp.released) {
       speciesReleased.set(sp.dex, m.released);
       return { ...sp, released: m.released };
@@ -858,6 +873,8 @@ export function applyManualOverrides(dataset: Dataset, manual: ManualOverrides):
   const variants = dataset.variants
     .filter((v) => manual[v.key]?.hidden !== true && manual[neutralKey(v.key)]?.hidden !== true)
     .map((v) => {
+      // A species a manager says has no Shadow: none of its forms either.
+      if (abilitiesOf(v.dex)?.shadow === false && v.shadow) v = { ...v, shadow: undefined };
       const m = mergeOverride(v);
       const spRel = speciesReleased.get(v.dex);
       if (!m) return spRel === false ? { ...v, datamined: true } : v;

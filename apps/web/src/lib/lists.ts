@@ -48,7 +48,7 @@ export const useUpdateList = (id: string) =>
   );
 
 /** The Pokémon a template-made collection never had before, among those its template gives today (remembered after). */
-export const syncTemplate = (id: string, keys: string[]) => api<{ fresh: string[] }>(`/lists/${id}/template/sync`, { body: { keys } });
+export const syncTemplate = (id: string, keys: string[], baseline = false) => api<{ fresh: string[] }>(`/lists/${id}/template/sync`, { body: { keys, ...(baseline ? { baseline } : {}) } });
 
 export const useDeleteList = () =>
   useListMutation((id: string) => api<{ ok: true }>(`/lists/${id}`, { method: 'DELETE' }), () => [['lists'], ['lists-membership'], ['postcards-discover']]);

@@ -26,6 +26,7 @@ export const overrideState = (o: typeof schema.variantOverrides.$inferSelect) =>
   noMega: o.noMega,
   kind: o.kind,
   hidden: o.hidden,
+  abilities: o.abilities,
 });
 
 /** Public: the generated dataset, the event archive, and the freshness status. */
@@ -101,6 +102,7 @@ export const overrideRoutes = new Hono<AuthEnv>()
         noMega: o.noMega,
         kind: o.kind,
         hidden: o.hidden,
+        abilities: o.abilities,
         meta: dataService.rawVariantMeta(o.variantKey),
         updatedBy: by,
         updatedAt: o.updatedAt.toISOString(),
@@ -149,10 +151,11 @@ export const overrideRoutes = new Hono<AuthEnv>()
           noMega: patch.noMega !== undefined ? patch.noMega : (before?.noMega ?? null),
           kind: patch.kind !== undefined ? patch.kind : (before?.kind ?? null),
           hidden: patch.hidden !== undefined ? patch.hidden : (before?.hidden ?? null),
+          abilities: before?.abilities ?? null,
           updatedBy: me,
           updatedAt: new Date(),
         };
-        if (values.released === null && !values.labelEn && !values.labelFr && !values.genders && values.shinyReleased === null && values.noEvolve === null && values.noMega === null && values.kind === null && values.hidden === null) {
+        if (values.released === null && !values.labelEn && !values.labelFr && !values.genders && values.shinyReleased === null && values.noEvolve === null && values.noMega === null && values.kind === null && values.hidden === null && !values.abilities) {
           await db.delete(schema.variantOverrides).where(eq(schema.variantOverrides.variantKey, k));
         } else {
           await db.insert(schema.variantOverrides).values(values).onConflictDoUpdate({ target: schema.variantOverrides.variantKey, set: values });
@@ -187,6 +190,32 @@ export const overrideRoutes = new Hono<AuthEnv>()
       return c.json({ ok: true, count: keys.length, updatedLists: sync.listsUpdated, removedEntries: sync.entriesRemoved });
     },
   )
+  /**
+   * Managers: what the game lets a species be (Lucky = traded, Shadow, Dynamax) when the game master lags behind; each
+   * true, false or null for automatic. Kept on the species' own key, beside its other corrections.
+   */
+  .put(
+    '/:dex{[0-9]+}/abilities',
+    requireRole('manager'),
+    zValidator('json', z.object({ lucky: z.boolean().nullable(), shadow: z.boolean().nullable(), dynamax: z.boolean().nullable() })),
+    async (c) => {
+      const key = String(Number(c.req.param('dex')));
+      const body = c.req.valid('json');
+      const abilities = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== null)) as { lucky?: boolean; shadow?: boolean; dynamax?: boolean };
+      const [before] = await db.select().from(schema.variantOverrides).where(eq(schema.variantOverrides.variantKey, key)).limit(1);
+      const next = Object.keys(abilities).length ? abilities : null;
+      if (before) {
+        const empty = before.released === null && !before.labelEn && !before.labelFr && !before.genders && before.shinyReleased === null && before.noEvolve === null && before.noMega === null && before.kind === null && before.hidden === null;
+        if (empty && !next) await db.delete(schema.variantOverrides).where(eq(schema.variantOverrides.variantKey, key));
+        else await db.update(schema.variantOverrides).set({ abilities: next, updatedBy: c.get('user').id, updatedAt: new Date() }).where(eq(schema.variantOverrides.variantKey, key));
+      } else if (next) {
+        await db.insert(schema.variantOverrides).values({ variantKey: key, abilities: next, updatedBy: c.get('user').id });
+      }
+      dataService.invalidateOverrides();
+      await audit(c.get('user').id, 'override.set', 'variant', key, { before: before ? overrideState(before) : null, after: { ...(before ? overrideState(before) : {}), abilities: next } });
+      return c.json({ ok: true });
+    },
+  )
   .put('/:key', requireRole('manager'), zValidator('json', overrideBody), async (c) => {
     const key = c.req.param('key');
     if (!isValidVariantKey(key)) return c.json({ error: 'invalid_variant_key' }, 400);
@@ -204,10 +233,12 @@ export const overrideRoutes = new Hono<AuthEnv>()
       noMega: body.noMega ?? null,
       kind: body.kind ?? null,
       hidden: body.hidden ?? null,
+      // Set apart (PUT /:dex/abilities): a save of the rest keeps them.
+      abilities: before?.abilities ?? null,
       updatedBy: c.get('user').id,
       updatedAt: new Date(),
     };
-    if (values.released === null && !values.labelEn && !values.labelFr && !values.genders && values.shinyReleased === null && values.noEvolve === null && values.noMega === null && values.kind === null && values.hidden === null) {
+    if (values.released === null && !values.labelEn && !values.labelFr && !values.genders && values.shinyReleased === null && values.noEvolve === null && values.noMega === null && values.kind === null && values.hidden === null && !values.abilities) {
       await db.delete(schema.variantOverrides).where(eq(schema.variantOverrides.variantKey, key));
     } else {
       await db.insert(schema.variantOverrides).values(values).onConflictDoUpdate({ target: schema.variantOverrides.variantKey, set: values });
