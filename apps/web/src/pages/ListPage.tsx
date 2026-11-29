@@ -533,7 +533,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
         )}
         {list.entries.length === 0 && (
           <Empty>
-            {t.empty_list}
+            {owner ? t.empty_list : t.empty_list_other(list.ownerName)}
             {owner && (
               <>
                 <br />
