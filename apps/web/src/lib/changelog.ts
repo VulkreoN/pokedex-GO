@@ -20,13 +20,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     fr: [
       'Le platine de chaque médaille, c’est tout ce qui existe dans le jeu, et il monte avec les nouveaux Pokémon.',
       'Nouvelle médaille Gigamax, à part de la médaille Dynamax.',
-      'Les tags Chanceux, Obscur, Purifié et Dynamax ne se mettent qu’aux Pokémon qui peuvent l’être dans le jeu.',
+      'Les tags Chanceux, Obscur, Purifié et Dynamax te préviennent quand le Pokémon ne peut pas (encore) l’être dans le jeu.',
       'Pour moi : touche « +1 » pour voir toutes les collections qui cherchent un Pokémon.',
     ],
     en: [
       'Each medal’s Platinum is everything that exists in the game, and it rises with new Pokémon.',
       'New Gigantamax medal, apart from the Dynamax one.',
-      'Lucky, Shadow, Purified and Dynamax tags only go on Pokémon that can be so in the game.',
+      'Lucky, Shadow, Purified and Dynamax tags warn you when the Pokémon cannot (yet) be so in the game.',
       'For me: tap “+1” to see every collection looking for a Pokémon.',
     ],
   },

@@ -146,15 +146,13 @@ export function TagPicker({
         {builtins.map((tg) => {
           const active = tg === 'background' ? hasBg : activeSet.has(tg);
           const icon = TAG_ICONS[tg];
-          const impossible = fits(tg) === 0;
           return (
             <Chip
               key={tg}
-              active={active && !impossible}
-              disabled={impossible || (!active && activeTokens.length >= MAX_ENTRY_TAG_TOKENS && !CONFLICTS[tg])}
+              active={active}
+              disabled={!active && activeTokens.length >= MAX_ENTRY_TAG_TOKENS && !CONFLICTS[tg]}
               onClick={() => onChange(toggleTagToken(value, tg))}
               className={chipCls}
-              title={impossible ? t.tag_impossible : undefined}
             >
               {icon ? `${icon} ` : ''}{t[`tag_${tg}`]}
             </Chip>
@@ -185,10 +183,19 @@ export function TagPicker({
         )}
       </div>
 
-      {variants && variants.length > 1 && (() => {
-        const partial = activeTokens.filter((tok) => { const n = fits(tok); return n > 0 && n < variants.length; });
-        return partial.length ? <p className="text-xs text-ink-3">{t.tag_partial(partial.map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))}</p> : null;
-      })()}
+      {/* A game tag the game does not allow (yet) on this Pokémon is kept, and said so: it counts once allowed. */}
+      {variants?.length ? (() => {
+        const name = (tok: string) => t[`tag_${tok}` as 'tag_lucky'] ?? tok;
+        const none = activeTokens.filter((tok) => fits(tok) === 0);
+        const some = activeTokens.filter((tok) => { const n = fits(tok); return n > 0 && n < variants.length; });
+        return none.length || some.length ? (
+          <p className="text-xs text-ink-2">
+            ⚠️ {none.length > 0 && t.tag_not_yet(none.map(name).join(', '), new Set(variants.map((v) => v.dex)).size > 1)}
+            {none.length > 0 && some.length > 0 && ' '}
+            {some.length > 0 && t.tag_not_yet_some(some.map(name).join(', '))}
+          </p>
+        ) : null;
+      })() : null}
       {allowCustom && addingCustom && (
         <div className="flex items-center gap-1.5">
           <input

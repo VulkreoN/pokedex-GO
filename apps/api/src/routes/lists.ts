@@ -307,12 +307,9 @@ export const listRoutes = new Hono<AuthEnv>()
       throw e;
     }
     // One row per target: canonicalize combined tags ("lucky+hundo" -> "hundo+lucky") and keep the last occurrence.
-    // The game's tags a Pokémon cannot carry are left out (a Lucky Mew, a Shadow Pikachu, a Dynamax Bulbasaur).
-    const rules = await dataService.tagRules();
-    const variants = await dataService.variants();
+    // Any tag is kept, one the game does not allow yet included: it counts in medals once the game allows it.
     entries = [...new Map(entries.map((e) => {
-      const v = variants?.get(neutralKey(e.variantKey));
-      const tag = rules && v ? rules.clean(e.tag as string, v) : canonicalEntryTag(e.tag as string);
+      const tag = canonicalEntryTag(e.tag as string);
       const norm = { ...e, tag };
       return [entryId(norm), norm];
     })).values()];
@@ -430,12 +427,6 @@ export const listRoutes = new Hono<AuthEnv>()
       if (!list || list.ownerId !== me.id) return c.json({ error: 'not_found' }, 404);
       const { entries, newTag: rawNewTag } = c.req.valid('json');
       const newTag = canonicalEntryTag(rawNewTag);
-      const rules = await dataService.tagRules();
-      const variants = await dataService.variants();
-      const tagFor = async (variantKey: string, tag: string) => {
-        const v = variants?.get(neutralKey(variantKey));
-        return rules && v ? rules.clean(tag, v) : tag;
-      };
       const now = new Date();
       let changed = 0;
 
@@ -455,9 +446,7 @@ export const listRoutes = new Hono<AuthEnv>()
               ),
             );
           for (const row of rows) {
-            // The game's tags it cannot carry (a Lucky Mew…) are left out for this Pokémon.
-            const rowTag = await tagFor(row.variantKey, newTag);
-            if (row.tag === rowTag) continue;
+            if (row.tag === newTag) continue;
             const [existing] = await tx
               .select()
               .from(schema.listEntries)
@@ -467,7 +456,7 @@ export const listRoutes = new Hono<AuthEnv>()
                   eq(schema.listEntries.variantKey, row.variantKey),
                   eq(schema.listEntries.gender, row.gender),
                   eq(schema.listEntries.shiny, row.shiny),
-                  eq(schema.listEntries.tag, rowTag),
+                  eq(schema.listEntries.tag, newTag),
                 ),
               )
               .limit(1);
@@ -506,21 +495,21 @@ export const listRoutes = new Hono<AuthEnv>()
                     eq(schema.listEntries.variantKey, row.variantKey),
                     eq(schema.listEntries.gender, row.gender),
                     eq(schema.listEntries.shiny, row.shiny),
-                    eq(schema.listEntries.tag, rowTag),
+                    eq(schema.listEntries.tag, newTag),
                   ),
                 );
               await tx.delete(schema.listEntries).where(oldWhere);
             } else {
               await tx
                 .update(schema.listEntries)
-                .set({ tag: rowTag, updatedAt: now })
+                .set({ tag: newTag, updatedAt: now })
                 .where(oldWhere);
             }
             if (oldOffers.length) {
               for (const o of oldOffers) {
                 await tx
                   .insert(schema.listOffers)
-                  .values({ listId: o.listId, variantKey: o.variantKey, gender: o.gender, shiny: o.shiny, tag: rowTag, userId: o.userId })
+                  .values({ listId: o.listId, variantKey: o.variantKey, gender: o.gender, shiny: o.shiny, tag: newTag, userId: o.userId })
                   .onConflictDoNothing();
                 await tx
                   .delete(schema.listOffers)
