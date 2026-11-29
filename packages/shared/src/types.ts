@@ -475,6 +475,10 @@ export interface PvpTeam {
 
 /** 'account': changes made to your account by an admin; always sent, cannot be switched off. */
 export type NotificationType = 'friend_request' | 'friend_accepted' | 'offer' | 'offer_caught' | 'raid' | 'spawn' | 'quest' | 'announcement' | 'account' | 'admin';
+/** Pushed only once switched on (the inbox gets them anyway): staff alerts, which an admin turns on if they want. */
+export const PUSH_OPT_IN: readonly NotificationType[] = ['admin'];
+/** Whether this kind is pushed with these switches. */
+export const pushWanted = (prefs: Partial<Record<NotificationType, boolean>> | undefined, type: NotificationType): boolean => prefs?.[type] ?? !PUSH_OPT_IN.includes(type);
 
 export interface AppNotification {
   id: string;

@@ -9,6 +9,7 @@ import { db, schema } from '../db/index.js';
 import { newId } from '../lib/ids.js';
 import { hub } from './hub.js';
 import { discordAlert } from '../lib/discord.js';
+import { pushWanted } from '@mydexpogo/shared';
 import { pushToUser, type PushMessage } from './push.js';
 
 export const MERGE_WINDOW_MS = 60 * 60_000;
@@ -71,7 +72,7 @@ export async function notify(n: NotifyInput): Promise<void> {
   const [user] = await db.select({ prefs: schema.users.notifyPrefs }).from(schema.users).where(eq(schema.users.id, n.userId)).limit(1);
   // What happens to your own account always reaches you, whatever the switches and the daily cap.
   if (n.type !== 'account') {
-    if (user?.prefs[n.type] === false) return;
+    if (!pushWanted(user?.prefs, n.type)) return;
     if (!underCap(n.userId)) return;
   }
   await pushToUser(n.userId, n.push(data)).catch((e) => console.error('push', e));

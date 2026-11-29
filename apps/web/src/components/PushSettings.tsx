@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { NotificationType } from '@mydexpogo/shared';
+import { type NotificationType, pushWanted } from '@mydexpogo/shared';
 import { useMe } from '../lib/auth.js';
 import { useT } from '../lib/i18n.js';
 import { disablePush, enablePush, pushState, useNotifyPrefs, useSetNotifyPrefs, type PushState } from '../lib/social.js';
@@ -53,7 +53,7 @@ export function PushSettings() {
       <p className="mb-2 text-xs text-ink-3">{t.push_kinds_hint}</p>
       <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
         {KINDS.filter((k) => k !== 'admin' || staff).map((k) => {
-          const on = local[k] ?? prefs.data?.[k] ?? true;
+          const on = local[k] ?? pushWanted(prefs.data, k);
           return (
             <li key={k}>
               <button
