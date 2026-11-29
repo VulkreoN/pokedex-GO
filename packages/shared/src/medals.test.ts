@@ -142,8 +142,8 @@ describe('medals & collection stats', () => {
     ];
     const { pokedex } = computeMedals({ species, variants }, { entries, completedLists: 0 });
     expect(pokedex.find((m) => m.id === 'national_dex')?.tier).toBe(3); // Gold, not Platinum (needs 200/200)
-    expect(pokedex.find((m) => m.id === 'shiny_dex')?.tier).toBe(2); // Silver, not Platinum (needs 95 % = 190)
-    expect(pokedex.find((m) => m.id === 'variants_dex')?.tier).toBe(2); // Silver, not Platinum (needs costumes & megas too)
+    expect(pokedex.find((m) => m.id === 'shiny_dex')?.tier).toBe(3); // Gold (a third), not Platinum (needs all 200)
+    expect(pokedex.find((m) => m.id === 'variants_dex')?.tier).toBe(3); // Gold (190 of 270), not Platinum (needs costumes & megas too)
   });
 
   it('computes collection stats by gen, kind, shiny, and combined tags', () => {

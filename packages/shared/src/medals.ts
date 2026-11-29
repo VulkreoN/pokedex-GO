@@ -81,6 +81,14 @@ const FIXED_THRESHOLDS = {
   size_dex: [15, 75, 200, 500] as const,  // Matches Pokémon GO 500 Platinum for Jumbo/Tiny
 };
 
+/**
+ * Tier steps, as shares of everything that exists (Platinum). Collecting: each tier doubles the last (an eighth, a
+ * quarter, half, all). Hard hunts (shiny, Lucky, Shadow, 100 %…): each tier triples the last, so Bronze stays in
+ * reach (about 4 %, 11 %, a third, all).
+ */
+const STEADY = [1 / 8, 1 / 4, 1 / 2, 1] as const;
+const HUNT = [1 / 27, 1 / 9, 1 / 3, 1] as const;
+
 /** Computes strictly increasing Bronze / Silver / Gold / Platinum thresholds scaled to the live released pool. */
 export function scaledThresholds(
   cap: number,
@@ -246,31 +254,30 @@ export function computeMedals(
   }
 
   const pokedex: Medal[] = [
-    makeMedal('national_dex', 'pokedex', caughtSpecies.size, scaledThresholds(releasedSpecies, [0.2, 0.5, 0.85, 1])),
-    makeMedal('shiny_dex', 'pokedex', caughtShinySpecies.size, scaledThresholds(releasedShinySpeciesSet.size, [0.15, 0.4, 0.75, 1])),
-    makeMedal('variants_dex', 'pokedex', caughtVariants.size, scaledThresholds(releasedVariants, [0.2, 0.5, 0.8, 1])),
-    makeMedal('lucky_dex', 'pokedex', caughtLuckySpecies.size, scaledThresholds(releasedTradable, [0.1, 0.3, 0.6, 1])),
-    makeMedal('shadow_dex', 'pokedex', caughtShadowSpecies.size, releasedShadow ? scaledThresholds(releasedShadow, [0.05, 0.2, 0.5, 1]) : FIXED_THRESHOLDS.shadow_dex),
-    makeMedal('purified_dex', 'pokedex', caughtPurifiedSpecies.size, releasedShadow ? scaledThresholds(releasedShadow, [0.05, 0.2, 0.5, 1]) : FIXED_THRESHOLDS.purified_dex),
-    makeMedal('mega_dex', 'pokedex', caughtMegas.size, scaledThresholds(releasedMegas, [0.2, 0.5, 0.8, 1])),
-    makeMedal('max_dex', 'pokedex', caughtDynamax.size, releasedDynamax ? scaledThresholds(releasedDynamax, [0.1, 0.3, 0.6, 1]) : FIXED_THRESHOLDS.max_dex),
-    makeMedal('gmax_dex', 'pokedex', caughtGmax.size, scaledThresholds(releasedGmax, [0.15, 0.4, 0.75, 1])),
-    makeMedal('costume_dex', 'pokedex', caughtCostumes.size, scaledThresholds(releasedCostumes, [0.15, 0.4, 0.75, 1])),
+    makeMedal('national_dex', 'pokedex', caughtSpecies.size, scaledThresholds(releasedSpecies, STEADY)),
+    makeMedal('shiny_dex', 'pokedex', caughtShinySpecies.size, scaledThresholds(releasedShinySpeciesSet.size, HUNT)),
+    makeMedal('variants_dex', 'pokedex', caughtVariants.size, scaledThresholds(releasedVariants, STEADY)),
+    makeMedal('lucky_dex', 'pokedex', caughtLuckySpecies.size, scaledThresholds(releasedTradable, HUNT)),
+    makeMedal('shadow_dex', 'pokedex', caughtShadowSpecies.size, releasedShadow ? scaledThresholds(releasedShadow, HUNT) : FIXED_THRESHOLDS.shadow_dex),
+    makeMedal('purified_dex', 'pokedex', caughtPurifiedSpecies.size, releasedShadow ? scaledThresholds(releasedShadow, HUNT) : FIXED_THRESHOLDS.purified_dex),
+    makeMedal('mega_dex', 'pokedex', caughtMegas.size, scaledThresholds(releasedMegas, STEADY)),
+    makeMedal('max_dex', 'pokedex', caughtDynamax.size, releasedDynamax ? scaledThresholds(releasedDynamax, STEADY) : FIXED_THRESHOLDS.max_dex),
+    makeMedal('gmax_dex', 'pokedex', caughtGmax.size, scaledThresholds(releasedGmax, STEADY)),
+    makeMedal('costume_dex', 'pokedex', caughtCostumes.size, scaledThresholds(releasedCostumes, STEADY)),
   ];
 
   const challenges: Medal[] = [
     makeMedal('unown', 'challenge', caughtUnowns.size, FIXED_THRESHOLDS.unown),
     makeMedal('vivillon', 'challenge', caughtVivillons.size, FIXED_THRESHOLDS.vivillon),
-    makeMedal('regional_dex', 'challenge', caughtRegionals.size, scaledThresholds(releasedRegionals, [0.25, 0.55, 0.85, 1])),
-    makeMedal('legendary', 'challenge', caughtRare.size, scaledThresholds(releasedRare, [0.25, 0.55, 0.85, 1])),
-    makeMedal('shiny_legendary', 'challenge', caughtShinyRare.size, scaledThresholds(releasedShinyRareSet.size, [0.15, 0.4, 0.75, 1])),
-    makeMedal('shiny_costume', 'challenge', caughtShinyCostumes.size, scaledThresholds(releasedShinyCostumes, [0.1, 0.3, 0.6, 1])),
+    makeMedal('regional_dex', 'challenge', caughtRegionals.size, scaledThresholds(releasedRegionals, STEADY)),
+    makeMedal('legendary', 'challenge', caughtRare.size, scaledThresholds(releasedRare, STEADY)),
+    makeMedal('shiny_legendary', 'challenge', caughtShinyRare.size, scaledThresholds(releasedShinyRareSet.size, HUNT)),
+    makeMedal('shiny_costume', 'challenge', caughtShinyCostumes.size, scaledThresholds(releasedShinyCostumes, HUNT)),
     makeMedal('size_dex', 'challenge', caughtSizes.size, FIXED_THRESHOLDS.size_dex),
-    // Species at 100 %: the first tiers stay within reach (5, about 30, about 100), Platinum is every species.
-    makeMedal('hundo_dex', 'challenge', caughtHundos.size, scaledThresholds(releasedSpecies, [0.005, 0.03, 0.1, 1])),
+    makeMedal('hundo_dex', 'challenge', caughtHundos.size, scaledThresholds(releasedSpecies, HUNT)),
   ];
 
-  // Regional Pokédex medals (Gen 1–9): Gold at 85 %, Platinum at 100 % of released species in each region.
+  // Regional Pokédex medals (Gen 1–9): Platinum is every released species of the region.
   const regions: Medal[] = [];
   for (let gen = 1; gen <= 9; gen++) {
     const cap = releasedByGen.get(gen) ?? 100;
@@ -280,7 +287,7 @@ export function computeMedals(
         `gen_${gen as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`,
         'region',
         count,
-        scaledThresholds(cap, [0.2, 0.5, 0.85, 1]),
+        scaledThresholds(cap, STEADY),
         gen,
       ),
     );
