@@ -18,7 +18,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '1.5',
     date: '2026-11-29',
     fr: [
-      'Tags : mets-en plusieurs sur un même Pokémon (100 %, Chanceux, Obscur…) ou crée les tiens, et change-les depuis le menu d’une carte ou pour plusieurs à la fois avec Sélectionner. Un tag pas encore possible dans le jeu (un Mew chanceux…) est gardé avec un ⏳, qui part tout seul le jour où il devient possible.',
+      'Tags : mets-en plusieurs sur un même Pokémon (100 %, Chanceux, Obscur…) ou crée les tiens, et change-les depuis le menu d’une carte ou pour plusieurs à la fois avec Sélectionner. Un tag pas encore possible dans le jeu (un Mew chanceux…) est gardé avec un ⏳, qui part tout seul le jour où il devient possible. Pareil pour un shiny ou une forme pas encore sortis : ils restent dans tes collections avec un ⏳ au lieu de disparaître.',
       'Nouveaux modèles de collection, rangés par thème : Tout le Pokédex, 100 %, Obscurs, XXL et XXS, Légendaires, Costumes shiny ou chanceux, Méga, Gigamax et Dynamax séparés, Zarbi, Prismillon…',
       'Médailles (dans Moi) : le platine correspond à tout ce qui existe dans le jeu et monte avec les nouvelles sorties, avec des paliers réguliers. Nouvelles médailles Parfaits (100 %), Dynamax et Gigamax, et un palier secret à découvrir sur les collections les plus dures.',
       'Raids : les PC à 100 % et le nombre de joueurs conseillé pour chaque boss.',
@@ -26,7 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Rejoins le Discord de l’appli depuis À propos.',
     ],
     en: [
-      'Tags: put several on one Pokémon (100%, Lucky, Shadow…) or make your own, and change them from a card’s menu or for many at once with Select. A tag not possible in the game yet (a Lucky Mew…) is kept with a ⏳, which goes away by itself the day it becomes possible.',
+      'Tags: put several on one Pokémon (100%, Lucky, Shadow…) or make your own, and change them from a card’s menu or for many at once with Select. A tag not possible in the game yet (a Lucky Mew…) is kept with a ⏳, which goes away by itself the day it becomes possible. Same for a shiny or a form not out yet: it stays in your collections with a ⏳ instead of disappearing.',
       'New collection templates, sorted by theme: the whole Pokédex, 100%, Shadow, XXL and XXS, Legendaries, shiny or Lucky costumes, Mega, Gigantamax and Dynamax apart, Unown, Vivillon…',
       'Medals (in Me): Platinum is everything that exists in the game and rises with new releases, with steady tiers. New Perfect (100%), Dynamax and Gigantamax medals, and a secret tier to find on the hardest collections.',
       'Raids: 100% CP and the suggested number of players for each boss.',

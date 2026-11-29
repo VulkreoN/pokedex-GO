@@ -124,6 +124,8 @@ export function useRealtime(loggedIn: boolean) {
       } else if (e.type === 'dataset') {
         void qc.invalidateQueries({ queryKey: ['dataset'] });
         void qc.invalidateQueries({ queryKey: ['overrides'] });
+        // A shiny or a form marked out (or not yet) moves collections' "waiting" counts.
+        void qc.invalidateQueries({ queryKey: ['lists'] });
       }
     });
     return () => {

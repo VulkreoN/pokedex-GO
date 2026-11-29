@@ -1,12 +1,11 @@
 /**
  * Keeps players' collections consistent when a manager modifies a variant in the Pokédex:
  * - Variant hidden (removed from Pokédex) -> removes entries for that variant.
- * - Variant marked not released -> removes entries for that variant.
- * - Shiny marked not available -> removes shiny entries for that variant.
+ * - Variant or shiny marked not out yet -> nothing removed: the entries wait (⏳, out of the progress) until it is out.
  * - Genders changed -> migrates stored entries to the valid genders.
  * Broadcasts live SSE events so every connected client sees the updated Pokédex and collections immediately.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { neutralKey, type Variant } from '@mydexpogo/shared';
 import { db, schema } from '../db/index.js';
 import { hub } from '../notify/hub.js';
@@ -80,28 +79,12 @@ export async function syncCollectionsForOverrides(
     seenNeutral.add(nk);
 
     const becameHidden = tr.now?.hidden === true || tr.explicit?.hidden === true;
-    const becameUnreleased = (tr.was?.released === true && tr.now?.released === false) || tr.explicit?.released === false;
-    const becameNoShiny = (tr.was?.shinyReleased === true && tr.now?.shinyReleased === false) || tr.explicit?.shinyReleased === false;
 
     let deleted: PrunedCollectionEntry[] = [];
-    if (becameHidden || becameUnreleased) {
+    if (becameHidden) {
       deleted = await db
         .delete(schema.listEntries)
         .where(eq(schema.listEntries.variantKey, nk))
-        .returning({
-          listId: schema.listEntries.listId,
-          variantKey: schema.listEntries.variantKey,
-          gender: schema.listEntries.gender,
-          shiny: schema.listEntries.shiny,
-          tag: schema.listEntries.tag,
-          done: schema.listEntries.done,
-          note: schema.listEntries.note,
-          position: schema.listEntries.position,
-        });
-    } else if (becameNoShiny) {
-      deleted = await db
-        .delete(schema.listEntries)
-        .where(and(eq(schema.listEntries.variantKey, nk), eq(schema.listEntries.shiny, true)))
         .returning({
           listId: schema.listEntries.listId,
           variantKey: schema.listEntries.variantKey,

@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { canonicalEntryTag, isEntryTag, parseEntryTags, isValidVariantKey, neutralKey, type EntryGender, type EntryTag, type ListDetail, type ListOffer, type ListSummary } from '@mydexpogo/shared';
 import { z } from 'zod';
@@ -65,21 +65,29 @@ export async function listSummaries(where: SQL): Promise<ListSummary[]> {
 }
 
 /**
- * Per collection, the entries still to catch whose game tag the game does not allow yet on that Pokémon (a Lucky Mew,
- * a Shadow Pikachu): the progress leaves them out until it does. Only rows carrying such a tag are read.
+ * Per collection, the entries still to catch that wait for the game: a tag it does not allow yet on that Pokémon (a
+ * Lucky Mew), a shiny or a form not out yet. The progress leaves them out until it is. Only rows that may wait are read.
  */
 async function waitingCounts(listIds: string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   const rules = await dataService.tagRules();
   const variants = await dataService.variants();
   if (!listIds.length || !rules || !variants) return out;
+  const notOut: string[] = [];
+  for (const v of variants.values()) if (v.datamined || v.shinyReleased === false) notOut.push(v.key);
   const rows = await db
-    .select({ listId: schema.listEntries.listId, variantKey: schema.listEntries.variantKey, tag: schema.listEntries.tag })
+    .select({ listId: schema.listEntries.listId, variantKey: schema.listEntries.variantKey, shiny: schema.listEntries.shiny, tag: schema.listEntries.tag })
     .from(schema.listEntries)
-    .where(and(inArray(schema.listEntries.listId, listIds), eq(schema.listEntries.done, false), sql`${schema.listEntries.tag} ~ '(^|[+])(lucky|shadow|purified|dynamax)([+]|$)'`));
+    .where(
+      and(
+        inArray(schema.listEntries.listId, listIds),
+        eq(schema.listEntries.done, false),
+        or(sql`${schema.listEntries.tag} ~ '(^|[+])(lucky|shadow|purified|dynamax)([+]|$)'`, notOut.length ? inArray(schema.listEntries.variantKey, notOut) : undefined),
+      ),
+    );
   for (const r of rows) {
     const v = variants.get(r.variantKey);
-    if (v && parseEntryTags(r.tag).some((tok) => !rules.possible(tok, v))) out.set(r.listId, (out.get(r.listId) ?? 0) + 1);
+    if (v && rules.waiting(r.tag, r.shiny, v).length) out.set(r.listId, (out.get(r.listId) ?? 0) + 1);
   }
   return out;
 }

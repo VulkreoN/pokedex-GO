@@ -946,48 +946,46 @@ describe('admin panel', () => {
     await admin.del(`/overrides/${encodeURIComponent(keys[0]!)}`);
   });
 
-  it('supports FR-only names, syncs users collections when a manager marks shiny unavailable, and restores them on audit undo', async () => {
+  it('supports FR-only names, and keeps players entries when a manager marks a shiny or a form not out yet (they wait)', async () => {
     const target = ds.variants.find((v) => v.kind === 'costume' && v.hasShiny && v.shinyReleased !== false && !v.datamined && !v.key.endsWith('.g2'))!;
     expect(target).toBeTruthy();
 
-    // Alice puts both shiny and non-shiny of this variant in her collection.
+    // Alice hunts both the shiny and the regular one of this variant.
     const lid = (await alice.post('/lists', { name: 'Sync Override Test' })).body.list.id as string;
     await alice.put(`/lists/${lid}/entries`, {
       entries: [
         { variantKey: target.key, shiny: false },
-        { variantKey: target.key, shiny: true, done: true, note: 'à restaurer' },
+        { variantKey: target.key, shiny: true, note: 'à garder' },
       ],
     });
-    expect((await alice.get(`/lists/${lid}`)).body.list.entries.some((e: any) => e.variantKey === target.key && e.shiny)).toBe(true);
 
-    // Manager sets FR-only display name + marks shiny unavailable -> shiny entry is removed from Alice's list, non-shiny stays.
-    const put = await admin.put(`/overrides/${encodeURIComponent(target.key)}`, {
-      label: { fr: 'Chapeau spécial' },
-      shinyReleased: false,
-    });
+    // Manager sets an FR-only name and marks the shiny not out: nothing leaves Alice's collection, the shiny waits.
+    const put = await admin.put(`/overrides/${encodeURIComponent(target.key)}`, { label: { fr: 'Chapeau spécial' }, shinyReleased: false });
     expect(put.status).toBe(200);
-    expect(put.body.removedEntries).toBeGreaterThanOrEqual(1);
-    expect(put.body.updatedLists).toBeGreaterThanOrEqual(1);
+    expect(put.body.removedEntries).toBe(0);
 
     const updatedDs = (await anon.get('/data/pokedex.json')).body as Dataset;
     const v = updatedDs.variants.find((x) => x.key === target.key)!;
     expect(v.label?.fr).toBe('Chapeau spécial');
     expect(v.shinyReleased).toBe(false);
 
-    const afterEntries = (await alice.get(`/lists/${lid}`)).body.list.entries as Array<{ variantKey: string; shiny: boolean }>;
-    expect(afterEntries.some((e) => e.variantKey === target.key && e.shiny)).toBe(false);
-    expect(afterEntries.some((e) => e.variantKey === target.key && !e.shiny)).toBe(true);
+    let list = (await alice.get(`/lists/${lid}`)).body.list;
+    expect(list.entries.find((e: any) => e.variantKey === target.key && e.shiny)).toMatchObject({ note: 'à garder' });
+    expect(list.entries.some((e: any) => e.variantKey === target.key && !e.shiny)).toBe(true);
+    // One per gender when the costume has both.
+    expect(list.waitingCount).toBe(list.entries.filter((e: any) => e.variantKey === target.key && e.shiny).length);
+    const all = list.entries.filter((e: any) => e.variantKey === target.key).length;
 
-    // Undoing the audit entry restores both the override AND the pruned shiny entry!
-    const entry = (await admin.get('/admin/audit?kind=data')).body.entries.find(
-      (e: any) => e.action === 'override.set' && e.targetId === target.key,
-    );
-    expect(entry?.undoable).toBe(true);
-    expect((await admin.post(`/admin/audit/${entry.id}/undo`)).status).toBe(200);
+    // The whole form not out: both wait, both stay.
+    await admin.put(`/overrides/${encodeURIComponent(target.key)}`, { label: { fr: 'Chapeau spécial' }, shinyReleased: false, released: false });
+    list = (await alice.get(`/lists/${lid}`)).body.list;
+    expect(list.entries.filter((e: any) => e.variantKey === target.key)).toHaveLength(all);
+    expect(list.waitingCount).toBe(all);
 
-    const restoredEntries = (await alice.get(`/lists/${lid}`)).body.list.entries as Array<{ variantKey: string; shiny: boolean; done: boolean; note: string | null }>;
-    const restoredShiny = restoredEntries.find((e) => e.variantKey === target.key && e.shiny);
-    expect(restoredShiny).toMatchObject({ done: true, note: 'à restaurer' });
+    // Out again: nothing waits.
+    await admin.del(`/overrides/${encodeURIComponent(target.key)}`);
+    list = (await alice.get(`/lists/${lid}`)).body.list;
+    expect(list.waitingCount).toBeUndefined();
 
     await alice.del(`/lists/${lid}`);
   });

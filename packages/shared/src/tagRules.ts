@@ -10,13 +10,21 @@ export type RestrictedTag = 'lucky' | 'shadow' | 'purified' | 'dynamax';
 export const RESTRICTED_TAGS: readonly RestrictedTag[] = ['lucky', 'shadow', 'purified', 'dynamax'];
 
 export type TagRuleSpecies = Pick<Species, 'dex' | 'released' | 'shadow' | 'tradable' | 'dynamax'>;
-export type TagRuleVariant = Pick<Variant, 'dex' | 'kind' | 'shadow'> & Partial<Pick<Variant, 'datamined'>>;
+export type TagRuleVariant = Pick<Variant, 'dex' | 'kind' | 'shadow'> & Partial<Pick<Variant, 'datamined' | 'shinyReleased'>>;
+
+/** Why an entry waits for the game: a tag it cannot carry yet, its shiny not out yet, or the Pokémon itself not out yet. */
+export type WaitingReason = RestrictedTag | 'shiny' | 'released';
 
 export interface TagRules {
   /** Whether this tag token can go on this variant. */
   possible: (token: string, v: TagRuleVariant) => boolean;
   /** The tag without the tokens this variant cannot carry (canonical order). */
   clean: (tag: string, v: TagRuleVariant) => EntryTag;
+  /**
+   * What a collection entry waits for before it can be caught: nothing once the game allows it. A manager marking a
+   * shiny or a form "not out yet" makes entries wait (⏳) rather than leave the players' collections.
+   */
+  waiting: (tag: string, shiny: boolean, v: TagRuleVariant) => WaitingReason[];
 }
 
 export function makeTagRules(species: readonly TagRuleSpecies[]): TagRules {
@@ -40,5 +48,11 @@ export function makeTagRules(species: readonly TagRuleSpecies[]): TagRules {
         return true;
     }
   };
-  return { possible, clean: (tag, v) => serializeEntryTags(parseEntryTags(tag).filter((tok) => possible(tok, v))) };
+  const waiting = (tag: string, shiny: boolean, v: TagRuleVariant): WaitingReason[] => {
+    if (v.datamined) return ['released'];
+    const out: WaitingReason[] = shiny && v.shinyReleased === false ? ['shiny'] : [];
+    for (const tok of parseEntryTags(tag)) if (!possible(tok, v)) out.push(tok as RestrictedTag);
+    return out;
+  };
+  return { possible, clean: (tag, v) => serializeEntryTags(parseEntryTags(tag).filter((tok) => possible(tok, v))), waiting };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { hasEntryTag, makeTagRules, parseEntryTags, type EntryTag, type ListDetail, type ListDetailEntry, type ListVisibility } from '@mydexpogo/shared';
+import { hasEntryTag, makeTagRules, parseEntryTags, type EntryTag, type WaitingReason, type ListDetail, type ListDetailEntry, type ListVisibility } from '@mydexpogo/shared';
 import { BannerSlot } from '../components/BannerSlot.js';
 import { ExportSheet } from '../components/ExportSheet.js';
 import { ListHistory } from '../components/ListHistory.js';
@@ -310,8 +310,8 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
   };
 
   /** Still to catch with a tag the game does not allow yet (a Lucky Mew): it cannot be caught, nor offered. */
-  const waits = (m: ListDetailEntry) => !m.done && notYet(m.tag, m.variantKey).length > 0;
-  const sayWaiting = (m: ListDetailEntry) => toast(`⏳ ${t.tag_not_yet_card(notYet(m.tag, m.variantKey).map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))}`);
+  const waits = (m: ListDetailEntry) => !m.done && notYet(m.tag, m.variantKey, m.shiny).length > 0;
+  const sayWaiting = (m: ListDetailEntry) => toast(`⏳ ${waitText(notYet(m.tag, m.variantKey, m.shiny))}`);
   /** Owner: one gender caught / not caught. Friend: "I have this one" for that gender, if still hunted. */
   const toggleMember = (m: ListDetailEntry) => {
     if (waits(m)) return sayWaiting(m);
@@ -329,26 +329,28 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
     } else if (owner) setDone(cardMissing(c) ? c.members.filter((m) => !waits(m)) : c.members, cardMissing(c));
   };
 
-  // Game tags this Pokémon cannot carry yet (a Lucky Mew, a Shadow Pikachu): an hourglass, gone once the game allows it.
+  // What the game does not allow yet (a Lucky Mew, a shiny or a form not out): an hourglass, gone once it does.
   const tagRules = useMemo(() => makeTagRules(idx.ds.species), [idx]);
-  const notYet = (tag: EntryTag, variantKey: string) => {
+  const notYet = (tag: EntryTag, variantKey: string, shiny: boolean): WaitingReason[] => {
     const v = idx.variantByKey.get(variantKey);
-    return v ? parseEntryTags(tag).filter((tok) => !tagRules.possible(tok, v)) : [];
+    return v ? tagRules.waiting(tag, shiny, v) : [];
   };
+  const reasonLabel = (r: WaitingReason) => (r === 'released' ? t.not_out_yet : r === 'shiny' ? t.shiny : (t[`tag_${r}` as 'tag_lucky'] ?? r));
+  const waitText = (rs: WaitingReason[]) => (rs.includes('released') ? t.variant_not_yet_card : t.tag_not_yet_card(rs.map(reasonLabel).join(', ')));
   // How many cards wait for the game, and one of them to explain the hourglass with ("Mew Lucky").
   const waiting = useMemo(() => {
     let count = 0;
     let example = '';
     for (const c of allCards) {
-      const toks = notYet(c.tag, c.variantKey);
+      const toks = notYet(c.tag, c.variantKey, c.shiny);
       if (!toks.length) continue;
       count++;
-      if (!example) example = `${localized(idx.speciesByDex.get(idx.variantByKey.get(c.variantKey)?.dex ?? 0)?.name, lang)} ${toks.map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', ').toLowerCase()}`;
+      if (!example) example = `${localized(idx.speciesByDex.get(idx.variantByKey.get(c.variantKey)?.dex ?? 0)?.name, lang)} ${toks.map(reasonLabel).join(', ').toLowerCase()}`;
     }
     return { count, example };
   }, [allCards, tagRules]); // eslint-disable-line react-hooks/exhaustive-deps
   // Entries still to catch that wait for the game: out of the progress until it allows their tag.
-  const waitingEntries = useMemo(() => list.entries.filter((e) => !e.done && notYet(e.tag, e.variantKey).length > 0).length, [list.entries, tagRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  const waitingEntries = useMemo(() => list.entries.filter((e) => !e.done && notYet(e.tag, e.variantKey, e.shiny).length > 0).length, [list.entries, tagRules]); // eslint-disable-line react-hooks/exhaustive-deps
   // Made from a template: what came out since is added once per new Pokédex data (this device), never what the player
   // removed (the server remembers what the template already brought).
   useEffect(() => {
@@ -653,8 +655,8 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                         </span>
                       )}
                       {v.datamined && !allDone && <span className="absolute -right-1 bottom-0 h-2 w-2 rounded-full bg-sky" />}
-                      {notYet(c.tag, c.variantKey).length > 0 && (
-                        <span className="absolute -bottom-0.5 -right-2 text-[13px] leading-none" title={t.tag_not_yet_card(notYet(c.tag, c.variantKey).map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))} aria-label={t.tag_not_yet_card(notYet(c.tag, c.variantKey).map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))}>
+                      {notYet(c.tag, c.variantKey, c.shiny).length > 0 && (
+                        <span className="absolute -bottom-0.5 -right-2 text-[13px] leading-none" title={waitText(notYet(c.tag, c.variantKey, c.shiny))} aria-label={waitText(notYet(c.tag, c.variantKey, c.shiny))}>
                           ⏳
                         </span>
                       )}
@@ -814,8 +816,8 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                       {selected.shiny && <Badge tone="shiny">{t.shiny}</Badge>}
                       {selected.tag && <Badge tone="muted">{tagLabel(idx, selected.tag, t)}</Badge>}
                     </div>
-                    {notYet(selected.tag, selected.variantKey).length > 0 && (
-                      <p className="mt-1 text-xs text-ink-2">⏳ {t.tag_not_yet_card(notYet(selected.tag, selected.variantKey).map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))}</p>
+                    {notYet(selected.tag, selected.variantKey, selected.shiny).length > 0 && (
+                      <p className="mt-1 text-xs text-ink-2">⏳ {waitText(notYet(selected.tag, selected.variantKey, selected.shiny))}</p>
                     )}
                   </div>
                 </div>
