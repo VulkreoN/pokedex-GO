@@ -358,4 +358,13 @@ test('a Lucky Mew waits outside the progress, with its hourglass explained', asy
   await page.goto(`/lists/${id}`);
   await expect(page.getByText(/2 Pokémon ont un sablier/)).toBeVisible();
   await expect(page.getByText(/⏳ 2 en attente/)).toBeVisible();
+  // An hourglass cannot be caught: a tap says why and leaves it to catch.
+  await page.getByRole('button', { name: 'Mew', exact: true }).click();
+  await expect(page.getByText(/pas encore possible dans le jeu/).last()).toBeVisible();
+  expect((await (await page.request.get(`/api/lists/${id}`)).json()).list.entries.find((e: { variantKey: string }) => e.variantKey === '151').done).toBe(false);
+  // Select all leaves the hourglasses out.
+  await page.getByRole('button', { name: 'Sélectionner' }).click();
+  await page.getByRole('button', { name: 'Tout', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Mew', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Bulbizarre', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

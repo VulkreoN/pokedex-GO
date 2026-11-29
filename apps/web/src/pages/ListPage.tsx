@@ -309,19 +309,24 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
     void p.finally(() => inFlightOffersRef.current.delete(p));
   };
 
+  /** Still to catch with a tag the game does not allow yet (a Lucky Mew): it cannot be caught, nor offered. */
+  const waits = (m: ListDetailEntry) => !m.done && notYet(m.tag, m.variantKey).length > 0;
+  const sayWaiting = (m: ListDetailEntry) => toast(`⏳ ${t.tag_not_yet_card(notYet(m.tag, m.variantKey).map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))}`);
   /** Owner: one gender caught / not caught. Friend: "I have this one" for that gender, if still hunted. */
   const toggleMember = (m: ListDetailEntry) => {
+    if (waits(m)) return sayWaiting(m);
     if (friend) {
       if (!m.done) setOffer(m, !m.offeredByMe);
     } else if (owner) setDone([m], !m.done);
   };
   /** Tapping the card does it for every gender at once. */
   const toggleCard = (c: EntryCard) => {
+    if (c.members.some(waits) && c.members.every((m) => m.done || waits(m))) return sayWaiting(c.members.find(waits)!);
     if (friend) {
-      const open = c.members.filter((m) => !m.done);
+      const open = c.members.filter((m) => !m.done && !waits(m));
       const on = !open.every((m) => m.offeredByMe);
       for (const m of open) if (!!m.offeredByMe !== on) setOffer(m, on);
-    } else if (owner) setDone(c.members, cardMissing(c));
+    } else if (owner) setDone(cardMissing(c) ? c.members.filter((m) => !waits(m)) : c.members, cardMissing(c));
   };
 
   // Game tags this Pokémon cannot carry yet (a Lucky Mew, a Shadow Pikachu): an hourglass, gone once the game allows it.
@@ -361,7 +366,8 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
     });
   };
   const toggleMemberPick = (c: EntryCard, m: ListDetailEntry) => setPicked((p) => { const n = new Set(p); const id = memberId(c, m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const pickAll = () => setPicked(new Set(cards.flatMap((c) => c.members.filter((m) => fits(c, m)).map((m) => memberId(c, m)))));
+  // Not the hourglasses: they cannot be caught yet (still pickable one by one, to remove them for instance).
+  const pickAll = () => setPicked(new Set(cards.flatMap((c) => c.members.filter((m) => fits(c, m) && !waits(m)).map((m) => memberId(c, m)))));
   /** A filter narrows what is already picked, so "All", then "Shiny", then "♀" leaves the shiny females. */
   const setPickFilter = (sex: typeof pickSex, version: typeof pickVersion) => {
     setPickSex(sex);
@@ -384,10 +390,11 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
     for (let k = 0; k < items.length; k += 1000) await send(items.slice(k, k + 1000));
   };
   const bulkDone = (value: boolean) => {
-    const changing = pickedMembers.filter((m) => m.done !== value);
+    // Caught: never the ones waiting for the game.
+    const changing = pickedMembers.filter((m) => m.done !== value && !(value && waits(m)));
     const step = reward(changing, value);
     if (changing.length) toast(step ? t.milestone(step) : value ? t.ticked(changing.length) : t.unticked(changing.length), { action: { label: t.undo, onClick: () => void writeDone(changing, !value) } });
-    return bulk(() => inParts(pickedMembers.filter((m) => m.done !== value), (part) => part.length ? upsert.mutateAsync({ id: list.id, entries: part.map((m) => ({ variantKey: m.variantKey, gender: m.gender, shiny: m.shiny, tag: m.tag, done: value, note: m.note })) }) : Promise.resolve()));
+    return bulk(() => inParts(changing, (part) => part.length ? upsert.mutateAsync({ id: list.id, entries: part.map((m) => ({ variantKey: m.variantKey, gender: m.gender, shiny: m.shiny, tag: m.tag, done: value, note: m.note })) }) : Promise.resolve()));
   };
   const [confirmBulkRemove, setConfirmBulkRemove] = useState(false);
   const runBulkRemove = () => {
