@@ -116,10 +116,10 @@ describe('medals & collection stats', () => {
     expect(challenges.find((m) => m.id === 'shiny_legendary')?.value).toBe(1);
     expect(challenges.find((m) => m.id === 'shiny_costume')?.value).toBe(1);
     expect(challenges.find((m) => m.id === 'size_dex')?.value).toBe(1);
-    // Platinum is every released species: the 6 released ones of the fixture (unreleased #999 not counted).
+    // The secret Legend tier is every released species (unreleased #999 not counted).
     const hundo = challenges.find((m) => m.id === 'hundo_dex')!;
     expect(hundo.value).toBe(5);
-    expect(hundo.thresholds[3]).toBe(pokedex.find((m) => m.id === 'national_dex')!.thresholds[3]);
+    expect(hundo.thresholds[4]).toBe(pokedex.find((m) => m.id === 'national_dex')!.thresholds[3]);
 
     // Gen 1: all 6 released species caught -> Platinum; Gen 9 unreleased 999 does NOT count
     expect(regions.find((m) => m.id === 'gen_1')?.tier).toBe(4);
@@ -186,5 +186,23 @@ describe('medals & collection stats', () => {
     const after = computeMedals({ species: more, variants: more.map((s) => vr(String(s.dex), s.dex, 'base')) }, { entries }).pokedex;
     expect(after.find((m) => m.id === 'national_dex')!.thresholds[3]).toBe(50);
     expect(after.find((m) => m.id === 'lucky_dex')!.thresholds[3]).toBe(49);
+  });
+});
+
+describe('the secret Legend tier', () => {
+  it('Platinum at 80 % of everything, Legend for all of it', () => {
+    const species = Array.from({ length: 100 }, (_, i) => ({ dex: i + 1, id: `P${i}`, name: { en: `P${i}` }, gen: 1, types: ['normal' as const], rarity: 'normal' as const, family: `F${i}`, genderDiff: false, shinyReleased: true, released: true }));
+    const variants = species.map((s) => ({ key: String(s.dex), dex: s.dex, form: null, costume: null, gender: null, label: null, img: null, hasShiny: true, datamined: false, inGameMaster: true, kind: 'base' as const }));
+    const hundos = (n: number) => Array.from({ length: n }, (_, i) => ({ variantKey: String(i + 1), shiny: false, tag: 'hundo', done: true }));
+    const at = (n: number) => computeMedals({ species, variants }, { entries: hundos(n) }).challenges.find((m) => m.id === 'hundo_dex')!;
+    expect(at(0).thresholds).toHaveLength(5);
+    expect(at(0).thresholds[3]).toBe(80);
+    expect(at(0).thresholds[4]).toBe(100);
+    expect(at(80).tier).toBe(4);
+    expect(at(80).next).toBe(100);
+    expect(at(100).tier).toBe(5);
+    expect(at(100).next).toBeNull();
+    // A medal without it keeps four tiers.
+    expect(computeMedals({ species, variants }, { entries: [] }).pokedex.find((m) => m.id === 'national_dex')!.thresholds).toHaveLength(4);
   });
 });

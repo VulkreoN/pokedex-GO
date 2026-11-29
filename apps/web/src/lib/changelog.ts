@@ -15,19 +15,21 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     id: '2026-11-29-v1-5-medals',
-    version: '1.5.7',
+    version: '1.5.10',
     date: '2026-11-29',
     fr: [
-      'Le platine de chaque médaille, c’est tout ce qui existe dans le jeu, et il monte avec les nouveaux Pokémon.',
-      'Nouvelle médaille Gigamax, à part de la médaille Dynamax.',
-      'Les tags Chanceux, Obscur, Purifié et Dynamax te préviennent quand le Pokémon ne peut pas (encore) l’être dans le jeu.',
-      'Pour moi : touche « +1 » pour voir toutes les collections qui cherchent un Pokémon.',
+      'Médailles (dans Moi) : le platine correspond maintenant à tout ce qui existe dans le jeu, et monte tout seul quand de nouveaux Pokémon sortent. Les paliers intermédiaires suivent une progression régulière.',
+      'Les collections presque impossibles (100 %, costumes, légendaires shiny…) cachent un palier secret au-dessus du platine. À toi de le trouver !',
+      'La médaille Max devient deux médailles : Dynamax (les 58 espèces qui peuvent dynamaxer) et Gigamax (les formes Gigamax sorties).',
+      'Tags : tu peux mettre Chanceux, Obscur, Purifié ou Dynamax sur n’importe quel Pokémon. S’il ne peut pas (encore) l’être dans le jeu, l’appli te le signale, et le tag comptera dans les médailles dès que ce sera possible.',
+      'Pour moi : quand un Pokémon est cherché dans plusieurs collections, touche « +2 » pour les voir toutes et marquer « Attrapé » dans celle que tu veux.',
     ],
     en: [
-      'Each medal’s Platinum is everything that exists in the game, and it rises with new Pokémon.',
-      'New Gigantamax medal, apart from the Dynamax one.',
-      'Lucky, Shadow, Purified and Dynamax tags warn you when the Pokémon cannot (yet) be so in the game.',
-      'For me: tap “+1” to see every collection looking for a Pokémon.',
+      'Medals (in Me): Platinum is now everything that exists in the game, and rises by itself when new Pokémon come out. The tiers in between follow a steady progression.',
+      'The nearly impossible collections (100%, costumes, shiny legendaries…) hide a secret tier above Platinum. Up to you to find it!',
+      'The Max medal becomes two: Dynamax (the 58 species that can Dynamax) and Gigantamax (the released Gigantamax forms).',
+      'Tags: put Lucky, Shadow, Purified or Dynamax on any Pokémon. If it cannot (yet) be so in the game, the app tells you, and the tag counts in medals as soon as it can.',
+      'For me: when a Pokémon is wanted in several collections, tap “+2” to see them all and mark it Caught in the one you choose.',
     ],
   },
   {

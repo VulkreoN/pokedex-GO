@@ -23,6 +23,8 @@ const TIER_STYLES: Record<MedalTier, { bg: string; rim: string; text: string; do
   2: { bg: 'linear-gradient(145deg, #f1f5f9, #94a3b8)', rim: '#64748b', text: 'text-slate-600 dark:text-slate-300', dot: 'bg-slate-400' },
   3: { bg: 'linear-gradient(145deg, #fde047, #ca8a04)', rim: '#eab308', text: 'text-yellow-700 dark:text-yellow-400', dot: 'bg-yellow-500' },
   4: { bg: 'linear-gradient(145deg, #e0f2fe 0%, #c4b5fd 52%, #38bdf8 100%)', rim: '#6366f1', text: 'text-indigo-700 dark:text-sky-300', dot: 'bg-indigo-400' },
+  // Legend: the secret tier above Platinum, everything of a nearly impossible collection.
+  5: { bg: 'conic-gradient(from 200deg, #f43f5e, #f59e0b, #facc15, #22c55e, #38bdf8, #a855f7, #f43f5e)', rim: '#a855f7', text: 'text-fuchsia-700 dark:text-fuchsia-300', dot: 'bg-fuchsia-500' },
 };
 
 const MEDAL_GLYPHS: Record<MedalId, string> = {
@@ -68,7 +70,7 @@ function MedalEmblem({ medal, size = 48 }: { medal: Medal; size?: number }) {
         width: size,
         height: size,
         background: s.bg,
-        boxShadow: medal.tier === 4 ? `0 0 0 2px ${s.rim}, 0 0 12px rgba(99,102,241,0.35)` : `0 0 0 2px ${s.rim}`,
+        boxShadow: medal.tier === 5 ? `0 0 0 2px ${s.rim}, 0 0 16px rgba(168,85,247,0.55)` : medal.tier === 4 ? `0 0 0 2px ${s.rim}, 0 0 12px rgba(99,102,241,0.35)` : `0 0 0 2px ${s.rim}`,
       }}
     >
       <span
@@ -82,7 +84,7 @@ function MedalEmblem({ medal, size = 48 }: { medal: Medal; size?: number }) {
           className="absolute -bottom-1 flex gap-0.5 rounded-full bg-card px-1 py-0.5 shadow"
           style={{ border: `1px solid ${s.rim}` }}
         >
-          {[1, 2, 3, 4].map((lv) => (
+          {(medal.tier === 5 ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]).map((lv) => (
             <span
               key={lv}
               className={`h-1.5 w-1.5 rounded-full ${lv <= medal.tier ? s.dot : 'bg-line'}`}
@@ -121,7 +123,7 @@ export function MedalsCard({ data, title }: { data: MedalsSummaryData; title?: s
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="mr-auto text-base font-bold">{heading}</h2>
           <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
-            {([4, 3, 2, 1] as MedalTier[]).map((tier) =>
+            {([5, 4, 3, 2, 1] as MedalTier[]).map((tier) =>
               data.summary[tier] > 0 ? (
                 <span key={tier} className="tnum inline-flex items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-ink-2">
                   <span className={`h-2 w-2 rounded-full ${TIER_STYLES[tier].dot}`} aria-hidden="true" />
@@ -163,7 +165,7 @@ export function MedalsCard({ data, title }: { data: MedalsSummaryData; title?: s
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-bold">{t.medal_names[selected.id] ?? selected.id}</span>
-                    <Badge tone={selected.tier === 4 ? 'datamined' : selected.tier === 3 ? 'shiny' : selected.tier > 0 ? 'grass' : 'muted'}>
+                    <Badge tone={selected.tier >= 4 ? 'datamined' : selected.tier === 3 ? 'shiny' : selected.tier > 0 ? 'grass' : 'muted'}>
                       {t.medals_tiers[selected.tier]}
                     </Badge>
                   </div>
@@ -173,20 +175,22 @@ export function MedalsCard({ data, title }: { data: MedalsSummaryData; title?: s
               <div className="mt-3">
                 <div className="mb-1 flex items-center justify-between text-xs font-semibold">
                   <span className="tnum text-ink-2">
-                    {selected.next === null ? t.medals_maxed : t.medals_next(selected.value, selected.next)}
+                    {selected.next === null ? t.medals_maxed : selected.tier === 4 ? t.medals_next_secret(selected.value) : t.medals_next(selected.value, selected.next)}
                   </span>
                   <span className="tnum font-bold text-ink">{selected.value}</span>
                 </div>
                 <Progress done={selected.next === null ? 1 : Math.round(selected.progress * 100)} total={selected.next === null ? 1 : 100} />
               </div>
-              <div className="mt-2.5 grid grid-cols-4 gap-1 text-center text-[10px] font-semibold">
+              <div className={`mt-2.5 grid gap-1 text-center text-[10px] font-semibold ${selected.thresholds.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>
                 {selected.thresholds.map((th, i) => {
                   const lv = (i + 1) as MedalTier;
                   const reached = selected.value >= th;
+                  // The Legend tier stays a secret until reached.
+                  const secret = lv === 5 && !reached;
                   return (
-                    <div key={lv} className={`tnum rounded-lg py-1 ${reached ? 'bg-go-soft text-go-ink' : 'bg-card text-ink-3'}`}>
-                      <div>{t.medals_tiers[lv]}</div>
-                      <div className="font-bold">{th}</div>
+                    <div key={lv} className={`tnum rounded-lg py-1 ${reached ? (lv === 5 ? 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300' : 'bg-go-soft text-go-ink') : 'bg-card text-ink-3'}`}>
+                      <div>{secret ? '???' : t.medals_tiers[lv]}</div>
+                      <div className="font-bold">{secret ? '???' : th}</div>
                     </div>
                   );
                 })}

@@ -7,7 +7,7 @@ import { neutralKey } from './keys.js';
 import { parseEntryTags, type Dataset, type MembershipEntry, type Species, type Variant, type VariantKind } from './types.js';
 import { vivillonPatternFromKey } from './vivillon.js';
 
-export type MedalTier = 0 | 1 | 2 | 3 | 4; // locked | bronze | silver | gold | platinum
+export type MedalTier = 0 | 1 | 2 | 3 | 4 | 5; // locked | bronze | silver | gold | platinum | legend (secret, some medals only)
 
 export type MedalCategory = 'pokedex' | 'challenge' | 'region';
 
@@ -43,7 +43,8 @@ export interface Medal {
   category: MedalCategory;
   gen?: number;
   value: number;
-  thresholds: readonly [number, number, number, number];
+  /** Bronze → Platinum, and a fifth, secret Legend tier on the nearly impossible collections. */
+  thresholds: Thresholds;
   tier: MedalTier;
   next: number | null;
   /** 0..1 progress within the current tier toward the next tier (or 1 when platinum). */
@@ -89,6 +90,17 @@ const FIXED_THRESHOLDS = {
 const STEADY = [1 / 8, 1 / 4, 1 / 2, 1] as const;
 const HUNT = [1 / 27, 1 / 9, 1 / 3, 1] as const;
 
+type Thresholds = readonly [number, number, number, number] | readonly [number, number, number, number, number];
+
+/**
+ * The nearly impossible collections (every 100 %, every costume…): Platinum at 80 % of everything, still hard, and a
+ * secret Legend tier for all of it.
+ */
+export function legendThresholds(cap: number, ratios: readonly [number, number, number, number]): Thresholds {
+  const platinum = scaledThresholds(Math.round(cap * 0.8), ratios);
+  return [...platinum, Math.max(platinum[3] + 1, cap)] as const;
+}
+
 /** Computes strictly increasing Bronze / Silver / Gold / Platinum thresholds scaled to the live released pool. */
 export function scaledThresholds(
   cap: number,
@@ -102,13 +114,14 @@ export function scaledThresholds(
   return [t1, t2, t3, t4];
 }
 
-export function tierFor(value: number, thresholds: readonly [number, number, number, number]): { tier: MedalTier; next: number | null; progress: number } {
+export function tierFor(value: number, thresholds: Thresholds): { tier: MedalTier; next: number | null; progress: number } {
   let tier: MedalTier = 0;
   for (let i = 0; i < thresholds.length; i++) {
     if (value >= thresholds[i]!) tier = (i + 1) as MedalTier;
   }
-  const next = tier < 4 ? thresholds[tier as 0 | 1 | 2 | 3] : null;
-  const prev = tier > 0 ? thresholds[(tier - 1) as 0 | 1 | 2 | 3] : 0;
+  const steps: readonly number[] = thresholds;
+  const next = tier < steps.length ? steps[tier]! : null;
+  const prev = tier > 0 ? steps[tier - 1]! : 0;
   const progress = next === null ? 1 : next === prev ? 1 : Math.max(0, Math.min(1, (value - prev) / (next - prev)));
   return { tier, next, progress };
 }
@@ -117,7 +130,7 @@ function makeMedal(
   id: MedalId,
   category: MedalCategory,
   value: number,
-  thresholds: readonly [number, number, number, number],
+  thresholds: Thresholds,
   gen?: number,
 ): Medal {
   const { tier, next, progress } = tierFor(value, thresholds);
@@ -256,14 +269,14 @@ export function computeMedals(
   const pokedex: Medal[] = [
     makeMedal('national_dex', 'pokedex', caughtSpecies.size, scaledThresholds(releasedSpecies, STEADY)),
     makeMedal('shiny_dex', 'pokedex', caughtShinySpecies.size, scaledThresholds(releasedShinySpeciesSet.size, HUNT)),
-    makeMedal('variants_dex', 'pokedex', caughtVariants.size, scaledThresholds(releasedVariants, STEADY)),
+    makeMedal('variants_dex', 'pokedex', caughtVariants.size, legendThresholds(releasedVariants, STEADY)),
     makeMedal('lucky_dex', 'pokedex', caughtLuckySpecies.size, scaledThresholds(releasedTradable, HUNT)),
     makeMedal('shadow_dex', 'pokedex', caughtShadowSpecies.size, releasedShadow ? scaledThresholds(releasedShadow, HUNT) : FIXED_THRESHOLDS.shadow_dex),
     makeMedal('purified_dex', 'pokedex', caughtPurifiedSpecies.size, releasedShadow ? scaledThresholds(releasedShadow, HUNT) : FIXED_THRESHOLDS.purified_dex),
     makeMedal('mega_dex', 'pokedex', caughtMegas.size, scaledThresholds(releasedMegas, STEADY)),
     makeMedal('max_dex', 'pokedex', caughtDynamax.size, releasedDynamax ? scaledThresholds(releasedDynamax, STEADY) : FIXED_THRESHOLDS.max_dex),
     makeMedal('gmax_dex', 'pokedex', caughtGmax.size, scaledThresholds(releasedGmax, STEADY)),
-    makeMedal('costume_dex', 'pokedex', caughtCostumes.size, scaledThresholds(releasedCostumes, STEADY)),
+    makeMedal('costume_dex', 'pokedex', caughtCostumes.size, legendThresholds(releasedCostumes, STEADY)),
   ];
 
   const challenges: Medal[] = [
@@ -271,10 +284,10 @@ export function computeMedals(
     makeMedal('vivillon', 'challenge', caughtVivillons.size, FIXED_THRESHOLDS.vivillon),
     makeMedal('regional_dex', 'challenge', caughtRegionals.size, scaledThresholds(releasedRegionals, STEADY)),
     makeMedal('legendary', 'challenge', caughtRare.size, scaledThresholds(releasedRare, STEADY)),
-    makeMedal('shiny_legendary', 'challenge', caughtShinyRare.size, scaledThresholds(releasedShinyRareSet.size, HUNT)),
-    makeMedal('shiny_costume', 'challenge', caughtShinyCostumes.size, scaledThresholds(releasedShinyCostumes, HUNT)),
+    makeMedal('shiny_legendary', 'challenge', caughtShinyRare.size, legendThresholds(releasedShinyRareSet.size, HUNT)),
+    makeMedal('shiny_costume', 'challenge', caughtShinyCostumes.size, legendThresholds(releasedShinyCostumes, HUNT)),
     makeMedal('size_dex', 'challenge', caughtSizes.size, FIXED_THRESHOLDS.size_dex),
-    makeMedal('hundo_dex', 'challenge', caughtHundos.size, scaledThresholds(releasedSpecies, HUNT)),
+    makeMedal('hundo_dex', 'challenge', caughtHundos.size, legendThresholds(releasedSpecies, HUNT)),
   ];
 
   // Regional Pokédex medals (Gen 1–9): Platinum is every released species of the region.
@@ -293,7 +306,7 @@ export function computeMedals(
     );
   }
 
-  const summary: Record<MedalTier, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
+  const summary: Record<MedalTier, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   for (const m of [...pokedex, ...challenges, ...regions]) summary[m.tier]++;
   return { pokedex, challenges, regions, summary };
 }
