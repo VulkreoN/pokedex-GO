@@ -8,6 +8,7 @@ import type { NotificationType } from '@mydexpogo/shared';
 import { db, schema } from '../db/index.js';
 import { newId } from '../lib/ids.js';
 import { hub } from './hub.js';
+import { discordAlert } from '../lib/discord.js';
 import { pushToUser, type PushMessage } from './push.js';
 
 export const MERGE_WINDOW_MS = 60 * 60_000;
@@ -102,7 +103,7 @@ export async function notifyAccount(userId: string, adminId: string, change: Acc
   await notify({ userId, type: 'account', actorId: adminId === userId ? null : adminId, data: { change, ...data }, push: () => ({ title: 'Ton compte MyDexPoGo', body, url: '/me', tag: `account-${change}` }) });
 }
 
-export type StaffAlert = { kind: 'report'; variant: string; reportKind: string; by: string } | { kind: 'data_error'; error: string };
+export type StaffAlert = { kind: 'report'; variant: string; reportKind: string; by: string } | { kind: 'data_error'; error: string } | { kind: 'source_down'; source: string; error: string; since: string };
 
 /**
  * Tells the staff something needs them: a player's report reaches managers and admins, a failed data update the
@@ -111,7 +112,12 @@ export type StaffAlert = { kind: 'report'; variant: string; reportKind: string; 
 export async function notifyStaff(alert: StaffAlert, exceptUserId?: string) {
   const roles = alert.kind === 'report' ? ['manager', 'admin'] : ['admin'];
   const staff = await db.select({ id: schema.users.id }).from(schema.users).where(and(inArray(schema.users.role, roles as ('manager' | 'admin')[]), isNull(schema.users.suspendedAt)));
-  const body = alert.kind === 'report' ? `${alert.by} a signalé une erreur sur ${alert.variant}.` : `La mise à jour des données a échoué : ${alert.error.slice(0, 120)}`;
+  const body =
+    alert.kind === 'report' ? `${alert.by} a signalé une erreur sur ${alert.variant}.` :
+    alert.kind === 'source_down' ? `La source « ${alert.source} » ne répond plus depuis ${new Date(alert.since).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })} : ${alert.error.slice(0, 120)}` :
+    `La mise à jour des données a échoué : ${alert.error.slice(0, 120)}`;
+  // Problems (not players' reports) also ring on the admins' Discord.
+  if (alert.kind !== 'report') void discordAlert(`⚠️ MyDexPoGo · ${body}`);
   const url = alert.kind === 'report' ? '/review' : '/admin?tab=health';
   for (const s of staff) {
     if (s.id === exceptUserId) continue;

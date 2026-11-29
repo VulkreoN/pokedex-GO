@@ -136,7 +136,7 @@ function Health() {
   if (!h) return <Empty>{t.err_generic}</Empty>;
   const rows: { id: string; label: string; ok: string | null; errAt: string | null; err: string | null }[] = [
     { id: 'dataset', label: t.admin_source.dataset, ok: h.dataset.lastError ? null : h.dataset.generatedAt, errAt: h.dataset.lastError ? h.dataset.lastAttemptAt : null, err: h.dataset.lastError },
-    ...(['events', 'research', 'promo', 'pvpoke', 'raids', 'hunts', 'feed'] as const).map((id) => ({ id, label: t.admin_source[id], ok: h.sources[id]?.okAt ?? null, errAt: h.sources[id]?.errorAt ?? null, err: h.sources[id]?.error ?? null })),
+    ...(['events', 'eventPages', 'fandom', 'serebii', 'research', 'promo', 'pvpoke', 'raids', 'hunts', 'feed'] as const).map((id) => ({ id, label: t.admin_source[id], ok: h.sources[id]?.okAt ?? null, errAt: h.sources[id]?.errorAt ?? null, err: h.sources[id]?.error ?? null })),
   ];
   return (
     <>

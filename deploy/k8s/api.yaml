@@ -64,6 +64,19 @@ spec:
                   name: mydexpogo-secrets
                   key: github-token
                   optional: true
+            # Optional: data and source alerts also go to this Discord webhook, pinging this user id.
+            - name: DISCORD_ALERT_WEBHOOK
+              valueFrom:
+                secretKeyRef:
+                  name: mydexpogo-secrets
+                  key: discord-alert-webhook
+                  optional: true
+            - name: DISCORD_ALERT_USER_ID
+              valueFrom:
+                secretKeyRef:
+                  name: mydexpogo-secrets
+                  key: discord-alert-user-id
+                  optional: true
             - name: PORT
               value: "3000"
             - name: COOKIE_SECURE

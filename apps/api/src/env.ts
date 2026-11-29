@@ -27,5 +27,8 @@ export const env = {
   vapidSubject: process.env.VAPID_SUBJECT ?? 'mailto:admin@example.com',
   /** Tests: record pushes in memory instead of sending them. */
   pushDryRun: process.env.PUSH_DRY_RUN === '1',
+  /** Source and data alerts also go to this Discord webhook (a private channel), pinging this user id when set. */
+  discordAlertWebhook: process.env.DISCORD_ALERT_WEBHOOK ?? '',
+  discordAlertUserId: (process.env.DISCORD_ALERT_USER_ID ?? '').replace(/\D/g, ''),
   adminUsernames: (process.env.ADMIN_USERNAMES ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
 };

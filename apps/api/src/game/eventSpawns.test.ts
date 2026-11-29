@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { sectionMons } from './eventSpawns.js';
+import { sectionMons, unreadSpawns } from './eventSpawns.js';
 
 const html = `<h2 id="featured-pokémon">Featured Pokémon</h2><ul class="pkmn-list-flex"><li class="pkmn-list-item"><div class="pkmn-list-img"><img src="https://cdn/pm744.icon.png" alt="Rockruff" /><span class="pokemon-cutout-shiny" role="img"></span></div><div class="pkmn-name">Rockruff</div></li></ul>
-<h2 id="spawns" class="event-section-header spawns">Spawns</h2><ul><li class="pkmn-list-item"><img src="https://cdn/pokemon_icon_035_00.png" alt="Clefairy" /><div class="pkmn-name">Clefairy</div></li><li class="pkmn-list-item"><img src="https://cdn/pm605.icon.png" alt="Elgyem" /><span class="pokemon-cutout-shiny"></span><div class="pkmn-name">Elgyem</div></li></ul><h2 id="field-research">Research</h2><li class="pkmn-list-item"><img src="https://cdn/x.png" /><div class="pkmn-name">Not a spawn</div></li>`;
+<h2 id="spawns" class="event-section-header spawns">Spawns</h2><ul><li class="pkmn-list-item"><img src="https://cdn/pokemon_icon_035_00.png" alt="Clefairy" /><div class="pkmn-name">Clefairy</div></li><li class="pkmn-list-item"><img src="https://cdn/pm605.icon.png" alt="Elgyem" /><span class="pokemon-cutout-shiny"></span><div class="pkmn-name">Elgyem</div></li></ul><h2 id="field-research" class="event-section-header research">Research</h2><li class="pkmn-list-item"><img src="https://cdn/x.png" /><div class="pkmn-name">Not a spawn</div></li>`;
 
 describe('event spawns from a Leek Duck page', () => {
   it('reads one section, up to the next heading, with the shiny badge', () => {
@@ -15,8 +15,17 @@ describe('event spawns from a Leek Duck page', () => {
   });
 
   it('reads every section whose heading matches: eggs by distance, field research', () => {
-    const page = `<h2 id="eggs" class="event-section-header eggs">Eggs</h2><h2 id="in-2-km-eggs">2 km</h2><li class="pkmn-list-item"><img src="https://cdn/pm1.icon.png" /><div class="pkmn-name">Bulbasaur</div></li><h2 id="in-5-km-eggs">5 km</h2><li class="pkmn-list-item"><img src="https://cdn/pm4.icon.png" /><div class="pkmn-name">Charmander</div></li><h2 id="sales">Sales</h2><li class="pkmn-list-item"><img src="https://cdn/pm7.icon.png" /><div class="pkmn-name">Squirtle</div></li>`;
+    const page = `<h2 id="eggs" class="event-section-header eggs">Eggs</h2><h2 id="in-2-km-eggs">2 km</h2><li class="pkmn-list-item"><img src="https://cdn/pm1.icon.png" /><div class="pkmn-name">Bulbasaur</div></li><h2 id="in-5-km-eggs">5 km</h2><li class="pkmn-list-item"><img src="https://cdn/pm4.icon.png" /><div class="pkmn-name">Charmander</div></li><h2 id="sales" class="event-section-header sales">Sales</h2><li class="pkmn-list-item"><img src="https://cdn/pm7.icon.png" /><div class="pkmn-name">Squirtle</div></li>`;
     expect(sectionMons(page, /egg|hatch/).map((m) => m.name)).toEqual(['Bulbasaur', 'Charmander']);
     expect(sectionMons(html, /field-research/).map((m) => m.name)).toEqual(['Not a spawn']);
+  });
+
+  it('reads a top-level section with its sub-headings, and tells words-only from unreadable', () => {
+    const minior = `<h2 id="spawns" class="event-section-header spawns">Spawns</h2><h2 id="wild-encounters">Wild encounters</h2><li class="pkmn-list-item"><img src="https://cdn/pm774.icon.png" /><div class="pkmn-name">Minior</div></li><h2 id="raids" class="event-section-header raids">Raids</h2><li class="pkmn-list-item"><img src="https://cdn/pm1.icon.png" /><div class="pkmn-name">Bulbasaur</div></li>`;
+    expect(sectionMons(minior, 'spawns').map((m) => m.name)).toEqual(['Minior']);
+    expect(sectionMons(minior, 'raids').map((m) => m.name)).toEqual(['Bulbasaur']);
+    const season = `<h2 id="spawns" class="event-section-header spawns">Spawns</h2><h2 id="wild-pokémon-encounters">Wild</h2><p>Explore to see what awaits!</p><h2 id="eggs" class="event-section-header eggs">Eggs</h2><li class="pkmn-list-item"><img src="https://cdn/pm1.icon.png" /><div class="pkmn-name">Bulbasaur</div></li>`;
+    expect(unreadSpawns(season, sectionMons(season, 'spawns'))).toBe(false);
+    expect(unreadSpawns(minior.replace('class="pkmn-name"', 'class="other"').replace('<img src="https://cdn/pm774.icon.png" />', ''), [])).toBe(true);
   });
 });

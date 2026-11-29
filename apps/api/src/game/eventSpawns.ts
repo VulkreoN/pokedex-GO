@@ -1,3 +1,5 @@
+import { recordSource } from '../lib/health.js';
+
 /**
  * What appears during Leek Duck's events (their "Spawns" and "Featured Pokémon" sections), and what the event puts
  * in raids, eggs, field research and Team GO Rocket's hands: ScrapedDuck only lists spawns for Community Days and
@@ -46,19 +48,41 @@ const pages = new Map<string, { at: number } & PageMons>();
 const pagesInFlight = new Map<string, Promise<PageMons>>();
 let list: { at: number; events: EventSpawns[] } | null = null;
 
+/** Admin: read the event pages again on the next request. */
+export function resetEventSpawnsCache() {
+  pages.clear();
+  list = null;
+}
+
 const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&#39;|&rsquo;|&#8217;/g, '’').replace(/&quot;/g, '"').trim();
 
-/** The Pokémon of one section of the page: from its <h2 id="…"> to the next <h2>; or of every section whose id matches. */
+/**
+ * The Pokémon of one section of the page: from its <h2 id="…"> to the next <h2>; or of every section whose id
+ * matches. A top-level section ("Spawns", "Raids": class event-section-header) runs on to the next top-level one,
+ * its sub-headings included ("Spawns" then "Wild encounters").
+ */
 export function sectionMons(html: string, id: string | RegExp): EventMon[] {
   const out: EventMon[] = [];
-  const re = new RegExp(`<h2[^>]*id="(${typeof id === 'string' ? id : '[^"]*'})"`, 'g');
-  for (const m of html.matchAll(re)) {
-    if (id instanceof RegExp && !id.test(m[1]!)) continue;
-    const rest = html.slice(m.index! + 4);
-    const end = rest.search(/<h2[\s>]/);
-    readMons(end < 0 ? rest : rest.slice(0, end), out);
-  }
+  readMons(sectionBodies(html, id).join(''), out);
   return out;
+}
+
+function sectionBodies(html: string, id: string | RegExp): string[] {
+  const bodies: string[] = [];
+  const re = new RegExp(`<h2([^>]*)id="(${typeof id === 'string' ? id : '[^"]*'})"([^>]*)>`, 'g');
+  for (const m of html.matchAll(re)) {
+    if (id instanceof RegExp && !id.test(m[2]!)) continue;
+    const top = /event-section-header/.test(m[1]! + m[3]!);
+    const rest = html.slice(m.index! + m[0].length);
+    const end = rest.search(top ? /<h2[^>]*class="[^"]*event-section-header/ : /<h2[\s>]/);
+    bodies.push(end < 0 ? rest : rest.slice(0, end));
+  }
+  return bodies;
+}
+
+/** Pokémon listed in a page's Spawns block that could not be read: Leek Duck's markup changed. */
+export function unreadSpawns(html: string, read: EventMon[]): boolean {
+  return !read.length && sectionBodies(html, 'spawns').some((b) => b.includes('pkmn-list-item'));
 }
 
 function readMons(body: string, out: EventMon[]) {
@@ -77,8 +101,15 @@ async function pageOf(link: string): Promise<PageMons> {
   let pending = pagesInFlight.get(link);
   if (!pending) {
     pending = (async () => {
-      const res = await fetch(link, { headers: UA, signal: AbortSignal.timeout(15_000) });
-      if (!res.ok) throw new Error(`event page: HTTP ${res.status}`);
+      const res = await fetch(link, { headers: UA, signal: AbortSignal.timeout(15_000) }).catch((e) => {
+        recordSource('eventPages', e);
+        throw e;
+      });
+      // One missing page is that event's business (Leek Duck renamed it); a server error is the source's.
+      if (!res.ok) {
+        if (res.status >= 500 || res.status === 403 || res.status === 429) recordSource('eventPages', new Error(`HTTP ${res.status} on ${link}`));
+        throw new Error(`event page: HTTP ${res.status}`);
+      }
       const html = await res.text();
       const parsed = {
         at: Date.now(),
@@ -89,8 +120,12 @@ async function pageOf(link: string): Promise<PageMons> {
         research: sectionMons(html, /field-research/),
         rocket: sectionMons(html, /rocket|^shadow-pokémon$/),
       };
-      // A spawns heading but nothing read: Leek Duck's markup probably changed.
-      if (/<h2[^>]*id="spawns"/.test(html) && /pkmn-list-item/.test(html) && !parsed.spawns.length && !parsed.featured.length) console.warn(`event spawns: nothing read on ${link}, markup changed?`);
+      // Pokémon in the Spawns block but none read: Leek Duck's markup probably changed. (A Spawns block with words
+      // only, like a season's "explore to find out", is not one.)
+      if (unreadSpawns(html, parsed.spawns)) {
+        console.warn(`event spawns: nothing read on ${link}, markup changed?`);
+        recordSource('eventPages', new Error(`Pokémon listed but none read on ${link}, markup changed?`));
+      } else recordSource('eventPages');
       pages.delete(link);
       pages.set(link, parsed);
       while (pages.size > MAX_PAGES) pages.delete(pages.keys().next().value!);

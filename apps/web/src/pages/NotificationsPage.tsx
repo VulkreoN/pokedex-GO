@@ -57,7 +57,11 @@ export function NotificationsPage() {
       if (n.data.remind) return t.notif_remind(names, (lang === 'fr' && (n.data.eventFr as string | undefined)) || String(n.data.event ?? ''), String(n.data.start ?? ''));
       return n.type === 'spawn' ? t.notif_spawn(names, where, first?.from ?? null) : t.notif_quest(names, where);
     }
-    if (n.type === 'admin') return n.data.kind === 'report' ? t.notif_admin_report(String(n.data.by ?? '?'), String(n.data.variant ?? '')) : t.notif_admin_data(String(n.data.error ?? ''));
+    if (n.type === 'admin') {
+      if (n.data.kind === 'report') return t.notif_admin_report(String(n.data.by ?? '?'), String(n.data.variant ?? ''));
+      if (n.data.kind === 'source_down') return t.notif_admin_source(t.admin_source[String(n.data.source) as keyof typeof t.admin_source] ?? String(n.data.source), String(n.data.error ?? ''));
+      return t.notif_admin_data(String(n.data.error ?? ''));
+    }
     if (n.type === 'account') return t.notif_account(String(n.data.change), String(n.data.role ?? n.data.value ?? ''));
     if (n.type === 'offer_caught') return t.notif_offer_caught(who, Number(n.data.count ?? 1), n.list?.name ?? '');
     return t.notif_offer(who, Number(n.data.count ?? 1), n.list?.name ?? '');

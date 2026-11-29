@@ -128,7 +128,7 @@ export interface AdminHealth {
   version: string;
   startedAt: string;
   dataset: DataStatus;
-  sources: Partial<Record<'dataset' | 'research' | 'promo' | 'events' | 'pvpoke' | 'raids' | 'hunts' | 'feed', SourceHealth>>;
+  sources: Partial<Record<'dataset' | 'research' | 'promo' | 'events' | 'eventPages' | 'fandom' | 'serebii' | 'pvpoke' | 'raids' | 'hunts' | 'feed', SourceHealth>>;
   runtime?: { memoryMb: number; dbSizeMb: number | null; sseConnections: number };
 }
 export interface AdminSession { createdAt: string; lastUsedAt: string | null; expiresAt: string; userAgent: string | null }

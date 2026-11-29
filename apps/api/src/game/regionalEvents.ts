@@ -7,6 +7,7 @@
  * Pulls structured JSON from Pokémon GO Wiki's MediaWiki API (3 batch calls) + Serebii's Real-Life
  * Events table (1 HTML page), caches for 2 hours, and degrades gracefully to [] on upstream failure.
  */
+import { recordSource } from '../lib/health.js';
 import type { EventBonusItem, EventDetailMon, EventHighlight, EventMonGroup, RichGameEvent } from '@mydexpogo/shared';
 
 export type SpeciesSpriteLookup = Map<string, { dex: number; image: string }>;
@@ -657,6 +658,11 @@ export async function getRegionalEvents(speciesByEn?: SpeciesSpriteLookup): Prom
     const ev = parseFandomRegionalPage(p, speciesByEn, now, windowByTitle.get(p.title));
     if (ev) parsed.push(ev);
   }
+
+  // How each answered, for the admin panel and its alerts: a wiki that lists nothing at all, or a Serebii page with
+  // no table rows, is as broken as one that does not answer.
+  recordSource('fandom', ceResp || regPages.length || rwPages.length ? undefined : new Error('Pokémon GO Wiki: no answer or nothing listed'));
+  recordSource('serebii', /<tr[\s>][\s\S]*?<td/i.test(serebiiHtml) ? undefined : new Error(serebiiHtml ? 'Serebii: no table read, page changed?' : 'Serebii: no answer'));
 
   // Supplement with Serebii Real-Life Events table (deduplicated against Fandom)
   const serebiiEvents = serebiiHtml ? parseSerebiiRealLifeHtml(serebiiHtml, now) : [];

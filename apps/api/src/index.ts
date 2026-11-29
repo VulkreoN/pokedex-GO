@@ -27,6 +27,8 @@ import { clientErrorRoutes } from './routes/clientErrors.js';
 import { pvpPokemonRoutes } from './routes/pvpPokemon.js';
 import { pvpTeamRoutes } from './routes/pvpTeams.js';
 import { adminRoutes, announcementRoutes, reportRoutes } from './routes/admin.js';
+import { onSourceDown, onSourceUp } from './lib/health.js';
+import { discordAlert } from './lib/discord.js';
 import { startRaidAlerts } from './notify/raidAlerts.js';
 
 const app = new Hono<AuthEnv>().basePath('/api');
@@ -104,6 +106,9 @@ purge();
 setInterval(purge, 24 * 3600_000).unref();
 // Admins hear about a data update that fails.
 dataService.onFailure((error) => notifyStaff({ kind: 'data_error', error }));
+// An outside source down for half an hour: the admins hear of it (once a day at most), and when it is back.
+onSourceDown((source, { error, since }) => source !== 'dataset' && void notifyStaff({ kind: 'source_down', source, error: error ?? '', since: since.toISOString() }));
+onSourceUp((source, { since }) => void discordAlert(`✅ MyDexPoGo · la source « ${source} » répond de nouveau (en panne depuis le ${since.toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}).`));
 // New game texts come with each data update.
 dataService.onDataset(() => resetGameTexts());
 // Push keys exist from the first start, so the nightly backup always has them.

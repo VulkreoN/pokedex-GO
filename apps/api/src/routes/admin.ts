@@ -10,6 +10,7 @@ import { db, schema } from '../db/index.js';
 import { env } from '../env.js';
 import { feedService } from '../feed/service.js';
 import { resetEventDetailsCache } from '../game/eventDetails.js';
+import { resetEventSpawnsCache } from '../game/eventSpawns.js';
 import { resetPromoCache } from '../game/promo.js';
 import { resetPvpokeCache } from '../game/pvpRankings.js';
 import { resetResearchCache } from '../game/research.js';
@@ -130,6 +131,10 @@ export const adminRoutes = new Hono<AuthEnv>()
       research: async () => resetResearchCache(),
       pvpoke: async () => resetPvpokeCache(),
       events: async () => resetEventDetailsCache(),
+      // Fandom and Serebii are read with the event infographics.
+      fandom: async () => resetEventDetailsCache(),
+      serebii: async () => resetEventDetailsCache(),
+      eventPages: async () => resetEventSpawnsCache(),
       raids: () => runRaidAlerts(),
       hunts: () => runHuntAlerts(),
       feed: () => feedService.poll(`manual by ${me.username}`),

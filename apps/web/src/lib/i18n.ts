@@ -36,6 +36,7 @@ const fr = {
   push_kind_admin: 'alertes gérants et admins : un signalement, une mise à jour des données qui échoue',
   notif_admin_report: (by: string, variant: string) => `${by} a signalé une erreur sur ${variant}`,
   notif_admin_data: (error: string) => `La mise à jour des données a échoué : ${error}`,
+  notif_admin_source: (source: string, error: string) => `Une source ne répond plus : ${source}. ${error}`,
   push_account_always: 'Les changements faits sur ton compte par un admin te sont toujours signalés.',
   notif_account: (change: string, role: string) =>
     change === 'role' ? `Ton compte est maintenant ${({ user: 'dresseur', manager: 'gérant', admin: 'admin' } as Record<string, string>)[role] ?? role}` :
@@ -1022,7 +1023,7 @@ const fr = {
   admin_stat_review: 'signaux à confirmer',
   admin_stat_pvp_teams: 'équipes PvP',
   admin_signups_chart: 'Inscriptions par semaine',
-  admin_source: { dataset: 'Données du Pokédex (game master, images…)', research: 'Études (Leek Duck)', promo: 'Codes promo (Leek Duck)', events: 'Fiches événements (Leek Duck)', pvpoke: 'Classements PvPoke', raids: 'Alertes raids (ScrapedDuck)', hunts: 'Alertes chasses (pops / quêtes / max)', feed: 'Actus officielles' },
+  admin_source: { dataset: 'Données du Pokédex (game master, images…)', research: 'Études (Leek Duck)', promo: 'Codes promo (Leek Duck)', events: 'Fiches événements (Leek Duck)', eventPages: 'Pages des événements (Leek Duck : pops, raids, œufs)', fandom: 'Événements régionaux (Pokémon GO Wiki)', serebii: 'Événements en vrai (Serebii)', pvpoke: 'Classements PvPoke', raids: 'Alertes raids (ScrapedDuck)', hunts: 'Alertes chasses (pops / quêtes / max)', feed: 'Actus officielles' },
   admin_push_test: 'Tester les push sur mon appareil',
   admin_push_test_ok: (n: number) => `Notification envoyée sur ${n} appareil${n > 1 ? 's' : ''}`,
   admin_push_test_none: 'Aucun appareil abonné sur ton compte.',
@@ -1536,6 +1537,7 @@ const en: Dict = {
   push_kind_admin: 'manager and admin alerts: a report, a data update that fails',
   notif_admin_report: (by: string, variant: string) => `${by} reported a mistake on ${variant}`,
   notif_admin_data: (error: string) => `The data update failed: ${error}`,
+  notif_admin_source: (source: string, error: string) => `A source stopped answering: ${source}. ${error}`,
   push_account_always: 'Changes an admin makes to your account always reach you.',
   notif_account: (change: string, role: string) =>
     change === 'role' ? `Your account is now ${({ user: 'trainer', manager: 'manager', admin: 'admin' } as Record<string, string>)[role] ?? role}` :
@@ -2505,7 +2507,7 @@ const en: Dict = {
   admin_stat_review: 'signals to review',
   admin_stat_pvp_teams: 'PvP teams',
   admin_signups_chart: 'Sign-ups per week',
-  admin_source: { dataset: 'Pokédex data (game master, pictures…)', research: 'Research (Leek Duck)', promo: 'Promo codes (Leek Duck)', events: 'Event infographics (Leek Duck)', pvpoke: 'PvPoke rankings', raids: 'Raid alerts (ScrapedDuck)', hunts: 'Hunt alerts (spawns / quests / max)', feed: 'Official news' },
+  admin_source: { dataset: 'Pokédex data (game master, pictures…)', research: 'Research (Leek Duck)', promo: 'Promo codes (Leek Duck)', events: 'Event infographics (Leek Duck)', eventPages: 'Event pages (Leek Duck: spawns, raids, eggs)', fandom: 'Regional events (Pokémon GO Wiki)', serebii: 'Real-life events (Serebii)', pvpoke: 'PvPoke rankings', raids: 'Raid alerts (ScrapedDuck)', hunts: 'Hunt alerts (spawns / quests / max)', feed: 'Official news' },
   admin_push_test: 'Send test push to my device',
   admin_push_test_ok: (n: number) => `Sent to ${n} device${n > 1 ? 's' : ''}`,
   admin_push_test_none: 'No subscribed device on your account.',

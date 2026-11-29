@@ -45,6 +45,16 @@ Le mot de passe doit rester en lettres et chiffres (il entre dans une URL) et ne
 dès sa création. Facultatif, pour la page « Fraîcheur des données » : ajouter
 `--from-literal=github-token=<jeton GitHub sans droits>` à la commande.
 
+Facultatif aussi, pour recevoir les pannes sur Discord (mise à jour des données qui échoue, source comme Leek Duck,
+Pokémon GO Wiki ou Serebii muette depuis une demi-heure, au plus un message par source et par jour) : l'URL d'un
+webhook d'un salon privé, et ton identifiant Discord pour être notifié comme par un MP. Sur un secret déjà créé :
+
+```
+kubectl -n mydexpogo patch secret mydexpogo-secrets --type merge -p \
+  '{"stringData":{"discord-alert-webhook":"<URL du webhook>","discord-alert-user-id":"<ton identifiant Discord>"}}'
+kubectl -n mydexpogo rollout restart deployment/api
+```
+
 ### 3. L'application ArgoCD
 
 ```
