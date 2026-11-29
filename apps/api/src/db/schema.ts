@@ -62,6 +62,11 @@ export const lists = pgTable(
     position: integer('position').notNull().default(0),
     /** Include guaranteed pre-evolutions in "My hunts" and hunt/raid alerts for this collection. */
     alertPreEvolutions: boolean('alert_pre_evolutions').notNull().default(false),
+    /**
+     * A collection made from a template that keeps up with new releases: the template, its tags, and every Pokémon it
+     * has already brought (so one the player removed does not come back).
+     */
+    template: jsonb('template').$type<{ id: string; tag: string; keys: string[] }>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

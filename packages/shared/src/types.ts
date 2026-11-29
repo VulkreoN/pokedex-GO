@@ -371,6 +371,8 @@ export interface ListSummary {
   shareToken: string | null;
   /** Include guaranteed pre-evolutions in "My hunts" and hunt/raid alerts for this collection. */
   alertPreEvolutions?: boolean;
+  /** Made from a template that adds new releases by itself (its id and tags). */
+  autoTemplate?: { id: string; tag: string };
   /** Friend's list only: shown in my "Friends' lists" (followed by default). */
   following?: boolean;
   /** Friends' collections: I pinned this one / its owner. */

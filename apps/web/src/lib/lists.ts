@@ -37,15 +37,18 @@ function useListMutation<TVars, TRes>(fn: (vars: TVars) => Promise<TRes>, keys: 
 
 export const useCreateList = () =>
   useListMutation(
-    (body: { name: string; description?: string | null; visibility?: ListVisibility; alertPreEvolutions?: boolean }) => api<{ list: ListDetail }>('/lists', { body }),
+    (body: { name: string; description?: string | null; visibility?: ListVisibility; alertPreEvolutions?: boolean; template?: { id: string; tag: string } | null }) => api<{ list: ListDetail }>('/lists', { body }),
     () => [['lists'], ['lists-membership']],
   );
 
 export const useUpdateList = (id: string) =>
   useListMutation(
-    (body: { name?: string; description?: string | null; visibility?: ListVisibility; alertPreEvolutions?: boolean }) => api<{ list: ListDetail }>(`/lists/${id}`, { method: 'PATCH', body }),
+    (body: { name?: string; description?: string | null; visibility?: ListVisibility; alertPreEvolutions?: boolean; template?: { id: string; tag: string } | null }) => api<{ list: ListDetail }>(`/lists/${id}`, { method: 'PATCH', body }),
     () => [['lists'], ['list', id], ['lists-membership']],
   );
+
+/** The Pokémon a template-made collection never had before, among those its template gives today (remembered after). */
+export const syncTemplate = (id: string, keys: string[]) => api<{ fresh: string[] }>(`/lists/${id}/template/sync`, { body: { keys } });
 
 export const useDeleteList = () =>
   useListMutation((id: string) => api<{ ok: true }>(`/lists/${id}`, { method: 'DELETE' }), () => [['lists'], ['lists-membership'], ['postcards-discover']]);

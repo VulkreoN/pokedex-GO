@@ -11,10 +11,10 @@ import { TagPicker } from '../components/TagPicker.js';
 import { useToast } from '../components/toast.js';
 import { normalize, useDataset } from '../lib/dataset.js';
 import { errorMessage } from '../lib/errors.js';
-import { LIST_TEMPLATE_GROUPS, buildTemplateEntries, templateDefaultTag, type ListTemplateId } from '../lib/listTemplates.js';
+import { LIST_TEMPLATE_GROUPS, buildTemplateEntries, markTemplateSynced, templateDefaultTag, type ListTemplateId } from '../lib/listTemplates.js';
 import { useAllFriendLists } from '../lib/social.js';
 import { useT } from '../lib/i18n.js';
-import { useCreateList, useLists, usePinList, useReorderLists, useUpsertEntries } from '../lib/lists.js';
+import { useCreateList, useLists, usePinList, useReorderLists, useUpsertEntries, syncTemplate } from '../lib/lists.js';
 import { feedback } from '../lib/feedback.js';
 
 export function VisibilityField({ value, onChange }: { value: ListVisibility; onChange: (v: ListVisibility) => void }) {
@@ -104,13 +104,17 @@ export function ListsPage() {
     setFilling(true);
     let createdId: string | null = null;
     try {
-      const r = await create.mutateAsync({ name: name.trim(), description: description.trim() || null, visibility, alertPreEvolutions });
+      // Made from a template, it keeps up with new releases by itself (see ListPage).
+      const r = await create.mutateAsync({ name: name.trim(), description: description.trim() || null, visibility, alertPreEvolutions, ...(template !== 'empty' ? { template: { id: template, tag: templateTag } } : {}) });
       createdId = r.list.id;
       if (template !== 'empty' && dataset.data) {
         const entries = buildTemplateEntries(dataset.data, template, { tag: templateTag });
         for (let k = 0; k < entries.length; k += 1000) {
           await upsert.mutateAsync({ id: r.list.id, entries: entries.slice(k, k + 1000), insertOnly: true });
         }
+        // What it got now is what it already had: only later releases will be added.
+        await syncTemplate(r.list.id, [...new Set(entries.map((e) => e.variantKey))]);
+        markTemplateSynced(r.list.id, dataset.data.ds.version);
         if (entries.length) toast(t.template_count(entries.length));
       }
       setOpen(false);

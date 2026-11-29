@@ -181,3 +181,18 @@ export function buildTemplateEntries(idx: DatasetIndex, id: ListTemplateId, opts
   }
   return out;
 }
+
+/** The dataset version a template-made collection was last brought up to date with, on this device. */
+const syncedKey = (listId: string) => `templateSynced:${listId}`;
+export function templateSyncedWith(listId: string): string | null {
+  try {
+    return localStorage.getItem(syncedKey(listId));
+  } catch {
+    return null;
+  }
+}
+export function markTemplateSynced(listId: string, version: string) {
+  try {
+    localStorage.setItem(syncedKey(listId), version);
+  } catch {}
+}

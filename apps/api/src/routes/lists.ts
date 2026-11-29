@@ -34,6 +34,8 @@ const listBody = z.object({
   description: z.string().trim().max(500).nullable().optional(),
   visibility: visibility.optional(),
   alertPreEvolutions: z.boolean().optional(),
+  /** Made from a template that keeps up with new releases (null stops it). */
+  template: z.object({ id: z.string().regex(/^[a-z0-9_]{1,40}$/), tag: z.string().refine(isEntryTag, 'invalid tag') }).nullable().optional(),
 });
 const entryBody = z.object({
   variantKey: z.string().refine(isValidVariantKey, 'invalid variant key'),
@@ -96,6 +98,7 @@ function toSummary(l: typeof schema.lists.$inferSelect, ownerName: string, entry
     updatedAt: l.updatedAt.toISOString(),
     shareToken: l.shareToken,
     alertPreEvolutions: l.alertPreEvolutions,
+    ...(l.template ? { autoTemplate: { id: l.template.id, tag: l.template.tag } } : {}),
   };
 }
 
@@ -232,7 +235,7 @@ export const listRoutes = new Hono<AuthEnv>()
     const me = c.get('user');
     const body = c.req.valid('json');
     const id = newId();
-    await db.insert(schema.lists).values({ id, ownerId: me.id, name: body.name, description: body.description ?? null, visibility: body.visibility ?? 'friends', alertPreEvolutions: body.alertPreEvolutions ?? false, position: await topPosition(me.id) });
+    await db.insert(schema.lists).values({ id, ownerId: me.id, name: body.name, description: body.description ?? null, visibility: body.visibility ?? 'friends', alertPreEvolutions: body.alertPreEvolutions ?? false, template: body.template ? { ...body.template, keys: [] } : null, position: await topPosition(me.id) });
     await recordListEvent(id, me.id, 'created');
     return c.json({ list: await listDetail(id, true, me.id) }, 201);
   })
@@ -273,6 +276,8 @@ export const listRoutes = new Hono<AuthEnv>()
         // Going private revokes the share link too: "private" means nobody but the owner.
         ...(body.visibility !== undefined ? { visibility: body.visibility, ...(body.visibility === 'private' ? { shareToken: null } : {}) } : {}),
         ...(body.alertPreEvolutions !== undefined ? { alertPreEvolutions: body.alertPreEvolutions } : {}),
+        // Stop keeping up (null), or start again from what the collection already has.
+        ...(body.template !== undefined ? { template: body.template ? { ...body.template, keys: list.template?.keys ?? [] } : null } : {}),
         updatedAt: new Date(),
       })
       .where(eq(schema.lists.id, list.id));
@@ -421,6 +426,22 @@ export const listRoutes = new Hono<AuthEnv>()
     await touch(list.id);
     void broadcastList(list);
     return c.json({ list: await listDetail(list.id, true, me.id) });
+  })
+  /**
+   * A collection kept up with its template: the app sends every Pokémon the template gives today, the server answers
+   * with the ones it never brought before (to add) and remembers them all, so one the player removed stays removed.
+   */
+  .post('/:id/template/sync', zValidator('json', z.object({ keys: z.array(z.string().refine(isValidVariantKey)).max(5000) })), async (c) => {
+    const me = c.get('user');
+    const list = await getList(c.req.param('id'));
+    if (!list || list.ownerId !== me.id) return c.json({ error: 'not_found' }, 404);
+    if (!list.template) return c.json({ fresh: [] });
+    const known = new Set(list.template.keys);
+    const fresh = [...new Set(c.req.valid('json').keys.map(neutralKey))].filter((k) => !known.has(k));
+    if (fresh.length) {
+      await db.update(schema.lists).set({ template: { ...list.template, keys: [...known, ...fresh] } }).where(eq(schema.lists.id, list.id));
+    }
+    return c.json({ fresh });
   })
   /** Retags one or many existing entries in place (merging cleanly when the destination tag already exists). */
   .patch(

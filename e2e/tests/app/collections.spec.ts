@@ -368,3 +368,18 @@ test('a Lucky Mew waits outside the progress, with its hourglass explained', asy
   await expect(page.getByRole('button', { name: 'Mew', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('button', { name: 'Bulbizarre', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('a collection made from a template takes new releases, never what the player removed', async ({ page }) => {
+  await apiRegister(page.request);
+  const created = await page.request.post('/api/lists', { data: { name: 'Méga', template: { id: 'mega', tag: '' } } });
+  const id = (await created.json()).list.id as string;
+  expect((await (await page.request.get(`/api/lists/${id}`)).json()).list.autoTemplate).toEqual({ id: 'mega', tag: '' });
+  const sync = async (keys: string[]) => (await (await page.request.post(`/api/lists/${id}/template/sync`, { data: { keys } })).json()).fresh as string[];
+  expect(await sync(['3.fMEGA', '6.fMEGA_X'])).toEqual(['3.fMEGA', '6.fMEGA_X']);
+  // A new Mega comes out: only it is new; one removed by the player is not brought back.
+  expect(await sync(['3.fMEGA', '6.fMEGA_X', '9.fMEGA'])).toEqual(['9.fMEGA']);
+  expect(await sync(['3.fMEGA', '6.fMEGA_X', '9.fMEGA'])).toEqual([]);
+  // Switched off: nothing comes in any more.
+  await page.request.patch(`/api/lists/${id}`, { data: { template: null } });
+  expect(await sync(['3.fMEGA', '15.fMEGA'])).toEqual([]);
+});

@@ -16,8 +16,8 @@ import { copyText } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
 import { entryVariant, genderSymbol, matchesQuery, normalize, singleTagLabel, tagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { buildTemplateEntries, type ListTemplateId } from '../lib/listTemplates.js';
-import { useCopyList, useDeleteList, useList, useRemoveEntries, useRetagEntries, useShareList, useSharedList, useUpdateList, useUpsertEntries, type ListAccess } from '../lib/lists.js';
+import { LIST_TEMPLATES, buildTemplateEntries, markTemplateSynced, templateSyncedWith, type ListTemplateId } from '../lib/listTemplates.js';
+import { useCopyList, useDeleteList, useList, useRemoveEntries, useRetagEntries, useShareList, useSharedList, useUpdateList, useUpsertEntries, type ListAccess, syncTemplate } from '../lib/lists.js';
 import { VisibilityField } from './ListsPage.js';
 import { flushOfferNotifications, useFollowList, useOffer, type OfferVariantInput } from '../lib/social.js';
 import { CARD_SORTS, cardDone, cardMissing, cardsOf, sortCards, type CardSort, type EntryCard } from '../lib/cards.js';
@@ -349,6 +349,22 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
   }, [allCards, tagRules]); // eslint-disable-line react-hooks/exhaustive-deps
   // Entries still to catch that wait for the game: out of the progress until it allows their tag.
   const waitingEntries = useMemo(() => list.entries.filter((e) => !e.done && notYet(e.tag, e.variantKey).length > 0).length, [list.entries, tagRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Made from a template: what came out since is added once per new Pokédex data (this device), never what the player
+  // removed (the server remembers what the template already brought).
+  useEffect(() => {
+    const at = list.autoTemplate;
+    if (!owner || !at || !(LIST_TEMPLATES as readonly string[]).includes(at.id) || at.id === 'empty') return;
+    if (templateSyncedWith(list.id) === idx.ds.version) return;
+    void (async () => {
+      const entries = buildTemplateEntries(idx, at.id as ListTemplateId, { tag: at.tag });
+      const { fresh } = await syncTemplate(list.id, [...new Set(entries.map((e) => e.variantKey))]);
+      markTemplateSynced(list.id, idx.ds.version);
+      const isNew = new Set(fresh);
+      const add = entries.filter((e) => isNew.has(e.variantKey));
+      for (let k = 0; k < add.length; k += 1000) await upsert.mutateAsync({ id: list.id, entries: add.slice(k, k + 1000), insertOnly: true });
+      if (isNew.size) toast(t.list_keep_up_added(isNew.size));
+    })().catch(() => {});
+  }, [list.id, list.autoTemplate?.id, list.autoTemplate?.tag, idx.ds.version, owner]); // eslint-disable-line react-hooks/exhaustive-deps
   const memberId = (c: EntryCard, m: ListDetailEntry) => `${c.id}|${m.gender}`;
   const fits = (c: EntryCard, m: ListDetailEntry, sex = pickSex, version = pickVersion) =>
     (sex === 'all' || !m.gender || m.gender === sex) && (version === 'all' || (version === 'shiny') === c.shiny);
@@ -928,7 +944,7 @@ function EditSheet({
   onClose: () => void;
   list: ListDetail;
   shareUrl: string | null;
-  onSave: (b: { name: string; description: string | null; visibility: ListVisibility; alertPreEvolutions: boolean }) => Promise<void>;
+  onSave: (b: { name: string; description: string | null; visibility: ListVisibility; alertPreEvolutions: boolean; template?: null }) => Promise<void>;
   onShare: (on: boolean) => Promise<void>;
   onDuplicate: () => Promise<void>;
   onDelete: () => Promise<void>;
@@ -939,8 +955,10 @@ function EditSheet({
   const [description, setDescription] = useState(list.description ?? '');
   const [visibility, setVisibility] = useState<ListVisibility>(list.visibility);
   const [alertPreEvolutions, setAlertPreEvolutions] = useState(!!list.alertPreEvolutions);
+  const [keepUp, setKeepUp] = useState(!!list.autoTemplate);
   useEffect(() => {
     if (!open) return;
+    setKeepUp(!!list.autoTemplate);
     setName(list.name);
     setDescription(list.description ?? '');
     setVisibility(list.visibility);
@@ -965,7 +983,17 @@ function EditSheet({
             </span>
             <SwitchThumb on={alertPreEvolutions} />
           </button>
-          <Button tone="primary" className="w-full" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), description: description.trim() || null, visibility, alertPreEvolutions })}>{t.save}</Button>
+          {/* Made from a template: new releases come in by themselves, until switched off (for good). */}
+          {list.autoTemplate && (
+            <button type="button" aria-pressed={keepUp} onClick={() => setKeepUp((v) => !v)} className="flex w-full items-center gap-3 rounded-card border border-line px-3 py-2.5 text-left">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{t.list_keep_up}</span>
+                <span className="block text-xs text-ink-3">{t.list_keep_up_hint(t.templates[list.autoTemplate.id] ?? list.autoTemplate.id)}</span>
+              </span>
+              <SwitchThumb on={keepUp} />
+            </button>
+          )}
+          <Button tone="primary" className="w-full" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), description: description.trim() || null, visibility, alertPreEvolutions, ...(list.autoTemplate && !keepUp ? { template: null } : {}) })}>{t.save}</Button>
           <div className="rounded-card border border-line p-3">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold">{t.share} {shareUrl && <Badge tone="grass">{t.share_on}</Badge>}</div>
             {shareUrl ? (
