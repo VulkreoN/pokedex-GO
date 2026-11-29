@@ -16,7 +16,7 @@ import { copyText } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
 import { entryVariant, genderSymbol, matchesQuery, normalize, singleTagLabel, tagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { LIST_TEMPLATES, buildTemplateEntries, markTemplateSynced, templateDefaultTag, templateSyncedWith, type ListTemplateId } from '../lib/listTemplates.js';
+import { FOLLOWABLE_TEMPLATES, LIST_TEMPLATES, buildTemplateEntries, markTemplateSynced, templateDefaultTag, templateSyncedWith, type ListTemplateId } from '../lib/listTemplates.js';
 import { useCopyList, useDeleteList, useList, useRemoveEntries, useRetagEntries, useShareList, useSharedList, useUpdateList, useUpsertEntries, type ListAccess, syncTemplate } from '../lib/lists.js';
 import { VisibilityField } from './ListsPage.js';
 import { flushOfferNotifications, useFollowList, useOffer, type OfferVariantInput } from '../lib/social.js';
@@ -1000,20 +1000,22 @@ function EditSheet({
             <button type="button" aria-pressed={keepUp} onClick={() => setKeepUp((v) => !v)} className="flex w-full items-center gap-3 rounded-card border border-line px-3 py-2.5 text-left">
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">{t.list_keep_up}</span>
-                <span className="block text-xs text-ink-3">{t.list_keep_up_hint(t.templates[list.autoTemplate.id] ?? list.autoTemplate.id)}</span>
+                <span className="block text-xs text-ink-3">{t.list_keep_up_hint(t.template_follow[list.autoTemplate.id] ?? t.templates[list.autoTemplate.id] ?? list.autoTemplate.id)}</span>
               </span>
               <SwitchThumb on={keepUp} />
             </button>
           )}
           {!list.autoTemplate && (
-            <label className="block rounded-card border border-line px-3 py-2.5">
-              <span className="block text-sm font-semibold">{t.list_follow}</span>
-              <span className="mb-2 block text-xs text-ink-3">{t.list_follow_hint}</span>
-              <select value={follow} onChange={(e) => setFollow(e.target.value as ListTemplateId | '')} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] text-ink">
-                <option value="">{t.list_follow_none}</option>
-                {LIST_TEMPLATES.filter((id) => id !== 'empty').map((id) => <option key={id} value={id}>{t.templates[id] ?? id}</option>)}
-              </select>
-            </label>
+            <div className="rounded-card border border-line px-3 py-2.5">
+              <p className="text-sm font-semibold">{t.list_follow}</p>
+              <p className="mb-2 text-xs text-ink-3">{t.list_follow_hint}</p>
+              <div className="flex flex-wrap gap-1.5">
+                <Chip active={follow === ''} onClick={() => setFollow('')} className="min-h-8 px-2.5 text-xs">{t.list_follow_none}</Chip>
+                {FOLLOWABLE_TEMPLATES.map((id) => (
+                  <Chip key={id} active={follow === id} onClick={() => setFollow(id)} className="min-h-8 px-2.5 text-xs">{t.template_follow[id] ?? t.templates[id]}</Chip>
+                ))}
+              </div>
+            </div>
           )}
           <Button tone="primary" className="w-full" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), description: description.trim() || null, visibility, alertPreEvolutions, ...(list.autoTemplate && !keepUp ? { template: null } : {}), ...(!list.autoTemplate && follow ? { template: { id: follow, tag: templateDefaultTag(follow) } } : {}) })}>{t.save}</Button>
           <div className="rounded-card border border-line p-3">

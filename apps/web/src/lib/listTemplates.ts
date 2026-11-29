@@ -53,6 +53,16 @@ export const LIST_TEMPLATE_GROUPS: readonly { id: 'dex' | 'hunts' | 'forms' | 'r
 
 export const LIST_TEMPLATES: readonly ListTemplateId[] = ['empty', ...LIST_TEMPLATE_GROUPS.flatMap((g) => g.templates)];
 
+/**
+ * What an existing collection can start following: the templates where new releases still come out. Not the closed
+ * regions (no new Kanto species), Unown or Vivillon (complete), nor sizes.
+ */
+export const FOLLOWABLE_TEMPLATES: readonly ListTemplateId[] = [
+  'costumes', 'shiny_costumes', 'lucky_costumes',
+  'living_released', 'shiny_released', 'lucky_released', 'hundo', 'shadow', 'legendary',
+  'mega', 'gmax', 'shiny_gmax', 'dynamax', 'regional', 'all_forms', 'everything',
+];
+
 export interface TemplateBuildOptions {
   /** The tag(s) for every entry (e.g. 'hundo', 'hundo+lucky', 'xxl+xxs' for both sizes, 'c:Top'); the template's own when left out. */
   tag?: EntryTag;
