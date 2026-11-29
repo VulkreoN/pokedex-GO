@@ -656,18 +656,16 @@ export function CostsTool() {
         [40, 50],
       ];
 
+  // Eternatus can be neither Shadow nor traded: plain costs, from the untouched default range to its usual 15 -> 50.
   const selectEternatus = () => {
-    setEternatus((prev) => {
-      const next = !prev;
-      if (next) {
-        setKind('normal');
-        if (from === 20 && to === 40) {
-          setFrom(15);
-          setTo(50);
-        }
-      }
-      return next;
-    });
+    const next = !eternatus;
+    setEternatus(next);
+    if (!next) return;
+    setKind('normal');
+    if (from === 20 && to === 40) {
+      setFrom(15);
+      setTo(50);
+    }
   };
 
   return (
