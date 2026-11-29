@@ -13,7 +13,7 @@ import { matchesDexToken, suggestListTag } from '../lib/dexSearch.js';
 import { errorMessage } from '../lib/errors.js';
 import { feedback } from '../lib/feedback.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { LIST_TEMPLATES, buildTemplateEntries, type ListTemplateId } from '../lib/listTemplates.js';
+import { LIST_TEMPLATE_GROUPS, buildTemplateEntries, type ListTemplateId } from '../lib/listTemplates.js';
 import { useRemoveEntries, useUpsertEntries } from '../lib/lists.js';
 import { useTools } from '../lib/tools.js';
 import { isRecent } from '../pages/PokedexPage.js';
@@ -552,8 +552,11 @@ export function QuickAddSheet({
                     </p>
                   )}
                 </div>
+                {LIST_TEMPLATE_GROUPS.map((g) => (
+                <div key={g.id}>
+                <p className="mb-1.5 text-xs font-semibold text-ink-3">{t.template_groups[g.id]}</p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {LIST_TEMPLATES.filter((tid) => tid !== 'empty').map((tid) => {
+                  {g.templates.map((tid) => {
                     const isBusy = templateBusy === tid;
                     const count = buildTemplateEntries(idx, tid, { tag: templateTag, tools: tools.data }).length;
                     return (
@@ -573,6 +576,8 @@ export function QuickAddSheet({
                     );
                   })}
                 </div>
+                </div>
+                ))}
               </div>
             )}
           </div>

@@ -503,7 +503,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                 <div className="mt-5 text-left">
                   <p className="mb-2 text-center text-xs font-semibold text-ink-3">{t.template_title}</p>
                   <div className="flex flex-wrap justify-center gap-1.5">
-                    {(['living_released', 'shiny_released', 'costumes', 'mega_gmax', 'gen1'] as ListTemplateId[]).map((tid) => (
+                    {(['everything', 'living_released', 'shiny_released', 'lucky_released', 'costumes', 'mega'] satisfies ListTemplateId[]).map((tid) => (
                       <Chip key={tid} disabled={templateBusy} onClick={() => void fillTemplate(tid)} className="min-h-8 px-2.5 text-xs">
                         {templateBusy ? t.template_filling : t.templates[tid]}
                       </Chip>

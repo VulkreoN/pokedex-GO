@@ -15,7 +15,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     id: '2026-11-29-v1-5-medals',
-    version: '1.5.10',
+    version: '1.5.11',
     date: '2026-11-29',
     fr: [
       'Médailles (dans Moi) : le platine correspond maintenant à tout ce qui existe dans le jeu, et monte tout seul quand de nouveaux Pokémon sortent. Les paliers intermédiaires suivent une progression régulière.',
@@ -23,6 +23,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'La médaille Max devient deux médailles : Dynamax (les 58 espèces qui peuvent dynamaxer) et Gigamax (les formes Gigamax sorties).',
       'Tags : tu peux mettre Chanceux, Obscur, Purifié ou Dynamax sur n’importe quel Pokémon. S’il ne peut pas (encore) l’être dans le jeu, l’appli te le signale, et le tag comptera dans les médailles dès que ce sera possible.',
       'Pour moi : quand un Pokémon est cherché dans plusieurs collections, touche « +2 » pour les voir toutes et marquer « Attrapé » dans celle que tu veux.',
+      'Nouveaux modèles de collection, rangés par thème : Tout le Pokédex, 100 %, Obscurs, XXL et XXS, Légendaires, Costumes shiny ou chanceux, Méga, Gigamax et Dynamax séparés, Zarbi, Prismillon…',
     ],
     en: [
       'Medals (in Me): Platinum is now everything that exists in the game, and rises by itself when new Pokémon come out. The tiers in between follow a steady progression.',
@@ -30,6 +31,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'The Max medal becomes two: Dynamax (the 58 species that can Dynamax) and Gigantamax (the released Gigantamax forms).',
       'Tags: put Lucky, Shadow, Purified or Dynamax on any Pokémon. If it cannot (yet) be so in the game, the app tells you, and the tag counts in medals as soon as it can.',
       'For me: when a Pokémon is wanted in several collections, tap “+2” to see them all and mark it Caught in the one you choose.',
+      'New collection templates, sorted by theme: the whole Pokédex, 100%, Shadow, XXL and XXS, Legendaries, shiny or Lucky costumes, Mega, Gigantamax and Dynamax apart, Unown, Vivillon…',
     ],
   },
   {

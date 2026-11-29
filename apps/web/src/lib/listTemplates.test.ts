@@ -40,8 +40,23 @@ describe('buildTemplateEntries', () => {
     ]);
     expect(buildTemplateEntries(idx, 'costumes').map((e) => e.variantKey)).toEqual(['25.cHAT']);
     expect(buildTemplateEntries(idx, 'regional').map((e) => e.variantKey)).toEqual(['26.fALOLA']);
-    expect(buildTemplateEntries(idx, 'mega_gmax').map((e) => e.variantKey)).toEqual(['26.fMEGA']);
+    expect(buildTemplateEntries(idx, 'mega').map((e) => e.variantKey)).toEqual(['26.fMEGA']);
+    expect(buildTemplateEntries(idx, 'gmax')).toEqual([]);
     expect(buildTemplateEntries(idx, 'gen1').map((e) => e.variantKey)).toEqual(['25']);
     expect(buildTemplateEntries(idx, 'gen2').map((e) => e.variantKey)).toEqual(['152']);
+  });
+
+  it('the whole Pokédex, sizes as two entries, a player tag merged in, and only Pokémon that can be Lucky', () => {
+    expect(buildTemplateEntries(idx, 'everything').map((e) => e.variantKey)).toEqual(['25', '25.cHAT', '26.fALOLA', '26.fMEGA', '152']);
+    expect(buildTemplateEntries(idx, 'all_forms').map((e) => e.variantKey)).toEqual(['25', '26.fALOLA', '152']);
+    expect(buildTemplateEntries(idx, 'sizes', { tag: 'hundo' })).toEqual([
+      { variantKey: '25', shiny: false, tag: 'hundo+xxl', done: false },
+      { variantKey: '25', shiny: false, tag: 'hundo+xxs', done: false },
+      { variantKey: '152', shiny: false, tag: 'hundo+xxl', done: false },
+      { variantKey: '152', shiny: false, tag: 'hundo+xxs', done: false },
+    ]);
+    expect(buildTemplateEntries(idx, 'shiny_costumes')).toEqual([{ variantKey: '25.cHAT', shiny: true, tag: '', done: false }]);
+    const noTrade = buildIndex({ ...ds, species: ds.species.map((s) => (s.dex === 152 ? { ...s, tradable: false as const } : s)) });
+    expect(buildTemplateEntries(noTrade, 'lucky_released').map((e) => e.variantKey)).toEqual(['25']);
   });
 });

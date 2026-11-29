@@ -11,7 +11,7 @@ import { TagPicker } from '../components/TagPicker.js';
 import { useToast } from '../components/toast.js';
 import { normalize, useDataset } from '../lib/dataset.js';
 import { errorMessage } from '../lib/errors.js';
-import { LIST_TEMPLATES, buildTemplateEntries, type ListTemplateId } from '../lib/listTemplates.js';
+import { LIST_TEMPLATE_GROUPS, buildTemplateEntries, type ListTemplateId } from '../lib/listTemplates.js';
 import { useAllFriendLists } from '../lib/social.js';
 import { useT } from '../lib/i18n.js';
 import { useCreateList, useLists, usePinList, useReorderLists, useUpsertEntries } from '../lib/lists.js';
@@ -232,13 +232,21 @@ export function ListsPage() {
             <div>
               <p className="mb-1 text-sm font-medium text-ink-2">{t.template_title}</p>
               <p className="mb-2 text-xs text-ink-3">{t.template_hint}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {LIST_TEMPLATES.map((id) => (
-                  <Chip key={id} active={template === id} onClick={() => pickTemplate(id)} className="min-h-8 px-2.5 text-xs">
-                    {t.templates[id] ?? id}
-                  </Chip>
-                ))}
-              </div>
+              <Chip active={template === 'empty'} onClick={() => pickTemplate('empty')} className="min-h-8 px-2.5 text-xs">
+                {t.templates.empty}
+              </Chip>
+              {LIST_TEMPLATE_GROUPS.map((g) => (
+                <div key={g.id} className="mt-2">
+                  <p className="mb-1 text-[11px] font-semibold text-ink-3">{t.template_groups[g.id]}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {g.templates.map((id) => (
+                      <Chip key={id} active={template === id} onClick={() => pickTemplate(id)} className="min-h-8 px-2.5 text-xs">
+                        {t.templates[id] ?? id}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
+              ))}
               {template !== 'empty' && dataset.data && (() => {
                 const previewCount = buildTemplateEntries(dataset.data, template, { tag: templateTag, tools: tools.data }).length;
                 const shadowFiltered = hasEntryTag(templateTag, 'shadow') || hasEntryTag(templateTag, 'purified');
