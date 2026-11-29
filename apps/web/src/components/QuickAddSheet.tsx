@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { hasEntryTag, neutralKey, type EntryTag, type ListDetail, type Species, type Variant, type VariantKind } from '@mydexpogo/shared';
+import { hasEntryTag, neutralKey, type EntryTag, type ListDetail, type Species, type Variant, type VariantKind, RESTRICTED_TAGS } from '@mydexpogo/shared';
 import { AddToListSheet, groupVariants, type VariantGroup } from './AddToList.js';
 import { ImportSearch } from './ImportSearch.js';
 import { Sparkle, Sprite } from './Sprite.js';
@@ -15,7 +15,6 @@ import { feedback } from '../lib/feedback.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { LIST_TEMPLATE_GROUPS, buildTemplateEntries, type ListTemplateId } from '../lib/listTemplates.js';
 import { useRemoveEntries, useUpsertEntries } from '../lib/lists.js';
-import { useTools } from '../lib/tools.js';
 import { isRecent } from '../pages/PokedexPage.js';
 
 type QuickTab = 'search' | 'import' | 'templates';
@@ -175,7 +174,6 @@ export function QuickAddSheet({
   const [fineTuning, setFineTuning] = useState<VariantGroup | null>(null);
   const [templateBusy, setTemplateBusy] = useState<ListTemplateId | null>(null);
   const [templateTag, setTemplateTag] = useState<EntryTag>('');
-  const tools = useTools();
 
   const suggestedTag = useMemo(() => suggestListTag(list.entries), [list.entries]);
   const [activeTag, setActiveTag] = useState<EntryTag>(suggestedTag || prefs.tag);
@@ -328,7 +326,7 @@ export function QuickAddSheet({
   };
 
   const applyTemplate = async (tid: ListTemplateId) => {
-    const raw = buildTemplateEntries(idx, tid, { tag: templateTag, tools: tools.data });
+    const raw = buildTemplateEntries(idx, tid, { tag: templateTag });
     if (!raw.length) return;
     const entries = raw.map((e) => ({ ...e, done: prefs.done }));
     setTemplateBusy(tid);
@@ -546,11 +544,7 @@ export function QuickAddSheet({
                 <div className="rounded-xl border border-line bg-paper-2/40 p-2.5 space-y-2">
                   <p className="text-xs font-semibold text-ink-2">{t.template_tags_label}</p>
                   <TagPicker value={templateTag} onChange={setTemplateTag} includeBackground={false} compact showHint />
-                  {(hasEntryTag(templateTag, 'shadow') || hasEntryTag(templateTag, 'purified')) && (
-                    <p className="text-xs font-medium text-sky">
-                      {t.template_shadow_only_note(buildTemplateEntries(idx, 'living_released', { tag: templateTag, tools: tools.data }).length)}
-                    </p>
-                  )}
+                  {RESTRICTED_TAGS.some((tg) => hasEntryTag(templateTag, tg)) && <p className="text-xs text-ink-2">{t.template_not_yet_note}</p>}
                 </div>
                 {LIST_TEMPLATE_GROUPS.map((g) => (
                 <div key={g.id}>
@@ -558,7 +552,7 @@ export function QuickAddSheet({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {g.templates.map((tid) => {
                     const isBusy = templateBusy === tid;
-                    const count = buildTemplateEntries(idx, tid, { tag: templateTag, tools: tools.data }).length;
+                    const count = buildTemplateEntries(idx, tid, { tag: templateTag }).length;
                     return (
                       <button
                         key={tid}

@@ -3,7 +3,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { hasEntryTag, type EntryTag, type ListSummary, type ListVisibility } from '@mydexpogo/shared';
+import { hasEntryTag, type EntryTag, type ListSummary, type ListVisibility, RESTRICTED_TAGS } from '@mydexpogo/shared';
 import { Button, Chip, Empty, IconButton, Progress, Sheet, Spinner, SwitchThumb, TextField, TopBar } from '../components/ui.js';
 import { BannerSlot } from '../components/BannerSlot.js';
 import { PageTourButton } from '../components/PageTour.js';
@@ -15,7 +15,6 @@ import { LIST_TEMPLATE_GROUPS, buildTemplateEntries, type ListTemplateId } from 
 import { useAllFriendLists } from '../lib/social.js';
 import { useT } from '../lib/i18n.js';
 import { useCreateList, useLists, usePinList, useReorderLists, useUpsertEntries } from '../lib/lists.js';
-import { useTools } from '../lib/tools.js';
 import { feedback } from '../lib/feedback.js';
 
 export function VisibilityField({ value, onChange }: { value: ListVisibility; onChange: (v: ListVisibility) => void }) {
@@ -68,7 +67,6 @@ export function ListsPage() {
   const [template, setTemplate] = useState<ListTemplateId>('empty');
   const [templateTag, setTemplateTag] = useState<EntryTag>('');
   const [filling, setFilling] = useState(false);
-  const tools = useTools();
   const [ordering, setOrdering] = useState(false);
   const reorder = useReorderLists();
   const move = (i: number, by: number) => {
@@ -107,7 +105,7 @@ export function ListsPage() {
       const r = await create.mutateAsync({ name: name.trim(), description: description.trim() || null, visibility, alertPreEvolutions });
       createdId = r.list.id;
       if (template !== 'empty' && dataset.data) {
-        const entries = buildTemplateEntries(dataset.data, template, { tag: templateTag, tools: tools.data });
+        const entries = buildTemplateEntries(dataset.data, template, { tag: templateTag });
         for (let k = 0; k < entries.length; k += 1000) {
           await upsert.mutateAsync({ id: r.list.id, entries: entries.slice(k, k + 1000), insertOnly: true });
         }
@@ -248,14 +246,15 @@ export function ListsPage() {
                 </div>
               ))}
               {template !== 'empty' && dataset.data && (() => {
-                const previewCount = buildTemplateEntries(dataset.data, template, { tag: templateTag, tools: tools.data }).length;
-                const shadowFiltered = hasEntryTag(templateTag, 'shadow') || hasEntryTag(templateTag, 'purified');
+                const previewCount = buildTemplateEntries(dataset.data, template, { tag: templateTag }).length;
+                const restricted = RESTRICTED_TAGS.some((tg) => hasEntryTag(templateTag, tg)) || ['lucky_released', 'lucky_costumes', 'shadow', 'dynamax'].includes(template);
                 return (
                   <div className="mt-2.5 space-y-2 rounded-xl border border-line bg-paper-2/40 p-2.5">
                     <p className="text-xs font-semibold text-ink-2">{t.template_tags_label}</p>
                     <TagPicker value={templateTag} onChange={setTemplateTag} includeBackground={false} compact showHint />
-                    <p className={`tnum text-xs font-medium ${shadowFiltered ? 'text-sky' : 'text-ink-3'}`}>
-                      {shadowFiltered ? t.template_shadow_only_note(previewCount) : t.template_preview_count(previewCount)}
+                    {restricted && <p className="text-xs text-ink-2">{t.template_not_yet_note}</p>}
+                    <p className="tnum text-xs font-medium text-ink-3">
+                      {t.template_preview_count(previewCount)}
                     </p>
                   </div>
                 );

@@ -46,7 +46,7 @@ describe('buildTemplateEntries', () => {
     expect(buildTemplateEntries(idx, 'gen2').map((e) => e.variantKey)).toEqual(['152']);
   });
 
-  it('the whole Pokédex, sizes as two entries, a player tag merged in, and only Pokémon that can be Lucky', () => {
+  it('the whole Pokédex, sizes as two entries, a player tag merged in, every Pokémon whatever the tag', () => {
     expect(buildTemplateEntries(idx, 'everything').map((e) => e.variantKey)).toEqual(['25', '25.cHAT', '26.fALOLA', '26.fMEGA', '152']);
     expect(buildTemplateEntries(idx, 'all_forms').map((e) => e.variantKey)).toEqual(['25', '26.fALOLA', '152']);
     expect(buildTemplateEntries(idx, 'sizes', { tag: 'hundo' })).toEqual([
@@ -57,6 +57,7 @@ describe('buildTemplateEntries', () => {
     ]);
     expect(buildTemplateEntries(idx, 'shiny_costumes')).toEqual([{ variantKey: '25.cHAT', shiny: true, tag: '', done: false }]);
     const noTrade = buildIndex({ ...ds, species: ds.species.map((s) => (s.dex === 152 ? { ...s, tradable: false as const } : s)) });
-    expect(buildTemplateEntries(noTrade, 'lucky_released').map((e) => e.variantKey)).toEqual(['25']);
+    // Never tradable still goes in: the collection marks it until the game allows it.
+    expect(buildTemplateEntries(noTrade, 'lucky_released').map((e) => e.variantKey)).toEqual(['25', '152']);
   });
 });

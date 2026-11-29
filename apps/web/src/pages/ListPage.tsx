@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { hasEntryTag, parseEntryTags, type EntryTag, type ListDetail, type ListDetailEntry, type ListVisibility } from '@mydexpogo/shared';
+import { hasEntryTag, makeTagRules, parseEntryTags, type EntryTag, type ListDetail, type ListDetailEntry, type ListVisibility } from '@mydexpogo/shared';
 import { BannerSlot } from '../components/BannerSlot.js';
 import { ExportSheet } from '../components/ExportSheet.js';
 import { ListHistory } from '../components/ListHistory.js';
@@ -324,6 +324,24 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
     } else if (owner) setDone(c.members, cardMissing(c));
   };
 
+  // Game tags this Pokémon cannot carry yet (a Lucky Mew, a Shadow Pikachu): an hourglass, gone once the game allows it.
+  const tagRules = useMemo(() => makeTagRules(idx.ds.species), [idx]);
+  const notYet = (tag: EntryTag, variantKey: string) => {
+    const v = idx.variantByKey.get(variantKey);
+    return v ? parseEntryTags(tag).filter((tok) => !tagRules.possible(tok, v)) : [];
+  };
+  // How many cards wait for the game, and one of them to explain the hourglass with ("Mew Lucky").
+  const waiting = useMemo(() => {
+    let count = 0;
+    let example = '';
+    for (const c of allCards) {
+      const toks = notYet(c.tag, c.variantKey);
+      if (!toks.length) continue;
+      count++;
+      if (!example) example = `${localized(idx.speciesByDex.get(idx.variantByKey.get(c.variantKey)?.dex ?? 0)?.name, lang)} ${toks.map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', ').toLowerCase()}`;
+    }
+    return { count, example };
+  }, [allCards, tagRules]); // eslint-disable-line react-hooks/exhaustive-deps
   const memberId = (c: EntryCard, m: ListDetailEntry) => `${c.id}|${m.gender}`;
   const fits = (c: EntryCard, m: ListDetailEntry, sex = pickSex, version = pickVersion) =>
     (sex === 'all' || !m.gender || m.gender === sex) && (version === 'all' || (version === 'shiny') === c.shiny);
@@ -560,6 +578,11 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
         )}
         {cards.length > 0 && (picking || owner) && <p className="pb-2 pt-1.5 text-xs text-ink-3">{picking ? t.pick_hint : t.list_owner_hint}</p>}
         {cards.length > 0 && !picking && !owner && <div className="pb-2" />}
+        {waiting.count > 0 && (
+          <p className="mb-2 rounded-lg bg-paper-2 px-2.5 py-1.5 text-xs text-ink-2">
+            ⏳ {t.list_not_yet_legend(waiting.count, waiting.example)}
+          </p>
+        )}
         <ul className="stagger grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7">
           {shownCards.map((c) => {
             const v = entryVariant(idx, c.variantKey, c.members.every((m) => m.gender === 'f') ? 'f' : 'm');
@@ -605,6 +628,11 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                         </span>
                       )}
                       {v.datamined && !allDone && <span className="absolute -right-1 bottom-0 h-2 w-2 rounded-full bg-sky" />}
+                      {notYet(c.tag, c.variantKey).length > 0 && (
+                        <span className="absolute -bottom-0.5 -right-2 text-[13px] leading-none" title={t.tag_not_yet_card(notYet(c.tag, c.variantKey).map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))} aria-label={t.tag_not_yet_card(notYet(c.tag, c.variantKey).map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))}>
+                          ⏳
+                        </span>
+                      )}
                     </div>
                     <span className="mt-1 w-full truncate text-center text-[12px] font-semibold leading-tight">{localized(sp.name, lang)}</span>
                     {v.label && <span className="w-full truncate text-center text-[10px] leading-tight text-ink-3">{localized(v.label, lang)}</span>}
@@ -761,6 +789,9 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                       {selected.shiny && <Badge tone="shiny">{t.shiny}</Badge>}
                       {selected.tag && <Badge tone="muted">{tagLabel(idx, selected.tag, t)}</Badge>}
                     </div>
+                    {notYet(selected.tag, selected.variantKey).length > 0 && (
+                      <p className="mt-1 text-xs text-ink-2">⏳ {t.tag_not_yet_card(notYet(selected.tag, selected.variantKey).map((tok) => t[`tag_${tok}` as 'tag_lucky'] ?? tok).join(', '))}</p>
+                    )}
                   </div>
                 </div>
               )}
