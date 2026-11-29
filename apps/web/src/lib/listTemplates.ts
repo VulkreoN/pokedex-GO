@@ -122,9 +122,14 @@ export function buildTemplateEntries(idx: DatasetIndex, id: ListTemplateId, opts
     case 'hundo':
     case 'shadow':
     case 'sizes':
-    case 'dynamax':
       picked = pickPerSpecies(isReleased);
       break;
+    case 'dynamax': {
+      // Only those that can Dynamax today (58 of ~1,000, added a few at a time): the rest would be a wall of hourglasses.
+      const knows = idx.ds.species.some((s) => s.dynamax);
+      picked = pickPerSpecies(isReleased, (dex) => !knows || !!idx.speciesByDex.get(dex)?.dynamax);
+      break;
+    }
     case 'legendary':
       picked = pickPerSpecies(isReleased, (dex) => idx.speciesByDex.get(dex)?.rarity !== 'normal');
       break;

@@ -342,6 +342,8 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
     }
     return { count, example };
   }, [allCards, tagRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Entries still to catch that wait for the game: out of the progress until it allows their tag.
+  const waitingEntries = useMemo(() => list.entries.filter((e) => !e.done && notYet(e.tag, e.variantKey).length > 0).length, [list.entries, tagRules]); // eslint-disable-line react-hooks/exhaustive-deps
   const memberId = (c: EntryCard, m: ListDetailEntry) => `${c.id}|${m.gender}`;
   const fits = (c: EntryCard, m: ListDetailEntry, sex = pickSex, version = pickVersion) =>
     (sex === 'all' || !m.gender || m.gender === sex) && (version === 'all' || (version === 'shiny') === c.shiny);
@@ -450,8 +452,8 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
       >
         <div className="mx-auto max-w-6xl px-3 pb-2 sm:px-5">
           <div className="flex items-center gap-3">
-            <Progress done={done} total={list.entries.length} />
-            <span className="muted tnum shrink-0 text-xs font-semibold">{t.progress(rolledDone, list.entries.length)}</span>
+            <Progress done={done} total={list.entries.length - waitingEntries} />
+            <span className="muted tnum shrink-0 text-xs font-semibold">{t.progress(rolledDone, list.entries.length - waitingEntries)}{waitingEntries > 0 && ` · ${t.progress_waiting(waitingEntries)}`}</span>
           </div>
           <div className="mt-2 flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
             {(['missing', 'caught', 'all'] as View[]).map((v) => (

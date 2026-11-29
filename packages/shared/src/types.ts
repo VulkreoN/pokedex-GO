@@ -364,6 +364,8 @@ export interface ListSummary {
   ownerName: string;
   entryCount: number;
   doneCount: number;
+  /** Entries still to catch whose tag the game does not allow yet (a Lucky Mew): left out of the progress. */
+  waitingCount?: number;
   createdAt: string;
   updatedAt: string;
   shareToken: string | null;

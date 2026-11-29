@@ -348,3 +348,14 @@ test('collection UX: starter template, contextual /dex?to add, entry notes, filt
   await expect(page.getByText('Collection dupliquée')).toBeVisible();
   await expect(page).not.toHaveURL(new RegExp(`/lists/${list.id}$`));
 });
+
+test('a Lucky Mew waits outside the progress, with its hourglass explained', async ({ page }) => {
+  await apiRegister(page.request);
+  const id = await apiCreateList(page.request, 'Chanceux', ['1']);
+  await page.request.put(`/api/lists/${id}/entries`, { data: { entries: [{ variantKey: '151', shiny: false, tag: 'lucky' }, { variantKey: '251', shiny: false, tag: 'hundo+lucky' }, { variantKey: '25', shiny: false, tag: 'lucky' }] } });
+  const lists = await (await page.request.get('/api/lists')).json();
+  expect((lists.lists ?? lists).find((l: { id: string }) => l.id === id).waitingCount).toBe(2);
+  await page.goto(`/lists/${id}`);
+  await expect(page.getByText(/2 Pokémon ont un sablier/)).toBeVisible();
+  await expect(page.getByText(/⏳ 2 en attente/)).toBeVisible();
+});

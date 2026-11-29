@@ -247,7 +247,7 @@ export function ListsPage() {
               ))}
               {template !== 'empty' && dataset.data && (() => {
                 const previewCount = buildTemplateEntries(dataset.data, template, { tag: templateTag }).length;
-                const restricted = RESTRICTED_TAGS.some((tg) => hasEntryTag(templateTag, tg)) || ['lucky_released', 'lucky_costumes', 'shadow', 'dynamax'].includes(template);
+                const restricted = RESTRICTED_TAGS.some((tg) => hasEntryTag(templateTag, tg)) || ['lucky_released', 'lucky_costumes', 'shadow'].includes(template);
                 return (
                   <div className="mt-2.5 space-y-2 rounded-xl border border-line bg-paper-2/40 p-2.5">
                     <p className="text-xs font-semibold text-ink-2">{t.template_tags_label}</p>
@@ -321,7 +321,10 @@ function ListCard({ l, showVisibility = true, pinnable = false }: { l: ListSumma
   const t = useT();
   const pin = usePinList();
   const complete = l.entryCount > 0 && l.doneCount === l.entryCount;
-  const pct = l.entryCount ? Math.round((l.doneCount / l.entryCount) * 100) : 0;
+  // Entries whose tag the game does not allow yet (a Lucky Mew) wait outside the progress.
+  const waiting = l.waitingCount ?? 0;
+  const total = l.entryCount - waiting;
+  const pct = total ? Math.round((l.doneCount / total) * 100) : 0;
   return (
     <li className="relative">
       <Link to={`/lists/${l.id}`} className={`card block p-3 transition hover:brightness-[0.98] ${complete ? 'ring-1 ring-go/45' : ''}`}>
@@ -338,9 +341,9 @@ function ListCard({ l, showVisibility = true, pinnable = false }: { l: ListSumma
         </div>
         {l.description && <p className="mt-0.5 truncate text-sm text-ink-2">{l.description}</p>}
         <div className="mt-2 flex items-center gap-3">
-          <Progress done={l.doneCount} total={l.entryCount} />
+          <Progress done={l.doneCount} total={total} />
           <span className="tnum shrink-0 text-xs font-semibold text-ink-2">
-            {l.entryCount ? `${t.progress(l.doneCount, l.entryCount)} · ${pct}%` : t.list_empty_short}
+            {l.entryCount ? `${t.progress(l.doneCount, total)} · ${pct}%${waiting ? ` · ${t.progress_waiting(waiting)}` : ''}` : t.list_empty_short}
           </span>
         </div>
       </Link>

@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator';
 import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { canonicalEntryTag, isEntryTag, isValidVariantKey, neutralKey, type EntryGender, type EntryTag, type ListDetail, type ListOffer, type ListSummary } from '@mydexpogo/shared';
+import { canonicalEntryTag, isEntryTag, parseEntryTags, isValidVariantKey, neutralKey, type EntryGender, type EntryTag, type ListDetail, type ListOffer, type ListSummary } from '@mydexpogo/shared';
 import { z } from 'zod';
 import { requireAuth, userFromRequest, type AuthEnv, type AuthUser } from '../auth.js';
 import { db, schema } from '../db/index.js';
@@ -58,7 +58,28 @@ export async function listSummaries(where: SQL): Promise<ListSummary[]> {
     .where(where)
     // The owner's order, which friends see too.
     .orderBy(schema.lists.position, desc(schema.lists.updatedAt));
-  return rows.map((r) => toSummary(r.list, r.ownerName, r.entryCount, r.doneCount));
+  const waiting = await waitingCounts(rows.map((r) => r.list.id));
+  return rows.map((r) => ({ ...toSummary(r.list, r.ownerName, r.entryCount, r.doneCount), ...(waiting.get(r.list.id) ? { waitingCount: waiting.get(r.list.id) } : {}) }));
+}
+
+/**
+ * Per collection, the entries still to catch whose game tag the game does not allow yet on that Pokémon (a Lucky Mew,
+ * a Shadow Pikachu): the progress leaves them out until it does. Only rows carrying such a tag are read.
+ */
+async function waitingCounts(listIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const rules = await dataService.tagRules();
+  const variants = await dataService.variants();
+  if (!listIds.length || !rules || !variants) return out;
+  const rows = await db
+    .select({ listId: schema.listEntries.listId, variantKey: schema.listEntries.variantKey, tag: schema.listEntries.tag })
+    .from(schema.listEntries)
+    .where(and(inArray(schema.listEntries.listId, listIds), eq(schema.listEntries.done, false), sql`${schema.listEntries.tag} ~ '(^|[+])(lucky|shadow|purified|dynamax)([+]|$)'`));
+  for (const r of rows) {
+    const v = variants.get(r.variantKey);
+    if (v && parseEntryTags(r.tag).some((tok) => !rules.possible(tok, v))) out.set(r.listId, (out.get(r.listId) ?? 0) + 1);
+  }
+  return out;
 }
 
 function toSummary(l: typeof schema.lists.$inferSelect, ownerName: string, entryCount: number, doneCount: number): ListSummary {

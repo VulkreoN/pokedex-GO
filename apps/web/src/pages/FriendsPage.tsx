@@ -366,7 +366,7 @@ export function FriendListsPage() {
   const isLucky = !!friend?.lucky;
   const isPinned = !!friend?.favorite;
   const lists = q.data?.lists ?? [];
-  const totalEntries = lists.reduce((n, l) => n + l.entryCount, 0);
+  const totalEntries = lists.reduce((n, l) => n + l.entryCount - (l.waitingCount ?? 0), 0);
   const totalDone = lists.reduce((n, l) => n + l.doneCount, 0);
 
   const medals = useMemo(() => {
@@ -468,8 +468,8 @@ export function FriendListsPage() {
                         </div>
                         {l.description && <p className="mt-0.5 truncate text-sm text-ink-2">{l.description}</p>}
                         <div className="mt-2 flex items-center gap-3">
-                          <Progress done={l.doneCount} total={l.entryCount} />
-                          <span className="tnum shrink-0 text-xs font-semibold text-ink-2">{l.entryCount ? t.progress(l.doneCount, l.entryCount) : t.list_empty_short}</span>
+                          <Progress done={l.doneCount} total={l.entryCount - (l.waitingCount ?? 0)} />
+                          <span className="tnum shrink-0 text-xs font-semibold text-ink-2">{l.entryCount ? `${t.progress(l.doneCount, l.entryCount - (l.waitingCount ?? 0))}${l.waitingCount ? ` · ${t.progress_waiting(l.waitingCount)}` : ''}` : t.list_empty_short}</span>
                         </div>
                       </Link>
                       {l.following !== undefined && <FollowButton listId={l.id} following={l.following} />}

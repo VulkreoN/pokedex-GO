@@ -60,4 +60,10 @@ describe('buildTemplateEntries', () => {
     // Never tradable still goes in: the collection marks it until the game allows it.
     expect(buildTemplateEntries(noTrade, 'lucky_released').map((e) => e.variantKey)).toEqual(['25', '152']);
   });
+
+  it('Dynamax: only the species that can Dynamax, when the data says which', () => {
+    const withMax = buildIndex({ ...ds, species: ds.species.map((s) => (s.dex === 25 ? { ...s, dynamax: true as const } : s)) });
+    expect(buildTemplateEntries(withMax, 'dynamax')).toEqual([{ variantKey: '25', shiny: false, tag: 'dynamax', done: false }]);
+    expect(buildTemplateEntries(idx, 'dynamax').map((e) => e.variantKey)).toEqual(['25', '152']);
+  });
 });
