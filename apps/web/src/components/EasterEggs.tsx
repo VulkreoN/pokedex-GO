@@ -131,7 +131,9 @@ export function EasterEggs() {
     const fresh = (d.fresh ?? []).filter((id) => !celebrated.current.has(id));
     if (!fresh.length) return;
     fresh.forEach((id) => celebrated.current.add(id));
-    toast(t.medal_secret_won(fresh.map((m) => t.medal_names[m] ?? m).join(', ')));
+    // After the message of what was just done (often the very action that won it): it must stay readable.
+    // Not cancelled by a newer reply: these are already marked celebrated.
+    window.setTimeout(() => toast(t.medal_secret_won(fresh.map((m) => t.medal_names[m] ?? m).join(', ')), { duration: 3500 }), 2600);
   }, [medals.data, t, toast]);
 
   // Eggs told from outside a screen (a list named Team Rocket, a team of Magikarp, the theme changed ten times).
@@ -159,7 +161,7 @@ export function EasterEggs() {
     };
     const pulled = () => {
       const now = Date.now();
-      const pulls = [...readPulls().filter((x) => now - x < 15_000), now];
+      const pulls = [...readPulls().filter((x) => now - x < 20_000), now];
       const done = pulls.length >= 5;
       try {
         sessionStorage.setItem('egg-pulls', JSON.stringify(done ? [] : pulls));
@@ -171,24 +173,31 @@ export function EasterEggs() {
       if (startY !== null && e.changedTouches[0]!.clientY - startY > 90) pulled();
       startY = null;
     };
-    // Wheel or trackpad: what is scrolled upward while the page rests at its top adds up, every 400 px is a pull (a
-    // trackpad swipe or a few wheel notches). Scrolling back up to the top does not count: the page must rest there.
-    let upward = 0;
-    const PULL_PX = 400;
+    // Wheel or trackpad: one gesture (a stream of wheel events, a trackpad swipe and its momentum, a spin of the
+    // wheel) is one pull at most, once it went 150 px upward on a page resting at its top. A gesture ends after a
+    // 300 ms pause, so a swipe's momentum never counts twice. A gesture that started scrolling the page up never counts.
+    let gestureUp = 0;
+    let gestureDone = false;
+    const PULL_PX = 150;
+    const GESTURE_GAP_MS = 300;
     const onWheel = (e: WheelEvent) => {
       const now = Date.now();
-      if (now - lastWheel > 1500) upward = 0;
+      if (now - lastWheel > GESTURE_GAP_MS) {
+        gestureUp = 0;
+        gestureDone = false;
+      }
       lastWheel = now;
+      if (gestureDone) return;
       if (window.scrollY > 0 || !resting()) {
-        upward = 0;
+        gestureDone = true;
         return;
       }
       // Firefox counts in lines (or pages), the others in pixels.
       const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
       if (px >= 0) return;
-      upward += -px;
-      while (upward >= PULL_PX) {
-        upward -= PULL_PX;
+      gestureUp += -px;
+      if (gestureUp >= PULL_PX) {
+        gestureDone = true;
         pulled();
       }
     };

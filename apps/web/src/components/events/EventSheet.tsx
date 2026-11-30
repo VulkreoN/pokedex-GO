@@ -20,6 +20,7 @@ import { Badge, Button, Sheet, buttonClass } from '../ui.js';
 import { TEMPLATE_THEMES } from '../EventInfographic.js';
 import { DateTiles, raidSourceOf } from './shared.js';
 import { FixMonSheet, FixTextSheet, type MonToFix, type TextToFix } from './FixSheets.js';
+import { FixGuideLink, FixGuideSheet } from './FixGuide.js';
 
 /** Background pictures shown before "See the N others". */
 const PICTURES_SHOWN = 6;
@@ -48,6 +49,7 @@ export function EventInfographicSheet({
   const [exporting, setExporting] = useState<'image' | 'pdf' | 'copy' | 'share' | null>(null);
   const me = useMe();
   const isManager = me.data?.role === 'manager' || me.data?.role === 'admin';
+  const [guideOpen, setGuideOpen] = useState(false);
   // Managers' correction mode: every source text and Pokémon of the sheet can be tapped to fix it.
   const [fixing, setFixing] = useState(false);
   const [textToFix, setTextToFix] = useState<TextToFix | null>(null);
@@ -231,7 +233,10 @@ export function EventInfographicSheet({
       <div className="space-y-4">
         {isManager && (
           <div className={`flex items-center gap-2 rounded-xl p-2 ${fixing ? 'bg-sky/10 ring-2 ring-sky/40' : 'bg-paper-2/60'}`}>
-            <p className="min-w-0 flex-1 text-xs text-ink-2">{fixing ? t.fix_mode_hint : t.fix_mode_offer}</p>
+            <p className="min-w-0 flex-1 text-xs text-ink-2">
+              {fixing ? t.fix_mode_hint : t.fix_mode_offer}
+              <FixGuideLink onOpen={() => setGuideOpen(true)} className="mt-0.5 block" />
+            </p>
             <Button tone={fixing ? 'primary' : 'quiet'} className="min-h-9 shrink-0 text-sm" aria-pressed={fixing} onClick={() => setFixing((v) => !v)}>
               {fixing ? t.fix_mode_done : `✏️ ${t.fix_mode}`}
             </Button>
@@ -629,6 +634,7 @@ export function EventInfographicSheet({
           );
         })()}
       </div>
+      {isManager && <FixGuideSheet open={guideOpen} onClose={() => setGuideOpen(false)} />}
       {isManager && <FixTextSheet item={textToFix} idx={idx} moveNames={moveNames} onClose={() => setTextToFix(null)} />}
       {isManager && <FixMonSheet item={monToFix} idx={idx} onClose={() => setMonToFix(null)} />}
     </Sheet>

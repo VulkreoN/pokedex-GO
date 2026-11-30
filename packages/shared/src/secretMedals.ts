@@ -156,4 +156,20 @@ export function isSecretMedalId(id: string): id is SecretMedalId {
   return (SECRET_MEDAL_IDS as readonly string[]).includes(id);
 }
 
+/** Trainers shown with every medal at its top (the app's author). */
+export const MAXED_TRAINERS = ['vulk'] as const;
+export const isMaxedTrainer = (username: string | null | undefined) => !!username && (MAXED_TRAINERS as readonly string[]).includes(username.toLowerCase());
+
+/** A medal at its very top: its last threshold reached. */
+export function maxMedal<M extends Medal>(m: M): M {
+  const top = m.thresholds[m.thresholds.length - 1]!;
+  const value = Math.max(m.value, top);
+  return { ...m, value, ...tierFor(value, m.thresholds) };
+}
+
+/** Every secret medal at its top (for the maxed trainers). */
+export function allSecretMedalsMaxed(): SecretMedal[] {
+  return SECRET_MEDAL_IDS.map((id) => maxMedal(makeSecretMedal(id, 0)));
+}
+
 export type { MedalTier };

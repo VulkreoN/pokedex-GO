@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import type { Role } from '@mydexpogo/shared';
+import { AdminFixes } from '../components/AdminFixes.js';
 import { ClientErrors } from '../components/ClientErrors.js';
 import { Sprite } from '../components/Sprite.js';
 import { useToast } from '../components/toast.js';
@@ -35,7 +36,7 @@ import { normalize, useDataset } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { errorMessage, fmtCode } from '../lib/errors.js';
 
-const TABS = ['dashboard', 'health', 'users', 'overrides', 'signups', 'audit', 'reports', 'announcements', 'errors'] as const;
+const TABS = ['dashboard', 'health', 'users', 'overrides', 'fixes', 'signups', 'audit', 'reports', 'announcements', 'errors'] as const;
 type Tab = (typeof TABS)[number];
 
 /** Admins only: the instance at a glance, accounts, overrides, sign-ups, journal, reports, announcements, errors. */
@@ -68,6 +69,7 @@ export function AdminPage() {
         {tab === 'health' && <Health />}
         {tab === 'users' && <Users onAudit={(username) => setParams({ tab: 'audit', q: username })} />}
         {tab === 'overrides' && <Overrides />}
+        {tab === 'fixes' && <AdminFixes />}
         {tab === 'signups' && <Signups />}
         {tab === 'audit' && <Journal initialQuery={params.get('q') ?? ''} />}
         {tab === 'reports' && <Reports />}
@@ -758,6 +760,8 @@ function describe(e: AuditEntry, t: ReturnType<typeof useT>, variant: (key: stri
     case 'release.event': return d.kind === 'shiny' ? t.audit.releaseEventShiny(variant(e.targetId ?? ''), d.event ?? '?') : t.audit.releaseEvent(variant(e.targetId ?? ''), d.event ?? '?');
     case 'fix.set': return e.targetType === 'mon' ? t.audit.fixMon(who, (e.targetId ?? '').split('|')[1] ?? '') : t.audit.fixText(who, e.targetId ?? '');
     case 'fix.reset': return t.audit.fixReset(who, e.targetType === 'mon' ? (e.targetId ?? '').split('|')[1] ?? '' : e.targetId ?? '');
+    case 'fix.restore': return t.audit.fixRestore(who, e.targetType === 'mon' ? (e.targetId ?? '').split('|')[1] ?? '' : e.targetId ?? '');
+    case 'fix.undo': return t.audit.fixUndo(who, e.targetType === 'mon' ? (e.targetId ?? '').split('|')[1] ?? '' : e.targetId ?? '');
     case 'settings.signups': return t.audit.signups(who, t.admin_mode[d.after?.mode as 'open'] ?? '');
     case 'settings.friends': return t.audit.friendsDirectory(who, !!d.after?.directory);
     case 'invite.create': return t.audit.inviteCreate(who, d.note ?? '');

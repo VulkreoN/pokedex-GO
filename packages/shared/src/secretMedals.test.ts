@@ -46,3 +46,14 @@ describe('secret medal tiers', () => {
     expect(makeSecretMedal('polyglot', 100).tier).toBe(5);
   });
 });
+
+describe('maxed trainers', () => {
+  it('has every secret medal at its top tier', async () => {
+    const { allSecretMedalsMaxed, isMaxedTrainer, SECRET_MEDALS_TOTAL } = await import('./secretMedals.js');
+    const all = allSecretMedalsMaxed();
+    expect(all).toHaveLength(SECRET_MEDALS_TOTAL);
+    expect(all.every((m) => m.tier === m.thresholds.length && m.next === null)).toBe(true);
+    expect(isMaxedTrainer('VulK')).toBe(true);
+    expect(isMaxedTrainer('someone')).toBe(false);
+  });
+});

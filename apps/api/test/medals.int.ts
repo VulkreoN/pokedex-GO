@@ -67,6 +67,14 @@ describe('secret medals', () => {
     expect((await a.post('/auth/me/eggs', { id: 'rotom' })).body.medals.map((m: any) => m.id)).toContain('rotom');
   });
 
+  it("shows the author's account with every medal at its top", async () => {
+    const vulk = await register('vulk');
+    const r = (await vulk.get('/auth/me/medals')).body;
+    expect(r.medals).toHaveLength(r.total);
+    expect(r.medals.every((m: any) => m.tier === m.thresholds.length)).toBe(true);
+    expect(r.fresh).toEqual([]);
+  });
+
   it('needs a session', async () => {
     const anon = await fetch(`${process.env.API_URL ?? 'http://localhost:3100'}/api/auth/me/medals`);
     expect(anon.status).toBe(401);

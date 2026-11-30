@@ -27,6 +27,7 @@ import { notifyAccount, notifyStaff } from '../notify/service.js';
 import { overrideState } from './data.js';
 import { restorePrunedEntries, syncCollectionsForOverrides, type PrunedCollectionEntry } from '../lists/syncOverrides.js';
 import { alias } from 'drizzle-orm/pg-core';
+import { fixValueProblem, fixesWithHistory, undoFixEntry, writeFix } from '../lib/houseFixes.js';
 import { TRASH_DAYS, restoreList, trashList } from '../lib/trash.js';
 import { restoreAccount, trashAccount } from '../lib/accountTrash.js';
 
@@ -35,8 +36,8 @@ function auditWhere(kind: string | undefined) {
   const a = schema.auditLog.action;
   return kind === 'accounts' ? sql`(${a} like 'account.%' or ${a} like 'user.%')`
     : kind === 'lists' ? sql`${a} like 'list.%'`
-    : kind === 'data' ? sql`(${a} like 'override.%' or ${a} like 'report.%')`
-    : kind === 'admin' ? sql`not (${a} like 'account.%' or ${a} like 'user.%' or ${a} like 'list.%' or ${a} like 'override.%' or ${a} like 'report.%')`
+    : kind === 'data' ? sql`(${a} like 'override.%' or ${a} like 'report.%' or ${a} like 'fix.%' or ${a} = 'release.event')`
+    : kind === 'admin' ? sql`not (${a} like 'account.%' or ${a} like 'user.%' or ${a} like 'list.%' or ${a} like 'override.%' or ${a} like 'report.%' or ${a} like 'fix.%' or ${a} = 'release.event')`
     : undefined;
 }
 
@@ -406,7 +407,7 @@ export const adminRoutes = new Hono<AuthEnv>()
       entries: rows.map(({ a, actor }) => ({
         id: a.id, actor, action: a.action, targetType: a.targetType, targetId: a.targetId, data: a.data, createdAt: a.createdAt.toISOString(), undoneAt: iso(a.undoneAt),
         // A deleted collection or account, while still in the trash.
-        undoable: !a.undoneAt && (a.action.startsWith('override.') || (['list.delete', 'user.delete', 'account.delete'].includes(a.action) && a.createdAt.getTime() > Date.now() - TRASH_DAYS * 86400_000)),
+        undoable: !a.undoneAt && (a.action.startsWith('override.') || a.action.startsWith('fix.') || (['list.delete', 'user.delete', 'account.delete'].includes(a.action) && a.createdAt.getTime() > Date.now() - TRASH_DAYS * 86400_000)),
       })),
       offset,
     });
@@ -454,6 +455,10 @@ export const adminRoutes = new Hono<AuthEnv>()
       if (back.ownerId !== c.get('user').id) await notifyAccount(back.ownerId, c.get('user').id, 'list_restored', { value: back.name });
       return c.json({ ok: true });
     }
+    // A translation or picture fix: back to what it was before this entry.
+    if (e?.action.startsWith('fix.') && !e.undoneAt) {
+      return (await undoFixEntry(e, c.get('user').id)) ? c.json({ ok: true }) : c.json({ error: 'not_undoable' }, 400);
+    }
     if (!e || !e.action.startsWith('override.') || e.undoneAt || !e.targetId) return c.json({ error: 'not_undoable' }, 400);
     const key = e.targetId;
     const before = e.data.before as ReturnType<typeof overrideState> | null;
@@ -472,6 +477,25 @@ export const adminRoutes = new Hono<AuthEnv>()
     await audit(c.get('user').id, 'override.undo', 'variant', key, { before: current ? overrideState(current) : null, after: before, undoes: e.id, was, now });
     return c.json({ ok: true });
   })
+
+  /* ---------- Translations (house fixes) ---------- */
+  /** Every fix with its versions, those back to automatic too. */
+  .get('/fixes', async (c) => c.json({ fixes: await fixesWithHistory(c.req.query('q') ?? '') }))
+  /** Puts a fix back to one of its versions (a value), or to the automatic translation (null). */
+  .post(
+    '/fixes/restore',
+    zValidator('json', z.object({ kind: z.enum(['text', 'mon']), source: z.string().min(1).max(2000), eventId: z.string().max(200).default(''), value: z.string().min(1).max(2000).nullable(), version: z.string().max(64).optional() })),
+    async (c) => {
+      const b = c.req.valid('json');
+      const k = { kind: b.kind, source: b.source, eventId: b.eventId };
+      if (b.value !== null) {
+        const problem = fixValueProblem(k, b.value);
+        if (problem) return c.json(problem, 400);
+      }
+      await writeFix(c.get('user').id, k, b.value, 'fix.restore', b.version ? { version: b.version } : {});
+      return c.json({ ok: true });
+    },
+  )
 
   /* ---------- Announcements ---------- */
   .get('/announcements', async (c) => {

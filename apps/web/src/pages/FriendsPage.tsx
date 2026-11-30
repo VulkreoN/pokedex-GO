@@ -1,7 +1,7 @@
 import { useFollowList } from '../lib/social.js';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { computeMedals, vivillonPatternFromKey, type VivillonPattern } from '@mydexpogo/shared';
+import { computeMedals, isMaxedTrainer, maxAllMedals, vivillonPatternFromKey, type VivillonPattern } from '@mydexpogo/shared';
 import { MedalsCard } from '../components/Medals.js';
 import { Sparkle } from '../components/Sprite.js';
 import { useToast } from '../components/toast.js';
@@ -482,8 +482,9 @@ export function FriendListsPage() {
 
   const medals = useMemo(() => {
     if (!dataset.data || !q.data?.profile) return null;
-    return computeMedals(dataset.data.ds, q.data.profile);
-  }, [dataset.data, q.data?.profile]);
+    const data = computeMedals(dataset.data.ds, q.data.profile);
+    return isMaxedTrainer(q.data.friend?.username) ? maxAllMedals(data) : data;
+  }, [dataset.data, q.data?.profile, q.data?.friend?.username]);
 
   return (
     <>

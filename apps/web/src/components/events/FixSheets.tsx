@@ -24,6 +24,7 @@ import { dexFromImage } from '../../lib/live.js';
 import { Sprite } from '../Sprite.js';
 import { useToast } from '../toast.js';
 import { Button, Sheet } from '../ui.js';
+import { FixGuideLink, FixGuideSheet } from './FixGuide.js';
 
 const fold = (s: string) => s.replace(/\s+/g, ' ').trim();
 
@@ -44,6 +45,7 @@ export function FixTextSheet({ item, idx, moveNames, onClose }: { item: TextToFi
   const [onlyHere, setOnlyHere] = useState(false);
   const [existing, setExisting] = useState<HouseFix | null>(null);
   const [busy, setBusy] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   // Each time a text is opened: the correction in force for it (exact or model), else the rules' French to start from.
   useEffect(() => {
@@ -125,7 +127,10 @@ export function FixTextSheet({ item, idx, moveNames, onClose }: { item: TextToFi
               </Button>
             </span>
           </label>
-          <p className="text-xs leading-relaxed text-ink-2">{t.fix_tags}</p>
+          <p className="text-xs leading-relaxed text-ink-2">
+            {t.fix_tags} <FixGuideLink onOpen={() => setGuideOpen(true)} />
+          </p>
+          <FixGuideSheet open={guideOpen} onClose={() => setGuideOpen(false)} />
           <div>
             <p className="mb-1 text-sm font-semibold text-ink-2">{t.fix_auto}</p>
             <p className="rounded-xl bg-paper-2 px-3 py-2 text-sm text-ink-2">{auto}</p>

@@ -372,3 +372,17 @@ export function computeCollectionStats(
     byTag: [...tagMap.entries()].sort((a, b) => b[1].total - a[1].total).map(([tag, v]) => ({ tag, ...v })),
   };
 }
+
+/** Every medal of a computeMedals result at its top (for the maxed trainers), the summary counted again. */
+export function maxAllMedals(data: ReturnType<typeof computeMedals>): ReturnType<typeof computeMedals> {
+  const top = (m: Medal): Medal => {
+    const value = Math.max(m.value, m.thresholds[m.thresholds.length - 1]!);
+    return { ...m, value, ...tierFor(value, m.thresholds) };
+  };
+  const pokedex = data.pokedex.map(top);
+  const challenges = data.challenges.map(top);
+  const regions = data.regions.map(top);
+  const summary: Record<MedalTier, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const m of [...pokedex, ...challenges, ...regions]) summary[m.tier]++;
+  return { pokedex, challenges, regions, summary };
+}

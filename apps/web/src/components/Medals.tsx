@@ -6,6 +6,8 @@ import {
   MEDAL_MIN_LIST_ENTRIES,
   computeCollectionStats,
   computeMedals,
+  isMaxedTrainer,
+  maxAllMedals,
   type ListDetail,
   type Medal,
   type MedalId,
@@ -299,11 +301,12 @@ export function TrainerMedalsCard() {
   const data = useMemo(() => {
     if (!dataset.data) return null;
     const completedLists = (lists.data ?? []).filter((l) => l.entryCount >= MEDAL_MIN_LIST_ENTRIES && l.doneCount === l.entryCount).length;
-    return computeMedals(dataset.data.ds, {
+    const data = computeMedals(dataset.data.ds, {
       entries: membership.data ?? [],
       completedLists,
     });
-  }, [dataset.data, membership.data, lists.data]);
+    return isMaxedTrainer(me.data?.username) ? maxAllMedals(data) : data;
+  }, [dataset.data, membership.data, lists.data, me.data?.username]);
   // Counted by the server (translations, friends, visits...) and kept once won.
   const secret = useQuery({
     queryKey: ['me', 'medals', membership.dataUpdatedAt],

@@ -266,6 +266,31 @@ describe('roles', () => {
     expect(left.some((f: any) => f.source === text.source || f.value === '774.fUNKNOWN')).toBe(false);
   });
 
+  it('keeps every version of a translation: admins restore any, or undo from the journal', async () => {
+    const text = { kind: 'text', source: `Trade evolutions will not require Candy ${name('ver')}` };
+    const current = async () => (await anon.get('/fixes')).body.fixes.find((f: any) => f.source === text.source)?.value ?? null;
+    expect((await manager.put('/fixes', { target: text, value: 'Version un' })).status).toBe(200);
+    expect((await manager.put('/fixes', { target: text, value: 'Version deux' })).status).toBe(200);
+    // Only admins see the history.
+    expect((await manager.get('/admin/fixes')).status).toBe(403);
+    const entry = (await admin.get(`/admin/fixes?q=${encodeURIComponent(name('ver'))}`)).body.fixes.find((f: any) => f.source === text.source);
+    expect(entry).toMatchObject({ kind: 'text', eventId: '', value: 'Version deux' });
+    expect(entry.versions.map((v: any) => [v.action, v.value])).toEqual([['fix.set', 'Version deux'], ['fix.set', 'Version un']]);
+    // Back to the first version, then to automatic, then undo that from the journal.
+    expect((await admin.post('/admin/fixes/restore', { kind: 'text', source: text.source, eventId: '', value: 'Version un', version: entry.versions[1].id })).status).toBe(200);
+    expect(await current()).toBe('Version un');
+    expect((await admin.post('/admin/fixes/restore', { kind: 'text', source: text.source, eventId: '', value: '$(pokemon) en trop' })).status).toBe(400);
+    expect((await admin.post('/admin/fixes/restore', { kind: 'text', source: text.source, eventId: '', value: null })).status).toBe(200);
+    expect(await current()).toBeNull();
+    const back = (await admin.get(`/admin/audit?kind=data&q=${encodeURIComponent(name('ver'))}`)).body.entries.find((e: any) => e.action === 'fix.restore' && e.data.after === null);
+    expect(back.undoable).toBe(true);
+    expect((await admin.post(`/admin/audit/${back.id}/undo`)).status).toBe(200);
+    expect(await current()).toBe('Version un');
+    // Still listed with its whole history, newest first.
+    const after = (await admin.get(`/admin/fixes?q=${encodeURIComponent(name('ver'))}`)).body.fixes.find((f: any) => f.source === text.source);
+    expect(after.versions.map((v: any) => v.action)).toEqual(['fix.undo', 'fix.restore', 'fix.restore', 'fix.set', 'fix.set']);
+  });
+
   it('lets managers put a variant in another category, one by one or many at once', async () => {
     const costumes = ds.variants.filter((v) => v.kind === 'costume').slice(0, 2);
     const [one, two] = costumes;

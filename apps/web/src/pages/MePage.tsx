@@ -1,3 +1,4 @@
+import { FixGuideSheet } from '../components/events/FixGuide.js';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { Lang } from '@mydexpogo/shared';
@@ -43,6 +44,7 @@ export function MePage() {
   const [password, setPassword] = useState('');
   const [delError, setDelError] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [fixGuideOpen, setFixGuideOpen] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'prefs' ? 'prefs' : 'profile';
@@ -242,6 +244,11 @@ export function MePage() {
                             {t.welcome_replay}
                           </Link>
                         )}
+                        {(me.data?.role === 'manager' || me.data?.role === 'admin') && (
+                          <Button tone="ghost" className="min-h-9 px-3 text-xs" onClick={() => setFixGuideOpen(true)}>
+                            📘 {t.me_fix_guide}
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -267,6 +274,7 @@ export function MePage() {
         )}
       </main>
       <PageTourSheet open={guideOpen} initialPage="dex" onClose={() => setGuideOpen(false)} />
+      <FixGuideSheet open={fixGuideOpen} onClose={() => setFixGuideOpen(false)} />
       <Sheet open={changing} onClose={() => setChanging(false)} title={t.change_password}>
         {changing && (
           <div className="space-y-3">
