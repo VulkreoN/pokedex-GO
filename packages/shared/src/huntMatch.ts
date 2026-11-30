@@ -20,6 +20,7 @@
 import { neutralKey } from './keys.js';
 import { regionOfForm } from './search.js';
 import { parseEntryTags, type Dataset, type Species, type Variant } from './types.js';
+import { houseMon, type FixContext } from './houseFixes.js';
 
 export type HuntSource = 'wild' | 'egg' | 'research' | 'raid' | 'megaRaid' | 'shadowRaid' | 'rocket' | 'max' | 'gmax';
 
@@ -165,7 +166,10 @@ function normalizeKnownToken(dex: number, tokens: string, known?: LiveKnown): st
  * Unlike `liveKey` (used for raid counter stats), this NEVER strips an explicit costume/form/clone/gmax token
  * back to the base species when unrecognized, preventing false-positive hunt alerts.
  */
-export function resolveLiveKey(image: string, name = '', known?: LiveKnown): string | null {
+export function resolveLiveKey(image: string, name = '', known?: LiveKnown, ctx?: FixContext): string | null {
+  // A manager said what this picture really is.
+  const fixed = houseMon(image, name, ctx);
+  if (fixed) return fixed;
   const plainName = name.replace(/^Shadow /i, '').trim();
 
   // 1. PokeMiners naming: .../pm25.cPARTY_HAT.icon.png, .../pm6.fMEGA_X.icon.png, .../pm710.fAVERAGE.cFALL_2022.icon.png

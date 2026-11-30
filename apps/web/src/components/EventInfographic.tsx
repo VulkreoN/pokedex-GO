@@ -195,7 +195,7 @@ export function EventFeed({ now }: { now: number }) {
   };
   const matchesSearch = (e: RichGameEvent) => {
     if (!normSearch) return true;
-    const title = eventTitle(e.name, idx?.speciesByDex, lang);
+    const title = eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID });
     const locText = `${e.location ?? ''} ${formatLocationBadge(e.location, lang) ?? ''}`;
     const mons = [...e.featured, ...e.spawnGroups.flatMap((g) => g.mons), ...e.raidGroups.flatMap((g) => g.mons), ...e.research]
       .map((m) => `${m.name} ${liveName(m.name, m.image, idx, lang)}`)
@@ -225,7 +225,7 @@ export function EventFeed({ now }: { now: number }) {
   const renderCard = ({ e, hunts, isLocal }: { e: RichGameEvent; hunts: number; isLocal: boolean }) => {
     const theme = TEMPLATE_THEMES[e.template];
     const cd = countdownOf(e, lang, now);
-    const title = eventTitle(e.name, idx?.speciesByDex, lang);
+    const title = eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID });
     const previewMons: EventDetailMon[] = [];
     const pushPreview = (list: EventDetailMon[]) => {
       for (const m of list) {
@@ -325,7 +325,7 @@ export function EventFeed({ now }: { now: number }) {
                       ) : (
                         <span className="text-go" aria-hidden="true">•</span>
                       )}
-                      <span className="min-w-0 flex-1 truncate">{bonusFr(b.text, idx?.speciesByDex, lang)}</span>
+                      <span className="min-w-0 flex-1 truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
                     </li>
                   ))}
                 </ul>

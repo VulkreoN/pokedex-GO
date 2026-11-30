@@ -64,10 +64,10 @@ export function buildEventIcs(
   const hasEnd = !!rawEnd && !Number.isNaN(rawEnd.getTime());
   const allDayOngoing = !hasEnd && event.eventType === 'local-event';
 
-  const title = eventTitle(event.name, idx?.speciesByDex, lang);
+  const title = eventTitle(event.name, idx?.speciesByDex, lang, { eventId: event.eventID });
   const descParts: string[] = [];
   if (event.summary) {
-    descParts.push(eventTextFr(event.summary, idx?.speciesByDex, lang, tools?.moveNames));
+    descParts.push(eventTextFr(event.summary, idx?.speciesByDex, lang, tools?.moveNames, { eventId: event.eventID }));
   }
   const freeBonuses = event.bonuses.filter((b) => !b.paid);
   if (freeBonuses.length > 0) {
@@ -75,7 +75,7 @@ export function buildEventIcs(
     descParts.push(
       `${header}\n${freeBonuses
         .slice(0, 8)
-        .map((b) => `• ${bonusFr(b.text, idx?.speciesByDex, lang)}`)
+        .map((b) => `• ${bonusFr(b.text, idx?.speciesByDex, lang, { eventId: event.eventID })}`)
         .join('\n')}`,
     );
   }

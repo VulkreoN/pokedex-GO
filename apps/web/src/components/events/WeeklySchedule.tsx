@@ -168,7 +168,7 @@ export function WeeklySchedule({
       if (sMs > weekEnd || eMs < weekStart) continue;
 
       if (ev.eventType === 'season') {
-        if (!activeSeason) activeSeason = eventTitle(ev.name, idx?.speciesByDex, lang);
+        if (!activeSeason) activeSeason = eventTitle(ev.name, idx?.speciesByDex, lang, { eventId: ev.eventID });
         continue;
       }
 
@@ -361,7 +361,7 @@ export function WeeklySchedule({
     const isMega = /mega/i.test(item.ev.name);
     const isShadow = /shadow/i.test(item.ev.name);
     const bosses = item.ev.extraData?.raidbattles?.bosses ?? [];
-    const title = eventTitle(item.ev.name, idx?.speciesByDex, lang);
+    const title = eventTitle(item.ev.name, idx?.speciesByDex, lang, { eventId: item.ev.eventID });
     return (
       <button
         key={item.ev.eventID}
@@ -391,7 +391,7 @@ export function WeeklySchedule({
 
   const renderDailyCard = (item: (typeof dailyByDay)[number][number], compact = false) => {
     const st = weekKindStyle(item.ev, item.rich);
-    const fullTitle = eventTitle(item.ev.name, idx?.speciesByDex, lang);
+    const fullTitle = eventTitle(item.ev.name, idx?.speciesByDex, lang, { eventId: item.ev.eventID });
     const isGbl = item.ev.eventType === 'go-battle-league';
     const headline = isGbl ? t.weekly_gbl_rotation : fullTitle;
     return (
@@ -424,7 +424,7 @@ export function WeeklySchedule({
   };
 
   const renderAlsoCard = (item: (typeof alsoGlobal)[number]) => {
-    const title = eventTitle(item.ev.name, idx?.speciesByDex, lang);
+    const title = eventTitle(item.ev.name, idx?.speciesByDex, lang, { eventId: item.ev.eventID });
     const datePart = item.endLabel ? t.weekly_until(item.endLabel) : item.ongoing ? t.weekly_ongoing : null;
     return (
       <button
@@ -641,7 +641,7 @@ export function WeeklySchedule({
             <div className="grid grid-cols-7 gap-1.5">
               {multiDay.map((m) => {
                 const st = weekKindStyle(m.ev, m.rich);
-                const title = eventTitle(m.ev.name, idx?.speciesByDex, lang);
+                const title = eventTitle(m.ev.name, idx?.speciesByDex, lang, { eventId: m.ev.eventID });
                 return (
                   <button
                     key={m.ev.eventID}
@@ -750,7 +750,7 @@ export function WeeklySchedule({
           <div className="mt-2 space-y-1.5">
             {multiDay.map((m) => {
               const st = weekKindStyle(m.ev, m.rich);
-              const title = eventTitle(m.ev.name, idx?.speciesByDex, lang);
+              const title = eventTitle(m.ev.name, idx?.speciesByDex, lang, { eventId: m.ev.eventID });
               const sDay = days[m.startCol - 1]!;
               const eDay = days[m.endCol - 1]!;
               return (

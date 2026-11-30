@@ -135,9 +135,10 @@ export function eventStatus(e: Pick<GameEvent, 'start' | 'end' | 'archived'>, no
 
 /** Leek Duck uses PokeMiners picture names, so a boss can be linked back to our Pokédex. */
 export function dexFromImage(url: string): number | null {
-  const m = /\/(?:pm(\d+)\.|pokemon_icon_(\d{3})_)/.exec(url);
+  // pm25.icon.png, pokemon_icon_025_00.png, poke_capture_0025_000_uk_n_00000000_f_n.png
+  const m = /\/(?:pm(\d+)\.|pokemon_icon_(\d{3})_|poke_capture_(\d{4})_)/.exec(url);
   if (!m) return null;
-  return Number(m[1] ?? m[2]);
+  return Number(m[1] ?? m[2] ?? m[3]);
 }
 
 const REGION_FR: Record<string, string> = { Alolan: "d'Alola", Galarian: 'de Galar', Hisuian: 'de Hisui', Paldean: 'de Paldea' };

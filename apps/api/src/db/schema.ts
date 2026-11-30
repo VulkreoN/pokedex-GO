@@ -161,6 +161,24 @@ export interface FeedMatch {
   reason: string;
 }
 
+/**
+ * The managers' own corrections of what the sources say ("trad maison"): an English text -> its French (possibly a
+ * sentence model with tags like $(pokemon)), or a Pokémon as a source shows it (picture|name) -> the variant it is.
+ * event_id '' = everywhere, else only in that event.
+ */
+export const houseFixes = pgTable(
+  'house_fixes',
+  {
+    kind: text('kind').notNull().$type<'text' | 'mon'>(),
+    source: text('source').notNull(),
+    eventId: text('event_id').notNull().default(''),
+    value: text('value').notNull(),
+    updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.source, t.eventId] })],
+);
+
 /** Release signals pulled from PokeMiners' Discord announcement channels and the official news, reviewed by managers. */
 export const feedItems = pgTable(
   'feed_items',

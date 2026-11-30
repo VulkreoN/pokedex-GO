@@ -726,6 +726,8 @@ function describe(e: AuditEntry, t: ReturnType<typeof useT>, variant: (key: stri
     case 'override.set': return t.audit.override(who, variant(e.targetId ?? ''));
     case 'override.reset': return t.audit.overrideReset(who, variant(e.targetId ?? ''));
     case 'override.undo': return t.audit.undo(who, variant(e.targetId ?? ''));
+    case 'fix.set': return e.targetType === 'mon' ? t.audit.fixMon(who, (e.targetId ?? '').split('|')[1] ?? '') : t.audit.fixText(who, e.targetId ?? '');
+    case 'fix.reset': return t.audit.fixReset(who, e.targetType === 'mon' ? (e.targetId ?? '').split('|')[1] ?? '' : e.targetId ?? '');
     case 'settings.signups': return t.audit.signups(who, t.admin_mode[d.after?.mode as 'open'] ?? '');
     case 'invite.create': return t.audit.inviteCreate(who, d.note ?? '');
     case 'invite.delete': return t.audit.inviteDelete(who);

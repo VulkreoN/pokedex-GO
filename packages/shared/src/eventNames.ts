@@ -5,6 +5,8 @@
  * Shared across the web UI, exported PNG/PDF infographics, and push notifications.
  */
 
+import { houseText, type FixContext, type FixFiller } from './houseFixes.js';
+
 export type SpeciesNames = Map<number, { name: { en: string; fr?: string } }>;
 export type MoveNamesMap = Record<string, { en: string; fr?: string }>;
 
@@ -579,8 +581,10 @@ const EVENT_FR: [RegExp, (m: RegExpExecArray, mons: (s: string) => string) => st
 ];
 
 /** Leek Duck's event names, in French for the kinds that come back every week; others as they are. */
-export function eventTitle(name: string, species: SpeciesNames | undefined, lang: string): string {
+export function eventTitle(name: string, species: SpeciesNames | undefined, lang: string, ctx?: FixContext): string {
   if (lang !== 'fr') return name;
+  const fixed = houseText(name, ctx, fixFiller(species));
+  if (fixed !== undefined) return fixed;
   for (const [re, fr] of EVENT_FR) {
     const m = re.exec(name);
     if (m) return fr(m, (s) => monsFr(s, species));
@@ -640,6 +644,20 @@ function datesToFr(s: string): string {
     .replace(/\blocal time\b/gi, 'heure locale');
 }
 
+/** Fills a manager's sentence model: what each tag caught, translated by the rules. */
+export function fixFiller(species?: SpeciesNames, moveNames?: MoveNamesMap): FixFiller {
+  return (tag, v) => {
+    switch (tag) {
+      case 'pokemon': return monsFr(v, species);
+      case 'forme': return formInnerFr(v);
+      case 'heure': return time12To24Fr(v);
+      case 'date': return datesToFr(v);
+      case 'nombre': return v.replace(/,(?=\d{3}\b)/g, ' ');
+      default: return eventTextFr(v, species, 'fr', moveNames);
+    }
+  };
+}
+
 /** Translates a standalone item or quantity + item ("3 Premium Battle Passes" -> "3 Passes de combat premium"). */
 function itemQuantityFr(clean: string, species?: SpeciesNames): string | null {
   const exact = EVENT_ITEMS_FR[clean.toLowerCase()];
@@ -681,8 +699,10 @@ function itemQuantityFr(clean: string, species?: SpeciesNames): string | null {
  * Translates Pokémon GO Field Research and GO Pass tasks into natural French when the game master
  * text templates do not have an exact match (or when falling back to ScrapedDuck).
  */
-export function researchTaskFr(raw: string, species?: SpeciesNames, lang = 'fr'): string {
+export function researchTaskFr(raw: string, species?: SpeciesNames, lang = 'fr', ctx?: FixContext): string {
   if (lang !== 'fr' || !raw) return raw;
+  const fixed = houseText(raw, ctx, fixFiller(species));
+  if (fixed !== undefined) return fixed;
   const trimmed = raw.replace(/\s+/g, ' ').trim();
   let prefix = '';
   let body = trimmed;
@@ -817,8 +837,10 @@ export function researchTaskFr(raw: string, species?: SpeciesNames, lang = 'fr')
  * - "Pokémon Gengar Classic Clog Avatar Item" -> "Objet d’avatar : Sabots Classic Ectoplasma"
  * - "10× Poké Ball" -> "10× Poké Ball"
  */
-export function promoTextFr(raw: string, species?: SpeciesNames, lang = 'fr'): string {
+export function promoTextFr(raw: string, species?: SpeciesNames, lang = 'fr', ctx?: FixContext): string {
   if (lang !== 'fr' || !raw) return raw;
+  const fixed = houseText(raw, ctx, fixFiller(species));
+  if (fixed !== undefined) return fixed;
   const s = raw.replace(/\s+/g, ' ').trim();
   const item = itemQuantityFr(s, species);
   if (item) return item;
@@ -883,8 +905,10 @@ export function promoTextFr(raw: string, species?: SpeciesNames, lang = 'fr'): s
 }
 
 /** Translates recurring Leek Duck event bonuses, rewards & ticket items into concise French. */
-export function bonusFr(raw: string, species?: SpeciesNames, lang = 'fr'): string {
+export function bonusFr(raw: string, species?: SpeciesNames, lang = 'fr', ctx?: FixContext): string {
   if (lang !== 'fr') return raw;
+  const fixed = houseText(raw, ctx, fixFiller(species));
+  if (fixed !== undefined) return fixed;
   const s = raw.replace(/\s+/g, ' ').trim();
   const clean = s.replace(/\*+$/, '').trim();
   const star = s.length > clean.length ? s.slice(clean.length) : '';
@@ -1001,8 +1025,10 @@ export function bonusFr(raw: string, species?: SpeciesNames, lang = 'fr'): strin
  * Translates free-form event descriptions, summaries, highlight paragraphs and research notes into French
  * using Pokémon GO sentence patterns, the item/mechanic dictionary, dates/times, species names and move names.
  */
-export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', moveNames?: MoveNamesMap): string {
+export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', moveNames?: MoveNamesMap, ctx?: FixContext): string {
   if (lang !== 'fr' || !raw) return raw;
+  const fixed = houseText(raw, ctx, fixFiller(species, moveNames));
+  if (fixed !== undefined) return fixed;
   let out = raw.replace(/\s+/g, ' ').trim();
   const mons = (x: string) => monsFr(x, species);
   const typeFr = (t: string) => TYPES_EN_FR[t.toLowerCase()] ?? t;
@@ -1166,8 +1192,10 @@ export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', mo
 }
 
 /** Translates sub-section headings (Raid tiers, GO Pass ranks, Eggs, Days, Debuts, Moves) into short French labels. */
-export function eventLabelFr(raw: string, lang = 'fr', species?: SpeciesNames, moveNames?: MoveNamesMap): string {
+export function eventLabelFr(raw: string, lang = 'fr', species?: SpeciesNames, moveNames?: MoveNamesMap, ctx?: FixContext): string {
   if (lang !== 'fr') return raw;
+  const fixed = houseText(raw, ctx, fixFiller(species, moveNames));
+  if (fixed !== undefined) return fixed;
   const s = raw.replace(/\s+/g, ' ').replace(/\*+$/, '').trim();
   const mons = (x: string) => monsFr(x, species);
   const mv = (x: string) => moveFr(x, moveNames, 'fr');
@@ -1246,3 +1274,5 @@ export function eventLabelFr(raw: string, lang = 'fr', species?: SpeciesNames, m
   if (translatedMove !== withTime) return translatedMove;
   return mons(datesToFr(withTime));
 }
+
+

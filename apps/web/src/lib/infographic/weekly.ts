@@ -223,7 +223,7 @@ async function buildWeeklyCanvas(
         ctx.fillText(`${isMega ? (lang === 'fr' ? 'MÉGA' : 'MEGA') : isShadow ? (lang === 'fr' ? 'OBSCUR' : 'SHADOW') : '5★'} · ${t.weekly_raids_new.toUpperCase()}`, tx, cy + 26);
         ctx.fillStyle = '#ffffff';
         ctx.font = `700 14px ${FONT}`;
-        const lines = wrapWords(ctx, eventTitle(r.ev.name, idx?.speciesByDex, lang), colW - (tx - x) - 14, 3);
+        const lines = wrapWords(ctx, eventTitle(r.ev.name, idx?.speciesByDex, lang, { eventId: r.ev.eventID }), colW - (tx - x) - 14, 3);
         lines.forEach((line, li) => ctx.fillText(line, tx, cy + 46 + li * 17));
         cy += cardH + 8;
       }
@@ -248,7 +248,7 @@ async function buildWeeklyCanvas(
         const tx = item.sprite ? x + 70 : x + 16;
         ctx.fillStyle = '#ffffff';
         ctx.font = `700 14px ${FONT}`;
-        const lines = wrapWords(ctx, eventTitle(item.ev.name, idx?.speciesByDex, lang), colW - (tx - x) - 14, 3);
+        const lines = wrapWords(ctx, eventTitle(item.ev.name, idx?.speciesByDex, lang, { eventId: item.ev.eventID }), colW - (tx - x) - 14, 3);
         lines.forEach((line, li) => ctx.fillText(line, tx, cy + 48 + li * 17));
         cy += cardH + 8;
       }
@@ -269,7 +269,7 @@ async function buildWeeklyCanvas(
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        const title = `${m.startsBefore ? '‹ ' : ''}${eventTitle(m.ev.name, idx?.speciesByDex, lang)}${m.endsAfter ? ' ›' : ''}`;
+        const title = `${m.startsBefore ? '‹ ' : ''}${eventTitle(m.ev.name, idx?.speciesByDex, lang, { eventId: m.ev.eventID })}${m.endsAfter ? ' ›' : ''}`;
         const spritesCount = Math.min(3, m.sprites.length);
         const spritesSpace = spritesCount * 38 + (spritesCount ? 16 : 0);
         ctx.fillStyle = '#ffffff';
@@ -302,7 +302,7 @@ async function buildWeeklyCanvas(
         const tx = a.sprite ? cx + 58 : cx + 14;
         ctx.fillStyle = '#ffffff';
         ctx.font = `700 14px ${FONT}`;
-        ctx.fillText(fitText(ctx, `${a.local ? '📍 ' : '🌍 '}${eventTitle(a.ev.name, idx?.speciesByDex, lang)}`, cardW - (tx - cx) - 10), tx, cy + 25);
+        ctx.fillText(fitText(ctx, `${a.local ? '📍 ' : '🌍 '}${eventTitle(a.ev.name, idx?.speciesByDex, lang, { eventId: a.ev.eventID })}`, cardW - (tx - cx) - 10), tx, cy + 25);
         const subParts: string[] = [];
         if (a.locationLabel) subParts.push(a.locationLabel);
         if (a.endLabel) subParts.push(t.weekly_until(a.endLabel));

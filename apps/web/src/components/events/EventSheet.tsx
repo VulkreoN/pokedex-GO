@@ -1,9 +1,11 @@
 /** One event's infographic: bonuses, featured Pokémon, raids, research… with its exports. */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { bonusFr, eventLabelFr, eventTextFr, eventTitle, inferRaidTier, raidBossSummary, type EventBonusItem, type EventDetailMon, type HuntSource, type RaidDifficultyTier, type RichGameEvent, type ToolPokemon } from '@mydexpogo/shared';
+import { useMe } from '../../lib/auth.js';
 import { useDataset } from '../../lib/dataset.js';
+import { useHouseFixes } from '../../lib/houseFixes.js';
 import { exportEventIcs } from '../../lib/eventIcal.js';
 import { exportEventInfographicPdf, moveNameLocalized, renderEventInfographicImage, resolveHeroMon } from '../../lib/eventInfographicExport.js';
 import { useLang, useT } from '../../lib/i18n.js';
@@ -17,6 +19,7 @@ import { TypeBadge } from '../TypeBadge.js';
 import { Badge, Button, Sheet, buttonClass } from '../ui.js';
 import { TEMPLATE_THEMES } from '../EventInfographic.js';
 import { DateTiles, raidSourceOf } from './shared.js';
+import { FixMonSheet, FixTextSheet, type MonToFix, type TextToFix } from './FixSheets.js';
 
 /** Full multi-section visual infographic sheet tailored to the event's template. */
 export function EventInfographicSheet({
@@ -40,11 +43,38 @@ export function EventInfographicSheet({
   const fromImage = useFromImage(tools.data);
   const { isWanted } = useMissingHunts();
   const [exporting, setExporting] = useState<'image' | 'pdf' | 'copy' | 'share' | null>(null);
+  const me = useMe();
+  const isManager = me.data?.role === 'manager' || me.data?.role === 'admin';
+  // Managers' correction mode: every source text and Pokémon of the sheet can be tapped to fix it.
+  const [fixing, setFixing] = useState(false);
+  const [textToFix, setTextToFix] = useState<TextToFix | null>(null);
+  const [monToFix, setMonToFix] = useState<MonToFix | null>(null);
+  useHouseFixes();
 
   if (!event) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
+  const ctx = { eventId: event.eventID };
+  const species = idx?.speciesByDex;
+  /** A source text as shown (managers' fix, else the rules); in correction mode, a button to fix it. */
+  const tx = (raw: string | null | undefined, translate: (raw: string) => string): ReactNode => {
+    if (!raw) return null;
+    const shown = translate(raw);
+    if (!fixing) return shown;
+    return (
+      <button
+        type="button"
+        onClick={() => setTextToFix({ raw, eventId: event.eventID, translate })}
+        className="rounded-md text-left underline decoration-sky decoration-dashed decoration-2 underline-offset-4 hover:bg-sky/10"
+      >
+        {shown}
+      </button>
+    );
+  };
+  const bonusTx = (raw: string) => tx(raw, (r) => bonusFr(r, species, lang, ctx));
+  const labelTx = (raw: string) => tx(raw, (r) => eventLabelFr(r, lang, species, moveNames, ctx));
+  const textTx = (raw: string | null | undefined) => tx(raw, (r) => eventTextFr(r, species, lang, moveNames, ctx));
 
   const theme = TEMPLATE_THEMES[event.template];
-  const title = eventTitle(event.name, idx?.speciesByDex, lang);
+  const title = eventTitle(event.name, idx?.speciesByDex, lang, ctx);
   const cd = countdownOf(event, lang, now);
   const freeBonuses = event.bonuses.filter((b) => !b.paid);
   const deluxeBonuses = event.bonuses.filter((b) => b.paid);
@@ -127,6 +157,13 @@ export function EventInfographicSheet({
       </span>
     );
     const cls = `rounded-xl p-1 transition hover:bg-paper-2 ${wanted ? 'bg-go-soft/55 ring-2 ring-go/70' : ''}`;
+    if (fixing) {
+      return (
+        <button key={m.image} type="button" onClick={() => setMonToFix({ image: m.image, name: m.name })} className={`${cls} outline-dashed outline-2 outline-sky/60`}>
+          {content}
+        </button>
+      );
+    }
     if (asCounter) {
       return (
         <button key={m.image} type="button" onClick={() => onPickCounter(m, toolMon, raidTier)} className={cls} title={t.counters_title(label)}>
@@ -156,7 +193,7 @@ export function EventInfographicSheet({
           <div key={group || '_main'}>
             {group && (
               <div className="mb-1.5 inline-flex items-center gap-1 rounded-md bg-paper-2 px-2 py-0.5 text-[11px] font-bold text-ink-2">
-                {eventLabelFr(group, lang, idx?.speciesByDex, moveNames)}
+                {labelTx(group)}
               </div>
             )}
             <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -167,7 +204,7 @@ export function EventInfographicSheet({
                   ) : (
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-go-soft text-xs font-bold text-go-ink">★</span>
                   )}
-                  <span className="min-w-0 flex-1 font-medium leading-snug">{bonusFr(b.text, idx?.speciesByDex, lang)}</span>
+                  <span className="min-w-0 flex-1 font-medium leading-snug">{bonusTx(b.text)}</span>
                 </li>
               ))}
             </ul>
@@ -180,6 +217,14 @@ export function EventInfographicSheet({
   return (
     <Sheet open={!!event} onClose={onClose} title={title}>
       <div className="space-y-4">
+        {isManager && (
+          <div className={`flex items-center gap-2 rounded-xl p-2 ${fixing ? 'bg-sky/10 ring-2 ring-sky/40' : 'bg-paper-2/60'}`}>
+            <p className="min-w-0 flex-1 text-xs text-ink-2">{fixing ? t.fix_mode_hint : null}</p>
+            <Button tone={fixing ? 'primary' : 'quiet'} className="min-h-9 shrink-0 text-sm" aria-pressed={fixing} onClick={() => setFixing((v) => !v)}>
+              {fixing ? t.fix_mode_done : `✏️ ${t.fix_mode}`}
+            </Button>
+          </div>
+        )}
         {/* Hero infographic banner */}
         <div className="relative overflow-hidden rounded-2xl p-4 text-white shadow-md" style={{ background: theme.heroBg }}>
           {event.image && !event.image.includes('default') && (
@@ -202,8 +247,8 @@ export function EventInfographicSheet({
                   </span>
                 )}
               </div>
-              <h2 className="mt-1.5 text-lg font-black leading-tight">{title}</h2>
-              {event.summary && <p className="mt-1 text-xs leading-relaxed text-white/85">{eventTextFr(event.summary, idx?.speciesByDex, lang, moveNames)}</p>}
+              <h2 className="mt-1.5 text-lg font-black leading-tight">{tx(event.name, (r) => eventTitle(r, species, lang, ctx))}</h2>
+              {event.summary && <p className="mt-1 text-xs leading-relaxed text-white/85">{textTx(event.summary)}</p>}
             </div>
             <DateTiles start={event.start} end={event.end} lang={lang} ongoingLabel={isLocalEvent(event) && !event.end ? t.weekly_ongoing : undefined} />
           </div>
@@ -220,10 +265,16 @@ export function EventInfographicSheet({
                     : null;
                 return (
                   <div key={m.image} className="flex flex-col items-center text-center">
-                    <div className="relative">
-                      <img src={hero.image} alt={hero.label} width={96} height={96} className="h-[96px] w-[96px] object-contain drop-shadow-lg" />
-                      {m.canBeShiny && <Sparkle className="absolute right-0 top-0 h-5 w-5 text-amber-300" />}
-                    </div>
+                    {fixing ? (
+                      <button type="button" onClick={() => setMonToFix({ image: m.image, name: m.name })} className="relative rounded-xl outline-dashed outline-2 outline-white/70" aria-label={t.fix_mon_title}>
+                        <img src={hero.image} alt={hero.label} width={96} height={96} className="h-[96px] w-[96px] object-contain drop-shadow-lg" />
+                      </button>
+                    ) : (
+                      <div className="relative">
+                        <img src={hero.image} alt={hero.label} width={96} height={96} className="h-[96px] w-[96px] object-contain drop-shadow-lg" />
+                        {m.canBeShiny && <Sparkle className="absolute right-0 top-0 h-5 w-5 text-amber-300" />}
+                      </div>
+                    )}
                     <span className="mt-1 text-sm font-extrabold">{hero.label}</span>
                     {hero.types.length > 0 && (
                       <div className="mt-1 flex flex-wrap justify-center gap-1">
@@ -279,9 +330,9 @@ export function EventInfographicSheet({
                   <Badge tone={h.kind === 'debut' || h.kind === 'shiny' ? 'shiny' : h.kind === 'super_max' ? 'datamined' : 'grass'}>
                     {highlightBadge(h.kind)}
                   </Badge>
-                  <span className="text-xs font-bold">{eventLabelFr(h.title, lang, idx?.speciesByDex, moveNames)}</span>
+                  <span className="text-xs font-bold">{labelTx(h.title)}</span>
                 </div>
-                {h.text && <p className="mt-1 text-xs leading-relaxed text-ink-2">{eventTextFr(h.text, idx?.speciesByDex, lang, moveNames)}</p>}
+                {h.text && <p className="mt-1 text-xs leading-relaxed text-ink-2">{textTx(h.text)}</p>}
                 {h.mons && h.mons.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {h.mons.map((m) => {
@@ -320,7 +371,7 @@ export function EventInfographicSheet({
             {event.spawnGroups.map((g, i) => (
               <div key={i} className="rounded-xl border border-line p-2.5">
                 {g.label !== 'Spawns' && (
-                  <p className="mb-1.5 text-xs font-bold text-ink-2">{eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames)}</p>
+                  <p className="mb-1.5 text-xs font-bold text-ink-2">{labelTx(g.label)}</p>
                 )}
                 <div className="flex flex-wrap gap-1.5">{g.mons.map((m) => renderMonTile(m, 'wild'))}</div>
               </div>
@@ -334,7 +385,7 @@ export function EventInfographicSheet({
             <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_raids}</h3>
             {event.raidGroups.map((g, i) => (
               <div key={i} className="rounded-xl border border-line p-2.5">
-                <p className="mb-1.5 text-xs font-bold text-ink-2">{eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames)}</p>
+                <p className="mb-1.5 text-xs font-bold text-ink-2">{labelTx(g.label)}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {g.mons.map((m) => renderMonTile(m, raidSourceOf(g.label, m.name), true, inferRaidTier(`${g.label} ${m.name}`)))}
                 </div>
@@ -349,7 +400,7 @@ export function EventInfographicSheet({
             <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_eggs}</h3>
             {event.eggGroups.map((g, i) => (
               <div key={i} className="rounded-xl border border-line p-2.5">
-                <p className="mb-1.5 text-xs font-bold text-ink-2">{eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames)}</p>
+                <p className="mb-1.5 text-xs font-bold text-ink-2">{labelTx(g.label)}</p>
                 <div className="flex flex-wrap gap-1.5">{g.mons.map((m) => renderMonTile(m, 'egg'))}</div>
               </div>
             ))}
@@ -361,7 +412,7 @@ export function EventInfographicSheet({
           <section>
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_research}</h3>
             <div className="rounded-xl border border-line p-2.5">
-              {event.researchNote && <p className="mb-2 text-xs text-ink-2">{eventTextFr(event.researchNote, idx?.speciesByDex, lang, moveNames)}</p>}
+              {event.researchNote && <p className="mb-2 text-xs text-ink-2">{textTx(event.researchNote)}</p>}
               {event.research.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">{event.research.map((m) => renderMonTile(m, 'research'))}</div>
               )}
@@ -378,7 +429,7 @@ export function EventInfographicSheet({
                 <li key={i} className="flex items-center gap-2 rounded-xl border border-line p-2 text-xs">
                   {mv.mons[0] && <img src={mv.mons[0].image} alt="" width={32} height={32} loading="lazy" className="h-8 w-8 shrink-0 object-contain" />}
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-bold">{bonusFr(mv.pokemon, idx?.speciesByDex, lang)}</div>
+                    <div className="truncate font-bold">{bonusTx(mv.pokemon)}</div>
                     <div className="truncate text-ink-2">{moveNameLocalized(mv.move, tools.data?.moveNames, lang)}</div>
                   </div>
                 </li>
@@ -391,7 +442,7 @@ export function EventInfographicSheet({
         {(event.goPass || deluxeBonuses.length > 0) && (
           <section className="rounded-2xl border border-amber-400/50 bg-shiny-soft/20 p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-extrabold">🎫 {event.goPass?.title ? eventTitle(event.goPass.title, idx?.speciesByDex, lang) : t.events_gopass}</span>
+              <span className="text-sm font-extrabold">🎫 {event.goPass?.title ? tx(event.goPass.title, (r) => eventTitle(r, species, lang, ctx)) : t.events_gopass}</span>
               {event.goPass?.price && <Badge tone="shiny">{t.events_gopass_deluxe} · {event.goPass.price}</Badge>}
             </div>
             {deluxeBonuses.length > 0 && <div className="mt-2">{renderBonusList(deluxeBonuses)}</div>}
@@ -401,7 +452,7 @@ export function EventInfographicSheet({
                   <div className="rounded-xl bg-card/80 p-2.5">
                     <p className="mb-1 text-[11px] font-bold uppercase text-ink-3">{t.events_gopass_free}</p>
                     <ul className="space-y-0.5 text-xs text-ink-2">
-                      {event.goPass.freeRewards.map((r, i) => <li key={i}>• {bonusFr(r, idx?.speciesByDex, lang)}</li>)}
+                      {event.goPass.freeRewards.map((r, i) => <li key={i}>• {bonusTx(r)}</li>)}
                     </ul>
                   </div>
                 )}
@@ -409,7 +460,7 @@ export function EventInfographicSheet({
                   <div className="rounded-xl bg-card/80 p-2.5">
                     <p className="mb-1 text-[11px] font-bold uppercase text-amber-700 dark:text-amber-300">👑 {t.events_gopass_deluxe}</p>
                     <ul className="space-y-0.5 text-xs text-ink-2">
-                      {event.goPass.deluxeRewards.map((r, i) => <li key={i}>• {bonusFr(r, idx?.speciesByDex, lang)}</li>)}
+                      {event.goPass.deluxeRewards.map((r, i) => <li key={i}>• {bonusTx(r)}</li>)}
                     </ul>
                   </div>
                 )}
@@ -422,14 +473,14 @@ export function EventInfographicSheet({
         {event.ticket && (
           <section className="rounded-2xl border border-fuchsia-400/40 bg-fuchsia-500/10 p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-extrabold">🎟️ {eventLabelFr(event.ticket.title, lang, idx?.speciesByDex, moveNames) || t.events_ticket}</span>
+              <span className="text-sm font-extrabold">🎟️ {event.ticket.title ? labelTx(event.ticket.title) : t.events_ticket}</span>
               {event.ticket.price && <Badge tone="shiny">{event.ticket.price}</Badge>}
             </div>
             {event.ticket.rewards.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {event.ticket.rewards.map((r, i) => (
                   <span key={i} className="rounded-lg bg-card px-2 py-1 text-xs font-bold shadow-sm">
-                    {bonusFr(r, idx?.speciesByDex, lang)}
+                    {bonusTx(r)}
                   </span>
                 ))}
               </div>
@@ -510,6 +561,8 @@ export function EventInfographicSheet({
           );
         })()}
       </div>
+      {isManager && <FixTextSheet item={textToFix} idx={idx} moveNames={moveNames} onClose={() => setTextToFix(null)} />}
+      {isManager && <FixMonSheet item={monToFix} idx={idx} onClose={() => setMonToFix(null)} />}
     </Sheet>
   );
 }

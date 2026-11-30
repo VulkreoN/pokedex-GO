@@ -239,6 +239,33 @@ describe('roles', () => {
     expect(restored.datamined).toBe(true);
   });
 
+  it('lets managers fix what the sources say (trad maison): texts, sentence models and Pokémon pictures', async () => {
+    const text = { kind: 'text', source: `Increased Stardust for catching $(pokemon) ${name('fix')}` };
+    expect((await alice.put('/fixes', { target: text, value: 'x' })).status).toBe(403);
+    expect((await anon.put('/fixes', { target: text, value: 'x' })).status).toBe(401);
+    // The French may only use tags the English catches.
+    const bad = await manager.put('/fixes', { target: text, value: 'Plus de Poussières $(pokemon) à $(heure)' });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ error: 'fix_tags', tags: ['heure'] });
+    const ok = await manager.put('/fixes', { target: { ...text, eventId: 'some-event' }, value: '  Plus de   Poussières en attrapant $(pokemon)' });
+    expect(ok.status).toBe(200);
+    const listed = (await anon.get('/fixes')).body.fixes.find((f: any) => f.source === text.source);
+    expect(listed).toMatchObject({ kind: 'text', eventId: 'some-event', value: 'Plus de Poussières en attrapant $(pokemon)', updatedBy: manager.user.username });
+
+    const mon = { kind: 'mon', image: 'https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_000_uk_n_00000000_f_n.png', name: 'Minior (Meteor Form)' };
+    expect((await manager.put('/fixes', { target: mon, value: 'not a key' })).status).toBe(400);
+    expect((await manager.put('/fixes', { target: mon, value: '774.fUNKNOWN' })).status).toBe(200);
+    expect((await anon.get('/fixes')).body.fixes.some((f: any) => f.kind === 'mon' && f.value === '774.fUNKNOWN')).toBe(true);
+
+    // Journal, then back to automatic.
+    const journal = (await admin.get('/admin/audit')).body;
+    expect(JSON.stringify(journal)).toContain('fix.set');
+    expect((await manager.del('/fixes', { target: { ...text, eventId: 'some-event' } })).status).toBe(200);
+    expect((await manager.del('/fixes', { target: mon })).status).toBe(200);
+    const left = (await anon.get('/fixes')).body.fixes;
+    expect(left.some((f: any) => f.source === text.source || f.value === '774.fUNKNOWN')).toBe(false);
+  });
+
   it('lets managers put a variant in another category, one by one or many at once', async () => {
     const costumes = ds.variants.filter((v) => v.kind === 'costume').slice(0, 2);
     const [one, two] = costumes;

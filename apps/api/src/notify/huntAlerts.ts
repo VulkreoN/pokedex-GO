@@ -14,6 +14,7 @@ import {
   inferHuntSource,
   researchTaskFr,
   resolveLiveKey,
+  type FixContext,
   type HuntIndex,
   type HuntSource,
   type LiveKnown,
@@ -60,7 +61,7 @@ export function maxBattleFound(
     const gmax = /gigantamax/i.test(e.name);
     const hay = ` ${e.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
     const started = !e.start || start <= now;
-    const whereFr = eventTitle(e.name, species, 'fr');
+    const whereFr = eventTitle(e.name, species, 'fr', { eventId: e.eventID });
     for (const sp of huntIndex.speciesByDex.values()) {
       if (sp.name.en.length < 3) continue;
       if (!hay.includes(` ${sp.name.en.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `)) continue;
@@ -91,9 +92,9 @@ export interface Found {
  * Strict variant key from a Leek Duck picture + English name: never degrades an explicit costume/form/clone/gmax
  * token back to the plain species when unknown.
  */
-export function keyOfPicture(image: string, name: string, known: ((key: string) => boolean) | LiveKnown): string | null {
+export function keyOfPicture(image: string, name: string, known: ((key: string) => boolean) | LiveKnown, ctx?: FixContext): string | null {
   const liveKnown: LiveKnown = typeof known === 'function' ? { has: known } : known;
-  return resolveLiveKey(image, name, liveKnown);
+  return resolveLiveKey(image, name, liveKnown, ctx);
 }
 
 export interface MissingEntry {
@@ -228,10 +229,10 @@ export async function remindUpcoming(
     const start = e.start ? new Date(e.start).getTime() : NaN;
     if (!(start > now && start - now <= REMIND_BEFORE_MS) || e.eventType === 'season') continue;
     const found = new Map<string, Found>();
-    const whereFr = eventTitle(e.name, species, 'fr');
+    const whereFr = eventTitle(e.name, species, 'fr', { eventId: e.eventID });
     const addSection = (mons: EventSpawns['spawns'], baseSource: HuntSource) => {
       for (const m of mons) {
-        const key = keyOfPicture(m.image, m.name, known);
+        const key = keyOfPicture(m.image, m.name, known, { eventId: e.eventID });
         if (!key) continue;
         const source = inferHuntSource(baseSource, key, m.name);
         const slot = `${source}|${key}`;
@@ -269,7 +270,7 @@ export async function remindUpcoming(
       if (done.has(userId)) continue;
       const monNames = hits.map((h) => nameOf(h.mon, names, variants));
       const listIds = [...new Set(hits.flatMap((h) => h.listIds))];
-      const title = eventTitle(e.name, species, 'fr');
+      const title = eventTitle(e.name, species, 'fr', { eventId: e.eventID });
       // Leek Duck times without zone are already local ("10:00"); UTC/offset timestamps are formatted in Europe/Paris.
       const at = /(?:Z|[+-]\d\d:\d\d)$/i.test(e.start!)
         ? new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(e.start!)).replace(':', 'h')
@@ -304,9 +305,9 @@ export async function runHuntAlerts(): Promise<number> {
   const events = await getEventSpawns().catch(() => []);
   const spawns: Found[] = events.flatMap((e) =>
     [...e.featured, ...e.spawns].flatMap((m) => {
-      const key = keyOfPicture(m.image, m.name, known);
+      const key = keyOfPicture(m.image, m.name, known, { eventId: e.eventID });
       const started = !e.start || new Date(e.start).getTime() <= Date.now();
-      return key ? [{ key, source: 'wild' as const, canBeShiny: m.canBeShiny, where: e.name, whereFr: eventTitle(e.name, species, 'fr'), from: started ? null : e.start }] : [];
+      return key ? [{ key, source: 'wild' as const, canBeShiny: m.canBeShiny, where: e.name, whereFr: eventTitle(e.name, species, 'fr', { eventId: e.eventID }), from: started ? null : e.start }] : [];
     }),
   );
   // Also alert for active / upcoming Gigantamax & Dynamax Max Battle events.

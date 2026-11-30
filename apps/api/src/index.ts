@@ -30,6 +30,8 @@ import { adminRoutes, announcementRoutes, reportRoutes } from './routes/admin.js
 import { onSourceDown, onSourceUp } from './lib/health.js';
 import { discordAlert } from './lib/discord.js';
 import { startRaidAlerts } from './notify/raidAlerts.js';
+import { fixRoutes } from './routes/fixes.js';
+import { startHouseFixes } from './lib/houseFixes.js';
 
 const app = new Hono<AuthEnv>().basePath('/api');
 
@@ -57,6 +59,7 @@ app.route('/pvp-teams', pvpTeamRoutes);
 app.route('/admin', adminRoutes);
 app.route('/announcements', announcementRoutes);
 app.route('/reports', reportRoutes);
+app.route('/fixes', fixRoutes);
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((err, c) => {
@@ -95,6 +98,8 @@ dataService.onDataset(async () => {
   const moved = await migrateAliases(dataService.aliases());
   if (moved) console.log(`lists: ${moved} entries moved off folded variants`);
 });
+// The managers' corrections, for the server's own translations and readings.
+startHouseFixes();
 void dataService.start().then(() => {
   feedService.start();
   if (!env.pushDryRun) startRaidAlerts();

@@ -18,6 +18,7 @@ import { PokedexPage } from './pages/PokedexPage.js';
 import { SpeciesPage } from './pages/SpeciesPage.js';
 import { applyTeam } from './lib/team.js';
 import { getStartPage } from './lib/startPage.js';
+import { useHouseFixes } from './lib/houseFixes.js';
 
 const CHUNK_RELOAD_KEY = 'chunk-reload-at';
 
@@ -139,6 +140,8 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 function Realtime() {
   const me = useMe();
   useRealtime(!!me.data);
+  // The managers' corrections of the sources, in force everywhere from the start.
+  useHouseFixes();
   return null;
 }
 

@@ -186,7 +186,7 @@ export function resolveHeroMon(
 
   let image = m.image;
   let enName = m.name;
-  let variantKey = idx ? resolveLiveKey(m.image, m.name, idx.hunt) : null;
+  let variantKey = idx ? resolveLiveKey(m.image, m.name, idx.hunt, { eventId: event.eventID }) : null;
   let promotedMega = alreadyMega || isPrimal;
   let synthesizedMega = false;
 
@@ -290,8 +290,8 @@ async function buildEventInfographicCanvas(
   measureCanvas.height = 10;
   const mctx = measureCanvas.getContext('2d')!;
 
-  const title = eventTitle(event.name, idx?.speciesByDex, lang);
-  const summary = event.summary ? eventTextFr(event.summary, idx?.speciesByDex, lang, moveNames) : '';
+  const title = eventTitle(event.name, idx?.speciesByDex, lang, { eventId: event.eventID });
+  const summary = event.summary ? eventTextFr(event.summary, idx?.speciesByDex, lang, moveNames, { eventId: event.eventID }) : '';
   const templateLabel = `${pal.badgeIcon}  ${(t.events_templates[event.template] ?? event.heading).toUpperCase()}`;
 
   // Prepare hero metrics
@@ -383,8 +383,8 @@ async function buildEventInfographicCanvas(
   // 1. Highlights
   if (event.highlights.length > 0) {
     const items = event.highlights.map((h) => {
-      const hTitle = eventLabelFr(h.title, lang, idx?.speciesByDex, moveNames);
-      const hText = h.text ? eventTextFr(h.text, idx?.speciesByDex, lang, moveNames) : '';
+      const hTitle = eventLabelFr(h.title, lang, idx?.speciesByDex, moveNames, { eventId: event.eventID });
+      const hText = h.text ? eventTextFr(h.text, idx?.speciesByDex, lang, moveNames, { eventId: event.eventID }) : '';
       mctx.font = `500 19px ${FONT}`;
       const lines = hText ? wrapWords(mctx, hText, CW - 56, 4) : [];
       const monRows = h.mons?.length ? Math.ceil(h.mons.length / monCols) : 0;
@@ -436,15 +436,15 @@ async function buildEventInfographicCanvas(
     const colW = (CW - colGap) / 2;
     type BonusCell = { lines: string[]; image?: string | null };
     const prepared = [...grouped.entries()].map(([group, items]) => {
-      const gLabel = group ? eventLabelFr(group, lang, idx?.speciesByDex, moveNames) : '';
+      const gLabel = group ? eventLabelFr(group, lang, idx?.speciesByDex, moveNames, { eventId: event.eventID }) : '';
       const rows: { left: BonusCell; right?: BonusCell; h: number }[] = [];
       mctx.font = `600 19px ${FONT}`;
       for (let i = 0; i < items.length; i += 2) {
         const leftItem = items[i]!;
         const rightItem = items[i + 1];
         const lWidth = rightItem ? colW - 76 : CW - 76;
-        const lLines = wrapWords(mctx, bonusFr(leftItem.text, idx?.speciesByDex, lang), lWidth, 3);
-        const rLines = rightItem ? wrapWords(mctx, bonusFr(rightItem.text, idx?.speciesByDex, lang), colW - 76, 3) : undefined;
+        const lLines = wrapWords(mctx, bonusFr(leftItem.text, idx?.speciesByDex, lang, { eventId: event.eventID }), lWidth, 3);
+        const rLines = rightItem ? wrapWords(mctx, bonusFr(rightItem.text, idx?.speciesByDex, lang, { eventId: event.eventID }), colW - 76, 3) : undefined;
         const maxL = Math.max(lLines.length, rLines?.length ?? 0);
         rows.push({
           left: { lines: lLines, image: leftItem.image },
@@ -534,14 +534,14 @@ async function buildEventInfographicCanvas(
   const planMonGroups = (heading: string, groups: { label: string; mons: EventDetailMon[] }[], note?: string | null) => {
     const nonEmpty = groups.filter((g) => g.mons.length > 0);
     if (!nonEmpty.length && !note) return;
-    const noteText = note ? eventTextFr(note, idx?.speciesByDex, lang, moveNames) : '';
+    const noteText = note ? eventTextFr(note, idx?.speciesByDex, lang, moveNames, { eventId: event.eventID }) : '';
     mctx.font = `500 18px ${FONT}`;
     const noteLines = noteText ? wrapWords(mctx, noteText, CW - 44, 3) : [];
     const prepared = nonEmpty.map((g) => {
       const showSub = g.label && g.label !== 'Spawns' && g.label !== heading;
       const rows = Math.ceil(g.mons.length / monCols);
       const h = (showSub ? 34 : 0) + rows * (monTileH + monGap) - monGap + 28;
-      return { label: showSub ? eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames) : '', mons: g.mons, h };
+      return { label: showSub ? eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames, { eventId: event.eventID }) : '', mons: g.mons, h };
     });
     const noteH = noteLines.length ? 22 + noteLines.length * 23 : 0;
     const totalH = 34 + noteH + prepared.reduce((s, g) => s + g.h + 12, 0);
@@ -613,7 +613,7 @@ async function buildEventInfographicCanvas(
           const textX = mv.mons[0] ? x + 76 : x + 20;
           ctx.fillStyle = '#ffffff';
           ctx.font = `800 19px ${FONT}`;
-          ctx.fillText(fitText(ctx, bonusFr(mv.pokemon, idx?.speciesByDex, lang), colW - (textX - x) - 14), textX, y + 32);
+          ctx.fillText(fitText(ctx, bonusFr(mv.pokemon, idx?.speciesByDex, lang, { eventId: event.eventID }), colW - (textX - x) - 14), textX, y + 32);
           ctx.fillStyle = pal.accent;
           ctx.font = `600 17px ${FONT}`;
           ctx.fillText(fitText(ctx, moveNameLocalized(mv.move, moveNames, lang), colW - (textX - x) - 14), textX, y + 56);
@@ -625,10 +625,10 @@ async function buildEventInfographicCanvas(
   // 5. GO Pass & Deluxe
   if (event.goPass || deluxeBonuses.length > 0) {
     type PassRow = { lines: string[]; image?: string | null; hasIcon: boolean };
-    const freeItems = (event.goPass?.freeRewards ?? []).map((r) => ({ text: bonusFr(r, idx?.speciesByDex, lang), image: null as string | null }));
+    const freeItems = (event.goPass?.freeRewards ?? []).map((r) => ({ text: bonusFr(r, idx?.speciesByDex, lang, { eventId: event.eventID }), image: null as string | null }));
     const deluxeItems = [
-      ...deluxeBonuses.map((b) => ({ text: bonusFr(b.text, idx?.speciesByDex, lang), image: b.image ?? null })),
-      ...(event.goPass?.deluxeRewards ?? []).map((r) => ({ text: bonusFr(r, idx?.speciesByDex, lang), image: null as string | null })),
+      ...deluxeBonuses.map((b) => ({ text: bonusFr(b.text, idx?.speciesByDex, lang, { eventId: event.eventID }), image: b.image ?? null })),
+      ...(event.goPass?.deluxeRewards ?? []).map((r) => ({ text: bonusFr(r, idx?.speciesByDex, lang, { eventId: event.eventID }), image: null as string | null })),
     ];
     const hasTwoCols = freeItems.length > 0 && deluxeItems.length > 0;
     const colW = hasTwoCols ? (CW - 52) / 2 : CW - 40;
@@ -661,7 +661,7 @@ async function buildEventInfographicCanvas(
 
         ctx.fillStyle = '#fde68a';
         ctx.font = `900 22px ${FONT}`;
-        const gpTitle = `🎫  ${event.goPass?.title ? eventTitle(event.goPass.title, idx?.speciesByDex, lang) : t.events_gopass}`;
+        const gpTitle = `🎫  ${event.goPass?.title ? eventTitle(event.goPass.title, idx?.speciesByDex, lang, { eventId: event.eventID }) : t.events_gopass}`;
         ctx.fillText(gpTitle, PAD + 22, topY + 36);
         if (event.goPass?.price) {
           const pText = `${t.events_gopass_deluxe} · ${event.goPass.price}`;
@@ -713,8 +713,8 @@ async function buildEventInfographicCanvas(
 
   // 6. Paid Event Ticket
   if (event.ticket) {
-    const rewards = event.ticket.rewards.map((r) => bonusFr(r, idx?.speciesByDex, lang));
-    const tBonuses = event.ticket.bonuses.map((b) => ({ text: bonusFr(b.text, idx?.speciesByDex, lang), image: b.image }));
+    const rewards = event.ticket.rewards.map((r) => bonusFr(r, idx?.speciesByDex, lang, { eventId: event.eventID }));
+    const tBonuses = event.ticket.bonuses.map((b) => ({ text: bonusFr(b.text, idx?.speciesByDex, lang, { eventId: event.eventID }), image: b.image }));
     mctx.font = `700 17px ${FONT}`;
     // Lay out rewards as wrapping pills
     const pillRows: { text: string; w: number }[][] = [];
@@ -759,7 +759,7 @@ async function buildEventInfographicCanvas(
 
         ctx.fillStyle = '#f5d0fe';
         ctx.font = `900 22px ${FONT}`;
-        const tkTitle = `🎟️  ${eventLabelFr(event.ticket!.title, lang, idx?.speciesByDex, moveNames) || t.events_ticket}`;
+        const tkTitle = `🎟️  ${eventLabelFr(event.ticket!.title, lang, idx?.speciesByDex, moveNames, { eventId: event.eventID }) || t.events_ticket}`;
         ctx.fillText(tkTitle, PAD + 22, topY + 36);
         if (event.ticket!.price) {
           ctx.font = `800 16px ${FONT}`;
@@ -1006,7 +1006,7 @@ export async function renderEventInfographicImage(
     const blob = await new Promise<Blob>((ok, ko) =>
       canvas.toBlob((b) => (b ? ok(b) : ko(new Error('toBlob'))), 'image/png'),
     );
-    const slug = fileSlug(eventTitle(event.name, idx?.speciesByDex, lang));
+    const slug = fileSlug(eventTitle(event.name, idx?.speciesByDex, lang, { eventId: event.eventID }));
     return { blob, filename: `${slug}.png` };
   } finally {
     canvas.width = 0;
@@ -1023,7 +1023,7 @@ export async function exportEventInfographicPdf(
 ): Promise<{ blob: Blob; filename: string }> {
   const canvas = await buildEventInfographicCanvas(event, idx, lang, t, tools);
   try {
-    const slug = fileSlug(eventTitle(event.name, idx?.speciesByDex, lang));
+    const slug = fileSlug(eventTitle(event.name, idx?.speciesByDex, lang, { eventId: event.eventID }));
     return await canvasToPdf(canvas, `${slug}.pdf`, 'p', POSTER_PALETTES[event.template].bgTop);
   } finally {
     canvas.width = 0;

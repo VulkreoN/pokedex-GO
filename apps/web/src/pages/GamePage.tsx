@@ -15,6 +15,7 @@ import { Research } from './game/ResearchTab.js';
 import { EventSpawnsTab } from './game/SpawnsTab.js';
 import { Tools } from './game/ToolsTab.js';
 import { useNowMinute } from './game/shared.js';
+import { useHouseFixes } from '../lib/houseFixes.js';
 
 export type Tab = 'events' | 'hunts' | 'raids' | 'spawns' | 'max' | 'rocket' | 'research' | 'eggs' | 'tools';
 
@@ -25,6 +26,8 @@ export const raidSource = (b: { tier: RaidTier }): HuntSource => (b.tier === 'me
 export function GamePage() {
   const t = useT();
   const now = useNowMinute();
+  // A manager's correction shows on every tab as soon as it is saved.
+  useHouseFixes();
   // The tab lives in the URL: coming back from a Pokémon page lands on the same tab.
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((x) => x === params.get('tab')) ?? 'events';
