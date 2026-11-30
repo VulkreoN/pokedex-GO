@@ -8,8 +8,11 @@ export interface ChangelogEntry {
   version: string;
   /** Day of the update (YYYY-MM-DD). */
   date: string;
+  /** What is new. */
   fr: string[];
   en: string[];
+  /** What was fixed, told apart. */
+  fixes?: { fr: string[]; en: string[] };
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
@@ -34,18 +37,24 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-30',
     fr: [
       'Les collections créées à partir d’un modèle suivent le jeu : les nouvelles sorties (Méga, Gigamax, costumes, Dynamax, shinies…) s’y ajoutent toutes seules à chaque mise à jour du Pokédex, sans jamais remettre ce que tu as retiré. Une collection existante peut aussi suivre les nouveautés depuis ses réglages (« Les nouveaux costumes », « Les nouvelles Méga »…).',
-      'Événements : les Lundis Max affichent de nouveau leur Pokémon Dynamax, et Météno Forme Météore n’est plus pris pour Météno Noyau Bleu (fausses alertes de chasse, mauvaise image dans l’infographie). Les formes dont le nom a un tiret ou une apostrophe (Plumeline Style Pom-Pom, Style Pa’u…) sont reconnues, et une forme inconnue n’est plus prise pour une autre.',
-      'Ouvrir un événement ne fait plus remonter la page tout en haut.',
       'Plus lisible dans tous les thèmes, clairs comme sombres : pastilles, boutons, onglet actif et en-tête bien contrastés, champs de saisie mieux délimités, plus de texte minuscule.',
       'Les gérants peuvent corriger directement dans l’appli une traduction ou un Pokémon mal lu dans un événement : la correction vaut pour tout le monde.',
     ],
     en: [
       'Collections made from a template keep up with the game: new releases (Megas, Gigantamax, costumes, Dynamax, shinies…) are added by themselves with each Pokédex update, never bringing back what you removed. An existing collection can also follow new releases from its settings (“New costumes”, “New Megas”…).',
-      'Events: Max Mondays show their Dynamax Pokémon again, and Meteor Form Minior is no longer taken for Blue Core Minior (wrong hunt alerts, wrong picture in the infographic). Forms whose name has a hyphen or an apostrophe (Oricorio’s Pom-Pom Style, Pa’u Style…) are recognised, and an unknown form is no longer taken for another one.',
-      'Opening an event no longer sends the page back to the top.',
       'Easier to read in every theme, light and dark: badges, buttons, the active tab and the header stand out clearly, input fields are better outlined, no more tiny text.',
       'Managers can fix a translation or a misread Pokémon in an event right in the app: the fix applies for everyone.',
     ],
+    fixes: {
+      fr: [
+        'Événements : les Lundis Max affichent de nouveau leur Pokémon Dynamax, et Météno Forme Météore n’est plus pris pour Météno Noyau Bleu (fausses alertes de chasse, mauvaise image dans l’infographie). Les formes dont le nom a un tiret ou une apostrophe (Plumeline Style Pom-Pom, Style Pa’u…) sont reconnues, et une forme inconnue n’est plus prise pour une autre.',
+        'Ouvrir un événement ne fait plus remonter la page tout en haut.',
+      ],
+      en: [
+        'Events: Max Mondays show their Dynamax Pokémon again, and Meteor Form Minior is no longer taken for Blue Core Minior (wrong hunt alerts, wrong picture in the infographic). Forms whose name has a hyphen or an apostrophe (Oricorio’s Pom-Pom Style, Pa’u Style…) are recognised, and an unknown form is no longer taken for another one.',
+        'Opening an event no longer sends the page back to the top.',
+      ],
+    },
   },
   {
     id: '2026-11-29-v1-5-all',
@@ -77,28 +86,38 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Découvre les événements locaux et exclusifs dans le monde avec leurs pays.',
       'Masque les événements locaux en un clic, ou filtre pour ne voir qu’eux.',
       'Ajoute un événement à ton agenda en un clic avec ses horaires et un rappel.',
-      'Fais défiler une fiche d’événement en douceur sans faire bouger la page derrière.',
     ],
     en: [
       'See your full weekly schedule with every recurring daily bonus at a glance.',
       'Spot local and country-exclusive events around the world with their flags.',
       'Hide local events in one tap, or filter to browse only local ones.',
       'Add any event to your calendar in one tap with local times and a reminder.',
-      'Scroll smoothly inside event sheets without moving the page behind.',
     ],
+    fixes: {
+      fr: [
+        'Fais défiler une fiche d’événement en douceur sans faire bouger la page derrière.',
+      ],
+      en: [
+        'Scroll smoothly inside event sheets without moving the page behind.',
+      ],
+    },
   },
   {
     id: '2026-11-27-v1-3-2',
     version: '1.3.2',
     date: '2026-11-27',
-    fr: [
-      'Les petits sons au clic refonctionnent sur téléphone et ordinateur.',
-      'Les cris des Pokémon se lancent de nouveau sans coupure.',
-    ],
-    en: [
-      'App tap and celebration sounds work reliably again on phone and desktop.',
-      'Pokémon cries play smoothly again without cutting out.',
-    ],
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'Les petits sons au clic refonctionnent sur téléphone et ordinateur.',
+        'Les cris des Pokémon se lancent de nouveau sans coupure.',
+      ],
+      en: [
+        'App tap and celebration sounds work reliably again on phone and desktop.',
+        'Pokémon cries play smoothly again without cutting out.',
+      ],
+    },
   },
   {
     id: '2026-11-27-v1-3-1',
@@ -144,14 +163,20 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-26',
     fr: [
       'Choisis sur quelle page ouvrir l’appli dès le lancement dans Moi.',
-      'Tes chasses reconnaissent maintenant la forme, le costume, Méga, Gigamax et Obscur exacts.',
       'Active l’option pré-évolutions sur une collection pour être prévenu dès qu’une pré-évolution apparaît.',
     ],
     en: [
       'Pick which page the app opens on first in Me.',
-      'Your hunts now match the exact form, costume, Mega, Gigantamax and Shadow.',
       'Turn on pre-evolutions per collection to get alerted when a safe pre-evolution spawns.',
     ],
+    fixes: {
+      fr: [
+        'Tes chasses reconnaissent maintenant la forme, le costume, Méga, Gigamax et Obscur exacts.',
+      ],
+      en: [
+        'Your hunts now match the exact form, costume, Mega, Gigantamax and Shadow.',
+      ],
+    },
   },
   {
     id: '2026-11-26-ux',
@@ -190,15 +215,21 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '1.0.2',
     date: '2026-11-25',
     fr: [
-      'En revenant d’une fiche Pokédex, tu retrouves exactement ta recherche et l’endroit où tu étais.',
       'Touche un Pokémon pour ouvrir sa fiche, avec le bouton « + Ajouter » juste dessous.',
       'Retrouve les évolutions spéciales, Debugant selon ses IV et l’astuce des surnoms d’Évoli.',
     ],
     en: [
-      'Returning from a Pokédex page keeps your search, filters and exact spot.',
       'Tap a Pokémon to open its page, with the “+ Add” button right below.',
       'Check special evolutions, Tyrogue by IVs and Eevee’s nickname trick.',
     ],
+    fixes: {
+      fr: [
+        'En revenant d’une fiche Pokédex, tu retrouves exactement ta recherche et l’endroit où tu étais.',
+      ],
+      en: [
+        'Returning from a Pokédex page keeps your search, filters and exact spot.',
+      ],
+    },
   },
   {
     id: '2026-11-25-events',
@@ -219,16 +250,22 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-25',
     fr: [
       'Prépare tes raids avec les PC, les types, les meilleurs contres et les prochains boss.',
-      'Écoute les cris des Pokémon sans souci sur iPhone.',
-      'Partage ta collection en image avec exactement les mêmes Pokémon que ta recherche du jeu.',
       'Consulte l’outil Évolutions spéciales (pleines lunes, jour/nuit, quêtes) et la page À propos.',
     ],
     en: [
       'Get ready for raids with CPs, types, best counters and upcoming bosses.',
-      'Listen to Pokémon cries smoothly on iPhone.',
-      'Share your collection picture with the exact same missing Pokémon as your game search.',
       'Use the Special Evolutions tool (full moons, day/night, tasks) and check the About page.',
     ],
+    fixes: {
+      fr: [
+        'Écoute les cris des Pokémon sans souci sur iPhone.',
+        'Partage ta collection en image avec exactement les mêmes Pokémon que ta recherche du jeu.',
+      ],
+      en: [
+        'Listen to Pokémon cries smoothly on iPhone.',
+        'Share your collection picture with the exact same missing Pokémon as your game search.',
+      ],
+    },
   },
   {
     id: '2026-11-24',

@@ -16,7 +16,8 @@ export function WhatsNewBanner() {
   if (!me.data || !entries.length) return null;
 
   const latest = entries[0]!;
-  const lines = entries.flatMap((e) => (lang === 'fr' ? e.fr : e.en));
+  // What is new first, then what was fixed.
+  const lines = [...entries.flatMap((e) => (lang === 'fr' ? e.fr : e.en)), ...entries.flatMap((e) => (lang === 'fr' ? e.fixes?.fr : e.fixes?.en) ?? [])];
   const dateLabel = new Date(`${latest.date}T12:00:00`).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
   const close = () => {
     markChangelogSeen();
@@ -82,15 +83,35 @@ export function Changelog({ entries = CHANGELOG, showToggle = false }: { entries
   const fmtDate = (iso: string) =>
     new Date(`${iso}T12:00:00`).toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' });
 
+  const featuresOf = (e: ChangelogEntry) => (lang === 'fr' ? e.fr : e.en);
+  const fixesOf = (e: ChangelogEntry) => (lang === 'fr' ? e.fixes?.fr : e.fixes?.en) ?? [];
   const byDay = () => {
-    const days = new Map<string, { versions: string[]; lines: string[] }>();
+    const days = new Map<string, { versions: string[]; features: string[]; fixes: string[] }>();
     for (const e of entries) {
-      const slot = days.get(e.date) ?? days.set(e.date, { versions: [], lines: [] }).get(e.date)!;
+      const slot = days.get(e.date) ?? days.set(e.date, { versions: [], features: [], fixes: [] }).get(e.date)!;
       if (!slot.versions.includes(e.version)) slot.versions.push(e.version);
-      slot.lines.push(...(lang === 'fr' ? e.fr : e.en));
+      slot.features.push(...featuresOf(e));
+      slot.fixes.push(...fixesOf(e));
     }
     return [...days.entries()];
   };
+  // What is new, then what was fixed, each under its own small title when both are there.
+  const Lines = ({ features, fixes }: { features: string[]; fixes: string[] }) => (
+    <div className="space-y-2">
+      {features.length > 0 && (
+        <div>
+          {fixes.length > 0 && <h4 className="mb-1 text-[11px] font-bold uppercase tracking-wide text-go-ink"><span aria-hidden="true">✨ </span>{t.whats_new_features}</h4>}
+          <ul className="list-disc space-y-1 pl-4 text-sm text-ink-2">{features.map((l) => <li key={l}>{l}</li>)}</ul>
+        </div>
+      )}
+      {fixes.length > 0 && (
+        <div>
+          <h4 className="mb-1 text-[11px] font-bold uppercase tracking-wide text-ink-3"><span aria-hidden="true">🔧 </span>{t.whats_new_fixes}</h4>
+          <ul className="list-disc space-y-1 pl-4 text-sm text-ink-2">{fixes.map((l) => <li key={l}>{l}</li>)}</ul>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -107,20 +128,16 @@ export function Changelog({ entries = CHANGELOG, showToggle = false }: { entries
                 <Badge tone="grass">v{e.version}</Badge>
                 <h3 className="text-xs font-semibold capitalize text-ink-3">{fmtDate(e.date)}</h3>
               </div>
-              <ul className="list-disc space-y-1 pl-4 text-sm text-ink-2">
-                {(lang === 'fr' ? e.fr : e.en).map((l) => <li key={l}>{l}</li>)}
-              </ul>
+              <Lines features={featuresOf(e)} fixes={fixesOf(e)} />
             </section>
           ))
-        : byDay().map(([date, { versions, lines }]) => (
+        : byDay().map(([date, { versions, features, fixes }]) => (
             <section key={date}>
               <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                 <h3 className="text-sm font-bold capitalize text-ink-3">{fmtDate(date)}</h3>
                 {versions.map((v) => <Badge key={v} tone="muted">v{v}</Badge>)}
               </div>
-              <ul className="list-disc space-y-1 pl-4 text-sm text-ink-2">
-                {lines.map((l) => <li key={l}>{l}</li>)}
-              </ul>
+              <Lines features={features} fixes={fixes} />
             </section>
           ))}
     </div>
