@@ -102,7 +102,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 html, body, #root { height: 100%; }
-html:has(dialog[open]),
+/* A sheet open: the page under it stays put. Locked on body only: hiding html's overflow sends the page back to the top. */
 html:has(dialog[open]) body {
   overflow: hidden;
   overscroll-behavior: none;

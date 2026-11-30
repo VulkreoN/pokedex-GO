@@ -225,16 +225,11 @@ export function Sheet({ open, onClose, title, footer, children }: { open: boolea
   useEffect(() => {
     if (!open) return;
     openSheetCount++;
-    if (openSheetCount === 1) {
-      document.documentElement.style.overflow = 'hidden';
-      document.body.style.overflow = 'hidden';
-    }
+    // On body only: hiding html's overflow sends the page under the sheet back to the top.
+    if (openSheetCount === 1) document.body.style.overflow = 'hidden';
     return () => {
       openSheetCount = Math.max(0, openSheetCount - 1);
-      if (openSheetCount === 0) {
-        document.documentElement.style.overflow = '';
-        document.body.style.overflow = '';
-      }
+      if (openSheetCount === 0) document.body.style.overflow = '';
     };
   }, [open]);
 
