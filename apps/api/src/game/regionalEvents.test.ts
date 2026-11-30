@@ -215,7 +215,7 @@ describe('Serebii real-life event page', () => {
     <td class="fooinfo"><a href="/pokemongo/pokemon/605.shtml">Elgyem</a><br /></td></tr></table>
     <p><h2><a name="research"></a>Event Exclusive Field Research</h2></p><table class="dextab"><tr><td class="fooevo"> Task </td><td class="fooevo"> Reward </td></tr><tr>
     <tr><td class="fooinfo" valign="top">Catch 10 Pok&eacute;mon</td><td class="fooinfo"><table><tr><td class="pkmn"><a href="/pokemongo/pokemon/035.shtml"><img src="/pokemongo/pokemon/035.png" /></a></td><td><a href="/pokemongo/pokemon/035.shtml">Clefairy</a> Encounter</td></tr><tr><td class="pkmn"><a href="/pokemongo/pokemon/337.shtml"><img src="/pokemongo/pokemon/337.png" /></a></td><td><a href="/pokemongo/pokemon/337.shtml">Lunatone</a> Encounter</td></tr></table></td></tr></table>
-    <p><h2><a name="card"></a>Event Exclusive Location Backgrounds</h2></p><table class="dextab"><tr><td class="fooinfo"><img src="/pokemongo/locationcard/th/x.jpg" /></td>
+    <p><h2><a name="card"></a>Event Exclusive Location Backgrounds</h2></p><table class="dextab"><tr><td class="fooinfo"><img src="/pokemongo/locationcard/th/x.jpg" loading="lazy" alt="Pokemon Astronomical Observatory" width="300" height="300" /></td>
     <td class="fooinfo" valign="top"><b>Eligible Pok&eacute;mon</b><br /><a href="/pokemongo/pokemon/035.shtml"><u>Clefairy</u></a></td></tr></table></main>`;
 
   it('reads its description, spawns, research tasks and rewards, and location backgrounds', () => {
@@ -227,6 +227,8 @@ describe('Serebii real-life event page', () => {
     ]);
     expect(d.research.map((m) => m.name)).toEqual(['Clefairy', 'Lunatone']);
     expect(d.researchNote).toBe('Catch 10 Pokémon : Clefairy, Lunatone');
-    expect(d.highlights).toEqual([{ kind: 'background', title: 'Event Exclusive Location Backgrounds', text: '', mons: [expect.objectContaining({ name: 'Clefairy' })] }]);
+    expect(d.highlights).toEqual([
+      { kind: 'background', title: 'Pokemon Astronomical Observatory', text: '', image: 'https://www.serebii.net/pokemongo/locationcard/th/x.jpg', mons: [expect.objectContaining({ name: 'Clefairy' })] },
+    ]);
   });
 });

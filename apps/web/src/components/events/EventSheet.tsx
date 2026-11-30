@@ -349,7 +349,17 @@ export function EventInfographicSheet({
                   <span className="text-xs font-bold">{labelTx(h.title)}</span>
                 </div>
                 {h.text && <p className="mt-1 text-xs leading-relaxed text-ink-2">{textTx(h.text)}</p>}
-                {h.mons && h.mons.length > 0 && (
+                {h.image && (
+                  // A special background with the Pokémon that can carry it, in one frame.
+                  <div className="mt-2 flex items-start gap-3 rounded-xl border border-line bg-card p-2">
+                    <img src={h.image} alt={h.title} width={96} height={96} loading="lazy" className="h-24 w-24 shrink-0 rounded-lg object-cover" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold text-ink-3">{t.events_bg_eligible}</p>
+                      {h.mons && h.mons.length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{h.mons.map((m) => renderMonTile(m, 'wild'))}</div>}
+                    </div>
+                  </div>
+                )}
+                {!h.image && h.mons && h.mons.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {h.mons.map((m) => {
                       const ctxText = `${event.name} ${h.title} ${m.name}`;

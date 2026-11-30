@@ -536,7 +536,18 @@ export function parseSerebiiEventPage(html: string, speciesByEn?: SpeciesSpriteL
     const content = part.replace(/^<h2>[\s\S]*?<\/h2>/i, '');
     const mons = serebiiMons(content, speciesByEn);
     if (/background/i.test(title)) {
-      out.highlights.push({ kind: 'background', title, text: '', ...(mons.length ? { mons } : {}) });
+      // One per background: its picture and name, and the Pokémon that can carry it.
+      let found = false;
+      for (const row of content.split(/<tr[\s>]/i).slice(1)) {
+        const img = /<img[^>]+src="([^"]*locationcard[^"]*)"[^>]*>/i.exec(row);
+        if (!img) continue;
+        found = true;
+        const name = serebiiText(/alt="([^"]*)"/i.exec(img[0])?.[1] ?? '') || title;
+        const src = img[1]!.startsWith('http') ? img[1]! : `https://www.serebii.net${img[1]!.startsWith('/') ? '' : '/'}${img[1]!}`;
+        const rowMons = serebiiMons(`<tr>${row}`, speciesByEn);
+        out.highlights.push({ kind: 'background', title: name, text: '', image: src, ...(rowMons.length ? { mons: rowMons } : {}) });
+      }
+      if (!found) out.highlights.push({ kind: 'background', title, text: '', ...(mons.length ? { mons } : {}) });
     } else if (/research/i.test(title)) {
       for (const m of mons) if (!out.research.some((x) => x.name === m.name)) out.research.push(m);
       // "Catch 1 Pikachu: Clefairy" for each task.

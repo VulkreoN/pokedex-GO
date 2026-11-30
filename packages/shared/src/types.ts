@@ -558,6 +558,8 @@ export interface EventHighlight {
   title: string;
   text: string;
   mons?: EventDetailMon[];
+  /** A special background's picture (kind 'background'): its Pokémon are the ones that can carry it. */
+  image?: string;
 }
 
 export interface EventPaidOffer {
