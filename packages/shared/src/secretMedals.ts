@@ -31,7 +31,7 @@ export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
   network: [3, 5, 10, 15, 25], // friends
   loyal: [7, 30, 100, 200, 365], // longest run of days in a row
   first_on_it: [1, 10, 25, 50, 100], // Pokémon caught within 24 h of their release
-  soulmate: [1, 2, 3, 5, 10], // friends whose lists and yours make 10 trades each way
+  soulmate: [1, 2, 3, 5, 10], // friends with "I have it" marks both ways
   retro: [1, 10, 25, 50, 100], // past events opened
   pioneer: [1, 1, 1, 1, 1], // among the first 50 accounts
   night_owl: [1, 1, 1, 1, 1], // a list updated between 3 and 5 a.m.
@@ -67,8 +67,6 @@ export const SECRET_COLLECTION_DEX: Record<SecretCollectionId, readonly number[]
   groomer: [676], // Furfrou
 };
 
-/** Mutual trades a friend's lists and yours must allow, each way, for Soulmate. */
-export const SOULMATE_TRADES = 10;
 /** Accounts that count as pioneers. */
 export const PIONEER_ACCOUNTS = 50;
 

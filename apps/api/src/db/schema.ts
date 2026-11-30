@@ -529,13 +529,13 @@ export const userMedals = pgTable(
 
 /**
  * Facts noted as they happen, for the secret medals nothing else keeps: a day of visit ('visit', the day), a catch
- * right after its release ('first', the Pokémon), a catch at night ('night'), a past event opened ('retro', the event), an easter egg found ('egg', which).
+ * right after its release ('first', the Pokémon), a catch at night ('night'), a past event opened ('retro', the event), an easter egg found ('egg', which), an "I have it" put on a friend's list ('offer', the friend).
  */
 export const userMedalMarks = pgTable(
   'user_medal_marks',
   {
     userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-    kind: text('kind').notNull().$type<'visit' | 'first' | 'night' | 'retro' | 'egg'>(),
+    kind: text('kind').notNull().$type<'visit' | 'first' | 'night' | 'retro' | 'egg' | 'offer'>(),
     ref: text('ref').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

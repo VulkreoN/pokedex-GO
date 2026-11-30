@@ -30,21 +30,24 @@ describe('secret medals', () => {
     expect(ids(r)).not.toContain('network');
   });
 
-  it('makes soulmates of friends whose lists complete each other, and keeps it after the trades', async () => {
+  it('makes soulmates of friends with "I have it" marks both ways, and keeps it after the trades', async () => {
     const la = (await a.post('/lists', { name: 'A' })).body.list.id;
     const lb = (await b.post('/lists', { name: 'B' })).body.list.id;
-    await a.put(`/lists/${la}/entries`, { entries: [...entries(1, 10, true), ...entries(11, 20, false)] });
-    await b.put(`/lists/${lb}/entries`, { entries: [...entries(1, 9, false), ...entries(11, 20, true)] });
-    // Only 9 trades from a to b: not yet.
+    await a.put(`/lists/${la}/entries`, { entries: entries(1, 1, false) });
+    await b.put(`/lists/${lb}/entries`, { entries: entries(4, 4, false) });
+    // One way only: not yet.
+    expect((await b.post(`/lists/${la}/offers`, { variantKey: '1', gender: 'm', shiny: false, on: true })).status).toBe(200);
     expect(ids(await a.get('/auth/me/medals'))).not.toContain('soulmate');
-    await b.put(`/lists/${lb}/entries`, { entries: entries(10, 10, false) });
+    expect((await a.post(`/lists/${lb}/offers`, { variantKey: '4', gender: 'm', shiny: false, on: true })).status).toBe(200);
     expect((await a.get('/auth/me/medals')).body.medals.find((m: any) => m.id === 'soulmate')).toMatchObject({ tier: 1, value: 1 });
     // Friends see it on the profile too.
     const prof = (await b.get(`/friends/${a.user.id}/lists`)).body.profile;
     expect(prof.secretMedals.medals.map((m: any) => m.id)).toContain('soulmate');
-    // The trades are done: the lists no longer match, the medal stays.
-    await b.put(`/lists/${lb}/entries`, { entries: entries(1, 10, true) });
+    // Traded: the marks go, the medal stays (for both).
+    await a.put(`/lists/${la}/entries`, { entries: entries(1, 1, true) });
+    await b.put(`/lists/${lb}/entries`, { entries: entries(4, 4, true) });
     expect(ids(await a.get('/auth/me/medals'))).toContain('soulmate');
+    expect(ids(await b.get('/auth/me/medals'))).toContain('soulmate');
   });
 
   it('turns an easter egg into a one-of-a-kind medal, celebrated once', async () => {

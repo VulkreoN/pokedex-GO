@@ -7,7 +7,6 @@ import {
   PIONEER_ACCOUNTS,
   SECRET_EGGS,
   SECRET_MEDALS_TOTAL,
-  SOULMATE_TRADES,
   collectionLevel,
   computeSecretCollections,
   isSecretMedalId,
@@ -107,6 +106,11 @@ export async function noteEgg(userId: string, id: SecretEggId): Promise<boolean>
   return true;
 }
 
+/** A player marked "I have it" on a friend's list (Soulmate, once the friend does it back). */
+export async function noteOffer(userId: string, ownerId: string): Promise<void> {
+  if (userId !== ownerId) await mark(userId, 'offer', [ownerId]);
+}
+
 /** A player opened a past event (Retro). */
 export async function noteRetro(userId: string, eventId: string): Promise<void> {
   await mark(userId, 'retro', [eventId]);
@@ -138,24 +142,17 @@ async function countedValues(userId: string): Promise<Counted> {
     one(sql`select count(*) as n from friendships where user_id = ${userId}`),
     one(sql`select count(*) as n from users where created_at < (select created_at from users where id = ${userId})`),
     db.select({ kind: schema.userMedalMarks.kind, ref: schema.userMedalMarks.ref }).from(schema.userMedalMarks).where(eq(schema.userMedalMarks.userId, userId)),
-    // Friends whose lists and the player's make enough trades each way: what one has caught, the other still hunts.
+    // Friends with "I have it" marks both ways: one the player put on their lists, one they put on the player's.
+    // Each mark is noted when put (it goes once the Pokémon is traded); the marks still there count too.
     one(sql`
-      with e as (
-        select l.owner_id as uid, le.variant_key as k, le.shiny as s, bool_or(le.done) as has
-        from list_entries le join lists l on l.id = le.list_id
-        where l.visibility <> 'private'
-          and (l.owner_id = ${userId} or l.owner_id in (select friend_id from friendships where user_id = ${userId}))
-        group by 1, 2, 3
-      ), mine as (select k, s, has from e where uid = ${userId}),
-      pairs as (
-        select o.uid,
-          count(*) filter (where m.has and not o.has) as give,
-          count(*) filter (where o.has and not m.has) as get
-        from e o join mine m on m.k = o.k and m.s = o.s
-        where o.uid <> ${userId}
-        group by o.uid
+      with gave as (
+        select ref as uid from user_medal_marks where user_id = ${userId} and kind = 'offer'
+        union select l.owner_id from list_offers o join lists l on l.id = o.list_id where o.user_id = ${userId}
+      ), got as (
+        select user_id as uid from user_medal_marks where kind = 'offer' and ref = ${userId}
+        union select o.user_id from list_offers o join lists l on l.id = o.list_id where l.owner_id = ${userId}
       )
-      select count(*) as n from pairs where give >= ${SOULMATE_TRADES} and get >= ${SOULMATE_TRADES}`),
+      select count(*) as n from gave join got using (uid) where uid <> ${userId}`),
   ]);
   const byKind = (k: MarkKind) => marks.filter((m) => m.kind === k).map((m) => m.ref);
   return {

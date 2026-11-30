@@ -13,7 +13,7 @@ import { dataService } from '../data/service.js';
 import { audit } from '../lib/audit.js';
 import { trashList } from '../lib/trash.js';
 import { listHistory, recordListEvent, undoListEvent } from '../lists/history.js';
-import { noteListUpdate } from '../lib/secretMedals.js';
+import { noteListUpdate, noteOffer } from '../lib/secretMedals.js';
 
 export async function friendIdsOf(userId: string): Promise<string[]> {
   const rows = await db.select({ id: schema.friendships.friendId }).from(schema.friendships).where(eq(schema.friendships.userId, userId));
@@ -621,6 +621,7 @@ export const listRoutes = new Hono<AuthEnv>()
       const key = { listId: list.id, variantKey: b.variantKey, gender: b.gender, shiny: b.shiny, tag: b.tag, userId: me.id };
       if (b.on) {
         const inserted = await db.insert(schema.listOffers).values(key).onConflictDoNothing().returning();
+        if (inserted.length) void noteOffer(me.id, list.ownerId).catch((e) => console.error('secret medals', e));
         if (inserted.length && !b.deferNotify) {
           await recordListEvent(list.id, me.id, 'offer', [{ variantKey: b.variantKey, gender: b.gender, shiny: b.shiny, tag: b.tag }]);
           const variant = { key: b.variantKey, gender: b.gender, shiny: b.shiny, tag: b.tag };
