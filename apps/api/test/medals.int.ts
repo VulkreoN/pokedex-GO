@@ -23,7 +23,7 @@ describe('secret medals', () => {
   it('shows only the medals won, out of how many exist', async () => {
     const r = await a.get('/auth/me/medals');
     expect(r.status).toBe(200);
-    expect(r.body.total).toBe(26);
+    expect(r.body.total).toBe(33);
     // One of the first accounts of this fresh database.
     expect(r.body.medals.find((m: any) => m.id === 'pioneer')).toMatchObject({ tier: 5, unique: true });
     expect(ids(r)).not.toContain('soulmate');
@@ -60,6 +60,11 @@ describe('secret medals', () => {
     expect((await a.post('/auth/me/eggs', { id: 'pioneer' })).status).toBe(400);
     const isPokemonDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', month: '2-digit', day: '2-digit' }).format(new Date()) === '02-27';
     expect((await a.post('/auth/me/eggs', { id: 'pokemon_day' })).status).toBe(isPokemonDay ? 200 : 400);
+    const md = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', month: '2-digit', day: '2-digit' }).format(new Date());
+    expect((await a.post('/auth/me/eggs', { id: 'christmas' })).status).toBe(md === '12-25' ? 200 : 400);
+    // An account made today has no birthday yet.
+    expect((await a.post('/auth/me/eggs', { id: 'anniversary' })).status).toBe(400);
+    expect((await a.post('/auth/me/eggs', { id: 'rotom' })).body.medals.map((m: any) => m.id)).toContain('rotom');
   });
 
   it('needs a session', async () => {

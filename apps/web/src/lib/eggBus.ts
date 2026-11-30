@@ -20,9 +20,22 @@ export function checkListName(name: string | undefined) {
   if (name && name.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase() === 'teamrocket') emitEgg('team_rocket');
 }
 
-/** A PvP team of three Magikarp. */
+/** A PvP team of three Magikarp; one with Shedinja. */
 export function checkPvpTeam(members: string[] | undefined) {
-  if (members?.length === 3 && members.every((k) => k.split('.')[0] === '129')) emitEgg('magikarp_team');
+  const dex = (members ?? []).map((k) => k.split('.')[0]);
+  if (dex.length === 3 && dex.every((d) => d === '129')) emitEgg('magikarp_team');
+  if (dex.includes('292')) emitEgg('shedinja_team');
+}
+
+let bellTaps: number[] = [];
+/** The notification bell tapped: ten times within four seconds, Rotom. */
+export function noteBellTap() {
+  const now = Date.now();
+  bellTaps = [...bellTaps.filter((t) => now - t < 4000), now];
+  if (bellTaps.length >= 10) {
+    bellTaps = [];
+    emitEgg('rotom');
+  }
 }
 
 let themeChanges: number[] = [];

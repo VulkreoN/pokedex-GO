@@ -84,6 +84,13 @@ const MEDAL_GLYPHS: Record<MedalId, string> = {
   magikarp_team: '🎣',
   pokeball: '⚾',
   kecleon: '🦎',
+  rotom: '🔔',
+  mirror: '🪞',
+  slowpoke: '🥱',
+  christmas: '🎄',
+  halloween: '🎃',
+  anniversary: '🎂',
+  shedinja_team: '🪲',
 };
 
 export interface SecretMedalsData {

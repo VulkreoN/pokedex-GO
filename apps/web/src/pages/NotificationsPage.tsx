@@ -1,3 +1,4 @@
+import { noteBellTap } from '../lib/eggBus.js';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { AppNotification, EntryGender } from '@mydexpogo/shared';
@@ -23,6 +24,7 @@ function target(n: AppNotification): string {
 
 export function NotificationsPage() {
   const t = useT();
+  const [rang, setRang] = useState(0);
   const { lang } = useLang();
   const q = useNotifications();
   const me = useMe();
@@ -116,7 +118,22 @@ export function NotificationsPage() {
 
   return (
     <>
-      <TopBar title={t.notifications} back />
+      <TopBar
+        title={t.notifications}
+        back
+        actions={
+          // The bell is here too: it does nothing but ring (tapped again and again, something wakes up in it).
+          <button
+            type="button"
+            key={rang}
+            onClick={() => { setRang((n) => n + 1); noteBellTap(); }}
+            aria-label={t.notifications}
+            className={`icon-btn inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-2 hover:bg-paper-2 ${rang ? 'egg-shake' : ''}`}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" /></svg>
+          </button>
+        }
+      />
       <main className="mx-auto max-w-6xl px-3 pb-24 pt-2 sm:px-5">
         {q.isPending && <Spinner />}
         {q.data?.items.length === 0 && <Empty>{t.notifications_empty}</Empty>}

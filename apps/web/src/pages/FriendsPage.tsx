@@ -122,10 +122,15 @@ export function FriendsPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    // 0000 0000 0000: Professor Oak.
+    // 0000 0000 0000: Professor Oak. One's own code: the mirror.
     if (/^0{12}$/.test(code.replace(/\D/g, ''))) {
       setCode('');
       void findEgg('prof_oak');
+      return;
+    }
+    if (me.data && code.replace(/\D/g, '') === me.data.friendCode.replace(/\D/g, '')) {
+      setCode('');
+      void findEgg('mirror');
       return;
     }
     try {
@@ -192,8 +197,13 @@ export function FriendsPage() {
               onClose={() => setScanning(false)}
               onCode={(c) => {
                 setScanning(false);
-                setCode(fmtCode(c));
                 setError(null);
+                // One's own QR code: the mirror.
+                if (me.data && c.replace(/\D/g, '') === me.data.friendCode.replace(/\D/g, '')) {
+                  void findEgg('mirror');
+                  return;
+                }
+                setCode(fmtCode(c));
                 toast(t.qr_read);
               }}
             />

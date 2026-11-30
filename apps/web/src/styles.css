@@ -342,6 +342,18 @@ input, textarea { caret-color: var(--go); }
 .egg-flash { animation: egg-flash 3.4s ease-out both; }
 @keyframes egg-out { 0%, 50% { opacity: 0; transform: scale(0.2); } 60% { opacity: 1; transform: scale(1.15) translateY(-12px); } 68%, 95% { opacity: 1; transform: scale(1) translateY(0); } 100% { opacity: 0; } }
 .egg-out { animation: egg-out 5s ease-out both; }
+@keyframes egg-alpha { 0% { opacity: 0; transform: scale(0.6) translateY(40px); } 25% { opacity: 1; transform: scale(1) translateY(0); } 80% { opacity: 1; transform: scale(1.04); } 100% { opacity: 0; transform: scale(1.1) translateY(-20px); } }
+.egg-alpha { animation: egg-alpha 3s ease-out both; }
+@keyframes egg-zip { 0% { left: -20%; top: 70%; } 20% { left: 30%; top: 20%; } 40% { left: 70%; top: 60%; } 60% { left: 20%; top: 45%; } 80% { left: 80%; top: 15%; } 100% { left: 120%; top: 35%; } }
+.egg-zip { animation: egg-zip 2.6s ease-in-out both; filter: drop-shadow(0 0 12px rgba(255, 140, 40, 0.8)); }
+@keyframes egg-mirror { 0% { opacity: 0; transform: scaleX(-1) scale(0.7); } 30%, 70% { opacity: 1; transform: scaleX(-1) scale(1); } 50% { transform: scaleX(1) scale(1); } 100% { opacity: 0; transform: scaleX(1) scale(0.9); } }
+.egg-mirror { animation: egg-mirror 3s ease-in-out both; }
+@keyframes egg-slow { 0% { transform: translateX(-40vw); } 45%, 55% { transform: translateX(35vw) rotate(-4deg); } 100% { transform: translateX(110vw); } }
+.egg-slow { animation: egg-slow 7s linear both; }
+@keyframes egg-snow { 0% { transform: translateY(-5vh); opacity: 0.9; } 100% { transform: translateY(105vh) translateX(20px); opacity: 0.6; } }
+.egg-snow { animation: egg-snow var(--fall, 4s) linear both; }
+@keyframes egg-float { 0% { opacity: 0; transform: translateY(40px); } 25% { opacity: 0.9; } 50% { transform: translateY(-120px) translateX(10px); } 75% { opacity: 0.9; transform: translateY(-220px) translateX(-10px); } 100% { opacity: 0; transform: translateY(-320px); } }
+.egg-float { animation: egg-float 4.5s ease-in-out both; }
 @keyframes egg-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px) rotate(-3deg); } 75% { transform: translateX(4px) rotate(3deg); } }
 .egg-shake { animation: egg-shake 0.25s ease-in-out; }
 

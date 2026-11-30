@@ -9,7 +9,7 @@ import { tierFor } from './medals.js';
 import type { Dataset, MembershipEntry, Species, Variant } from './types.js';
 
 /** Easter eggs a player finds in the app (each one a one-of-a-kind medal). */
-export const SECRET_EGGS = ['missingno', 'arceus', 'mew_truck', 'magikarp', 'pokemon_day', 'prof_oak', 'gengar', 'team_rocket', 'magikarp_team', 'pokeball', 'kecleon'] as const;
+export const SECRET_EGGS = ['missingno', 'arceus', 'mew_truck', 'magikarp', 'pokemon_day', 'prof_oak', 'gengar', 'team_rocket', 'magikarp_team', 'pokeball', 'kecleon', 'rotom', 'mirror', 'slowpoke', 'christmas', 'halloween', 'anniversary', 'shedinja_team'] as const;
 export type SecretEggId = (typeof SECRET_EGGS)[number];
 /** Counted by the server, from what the player did. */
 export const SECRET_COUNTED = ['polyglot', 'corrector', 'whistleblower', 'network', 'loyal', 'first_on_it', 'soulmate', 'retro', 'pioneer', 'night_owl', ...SECRET_EGGS] as const;
@@ -46,6 +46,13 @@ export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
   magikarp_team: [1, 1, 1, 1, 1], // a PvP team of three Magikarp
   pokeball: [1, 1, 1, 1, 1], // the page pulled down again and again
   kecleon: [1, 1, 1, 1, 1], // the look changed ten times in a minute
+  rotom: [1, 1, 1, 1, 1], // the notification bell tapped ten times in a row
+  mirror: [1, 1, 1, 1, 1], // one's own friend code entered or scanned
+  slowpoke: [1, 1, 1, 1, 1], // the app left untouched for ten minutes
+  christmas: [1, 1, 1, 1, 1], // the app opened on 25 December
+  halloween: [1, 1, 1, 1, 1], // the app opened on 31 October
+  anniversary: [1, 1, 1, 1, 1], // the app opened on the account's birthday (a year or more)
+  shedinja_team: [1, 1, 1, 1, 1], // a PvP team with Shedinja
 };
 
 /** Secret themes and the egg that unlocks each. */

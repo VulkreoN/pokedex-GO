@@ -99,9 +99,17 @@ export async function noteListUpdate(userId: string, caught: { variantKey: strin
   await mark(userId, 'first', [...refs]);
 }
 
-/** A player found an easter egg (Pokémon Day only counts on its day, in Paris). */
+/** A player found an easter egg (the dated ones only count on their day, in Paris). */
 export async function noteEgg(userId: string, id: SecretEggId): Promise<boolean> {
-  if (id === 'pokemon_day' && local(new Date()).day.slice(5) !== '02-27') return false;
+  const today = local(new Date()).day;
+  // The dated ones only on their day (in Paris).
+  const onDay: Partial<Record<SecretEggId, string>> = { pokemon_day: '02-27', christmas: '12-25', halloween: '10-31' };
+  if (onDay[id] && today.slice(5) !== onDay[id]) return false;
+  if (id === 'anniversary') {
+    const [u] = await db.select({ createdAt: schema.users.createdAt }).from(schema.users).where(eq(schema.users.id, userId)).limit(1);
+    const born = u ? local(u.createdAt).day : null;
+    if (!born || born.slice(5) !== today.slice(5) || born.slice(0, 4) >= today.slice(0, 4)) return false;
+  }
   await mark(userId, 'egg', [id]);
   return true;
 }

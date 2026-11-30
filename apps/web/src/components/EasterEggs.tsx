@@ -15,7 +15,7 @@ import { setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { useToast } from './toast.js';
 import type { SecretMedalsData } from './Medals.js';
 
-type Effect = 'glitch' | 'gold' | 'mew' | 'magikarp' | 'confetti' | 'gengar' | 'pokeball' | 'kecleon';
+type Effect = 'glitch' | 'gold' | 'mew' | 'magikarp' | 'confetti' | 'gengar' | 'pokeball' | 'kecleon' | 'rotom' | 'mirror' | 'slowpoke' | 'snow' | 'ghosts' | 'shedinja';
 
 const listeners = new Set<(e: Effect) => void>();
 /** Plays an effect over the whole app. */
@@ -33,7 +33,16 @@ const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
   gengar: 'gengar',
   pokeball: 'pokeball',
   kecleon: 'kecleon',
+  rotom: 'rotom',
+  mirror: 'mirror',
+  slowpoke: 'slowpoke',
+  christmas: 'snow',
+  halloween: 'ghosts',
+  anniversary: 'confetti',
+  shedinja_team: 'shedinja',
 };
+/** How long each effect plays (ms); 3.2 s otherwise. */
+const EFFECT_MS: Partial<Record<Effect, number>> = { pokeball: 5200, slowpoke: 7200, snow: 6000, ghosts: 5200 };
 
 const THEME_OF = Object.fromEntries(Object.entries(SECRET_THEMES).map(([theme, egg]) => [egg, theme])) as Partial<Record<SecretEggId, SecretTeam>>;
 
@@ -103,7 +112,7 @@ export function EasterEggs() {
   }, []);
   useEffect(() => {
     if (!effect) return;
-    const timer = window.setTimeout(() => setEffect(null), effect.e === 'pokeball' ? 5200 : 3200);
+    const timer = window.setTimeout(() => setEffect(null), EFFECT_MS[effect.e] ?? 3200);
     return () => window.clearTimeout(timer);
   }, [effect]);
 
@@ -195,18 +204,56 @@ export function EasterEggs() {
     };
   }, [find]);
 
-  // Pokémon Day (27 February, Paris), once a year on this device.
+  // Days of the year (Paris), once a year on this device: Pokémon Day, Halloween, Christmas, the account's birthday.
+  const createdAt = (me.data as { createdAt?: string } | undefined)?.createdAt;
   useEffect(() => {
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    if (day.slice(5) !== '02-27') return;
+    const paris = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    const day = paris(new Date());
+    const born = createdAt ? paris(new Date(createdAt)) : null;
+    const due: SecretEggId | null =
+      day.slice(5) === '02-27' ? 'pokemon_day'
+      : day.slice(5) === '10-31' ? 'halloween'
+      : day.slice(5) === '12-25' ? 'christmas'
+      : born && born.slice(5) === day.slice(5) && born.slice(0, 4) < day.slice(0, 4) ? 'anniversary'
+      : null;
+    if (!due) return;
     try {
-      if (localStorage.getItem('pokemon-day') === day) return;
-      localStorage.setItem('pokemon-day', day);
+      if (localStorage.getItem(`egg-${due}`) === day) return;
     } catch {
       return;
     }
-    const timer = window.setTimeout(() => void find('pokemon_day'), 1200);
+    // Noted once it plays: the effect re-runs when the account loads, cancelling a timer not yet fired.
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(`egg-${due}`, day);
+      } catch {}
+      void find(due);
+    }, 1200);
     return () => window.clearTimeout(timer);
+  }, [find, createdAt]);
+
+  // Ten minutes without a touch on a visible page: Slowpoke yawns by (once a session).
+  useEffect(() => {
+    const IDLE_MS = 10 * 60_000;
+    let timer = 0;
+    const arm = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (document.visibilityState !== 'visible') return arm();
+        try {
+          if (sessionStorage.getItem('egg-slowpoke')) return;
+          sessionStorage.setItem('egg-slowpoke', '1');
+        } catch {}
+        void find('slowpoke');
+      }, IDLE_MS);
+    };
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
+    for (const ev of events) window.addEventListener(ev, arm, { passive: true });
+    arm();
+    return () => {
+      window.clearTimeout(timer);
+      for (const ev of events) window.removeEventListener(ev, arm);
+    };
   }, [find]);
 
   if (!effect) return null;
@@ -226,7 +273,54 @@ export function EasterEggs() {
   };
   return (
     <div key={effect.id} className="pointer-events-none fixed inset-0 z-[100] overflow-hidden" aria-hidden="true">
-      {effect.e === 'gold' && <div className="egg-gold absolute inset-0" />}
+      {effect.e === 'gold' && (
+        <>
+          <div className="egg-gold absolute inset-0" />
+          <div className="absolute inset-0 flex items-center justify-center">
+            {sprite(493) && <img src={sprite(493)!} alt="" className="egg-alpha h-72 w-72 object-contain drop-shadow-[0_0_30px_rgba(255,215,90,0.9)]" />}
+          </div>
+        </>
+      )}
+      {effect.e === 'rotom' && (
+        <div className="absolute inset-0">
+          {sprite(479) ? <img src={sprite(479)!} alt="" className="egg-zip absolute h-28 w-28 object-contain" /> : <span className="egg-zip absolute text-6xl">⚡</span>}
+        </div>
+      )}
+      {effect.e === 'mirror' && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          {sprite(122) && <img src={sprite(122)!} alt="" className="egg-mirror h-40 w-40 object-contain" />}
+        </div>
+      )}
+      {effect.e === 'slowpoke' && (
+        <div className="absolute inset-x-0 bottom-24">
+          {sprite(79) ? <img src={sprite(79)!} alt="" className="egg-slow h-32 w-32 object-contain" /> : <span className="egg-slow text-6xl">🥱</span>}
+        </div>
+      )}
+      {effect.e === 'shedinja' && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          {sprite(292) && <img src={sprite(292)!} alt="" className="egg-rise h-40 w-40 object-contain" />}
+        </div>
+      )}
+      {effect.e === 'snow' && (
+        <>
+          {Array.from({ length: 48 }, (_, i) => (
+            <span key={i} className="egg-snow absolute top-0 h-2 w-2 rounded-full bg-white shadow" style={{ left: `${(i * 29) % 100}%`, animationDelay: `${(i % 12) * 0.25}s`, ['--fall' as string]: `${3.5 + (i % 5) * 0.4}s` }} />
+          ))}
+          <div className="absolute inset-x-0 top-1/4">
+            {sprite(225) && <img src={sprite(225)!} alt="" className="egg-splash h-28 w-28 object-contain" />}
+          </div>
+        </>
+      )}
+      {effect.e === 'ghosts' && (
+        <>
+          <div className="egg-dark absolute inset-0 bg-[#2a0f3d]/60" />
+          {[12, 38, 64, 86].map((left, i) => (
+            <span key={left} className="absolute bottom-10" style={{ left: `${left}%` }}>
+              {sprite(92) && <img src={sprite(92)!} alt="" className="egg-float h-24 w-24 object-contain" style={{ animationDelay: `${i * 0.35}s` }} />}
+            </span>
+          ))}
+        </>
+      )}
       {effect.e === 'glitch' && <div className="egg-glitch absolute inset-0 bg-[repeating-linear-gradient(0deg,rgb(0_0_0/0.12)_0_2px,transparent_2px_5px)] mix-blend-difference" />}
       {effect.e === 'gengar' && (
         <>
