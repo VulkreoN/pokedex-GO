@@ -5,6 +5,7 @@
 import { resolveLiveKey, type EventDetailMon, type HuntIndex, type RichGameEvent, type Variant } from '@mydexpogo/shared';
 import { dataService } from '../data/service.js';
 import { getRichEvents } from './eventDetails.js';
+import { audit } from '../lib/audit.js';
 
 const EVERY_MS = 30 * 60_000;
 
@@ -30,9 +31,11 @@ export function debutNames(texts: (string | null | undefined)[]): string[] {
 }
 
 /** The forms and shinies the started events show that the Pokédex does not count as out yet. */
-export function releasesFromEvents(events: RichGameEvent[], index: HuntIndex, variants: Map<string, Variant>, now = Date.now()): { released: string[]; shiny: string[] } {
+export function releasesFromEvents(events: RichGameEvent[], index: HuntIndex, variants: Map<string, Variant>, now = Date.now()): { released: string[]; shiny: string[]; why: Map<string, RichGameEvent> } {
   const released = new Set<string>();
   const shiny = new Set<string>();
+  /** The event each one was seen in, for the admin journal. */
+  const why = new Map<string, RichGameEvent>();
   for (const e of events) {
     if (!e.start || new Date(e.start).getTime() > now) continue;
     const mons: EventDetailMon[] = [
@@ -47,26 +50,34 @@ export function releasesFromEvents(events: RichGameEvent[], index: HuntIndex, va
     for (const name of debutNames([e.summary, ...e.highlights.filter((h) => h.kind === 'debut').flatMap((h) => [h.title, h.text])])) {
       const key = resolveLiveKey('', name, index, { eventId: e.eventID });
       const v = key ? variants.get(key) : undefined;
-      if (v?.datamined) released.add(v.key);
+      if (v?.datamined) (released.add(v.key), why.set(v.key, e));
     }
     for (const m of mons) {
       const key = resolveLiveKey(m.image, m.name, index, { eventId: e.eventID });
       const v = key ? variants.get(key) : undefined;
       if (!v) continue;
-      if (v.datamined) released.add(v.key);
-      if ((m.canBeShiny || m.newShiny) && v.hasShiny && v.shinyReleased === false) shiny.add(v.key);
+      if (v.datamined) (released.add(v.key), why.has(v.key) || why.set(v.key, e));
+      if ((m.canBeShiny || m.newShiny) && v.hasShiny && v.shinyReleased === false) (shiny.add(v.key), why.has(v.key) || why.set(v.key, e));
     }
   }
-  return { released: [...released], shiny: [...shiny] };
+  return { released: [...released], shiny: [...shiny], why };
 }
 
 async function run(lookup: () => Parameters<typeof getRichEvents>[0]) {
   const [index, variants] = await Promise.all([dataService.huntIndex(), dataService.variants()]);
   if (!index || !variants) return;
   const events = await getRichEvents(lookup());
-  const { released, shiny } = releasesFromEvents(events, index, variants);
+  const { released, shiny, why } = releasesFromEvents(events, index, variants);
   const added = await dataService.noteSeenInEvents(released, shiny);
-  if (added) console.log(`events: ${added} forms or shinies seen in started events, now out`);
+  // Each one in the admin journal, with the event it was seen in: a manager can see why, and set it back.
+  for (const [kind, keys] of [['released', added.released], ['shiny', added.shiny]] as const) {
+    for (const key of keys) {
+      const e = why.get(key);
+      await audit(null, 'release.event', 'variant', key, { kind, event: e?.name ?? null, eventId: e?.eventID ?? null });
+    }
+  }
+  const n = added.released.length + added.shiny.length;
+  if (n) console.log(`events: ${n} forms or shinies seen in started events, now out`);
 }
 
 export function startEventReleases(lookup: () => Parameters<typeof getRichEvents>[0]): void {

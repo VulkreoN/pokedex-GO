@@ -281,6 +281,7 @@ export const overrideRoutes = new Hono<AuthEnv>()
     const [before] = await db.select().from(schema.variantOverrides).where(eq(schema.variantOverrides.variantKey, key)).limit(1);
     const was = await dataService.shownState(key);
     await db.delete(schema.variantOverrides).where(eq(schema.variantOverrides.variantKey, key));
+    await dataService.forgetSeenInEvents(key);
     dataService.invalidateOverrides();
     const now = await dataService.shownState(key);
     const sync = await syncCollectionsForOverrides([{ key, was, now }], await dataService.variants());

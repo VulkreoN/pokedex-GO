@@ -426,16 +426,25 @@ class DataService {
     return manual;
   }
 
-  /** Notes forms and shinies seen in started events; returns how many are new. They count as out from now on. */
-  async noteSeenInEvents(released: Iterable<string>, shiny: Iterable<string>): Promise<number> {
-    let added = 0;
-    for (const k of released) if (!this.seenInEvents.released.has(k)) (this.seenInEvents.released.add(k), added++);
-    for (const k of shiny) if (!this.seenInEvents.shiny.has(k)) (this.seenInEvents.shiny.add(k), added++);
-    if (added) {
-      await writeFile(path.join(env.dataDir, FILES.seenInEvents), JSON.stringify({ released: [...this.seenInEvents.released].sort(), shiny: [...this.seenInEvents.shiny].sort() })).catch(() => {});
-      this.invalidateOverrides();
-    }
+  /** Notes forms and shinies seen in started events; returns the new ones. They count as out from now on. */
+  async noteSeenInEvents(released: Iterable<string>, shiny: Iterable<string>): Promise<{ released: string[]; shiny: string[] }> {
+    const added = { released: [] as string[], shiny: [] as string[] };
+    for (const k of released) if (!this.seenInEvents.released.has(k)) (this.seenInEvents.released.add(k), added.released.push(k));
+    for (const k of shiny) if (!this.seenInEvents.shiny.has(k)) (this.seenInEvents.shiny.add(k), added.shiny.push(k));
+    if (added.released.length || added.shiny.length) await this.saveSeenInEvents();
     return added;
+  }
+
+  /** A manager put this form back to automatic: what events showed of it is forgotten too (noted again if still shown). */
+  async forgetSeenInEvents(key: string): Promise<void> {
+    const out = this.seenInEvents.released.delete(key);
+    const shiny = this.seenInEvents.shiny.delete(key);
+    if (out || shiny) await this.saveSeenInEvents();
+  }
+
+  private async saveSeenInEvents() {
+    await writeFile(path.join(env.dataDir, FILES.seenInEvents), JSON.stringify({ released: [...this.seenInEvents.released].sort(), shiny: [...this.seenInEvents.shiny].sort() })).catch(() => {});
+    this.invalidateOverrides();
   }
 }
 

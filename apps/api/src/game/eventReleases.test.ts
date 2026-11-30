@@ -16,10 +16,12 @@ const NOW = new Date('2026-11-28T15:00:00').getTime();
 
 describe('releases from started events', () => {
   it('a form a started event shows becomes out, and its shiny when the event offers it', () => {
-    expect(releasesFromEvents([event('2026-11-28T14:00:00')], index, variants, NOW)).toEqual({ released: ['36.fMEGA'], shiny: ['36.fMEGA'] });
+    const r = releasesFromEvents([event('2026-11-28T14:00:00')], index, variants, NOW);
+    expect([r.released, r.shiny, r.why.get('36.fMEGA')?.eventID]).toEqual([['36.fMEGA'], ['36.fMEGA'], 'clefable-day']);
   });
   it('an event not started yet, or with no date, changes nothing', () => {
-    expect(releasesFromEvents([event('2026-11-29T14:00:00'), event(null)], index, variants, NOW)).toEqual({ released: [], shiny: [] });
+    const r = releasesFromEvents([event('2026-11-29T14:00:00'), event(null)], index, variants, NOW);
+    expect([r.released, r.shiny]).toEqual([[], []]);
   });
   it('reads who debuts from the page words, as Leek Duck writes it', () => {
     expect(debutNames(['Mega Clefable makes its Pokémon GO debut during Clefable Super Mega Raid Day on Saturday!'])).toEqual(['Mega Clefable']);
