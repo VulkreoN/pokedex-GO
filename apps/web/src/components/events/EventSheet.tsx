@@ -9,7 +9,7 @@ import { useHouseFixes } from '../../lib/houseFixes.js';
 import { exportEventIcs } from '../../lib/eventIcal.js';
 import { exportEventInfographicPdf, moveNameLocalized, renderEventInfographicImage, resolveHeroMon } from '../../lib/eventInfographicExport.js';
 import { useLang, useT } from '../../lib/i18n.js';
-import { countdownOf, dexFromImage, formatLocationBadge, isLocalEvent, liveName, splitLiveLabel } from '../../lib/live.js';
+import { countdownOf, dexFromImage, sourceSite, formatLocationBadge, isLocalEvent, liveName, splitLiveLabel } from '../../lib/live.js';
 import { canCopyPicture, canSharePictures, copyPicture, downloadBlob, sharePictures } from '../../lib/shareImage.js';
 import { useTools } from '../../lib/tools.js';
 import { useFromImage, useMissingHunts } from '../GameTools.js';
@@ -20,22 +20,6 @@ import { Badge, Button, Sheet, buttonClass } from '../ui.js';
 import { TEMPLATE_THEMES } from '../EventInfographic.js';
 import { DateTiles, raidSourceOf } from './shared.js';
 import { FixMonSheet, FixTextSheet, type MonToFix, type TextToFix } from './FixSheets.js';
-
-/** The site an event's page is on, by name ("Leek Duck", "Serebii"...), or null for another one. */
-export function sourceSite(link: string): string | null {
-  const host = (() => {
-    try {
-      return new URL(link).hostname;
-    } catch {
-      return '';
-    }
-  })();
-  if (/leekduck\.com$/.test(host)) return 'Leek Duck';
-  if (/serebii\.net$/.test(host)) return 'Serebii';
-  if (/fandom\.com$/.test(host)) return 'Pokémon GO Wiki';
-  if (/pokemongolive\.com$/.test(host)) return 'Pokémon GO';
-  return null;
-}
 
 /** Full multi-section visual infographic sheet tailored to the event's template. */
 export function EventInfographicSheet({

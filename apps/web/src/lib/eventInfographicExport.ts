@@ -9,7 +9,7 @@ import { bonusFr, eventLabelFr, eventTextFr, eventTitle, inferRaidTier, moveFr, 
 import { TYPE_COLORS } from '../components/TypeBadge.js';
 import { imageUrl, type DatasetIndex } from './dataset.js';
 import { typeName } from './i18n.js';
-import { dexFromImage, liveName, splitLiveLabel } from './live.js';
+import { dexFromImage, liveName, sourceSite, splitLiveLabel } from './live.js';
 import { fileSlug } from './pdf.js';
 import { FONT, type PosterPalette, canvasToPdf, ctxWidth, drawCoverImage, drawDateTiles, drawPokeballWatermark, drawSpriteOrFallback, fitText, loadRawAssets, loadSprites, roundRect, sparkle, wrapWords } from './infographic/canvas.js';
 
@@ -102,7 +102,7 @@ export interface EventExportLabels {
   events_gopass_free: string;
   events_gopass_deluxe: string;
   events_ticket: string;
-  events_export_footer: string;
+  events_export_footer: (site: string) => string;
   new_badge: string;
   weekly_title: string;
   weekly_multiday: string;
@@ -274,6 +274,7 @@ async function buildEventInfographicCanvas(
     event.image,
     ...event.bonuses.map((b) => b.image),
     ...(event.ticket?.bonuses ?? []).map((b) => b.image),
+    ...event.highlights.map((h) => h.image),
   ];
   const [{ byKey: sprites, cleanup: cleanupSprites }, { byUrl: rawAssets, cleanup: cleanupAssets }] = await Promise.all([
     loadSprites(allMons, idx),
@@ -327,10 +328,10 @@ async function buildEventInfographicCanvas(
   const monTileW = Math.floor((CW - 32 - (monCols - 1) * monGap) / monCols);
   const monTileH = 152;
 
-  const drawMonGrid = (ctx: CanvasRenderingContext2D, mons: EventDetailMon[], startX: number, startY: number) => {
+  const drawMonGrid = (ctx: CanvasRenderingContext2D, mons: EventDetailMon[], startX: number, startY: number, cols = monCols) => {
     mons.forEach((m, i) => {
-      const col = i % monCols;
-      const row = Math.floor(i / monCols);
+      const col = i % cols;
+      const row = Math.floor(i / cols);
       const tx = startX + col * (monTileW + monGap);
       const ty = startY + row * (monTileH + monGap);
       roundRect(ctx, tx, ty, monTileW, monTileH, 16);
@@ -387,9 +388,12 @@ async function buildEventInfographicCanvas(
       const hText = h.text ? eventTextFr(h.text, idx?.speciesByDex, lang, moveNames, { eventId: event.eventID }) : '';
       mctx.font = `500 19px ${FONT}`;
       const lines = hText ? wrapWords(mctx, hText, CW - 56, 4) : [];
-      const monRows = h.mons?.length ? Math.ceil(h.mons.length / monCols) : 0;
+      // A special background takes the first column, its Pokémon the others.
+      const bgImg = h.image ? rawAssets.get(h.image) : undefined;
+      const cols = bgImg ? monCols - 1 : monCols;
+      const monRows = h.mons?.length ? Math.ceil(h.mons.length / cols) : bgImg ? 1 : 0;
       const hCard = 50 + lines.length * 25 + (monRows ? 14 + monRows * (monTileH + monGap) : 0) + 14;
-      return { h, hTitle, lines, hCard };
+      return { h, hTitle, lines, hCard, bgImg, cols };
     });
     const totalH = 34 + items.reduce((sum, it) => sum + it.hCard + 12, 0);
     sections.push({
@@ -397,7 +401,7 @@ async function buildEventInfographicCanvas(
       draw: (ctx, topY) => {
         sectionHeader(ctx, t.events_highlights, PAD, topY);
         let y = topY + 32;
-        for (const { h, hTitle, lines, hCard } of items) {
+        for (const { h, hTitle, lines, hCard, bgImg, cols } of items) {
           roundRect(ctx, PAD, y, CW, hCard, 18);
           ctx.fillStyle = pal.cardBg;
           ctx.fill();
@@ -407,14 +411,22 @@ async function buildEventInfographicCanvas(
 
           ctx.fillStyle = pal.accent;
           ctx.font = `800 19px ${FONT}`;
-          ctx.fillText(`★  ${hTitle}`, PAD + 22, y + 32);
+          ctx.fillText(h.kind === 'background' ? `★  ${t.events_special_bg} · ${hTitle}` : `★  ${hTitle}`, PAD + 22, y + 32);
 
           ctx.fillStyle = 'rgba(241,245,249,0.92)';
           ctx.font = `500 19px ${FONT}`;
           lines.forEach((line, li) => ctx.fillText(line, PAD + 22, y + 62 + li * 25));
 
+          const gridY = y + 54 + lines.length * 25 + 10;
+          if (bgImg) {
+            ctx.save();
+            roundRect(ctx, PAD + 16, gridY, monTileW, monTileH, 16);
+            ctx.clip();
+            drawCoverImage(ctx, bgImg, PAD + 16, gridY, monTileW, monTileH);
+            ctx.restore();
+          }
           if (h.mons?.length) {
-            drawMonGrid(ctx, h.mons, PAD + 16, y + 54 + lines.length * 25 + 10);
+            drawMonGrid(ctx, h.mons, PAD + 16 + (bgImg ? monTileW + monGap : 0), gridY, cols);
           }
           y += hCard + 12;
         }
@@ -982,7 +994,7 @@ async function buildEventInfographicCanvas(
     ctx.font = `500 17px ${FONT}`;
     ctx.textAlign = 'right';
     const today = new Date().toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
-    ctx.fillText(`${t.events_export_footer}  ·  ${today}`, W - PAD, fy);
+    ctx.fillText(`${t.events_export_footer(sourceSite(event.link) ?? 'Leek Duck')}  ·  ${today}`, W - PAD, fy);
     ctx.textAlign = 'left';
 
     return canvas;

@@ -702,3 +702,19 @@ export function formatLocationBadge(location: string | null | undefined, lang: s
   if (text.length > 64) text = `${text.slice(0, 61).trimEnd()}…`;
   return flags.length ? `${flags.join('')} ${text}` : text;
 }
+
+/** The site an event's page is on, by name ("Leek Duck", "Serebii"...), or null for another one. */
+export function sourceSite(link: string): string | null {
+  const host = (() => {
+    try {
+      return new URL(link).hostname;
+    } catch {
+      return '';
+    }
+  })();
+  if (/leekduck\.com$/.test(host)) return 'Leek Duck';
+  if (/serebii\.net$/.test(host)) return 'Serebii';
+  if (/fandom\.com$/.test(host)) return 'Pokémon GO Wiki';
+  if (/pokemongolive\.com$/.test(host)) return 'Pokémon GO';
+  return null;
+}

@@ -338,7 +338,7 @@ async function buildWeeklyCanvas(
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.font = `500 16px ${FONT}`;
     ctx.textAlign = 'right';
-    ctx.fillText(t.events_export_footer, W - PAD, fy);
+    ctx.fillText(t.events_export_footer('Leek Duck'), W - PAD, fy);
     ctx.textAlign = 'left';
 
     return canvas;

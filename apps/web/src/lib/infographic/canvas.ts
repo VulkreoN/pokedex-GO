@@ -97,7 +97,7 @@ const loadImageElement = (src: string) =>
 
 const PROXY_FIRST_HOSTS = new Set(['cdn.leekduck.com', 'leekduck.com', 'www.leekduck.com']);
 
-const PROXYABLE_HOSTS = new Set([...PROXY_FIRST_HOSTS, 'raw.githubusercontent.com', 'trade.pokemongopro.com']);
+const PROXYABLE_HOSTS = new Set([...PROXY_FIRST_HOSTS, 'raw.githubusercontent.com', 'trade.pokemongopro.com', 'www.serebii.net']);
 
 async function fetchProxiedBlob(url: string, timeoutMs: number): Promise<Blob | null> {
   const controller = new AbortController();
