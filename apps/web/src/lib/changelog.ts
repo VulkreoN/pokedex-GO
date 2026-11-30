@@ -19,14 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-30',
     fr: [
       'Les collections créées à partir d’un modèle suivent le jeu : les nouvelles sorties (Méga, Gigamax, costumes, Dynamax, shinies…) s’y ajoutent toutes seules à chaque mise à jour du Pokédex, sans jamais remettre ce que tu as retiré. Une collection existante peut aussi suivre les nouveautés depuis ses réglages (« Les nouveaux costumes », « Les nouvelles Méga »…).',
-      'Événements : les Lundis Max affichent de nouveau leur Pokémon Dynamax, et Météno Forme Météore n’est plus pris pour Météno Noyau Bleu (fausses alertes de chasse, mauvaise image dans l’infographie). Plumeline Style Pom-Pom et Style Pa’u sont reconnus.',
+      'Événements : les Lundis Max affichent de nouveau leur Pokémon Dynamax, et Météno Forme Météore n’est plus pris pour Météno Noyau Bleu (fausses alertes de chasse, mauvaise image dans l’infographie). Les formes dont le nom a un tiret ou une apostrophe (Plumeline Style Pom-Pom, Style Pa’u…) sont reconnues, et une forme inconnue n’est plus prise pour une autre.',
       'Ouvrir un événement ne fait plus remonter la page tout en haut.',
       'Plus lisible dans tous les thèmes, clairs comme sombres : pastilles, boutons, onglet actif et en-tête bien contrastés, champs de saisie mieux délimités, plus de texte minuscule.',
       'Les gérants peuvent corriger directement dans l’appli une traduction ou un Pokémon mal lu dans un événement : la correction vaut pour tout le monde.',
     ],
     en: [
       'Collections made from a template keep up with the game: new releases (Megas, Gigantamax, costumes, Dynamax, shinies…) are added by themselves with each Pokédex update, never bringing back what you removed. An existing collection can also follow new releases from its settings (“New costumes”, “New Megas”…).',
-      'Events: Max Mondays show their Dynamax Pokémon again, and Meteor Form Minior is no longer taken for Blue Core Minior (wrong hunt alerts, wrong picture in the infographic). Oricorio’s Pom-Pom and Pa’u Styles are recognised.',
+      'Events: Max Mondays show their Dynamax Pokémon again, and Meteor Form Minior is no longer taken for Blue Core Minior (wrong hunt alerts, wrong picture in the infographic). Forms whose name has a hyphen or an apostrophe (Oricorio’s Pom-Pom Style, Pa’u Style…) are recognised, and an unknown form is no longer taken for another one.',
       'Opening an event no longer sends the page back to the top.',
       'Easier to read in every theme, light and dark: badges, buttons, the active tab and the header stand out clearly, input fields are better outlined, no more tiny text.',
       'Managers can fix a translation or a misread Pokémon in an event right in the app: the fix applies for everyone.',
