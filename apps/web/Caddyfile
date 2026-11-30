@@ -14,11 +14,12 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 	root * /srv
+	# Defaults only ("?"): the API sends its own security headers, which must not be doubled ("nosniff, nosniff").
 	header {
-		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 	}
 
 	handle /api/* {
