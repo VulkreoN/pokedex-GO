@@ -688,7 +688,7 @@
     "774.fMETEOR_BLUE": "774.fBLUE",
     "774.fMETEOR_INDIGO": "774.fINDIGO",
     "774.fMETEOR_VIOLET": "774.fVIOLET",
-    "774.fMETEOR": "774.fBLUE"
+    "774.fMETEOR": null
   },
   "homeIds": {
     "_note": "PokeAPI ids of forms whose shiny picture comes from Pokémon HOME (no shiny in the game files yet); plain forms use their dex number.",

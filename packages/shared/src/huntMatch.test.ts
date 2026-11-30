@@ -78,6 +78,8 @@ const ds: Dataset = {
     sp(212, 'Scizor', 123),
     sp(382, 'Kyogre'),
     sp(386, 'Deoxys'),
+    sp(741, 'Oricorio'),
+    sp(774, 'Minior'),
     sp(412, 'Burmy'),
     sp(413, 'Wormadam', 412),
     sp(414, 'Mothim', 412),
@@ -162,6 +164,11 @@ const ds: Dataset = {
     variant({ key: '382.fPRIMAL', dex: 382, kind: 'mega', form: 'PRIMAL' }),
     variant({ key: '386', dex: 386, kind: 'base' }),
     variant({ key: '386.fDEFENSE', dex: 386, kind: 'form', form: 'DEFENSE' }),
+    variant({ key: '741.fBAILE', dex: 741, kind: 'form', form: 'BAILE' }),
+    variant({ key: '741.fPOMPOM', dex: 741, kind: 'form', form: 'POMPOM' }),
+    variant({ key: '741.fPAU', dex: 741, kind: 'form', form: 'PAU' }),
+    variant({ key: '774.fBLUE', dex: 774, kind: 'form', form: 'BLUE' }),
+    variant({ key: '774.fRED', dex: 774, kind: 'form', form: 'RED' }),
     variant({ key: '412.fBURMY_PLANT', dex: 412, kind: 'form', form: 'BURMY_PLANT' }),
     variant({ key: '412.fBURMY_SANDY', dex: 412, kind: 'form', form: 'BURMY_SANDY' }),
     variant({ key: '412.fBURMY_TRASH', dex: 412, kind: 'form', form: 'BURMY_TRASH' }),
@@ -268,6 +275,18 @@ describe('resolveLiveKey (strict)', () => {
     expect(resolveLiveKey('https://cdn/pokemon_icon_386_13.png', 'Deoxys (Defense)', index)).toBe('386.fDEFENSE');
     expect(resolveLiveKey('https://cdn/Mega%20Charizard%20X.png', 'Mega Charizard X', index)).toBe('6.fMEGA_X');
     expect(resolveLiveKey('https://cdn/item.png', 'Poké Ball', index)).toBeNull();
+  });
+
+  it('reads Leek Duck form names in parentheses: separators dropped, an unknown named form never becomes another one', () => {
+    const capture = (dex: string) => `https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_${dex}_000_uk_n_00000000_f_n.png`;
+    expect(resolveLiveKey(capture('0741'), 'Oricorio (Pom-Pom Style)', index)).toBe('741.fPOMPOM');
+    expect(resolveLiveKey(capture('0741'), "Oricorio (Pa'u Style)", index)).toBe('741.fPAU');
+    expect(resolveLiveKey(capture('0741'), 'Oricorio (Pa’u Style)', index)).toBe('741.fPAU');
+    expect(resolveLiveKey(capture('0741'), 'Oricorio (Baile Style)', index)).toBe('741.fBAILE');
+    expect(resolveLiveKey(capture('0774'), 'Minior (Blue Core)', index)).toBe('774.fBLUE');
+    // Wild Minior hides its core: it is none of the collected cores, so no hunt for a core matches it.
+    expect(resolveLiveKey(capture('0774'), 'Minior (Meteor Form)', index)).toBe('774.fMETEOR');
+    expect(resolveLiveKey('https://cdn/pokemon_icon_386_11.png', 'Deoxys (Normal)', index)).toBe('386');
   });
 });
 

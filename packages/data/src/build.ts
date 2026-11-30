@@ -329,8 +329,8 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     speciesNames?: Record<string, { en?: string; fr?: string }>;
     /** Renamed or folded variant keys -> replacement key (keeps saved collections intact). */
     aliases?: Record<string, string>;
-    /** Battle-only form key -> the form it is caught in. */
-    battleForms?: Record<string, string>;
+    /** Battle-only form key -> the form it is caught in, or null when that cannot be known (Minior's Meteor Form hides any core). */
+    battleForms?: Record<string, string | null>;
     labels: Record<string, LocalizedText>;
     status: Record<string, 'released' | 'datamined'>;
     megas?: string[];
@@ -442,7 +442,7 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
   for (const [key, caughtAs] of battleForms) {
     const before = variants.length;
     for (let i = variants.length - 1; i >= 0; i--) if (variants[i]!.key.replace(/\.g2$/, '') === key) variants.splice(i, 1);
-    if (variants.length < before && variants.some((v) => v.key === caughtAs)) aliases[key] = caughtAs;
+    if (caughtAs && variants.length < before && variants.some((v) => v.key === caughtAs)) aliases[key] = caughtAs;
   }
 
   // Game-master costume forms that have no picture yet

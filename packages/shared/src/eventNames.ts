@@ -103,6 +103,7 @@ const MULTI_FORM_FR: [RegExp, string][] = [
   [/\bShadow Rider\b/gi, 'Cavalier d’Effroi'],
   [/\bDusk Mane\b/gi, 'Crinière du Couchant'],
   [/\bDawn Wings\b/gi, 'Ailes de l’Aurore'],
+  [/\bMeteor Form\b/gi, 'Forme Météore'],
   [/\bCrowned Sword\b/gi, 'Épée Suprême'],
   [/\bCrowned Shield\b/gi, 'Bouclier Suprême'],
   [/\bHero of Many Battles\b/gi, 'Héros Aguerri'],
@@ -911,6 +912,7 @@ export function bonusFr(raw: string, species?: SpeciesNames, lang = 'fr'): strin
     [/^(\d+)[x×]\s*XP (?:for|from) hatching Pok[eé]mon$/i, (m) => `${m[1]}× PX d’éclosion`],
     [/^(\d+)[x×]\s*Catch Stardust$/i, (m) => `${m[1]}× Poussières Étoile de capture`],
     [/^(\d+)[x×]\s*Stardust for catching Pok[eé]mon$/i, (m) => `${m[1]}× Poussières Étoile de capture`],
+    [/^Increased Stardust for catching (.+)$/i, (m) => `Plus de Poussières Étoile en attrapant ${mons(m[1]!)}`],
     [/^(\d+)[x×]\s*Hatch Stardust$/i, (m) => `${m[1]}× Poussières Étoile d’éclosion`],
     [/^(\d+)[x×]\s*Stardust (?:for|from) hatching Pok[eé]mon$/i, (m) => `${m[1]}× Poussières Étoile d’éclosion`],
     [/^(\d+)[x×]\s*Transfer Candy$/i, (m) => `${m[1]}× Bonbons de transfert`],
@@ -1085,6 +1087,7 @@ export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', mo
     .replace(/\bCelebrate\s+(.+?)\s+with\b/gi, 'Fête $1 avec')
     .replace(/\bEnjoy increased chances? to encounter\b/gi, 'Profite de chances accrues de rencontrer')
     .replace(/\bIncreased chances? to encounter\b/gi, 'Chances accrues de rencontrer')
+    .replace(/\b(?:each|every) day\b/gi, 'chaque jour')
     .replace(/\bIf you['’]re lucky,?\s*you (?:may|might) encounter a Shiny one!?\b/gi, 'Avec un peu de chance, tu pourras en rencontrer un shiny !')
     .replace(/\bIf you['’]re lucky,?\s*you (?:may|might) encounter one!?\b/gi, 'Avec un peu de chance, tu pourras le rencontrer !')
     .replace(/\bSome Trainers might even encounter the following!?\b/gi, 'Les plus chanceux pourront même rencontrer :')

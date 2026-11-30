@@ -18,7 +18,7 @@ const species = new Map(
     [714, 'Noibat', 'Sonistrelle'], [488, 'Cresselia', 'Cresselia'], [491, 'Darkrai', 'Darkrai'], [641, 'Tornadus', 'Boréas'], [642, 'Thundurus', 'Fulguris'],
     [645, 'Landorus', 'Démétéros'], [354, 'Banette', 'Branette'], [483, 'Dialga', 'Dialga'], [27, 'Sandshrew', 'Sabelette'], [36, 'Clefable', 'Mélodelfe'], [311, 'Plusle', 'Posipi'], [312, 'Minun', 'Négapi'], [818, 'Inteleon', 'Lézargus'],
     [94, 'Gengar', 'Ectoplasma'], [39, 'Jigglypuff', 'Rondoudou'], [25, 'Pikachu', 'Pikachu'],
-    [105, 'Marowak', 'Ossatueur'], [376, 'Metagross', 'Métalosse'], [122, 'Mr. Mime', 'M. Mime'],
+    [105, 'Marowak', 'Ossatueur'], [376, 'Metagross', 'Métalosse'], [122, 'Mr. Mime', 'M. Mime'], [774, 'Minior', 'Météno'],
   ].map(([dex, en, fr]) => [dex as number, { name: { en: en as string, fr: fr as string } }]),
 );
 
@@ -53,6 +53,8 @@ describe('event names in French', () => {
     expect(bonusFr('Max Particle collection limit increased to 1,600', species, 'fr')).toBe('Limite de Particules Max portée à 1 600');
     expect(bonusFr('Up to three Special Trades for the day', species, 'fr')).toBe('Jusqu’à 3 échanges spéciaux par jour');
     expect(bonusFr('Increased chance to encounter Kecleon at PokéStops', species, 'fr')).toBe('Chances accrues de rencontrer Kecleon aux PokéStops');
+    expect(bonusFr('Increased Stardust for catching Minior', species, 'fr')).toBe('Plus de Poussières Étoile en attrapant Météno');
+    expect(bonusFr('Increased chance to encounter Minior from 5:00 p.m. to 9:00 p.m. local time each day', species, 'fr')).toBe('Chances accrues de rencontrer Météno de 17h00 à 21h00 heure locale chaque jour');
     expect(bonusFr('GO Pass Deluxe: Receive up to two free Raid Passes per day from spinning Gym Photo Discs', species, 'fr')).toBe('GO Pass Deluxe : Jusqu’à 2 passes de Raid gratuits/jour aux Arènes');
     expect(bonusFr('2× Catch Candy', species, 'fr')).toBe('2× Bonbons de capture');
     expect(bonusFr('1 Max Mushroom', species, 'fr')).toBe('1 Champi Max');

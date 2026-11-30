@@ -233,14 +233,18 @@ function resolveFromDexAndName(dex: number, plainName: string, known?: LiveKnown
   // Parenthetical forms: "Deoxys (Defense)", "Tornadus (Incarnate Forme)", "Shellos (East Sea)"
   const paren = /\(([^)]+)\)/.exec(plainName)?.[1]?.trim();
   if (paren) {
-    const cleaned = paren.replace(/\bFormes?\b|\bForms?\b/gi, '').trim();
+    const cleaned = paren.replace(/\bFormes?\b|\bForms?\b|\bStyle\b/gi, '').trim();
     const fullWord = cleaned.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
     const firstTok = cleaned.split(/\s+/)[0]?.toUpperCase() ?? '';
-    for (const cand of [fullWord, firstTok]) {
-      if (!cand || cand === 'NORMAL') continue;
+    // "Pom-Pom" and "Pa'u" are POMPOM and PAU in the game's tokens.
+    const squashed = cleaned.toUpperCase().replace(/[^A-Z0-9]+/g, '');
+    for (const cand of [fullWord, firstTok, squashed]) {
+      if (!cand || cand === 'NORMAL' || !/^[A-Z0-9_]+$/.test(cand)) continue;
       const k = canonicalAlias(`${dex}.f${cand}`, known);
       if (!known || known.has(k)) return k;
     }
+    // A named form we do not know (Minior's Meteor Form, a brand-new one) is not the plain species, nor its first form.
+    if (fullWord && fullWord !== 'NORMAL' && !/^(MALE|FEMALE)$/.test(fullWord)) return `${dex}.f${fullWord}`;
   }
 
   // Guard against costumed/clone encounters whose URL had no costume token.
