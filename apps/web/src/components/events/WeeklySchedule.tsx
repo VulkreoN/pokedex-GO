@@ -106,8 +106,10 @@ export function WeeklySchedule({
     // Merge ScrapedDuck live events + richEvents so mocked/server-only rich events also show up cleanly!
     const mergedMap = new Map<string, GameEvent>();
     for (const e of liveEvents.data ?? []) mergedMap.set(e.eventID, e);
+    // A page the server read under a renamed address the feed already has (old and new ids of one event): once only.
+    const links = new Set([...mergedMap.values()].map((e) => e.link).filter(Boolean));
     for (const r of richEvents) {
-      if (!mergedMap.has(r.eventID)) {
+      if (!mergedMap.has(r.eventID) && !(r.link && links.has(r.link))) {
         mergedMap.set(r.eventID, {
           eventID: r.eventID,
           name: r.name,

@@ -580,7 +580,9 @@ export function withRichEvents(events: GameEvent[], rich: { eventID: string; nam
   if (!rich.length) return events;
   const byId = new Map(rich.map((r) => [r.eventID, r]));
   return events.map((e) => {
-    const r = byId.get(e.eventID);
+    // Not an event the feed only keeps in our archive: a page renamed meanwhile would make it a second copy of the
+    // feed's new one (the generic "Raid Day" left alone is folded into it).
+    const r = e.archived ? undefined : byId.get(e.eventID);
     if (!r) return e;
     const raids = (e.eventType === 'raid-day' || e.eventType === 'raid-hour') && r.raidGroups?.length
       ? r.raidGroups.map((g) => ({ label: g.label, mons: g.mons.map((m) => ({ name: m.name, image: m.image, canBeShiny: !!m.canBeShiny })), ...(g.hours ? { hours: g.hours } : {}) }))

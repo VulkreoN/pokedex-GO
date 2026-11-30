@@ -80,6 +80,13 @@ describe('a Raid Day whose page was renamed (Clone Special Raid Day)', () => {
     expect(formatHours({ from: '14:00', to: '17:30' }, 'en')).toBe('2 p.m.–5:30 p.m.');
   });
 
+  it('does not double while the feed has the new page and the server still the old one', () => {
+    const renamed: GameEvent = { ...feed, eventID: 'clone-special-raid-day-2026', name: 'Clone Special Raid Day' };
+    const merged = withRichEvents([{ ...feed, archived: true }, renamed], rich);
+    expect(dedupeEventPlaceholders(merged).map((x) => x.eventID)).toEqual(['clone-special-raid-day-2026']);
+    expect(raidSchedule(merged, Date.parse('2026-11-30T12:00:00')).next).toEqual([]);
+  });
+
   it('does not double once the feed has the new page and the archive the old one', () => {
     const renamed: GameEvent = { ...feed, eventID: 'clone-special-raid-day-2026', name: 'Clone Special Raid Day' };
     expect(dedupeEventPlaceholders([{ ...feed, archived: true }, renamed]).map((x) => x.eventID)).toEqual(['clone-special-raid-day-2026']);
