@@ -242,7 +242,8 @@ export function Sheet({ open, onClose, title, footer, children }: { open: boolea
     <dialog
       ref={ref}
       aria-labelledby={title ? titleId : undefined}
-      onClose={onClose}
+      // React passes a nested sheet's close up to this one: only its own closing closes it.
+      onClose={(e) => e.target === ref.current && onClose()}
       onClick={(e) => e.target === ref.current && onClose()}
       className="m-0 mt-auto w-full max-w-3xl justify-self-center overscroll-contain rounded-t-3xl bg-card p-0 text-ink backdrop:bg-[var(--backdrop)] open:animate-[sheet_.22s_ease-out] sm:m-auto sm:w-[calc(100%-2rem)] sm:max-w-2xl sm:rounded-3xl md:max-w-3xl"
     >
