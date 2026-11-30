@@ -162,13 +162,26 @@ export function EasterEggs() {
       if (startY !== null && e.changedTouches[0]!.clientY - startY > 90) pulled();
       startY = null;
     };
+    // Wheel or trackpad: what is scrolled upward while the page rests at its top adds up, every 400 px is a pull (a
+    // trackpad swipe or a few wheel notches). Scrolling back up to the top does not count: the page must rest there.
+    let upward = 0;
+    const PULL_PX = 400;
     const onWheel = (e: WheelEvent) => {
       const now = Date.now();
-      // One gesture is a stream of wheel events: only its first one, upward, on a page at rest at its top, counts.
-      const newGesture = now - lastWheel > 400;
+      if (now - lastWheel > 1500) upward = 0;
       lastWheel = now;
-      if (!newGesture || e.deltaY >= 0 || window.scrollY > 0 || !resting()) return;
-      pulled();
+      if (window.scrollY > 0 || !resting()) {
+        upward = 0;
+        return;
+      }
+      // Firefox counts in lines (or pages), the others in pixels.
+      const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+      if (px >= 0) return;
+      upward += -px;
+      while (upward >= PULL_PX) {
+        upward -= PULL_PX;
+        pulled();
+      }
     };
     window.addEventListener('touchstart', onStart, { passive: true });
     window.addEventListener('touchend', onEnd, { passive: true });
