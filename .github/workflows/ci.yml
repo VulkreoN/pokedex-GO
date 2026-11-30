@@ -173,7 +173,7 @@ jobs:
         if: vars.DOMAIN != '' && steps.tag.outputs.released == 'true'
         run: |
           for i in $(seq 1 120); do
-            if curl -fsS --max-time 5 "https://${{ vars.DOMAIN }}/api/health" | grep -q "\"version\":\"${GITHUB_SHA}\""; then
+            if curl -fsS --max-time 5 "https://${{ vars.DOMAIN }}/api/health" | grep -q "\"commit\":\"${GITHUB_SHA}\""; then
               echo "live: ${GITHUB_SHA}"; exit 0
             fi
             sleep 10
