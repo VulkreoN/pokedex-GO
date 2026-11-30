@@ -102,6 +102,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 html, body, #root { height: 100%; }
+/* The page itself scrolls on html: no browser pull-to-refresh (Chrome on Android reloads the app otherwise). */
+html { overscroll-behavior-y: none; }
 /* A sheet open: the page under it stays put. Locked on body only: hiding html's overflow sends the page back to the top. */
 html:has(dialog[open]) body {
   overflow: hidden;

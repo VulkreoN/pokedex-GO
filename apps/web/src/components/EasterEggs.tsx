@@ -132,16 +132,24 @@ export function EasterEggs() {
 
   // The page pulled down from its top again and again (finger or wheel): five times in 15 s, the Poké Ball opens.
   useEffect(() => {
-    let pulls: number[] = [];
     let startY: number | null = null;
     let lastWheel = 0;
+    // Kept for the session: a browser that reloads on the pull anyway (older Android) does not lose the count.
+    const readPulls = (): number[] => {
+      try {
+        return JSON.parse(sessionStorage.getItem('egg-pulls') ?? '[]') as number[];
+      } catch {
+        return [];
+      }
+    };
     const pulled = () => {
       const now = Date.now();
-      pulls = [...pulls.filter((x) => now - x < 15_000), now];
-      if (pulls.length >= 5) {
-        pulls = [];
-        void find('pokeball');
-      }
+      const pulls = [...readPulls().filter((x) => now - x < 15_000), now];
+      const done = pulls.length >= 5;
+      try {
+        sessionStorage.setItem('egg-pulls', JSON.stringify(done ? [] : pulls));
+      } catch {}
+      if (done) void find('pokeball');
     };
     const onStart = (e: TouchEvent) => { startY = window.scrollY <= 0 ? e.touches[0]!.clientY : null; };
     const onEnd = (e: TouchEvent) => {
