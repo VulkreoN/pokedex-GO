@@ -221,6 +221,28 @@ function labelFromPreamble(preambleHtml: string, activeDay: string | null): { la
  * blocks (e.g. December Community Day Saturday / Rare / Sunday / Rare, or hourly spawns).
  * Falls back to a single group using `fallbackLabel` when there is only one list or plain `<li class="pkmn-list-item">`.
  */
+/**
+ * Lists under their own plain titles ("<h3>Appearing in 3-Star Raids</h3>"), one group per title ("3-Star Raids");
+ * empty when the lists have no such titles.
+ */
+export function readTitledGroups(content: string): EventMonGroup[] {
+  const out: EventMonGroup[] = [];
+  let cursor = 0;
+  for (const um of content.matchAll(/<ul[^>]*class="[^"]*pkmn-list-flex[^"]*"[^>]*>[\s\S]*?<\/ul>/gi)) {
+    const preamble = content.slice(cursor, um.index ?? 0);
+    cursor = (um.index ?? 0) + um[0].length;
+    const titles = [...preamble.matchAll(/<h3(?![^>]*\bid=)[^>]*>([\s\S]*?)<\/h3>/gi)];
+    const label = titles.length ? stripTags(titles[titles.length - 1]![1]!).replace(/^Appearing in\s+/i, '') : null;
+    if (!label) return [];
+    const mons = readMons(um[0]);
+    if (!mons.length) continue;
+    const prev = out.find((g) => g.label === label);
+    if (prev) for (const m of mons) { if (!prev.mons.some((x) => x.image === m.image)) prev.mons.push(m); }
+    else out.push({ label, mons });
+  }
+  return out;
+}
+
 function readMonSubGroups(content: string, fallbackLabel: string): EventMonGroup[] {
   const ulMatches = [...content.matchAll(/<ul[^>]*class="[^"]*pkmn-list-flex[^"]*"[^>]*>[\s\S]*?<\/ul>/gi)];
   if (ulMatches.length < 2) {
@@ -344,6 +366,8 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
   let graphicUrl: string | null = null;
 
   let parentH2 = '';
+  // The last real section ("Raids", "Spawns"...): Leek Duck sometimes puts plain h2 titles under it ("Clone Pokémon").
+  let section = '';
   for (const part of parts.slice(1)) {
     const hm = /^<h([23])[^>]*id="([^"]*)"[^>]*>([\s\S]*?)<\/h\1>/.exec(part);
     if (!hm) continue;
@@ -351,7 +375,11 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
     const id = hm[2]!.toLowerCase();
     const title = stripTags(hm[3]!);
     const content = part.slice(hm[0].length);
-    if (level === 2) parentH2 = id;
+    if (level === 2) {
+      const isSection = /class="[^"]*event-section-header/.test(hm[0].slice(0, hm[0].indexOf('>') + 1));
+      if (isSection) section = id;
+      parentH2 = !isSection && ['raids', 'spawns', 'eggs', 'moves'].includes(section) ? section : id;
+    }
 
     // 1. Graphic
     if (id === 'graphic') {
@@ -456,8 +484,12 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
 
     // 9. Raids (preserving 1★, 3★, 5★, Mega, Shadow sub-groups!)
     if (parentH2 === 'raids' || id === 'raids') {
-      const mons = readMons(content);
-      if (mons.length) raidGroups.push({ label: title, mons });
+      const tiers = readTitledGroups(content);
+      if (tiers.length) raidGroups.push(...tiers);
+      else {
+        const mons = readMons(content);
+        if (mons.length) raidGroups.push({ label: title, mons });
+      }
       continue;
     }
 
@@ -496,12 +528,14 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
     }
 
     // 14. Community Day featured moves
-    if (parentH2 === 'moves' && level === 3) {
+    // (or a plain title under Moves named after the move: "Psystrike", "Armored Mewtwo caught from raids will know…")
+    if (parentH2 === 'moves' && id !== 'moves' && (level === 3 || level === 2)) {
       const mons = readMons(content);
       const p = readParagraphs(content)[0] ?? '';
       const moveMatch = /(?:Charged|Fast) Attack\s+([A-Za-z0-9'’+\- ]+?)(?:\.|,| while| during|$)/.exec(p);
+      const pokemon = level === 3 ? title : /^(.+?)\s+(?:caught|evolved|obtained|that|will)\b/i.exec(p)?.[1]?.trim() ?? title;
       if (mons.length || moveMatch) {
-        moves.push({ pokemon: title, move: moveMatch?.[1]?.trim() ?? p.slice(0, 60), mons });
+        moves.push({ pokemon, move: moveMatch?.[1]?.trim() ?? p.slice(0, 60), mons });
       }
     }
   }
@@ -598,15 +632,38 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
   };
 }
 
+/**
+ * Leek Duck renames an event page and leaves a "Redirecting…" stub at the old address (an HTML redirect, not an HTTP
+ * one), which the feed keeps for a while: where the stub points, on Leek Duck's events only.
+ */
+export function leekDuckRedirect(html: string, from: string): string | null {
+  if (html.length > 4000 || !/<title>\s*Redirecting|http-equiv="refresh"/i.test(html)) return null;
+  const to = /<link rel="canonical" href="([^"]+)"/i.exec(html)?.[1] ?? /http-equiv="refresh" content="\d+;\s*url=([^"]+)"/i.exec(html)?.[1];
+  if (!to || to === from || !/^https:\/\/leekduck\.com\/events\/[\w-]+\/?$/.test(to)) return null;
+  return to;
+}
+
+/** The event's own title on its page ("Clone Special Raid Day"). */
+export function leekDuckTitle(html: string): string | null {
+  const raw = /<h1 class="page-title">([^<]+)/i.exec(html)?.[1];
+  const title = raw?.replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&#0?39;|&rsquo;/g, '’').replace(/\s+/g, ' ').trim();
+  return title || null;
+}
+
 async function fetchOneEvent(base: LiveEvent): Promise<RichGameEvent> {
-  type Rest = Omit<RichGameEvent, 'eventID' | 'name' | 'eventType' | 'heading' | 'template' | 'link' | 'image' | 'start' | 'end'> & { pageStart?: string | null; pageEnd?: string | null };
-  const assemble = ({ pageStart, pageEnd, ...rest }: Rest): RichGameEvent => ({
+  type Rest = Omit<RichGameEvent, 'eventID' | 'name' | 'eventType' | 'heading' | 'template' | 'link' | 'image' | 'start' | 'end'> & {
+    pageStart?: string | null;
+    pageEnd?: string | null;
+    /** The page moved: its new address and its own title (the feed still has the old ones). */
+    moved?: { link: string; name: string | null };
+  };
+  const assemble = ({ pageStart, pageEnd, moved, ...rest }: Rest): RichGameEvent => ({
     eventID: base.eventID,
-    name: base.name,
+    name: moved?.name ?? base.name,
     eventType: base.eventType,
     heading: base.heading,
     template: templateOf(base),
-    link: base.link,
+    link: moved?.link ?? base.link,
     image: base.image,
     // The page's own schedule when the feed lost the dates.
     start: base.start ?? pageStart ?? null,
@@ -618,11 +675,21 @@ async function fetchOneEvent(base: LiveEvent): Promise<RichGameEvent> {
   let pending = pageInFlight.get(base.link);
   if (!pending) {
     pending = (async () => {
-      const res = await fetch(base.link, { headers: UA, signal: AbortSignal.timeout(15_000) });
-      if (!res.ok) throw new Error(`event detail ${base.eventID}: HTTP ${res.status}`);
-      const parsed = parseEventHtml(await res.text(), base);
+      const get = async (url: string) => {
+        const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15_000) });
+        if (!res.ok) throw new Error(`event detail ${base.eventID}: HTTP ${res.status}`);
+        return res.text();
+      };
+      let html = await get(base.link);
+      const to = leekDuckRedirect(html, base.link);
+      let moved: Rest['moved'];
+      if (to) {
+        html = await get(to);
+        moved = { link: to, name: leekDuckTitle(html) };
+      }
+      const parsed = parseEventHtml(html, base);
       const { eventID: _a, name: _b, eventType: _c, heading: _d, template: _e, link: _f, image: _g, start, end, ...others } = parsed;
-      const rest: Rest = { ...others, pageStart: start, pageEnd: end };
+      const rest: Rest = { ...others, pageStart: start, pageEnd: end, ...(moved ? { moved } : {}) };
       pageCache.delete(base.link);
       pageCache.set(base.link, { at: Date.now(), event: rest });
       while (pageCache.size > MAX_PAGE_CACHE) pageCache.delete(pageCache.keys().next().value!);

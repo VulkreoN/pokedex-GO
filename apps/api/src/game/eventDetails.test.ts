@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eventLabelFr } from '@mydexpogo/shared';
-import { parseEventHtml, readResearchLines, readSchedule, templateOf } from './eventDetails.js';
+import { leekDuckRedirect, leekDuckTitle, parseEventHtml, readResearchLines, readSchedule, templateOf } from './eventDetails.js';
 
 const baseEvent = (overrides: Partial<Parameters<typeof parseEventHtml>[1]> = {}) => ({
   eventID: 'test-event',
@@ -193,5 +193,43 @@ describe('eventDetails parser', () => {
       'Dimanche 13 décembre · 14h00 – 17h00',
       '10 dernières minutes de chaque heure',
     ]);
+  });
+});
+
+describe('a renamed Leek Duck page', () => {
+  const stub = `<!DOCTYPE html><html lang="en-US"><meta charset="utf-8"><title>Redirecting&hellip;</title><link rel="canonical" href="https://leekduck.com/events/clone-special-raid-day-2026/">
+<script>location="https://leekduck.com/events/clone-special-raid-day-2026/"</script>
+<meta http-equiv="refresh" content="0; url=https://leekduck.com/events/clone-special-raid-day-2026/"><meta name="robots" content="noindex"><h1>Redirecting&hellip;</h1></html>`;
+
+  it('follows the redirect stub left at the old address', () => {
+    expect(leekDuckRedirect(stub, 'https://leekduck.com/events/raid-day-december-2026/')).toBe('https://leekduck.com/events/clone-special-raid-day-2026/');
+  });
+
+  it('leaves real pages and other sites alone', () => {
+    expect(leekDuckRedirect('<html><title>Raid Day - Leek Duck</title>' + 'x'.repeat(5000), 'https://leekduck.com/events/a/')).toBeNull();
+    expect(leekDuckRedirect(stub.replaceAll('https://leekduck.com/events/clone-special-raid-day-2026/', 'https://evil.example/'), 'https://leekduck.com/events/a/')).toBeNull();
+    expect(leekDuckRedirect(stub, 'https://leekduck.com/events/clone-special-raid-day-2026/')).toBeNull();
+  });
+
+  it('reads the event title of the new page', () => {
+    expect(leekDuckTitle('<h1 class="page-title">Clone Special Raid&nbsp;Day\n  </h1>')).toBe('Clone Special Raid Day');
+    expect(leekDuckTitle('<h1>Nope</h1>')).toBeNull();
+  });
+});
+
+describe('plain titles under a section (Clone Special Raid Day)', () => {
+  const html = `<div class="page-content"><h2 id="raids" class="event-section-header raids">Raids</h2><h2 id="clone-pokémon">Clone Pokémon</h2><p>Clone Pokémon appear in raids.</p><h3>Appearing in 1-Star Raids</h3><ul class="pkmn-list-flex"><li class="pkmn-list-item"><div class="pkmn-list-img electric"><img src="https://cdn.leekduck.com/assets/img/pokemon_icons/pokemon_icon_pm0025_00_pgo_copy2019.png" /></div><div class="pkmn-name">Pikachu</div></li></ul><h3>Appearing in 3-Star Raids</h3><ul class="pkmn-list-flex"><li class="pkmn-list-item"><div class="pkmn-list-img grass"><img src="https://cdn.leekduck.com/assets/img/pokemon_icons/pokemon_icon_pm0003_00_pgo_copy2019.png" /></div><div class="pkmn-name">Venusaur</div></li></ul><hr /><h2 id="armored-mewtwo">Armored Mewtwo</h2><h3>Appearing in 5-Star Raids</h3><ul class="pkmn-list-flex"><li class="pkmn-list-item"><div class="pkmn-list-img psychic"><img src="https://cdn.leekduck.com/assets/img/pokemon_icons/pokemon_icon_pm0150_00_pgo_a.png" /></div><div class="pkmn-name">Armored Mewtwo</div></li></ul><h2 id="moves" class="event-section-header moves">Moves</h2><h2 id="psystrike">Psystrike</h2><p>Armored Mewtwo caught from five-star raids will know the Charged Attack <strong>Psystrike</strong>.</p><h2 id="shiny" class="event-section-header shiny">Shiny</h2></div>`;
+  const e = parseEventHtml(html, { eventID: 'x', name: 'Raid Day', eventType: 'raid-day', heading: 'Raid Day', link: '', image: '', start: null, end: null });
+
+  it('keeps the raid tiers of titles without an id', () => {
+    expect(e.raidGroups.map((g) => [g.label, g.mons.map((m) => m.name)])).toEqual([
+      ['1-Star Raids', ['Pikachu']],
+      ['3-Star Raids', ['Venusaur']],
+      ['5-Star Raids', ['Armored Mewtwo']],
+    ]);
+  });
+
+  it('reads a move titled by its name', () => {
+    expect(e.moves).toEqual([{ pokemon: 'Armored Mewtwo', move: 'Psystrike', mons: [] }]);
   });
 });
