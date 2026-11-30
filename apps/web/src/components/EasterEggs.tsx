@@ -35,8 +35,6 @@ const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
   kecleon: 'kecleon',
 };
 
-/** What the Poké Ball lets out: a Kanto Pokémon at random. */
-const randomDex = () => 1 + Math.floor(Math.random() * 151);
 const THEME_OF = Object.fromEntries(Object.entries(SECRET_THEMES).map(([theme, egg]) => [egg, theme])) as Partial<Record<SecretEggId, SecretTeam>>;
 
 export const SECRET_MEDALS_KEY = ['me', 'medals'] as const;
@@ -96,10 +94,10 @@ export function EasterEggs() {
   const membership = useMembership(!!me.data);
   const dataset = useDataset();
   const find = useEasterEgg();
-  const [effect, setEffect] = useState<{ e: Effect; id: number; dex: number } | null>(null);
+  const [effect, setEffect] = useState<{ e: Effect; id: number; pick: number } | null>(null);
 
   useEffect(() => {
-    const l = (e: Effect) => setEffect({ e, id: Date.now(), dex: randomDex() });
+    const l = (e: Effect) => setEffect({ e, id: Date.now(), pick: Math.random() });
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
@@ -134,6 +132,14 @@ export function EasterEggs() {
   useEffect(() => {
     let startY: number | null = null;
     let lastWheel = 0;
+    // A pull is from a page already resting at its top: scrolling back up to it (and the swing past it) is no pull.
+    let topSince: number | null = window.scrollY <= 0 ? Date.now() : null;
+    const REST_MS = 800;
+    const resting = () => topSince !== null && Date.now() - topSince >= REST_MS;
+    const onScroll = () => {
+      if (window.scrollY > 0) topSince = null;
+      else if (topSince === null) topSince = Date.now();
+    };
     // Kept for the session: a browser that reloads on the pull anyway (older Android) does not lose the count.
     const readPulls = (): number[] => {
       try {
@@ -151,20 +157,25 @@ export function EasterEggs() {
       } catch {}
       if (done) void find('pokeball');
     };
-    const onStart = (e: TouchEvent) => { startY = window.scrollY <= 0 ? e.touches[0]!.clientY : null; };
+    const onStart = (e: TouchEvent) => { startY = window.scrollY <= 0 && resting() ? e.touches[0]!.clientY : null; };
     const onEnd = (e: TouchEvent) => {
       if (startY !== null && e.changedTouches[0]!.clientY - startY > 90) pulled();
       startY = null;
     };
     const onWheel = (e: WheelEvent) => {
-      if (window.scrollY > 0 || e.deltaY > -40 || Date.now() - lastWheel < 700) return;
-      lastWheel = Date.now();
+      const now = Date.now();
+      // One gesture is a stream of wheel events: only its first one, upward, on a page at rest at its top, counts.
+      const newGesture = now - lastWheel > 400;
+      lastWheel = now;
+      if (!newGesture || e.deltaY >= 0 || window.scrollY > 0 || !resting()) return;
       pulled();
     };
     window.addEventListener('touchstart', onStart, { passive: true });
     window.addEventListener('touchend', onEnd, { passive: true });
     window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchend', onEnd);
       window.removeEventListener('wheel', onWheel);
@@ -186,6 +197,15 @@ export function EasterEggs() {
   }, [find]);
 
   if (!effect) return null;
+  // What the Poké Ball lets out: any Pokémon, form, costume, regional, Mega… with a picture.
+  const pokeballMon = (pick: number) => {
+    const idx = dataset.data;
+    const all = idx?.ds.variants.filter((v) => v.img) ?? [];
+    const v = all[Math.floor(pick * all.length)];
+    // One time in twenty, shiny (when it has a shiny picture).
+    const shiny = (pick * 997) % 1 < 0.05 && v?.hasShiny;
+    return idx && v ? imageUrl(idx, v, !!shiny) : null;
+  };
   const sprite = (dex: number) => {
     const idx = dataset.data;
     const v = idx?.ds.variants.find((x) => x.dex === dex && x.kind === 'base') ?? idx?.ds.variants.find((x) => x.dex === dex);
@@ -218,7 +238,7 @@ export function EasterEggs() {
             </svg>
           </span>
           <span className="egg-flash absolute top-1/2 h-40 w-40 -translate-y-1/2 rounded-full bg-white" />
-          {sprite(effect.dex) && <img src={sprite(effect.dex)!} alt="" className="egg-out absolute h-36 w-36" />}
+          {pokeballMon(effect.pick) && <img src={pokeballMon(effect.pick)!} alt="" className="egg-out absolute h-36 w-36 object-contain" />}
         </div>
       )}
       {(effect.e === 'mew' || effect.e === 'magikarp') && (

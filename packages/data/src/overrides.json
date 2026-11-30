@@ -489,10 +489,6 @@
       "en": "Violet Core",
       "fr": "Noyau Violet"
     },
-    "MEGA_Z": {
-      "en": "Mega Z",
-      "fr": "Méga Z"
-    },
     "978.fMEGA_CURLY": {
       "en": "Mega (Curly Form)",
       "fr": "Méga (Forme Courbée)"
@@ -660,6 +656,15 @@
     "1025": {
       "fr": "Pêchaminus"
     }
+  },
+  "speciesTypes": {
+    "902": [
+      "water",
+      "ghost"
+    ]
+  },
+  "speciesTypesNotes": {
+    "902": "2026-11-30: Basculegion is only listed by its forms in the game master (no stats, not in the game yet): its types by hand until the game gives them."
   },
   "aliases": {
     "978.fMEGA": "978.fMEGA_CURLY"

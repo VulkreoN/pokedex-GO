@@ -189,6 +189,7 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
   const shadowSpecies = new Set<number>();
   /** Species the game lets trade (so they can be Lucky): Mew, Deoxys, Eternatus… never carry the flag. */
   const tradableSpecies = new Set<number>();
+  const firstForm = new Map<number, { ps: NonNullable<(typeof gm)[number]['data']['pokemonSettings']>; types: PokemonType[] }>();
   for (const t of gm) {
     const m = /^V(\d{4})_POKEMON_(.+)$/.exec(t.templateId);
     const ps = t.data.pokemonSettings;
@@ -210,6 +211,29 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     if (!ps.form) {
       abilities.set(`${dex}`, can);
       if (ps.allowNoevolveEvolution?.length) noevolveAllowed.set(dex, new Set(ps.allowNoevolveEvolution));
+      addSpecies(dex, ps, types);
+    } else {
+      // A species the game master only gives as forms (Basculegion: male and female forms, no plain entry).
+      if (!firstForm.has(dex)) firstForm.set(dex, { ps, types });
+      const token = ps.form.startsWith(`${ps.pokemonId}_`) ? ps.form.slice(ps.pokemonId.length + 1) : ps.form;
+      abilities.set(`${dex}:${token}`, can);
+      if (types.length) {
+        formTypes.set(`${dex}:${token}`, types);
+        formTypes.set(`${dex}:${ps.form}`, types);
+      }
+    }
+  }
+  for (const [dex, { ps, types }] of firstForm) if (!speciesByDex.has(dex)) addSpecies(dex, ps, types);
+  // A species the game master only lists by its forms, without any stats yet (Basculegion, not in the game): still in
+  // the Pokédex, not out, its types unknown until the game gives them.
+  for (const t of gm) {
+    const fm = /^FORMS_V(\d{4})_POKEMON_(.+)$/.exec(t.templateId);
+    const pokemon = t.data.formSettings?.pokemon;
+    if (!fm || !pokemon) continue;
+    const dex = Number(fm[1]);
+    if (!speciesByDex.has(dex)) addSpecies(dex, { pokemonId: pokemon } as NonNullable<(typeof gm)[number]['data']['pokemonSettings']>, []);
+  }
+  function addSpecies(dex: number, ps: NonNullable<(typeof gm)[number]['data']['pokemonSettings']>, types: PokemonType[]) {
       const nameKey = `pokemon_name_${String(dex).padStart(4, '0')}`;
       const en = texts.en.get(nameKey) ?? humanizeToken(ps.pokemonId);
       const fr = texts.fr.get(nameKey);
@@ -227,14 +251,6 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
         gmForms: new Map(),
         tempEvos: new Set((ps.tempEvoOverrides ?? []).map((e) => (e.tempEvoId ?? '').replace('TEMP_EVOLUTION_', ''))),
       });
-    } else {
-      const token = ps.form.startsWith(`${ps.pokemonId}_`) ? ps.form.slice(ps.pokemonId.length + 1) : ps.form;
-      abilities.set(`${dex}:${token}`, can);
-      if (types.length) {
-        formTypes.set(`${dex}:${token}`, types);
-        formTypes.set(`${dex}:${ps.form}`, types);
-      }
-    }
   }
   const speciesById = new Map([...speciesByDex.values()].map((s) => [s.id, s]));
   // Species that can Dynamax in Pokémon GO: the game gives each one its look in Max Battles.
@@ -327,6 +343,8 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
   // Read at build time (not a static import) so a long-running job picks up edits without restarting.
   const overrides = JSON.parse(await readFile(new URL('./overrides.json', import.meta.url), 'utf8')) as {
     speciesNames?: Record<string, { en?: string; fr?: string }>;
+    /** Types of a species the game master gives none for yet (only its forms listed), checked by hand. */
+    speciesTypes?: Record<string, PokemonType[]>;
     /** Renamed or folded variant keys -> replacement key (keeps saved collections intact). */
     aliases?: Record<string, string>;
     /** Battle-only form key -> the form it is caught in, or null when that cannot be known (Minior's Meteor Form hides any core). */
@@ -338,6 +356,10 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     genders?: Record<string, Gender[]>;
   };
   const labelOverrides = overrides.labels;
+  for (const [dex, types] of Object.entries(overrides.speciesTypes ?? {})) {
+    const sp = speciesByDex.get(Number(dex));
+    if (sp && !sp.types.length) sp.types = types;
+  }
   // Species the game texts do not name in French (or properly in English) yet.
   for (const [dex, n] of Object.entries(overrides.speciesNames ?? {})) {
     const sp = speciesByDex.get(Number(dex));
