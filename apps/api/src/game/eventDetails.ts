@@ -13,6 +13,9 @@ import type {
   EventMoveEntry,
   EventPaidOffer,
   EventTemplateKind,
+  ResearchLine,
+  ResearchReward,
+  ResearchStep,
   RichGameEvent,
 } from '@mydexpogo/shared';
 import { tracked } from '../lib/health.js';
@@ -247,11 +250,79 @@ function readMonSubGroups(content: string, fallbackLabel: string): EventMonGroup
 }
 
 /** Parses one Leek Duck event page HTML into structured sections for the infographic templates. */
+/** A research reward: first picture and words; an encounter when the picture is a Pokémon (not its Candy). */
+function readResearchReward(html: string): ResearchReward | null {
+  let label = '';
+  const image = resolveAssetUrl(/<img[^>]+class="reward-image"[^>]+src="([^"]+)"/.exec(html)?.[1] ?? /<img[^>]+src="([^"]+)"/.exec(html)?.[1]);
+  const labelHtml = /class="reward-label">([\s\S]*?)<\/(?:span|div)>\s*(?:<\/span>|<\/div>|$)/.exec(html)?.[1] ?? '';
+  label = stripTags(labelHtml).replace(/\s+/g, ' ').trim();
+  if (!label && !image) return null;
+  // Candy and items show only their count ("×50"): say what they are, from the picture's name.
+  if (image && /\/candy\//.test(image) && /^×/.test(label)) return { label: `Candy ${label}`, image };
+  if (image && /\/items\//.test(image) && /^×/.test(label)) {
+    const item = decodeURIComponent(image.split('/').pop()!.replace(/\.\w+$/, '')).replace(/[_-]+/g, ' ').trim();
+    return { label: `${item} ${label}`, image };
+  }
+  const mon = !!image && /\/pokemon_icons/.test(image) && !/\/candy\//.test(html.slice(0, html.indexOf(image)));
+  return { label, ...(image ? { image } : {}), ...(mon ? { mon: true } : {}) };
+}
+
+/**
+ * Leek Duck's step-by-step research lists (Timed, Special, a "Choose a Path" research), wherever they sit on the page:
+ * each step's tasks and rewards, then its page rewards. Titled by the heading above the list.
+ */
+export function readResearchLines(body: string): ResearchLine[] {
+  const lines: ResearchLine[] = [];
+  const re = /<div class="special-research-list">/g;
+  for (const m of body.matchAll(re)) {
+    const before = body.slice(0, m.index);
+    const headings = [...before.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)];
+    const head = headings.at(-1);
+    const title = head ? stripTags(head[1]!).trim() : '';
+    const between = head ? before.slice(head.index! + head[0].length) : '';
+    const paras = [...between.matchAll(/<p(?![^>]*special-research-subtitle)[^>]*>([\s\S]*?)<\/p>/g)].map((p) => stripTags(p[1]!).trim()).filter(Boolean);
+    const rest = body.slice(m.index! + m[0].length);
+    const end = rest.search(/<h2[\s>]/);
+    const list = end < 0 ? rest : rest.slice(0, end);
+    const steps: ResearchStep[] = [];
+    for (const step of list.split('<div class="step-item"').slice(1)) {
+      const name = stripTags(/class="step-name">([\s\S]*?)<\/div>/.exec(step)?.[1] ?? '').trim();
+      const tasks = step
+        .split('<div class="task-reward">')
+        .slice(1)
+        .map((t) => ({ task: stripTags(/class="task-text"[^>]*>([\s\S]*?)<\/span>/.exec(t)?.[1] ?? '').trim(), reward: readResearchReward(t.split('<div class="page-reward-wrapper">')[0]!) }))
+        .filter((t) => t.task);
+      const rewardsHtml = step.split('<div class="page-reward-list">')[1] ?? '';
+      const rewards = rewardsHtml
+        .split('<div class="page-reward">')
+        .slice(1)
+        .map(readResearchReward)
+        .filter((r): r is ResearchReward => !!r);
+      if (tasks.length || rewards.length) steps.push({ name, tasks, rewards });
+    }
+    if (steps.length) lines.push({ title, text: paras.at(-1) ?? null, steps });
+  }
+  return lines;
+}
+
+/**
+ * The event's times from the page's schedule block (data-start / data-end of each segment): first start, last end.
+ * For events whose feed lost their dates (a Leek Duck event gone by keeps its page).
+ */
+export function readSchedule(html: string): { start: string | null; end: string | null } {
+  const segs = [...html.matchAll(/data-segment[^>]*?data-start="([^"]+)"[^>]*?data-end="([^"]+)"/g)];
+  if (!segs.length) return { start: null, end: null };
+  const starts = segs.map((m) => m[1]!).sort();
+  const ends = segs.map((m) => m[2]!).sort();
+  return { start: starts[0]!, end: ends.at(-1)! };
+}
+
 export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
   const startIdx = html.indexOf('class="event-description"');
   const endIdx = html.indexOf('<footer', startIdx > 0 ? startIdx : 0);
   const body = html.slice(startIdx > 0 ? startIdx : 0, endIdx > 0 ? endIdx : html.length);
 
+  const sched = base.start && base.end ? { start: null, end: null } : readSchedule(html);
   // Split into sections delimited by <h2 id="..."> or <h3 id="...">.
   const parts = body.split(/(?=<h[23][^>]*id=")/);
   const introParas = readParagraphs(parts[0] ?? '');
@@ -435,6 +506,12 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
     }
   }
 
+  // Timed / Special Research step by step; its encounters join the research Pokémon (hunts see them).
+  const researchLines = readResearchLines(body);
+  for (const r of researchLines.flatMap((l) => l.steps.flatMap((st) => [...st.tasks.map((t) => t.reward), ...st.rewards]))) {
+    if (r?.mon && r.image && !research.some((x) => x.image === r.image)) research.push({ name: r.label, image: r.image, canBeShiny: false });
+  }
+
   // Pokémon listed in the opening description, before any section (Max Mondays list their Dynamax Pokémon there):
   // the event's featured Pokémon when no section names any.
   if (!featured.length && !spawnGroups.length && !raidGroups.length) {
@@ -499,8 +576,9 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
     template,
     link: base.link,
     image: base.image,
-    start: base.start,
-    end: base.end,
+    // The feed sometimes drops a past event's dates: the page's schedule still has them.
+    start: base.start ?? sched.start,
+    end: base.end ?? sched.end,
     summary,
     bonuses,
     highlights,
@@ -510,6 +588,7 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
     eggGroups,
     research,
     researchNote,
+    ...(researchLines.length ? { researchLines } : {}),
     rocket,
     newShinies,
     moves,
@@ -520,7 +599,8 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
 }
 
 async function fetchOneEvent(base: LiveEvent): Promise<RichGameEvent> {
-  const assemble = (rest: Omit<RichGameEvent, 'eventID' | 'name' | 'eventType' | 'heading' | 'template' | 'link' | 'image' | 'start' | 'end'>): RichGameEvent => ({
+  type Rest = Omit<RichGameEvent, 'eventID' | 'name' | 'eventType' | 'heading' | 'template' | 'link' | 'image' | 'start' | 'end'> & { pageStart?: string | null; pageEnd?: string | null };
+  const assemble = ({ pageStart, pageEnd, ...rest }: Rest): RichGameEvent => ({
     eventID: base.eventID,
     name: base.name,
     eventType: base.eventType,
@@ -528,8 +608,9 @@ async function fetchOneEvent(base: LiveEvent): Promise<RichGameEvent> {
     template: templateOf(base),
     link: base.link,
     image: base.image,
-    start: base.start,
-    end: base.end,
+    // The page's own schedule when the feed lost the dates.
+    start: base.start ?? pageStart ?? null,
+    end: base.end ?? pageEnd ?? null,
     ...rest,
   });
   const hit = pageCache.get(base.link);
@@ -540,7 +621,8 @@ async function fetchOneEvent(base: LiveEvent): Promise<RichGameEvent> {
       const res = await fetch(base.link, { headers: UA, signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error(`event detail ${base.eventID}: HTTP ${res.status}`);
       const parsed = parseEventHtml(await res.text(), base);
-      const { eventID: _a, name: _b, eventType: _c, heading: _d, template: _e, link: _f, image: _g, start: _h, end: _i, ...rest } = parsed;
+      const { eventID: _a, name: _b, eventType: _c, heading: _d, template: _e, link: _f, image: _g, start, end, ...others } = parsed;
+      const rest: Rest = { ...others, pageStart: start, pageEnd: end };
       pageCache.delete(base.link);
       pageCache.set(base.link, { at: Date.now(), event: rest });
       while (pageCache.size > MAX_PAGE_CACHE) pageCache.delete(pageCache.keys().next().value!);

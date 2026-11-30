@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eventLabelFr } from '@mydexpogo/shared';
-import { parseEventHtml, templateOf } from './eventDetails.js';
+import { parseEventHtml, readResearchLines, readSchedule, templateOf } from './eventDetails.js';
 
 const baseEvent = (overrides: Partial<Parameters<typeof parseEventHtml>[1]> = {}) => ({
   eventID: 'test-event',
@@ -21,6 +21,48 @@ describe('eventDetails parser', () => {
     expect(templateOf({ eventType: 'pokemon-spotlight-hour', name: 'Noibat Spotlight Hour' })).toBe('spotlight');
     expect(templateOf({ eventType: 'raid-day', name: 'Clefable Super Mega Raid Day' })).toBe('raid_day');
     expect(templateOf({ eventType: 'event', name: 'Tropical Paradise' })).toBe('event');
+  });
+
+  it('reads Timed Research step by step: tasks and their rewards, page rewards, encounters for hunts', () => {
+    const html = `<div class="event-description"><h2 id="research" class="event-section-header research">Research</h2><h2 class="special-research-header">adidas Timed Research</h2>
+      <p class="special-research-subtitle">Event-exclusive Timed Research</p><p>This Timed Research has three pages.</p>
+      <div class="special-research-list"><div class="step-item"><div class="task-reward-wrapper"><div class="step-name">adidas Timed Research (1/3)</div>
+      <div class="task-reward"><span class="task-text"> Spin 10 PokéStops or Gyms </span><span class="reward-text"><span class="reward-bubble resource-reward"><img class="reward-image" src="https://cdn.leekduck.com/assets/img/items/Razz Berry.png" /><div class="item-quantity">×5</div></span><span class="reward-label">Razz Berry <span>×5</span></span></span></div>
+      <div class="task-reward"><span class="task-text"> Catch a Pokémon </span><span class="reward-text"><span class="reward-bubble grass"><img class="reward-image" src="https://cdn.leekduck.com/assets/img/pokemon_icons_crop/pokemon_icon_650_00.png" /></span><span class="reward-label"><span>Chespin</span></span></span></div></div>
+      <div class="page-reward-wrapper"><div class="reward-banner"><p>REWARDS</p></div><div class="page-reward-list"><div class="page-reward"><span class="page-reward-item"><img class="reward-image" src="https://cdn.leekduck.com/assets/img/icons/xp.png" /></span><div class="reward-label"><span>1000 XP</span></div></div>
+      <div class="page-reward"><span class="page-reward-item"><img class="reward-image" src="https://cdn.leekduck.com/assets/img/candy/regular/448.png" /><div class="resource-info"><img class="reward-image" src="https://cdn.leekduck.com/assets/img/pokemon_icons_crop/pokemon_icon_448_00.png" /></div></span><div class="reward-label"><span>×50</span></div></div></div></div></div></div>
+      </div><footer></footer>`;
+    expect(readResearchLines(html)).toEqual([
+      {
+        title: 'adidas Timed Research',
+        text: 'This Timed Research has three pages.',
+        steps: [
+          {
+            name: 'adidas Timed Research (1/3)',
+            tasks: [
+              { task: 'Spin 10 PokéStops or Gyms', reward: { label: 'Razz Berry ×5', image: 'https://cdn.leekduck.com/assets/img/items/Razz Berry.png' } },
+              { task: 'Catch a Pokémon', reward: { label: 'Chespin', image: 'https://cdn.leekduck.com/assets/img/pokemon_icons_crop/pokemon_icon_650_00.png', mon: true } },
+            ],
+            rewards: [
+              { label: '1000 XP', image: 'https://cdn.leekduck.com/assets/img/icons/xp.png' },
+              { label: 'Candy ×50', image: 'https://cdn.leekduck.com/assets/img/candy/regular/448.png' },
+            ],
+          },
+        ],
+      },
+    ]);
+    const e = parseEventHtml(html, baseEvent({ eventType: 'timed-research', name: 'adidas × Pokémon Timed Research' }));
+    expect(e.research.map((m) => m.name)).toEqual(['Chespin']);
+    expect(e.researchLines).toHaveLength(1);
+  });
+
+  it('takes the dates from the page schedule when the feed lost them (a past event is not "current" forever)', () => {
+    const html = `<section class="event-schedule -single" data-event-schedule><div class="times"><div class="schedule-row" data-segment data-kind="single" data-start="2026-11-28T14:00:00" data-end="2026-11-28T17:00:00"></div></div></section>
+      <div class="event-description"><p>Mega Clefable makes its debut.</p></div><footer></footer>`;
+    expect(readSchedule(html)).toEqual({ start: '2026-11-28T14:00:00', end: '2026-11-28T17:00:00' });
+    const e = parseEventHtml(html, baseEvent({ start: null, end: null } as never));
+    expect([e.start, e.end]).toEqual(['2026-11-28T14:00:00', '2026-11-28T17:00:00']);
+    expect(parseEventHtml(html, baseEvent()).start).toBe('2026-12-01T10:00:00.000');
   });
 
   it('takes the Pokémon listed in the opening description when no section names any (Max Mondays)', () => {

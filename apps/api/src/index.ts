@@ -32,6 +32,8 @@ import { discordAlert } from './lib/discord.js';
 import { startRaidAlerts } from './notify/raidAlerts.js';
 import { fixRoutes } from './routes/fixes.js';
 import { startHouseFixes } from './lib/houseFixes.js';
+import { startEventReleases } from './game/eventReleases.js';
+import { buildSpeciesSpriteLookup } from './routes/game.js';
 
 const app = new Hono<AuthEnv>().basePath('/api');
 
@@ -102,6 +104,8 @@ dataService.onDataset(async () => {
 startHouseFixes();
 void dataService.start().then(() => {
   feedService.start();
+  // What a started event shows is out in the game.
+  startEventReleases(buildSpeciesSpriteLookup);
   if (!env.pushDryRun) startRaidAlerts();
 });
 setInterval(() => void pruneNotifications().catch(() => {}), 24 * 3600_000).unref();

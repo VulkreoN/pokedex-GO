@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { bonusFr, eventLabelFr, eventTextFr, eventTitle, inferRaidTier, raidBossSummary, type EventBonusItem, type EventDetailMon, type HuntSource, type RaidDifficultyTier, type RichGameEvent, type ToolPokemon } from '@mydexpogo/shared';
+import { bonusFr, eventLabelFr, eventTextFr, eventTitle, inferRaidTier, promoTextFr, researchTaskFr, type ResearchReward, raidBossSummary, type EventBonusItem, type EventDetailMon, type HuntSource, type RaidDifficultyTier, type RichGameEvent, type ToolPokemon } from '@mydexpogo/shared';
 import { useMe } from '../../lib/auth.js';
 import { useDataset } from '../../lib/dataset.js';
 import { useHouseFixes } from '../../lib/houseFixes.js';
@@ -20,6 +20,9 @@ import { Badge, Button, Sheet, buttonClass } from '../ui.js';
 import { TEMPLATE_THEMES } from '../EventInfographic.js';
 import { DateTiles, raidSourceOf } from './shared.js';
 import { FixMonSheet, FixTextSheet, type MonToFix, type TextToFix } from './FixSheets.js';
+
+/** Background pictures shown before "See the N others". */
+const PICTURES_SHOWN = 6;
 
 /** Full multi-section visual infographic sheet tailored to the event's template. */
 export function EventInfographicSheet({
@@ -49,6 +52,8 @@ export function EventInfographicSheet({
   const [fixing, setFixing] = useState(false);
   const [textToFix, setTextToFix] = useState<TextToFix | null>(null);
   const [monToFix, setMonToFix] = useState<MonToFix | null>(null);
+  // Background groups shown whole (a stamp rally has a picture per Pokémon Center).
+  const [allPictures, setAllPictures] = useState<Set<number>>(new Set());
   useHouseFixes();
 
   if (!event) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
@@ -72,6 +77,16 @@ export function EventInfographicSheet({
   const bonusTx = (raw: string) => tx(raw, (r) => bonusFr(r, species, lang, ctx));
   const labelTx = (raw: string) => tx(raw, (r) => eventLabelFr(r, lang, species, moveNames, ctx));
   const textTx = (raw: string | null | undefined) => tx(raw, (r) => eventTextFr(r, species, lang, moveNames, ctx));
+  /** A research reward: its picture and words (an encounter by the Pokémon's name, an item in French). */
+  const rewardChip = (reward: ResearchReward, key?: number) => {
+    const words = reward.mon && reward.image ? splitLiveLabel(liveName(reward.label, reward.image, idx, lang)).main : tx(reward.label, (r) => promoTextFr(r, species, lang, ctx));
+    return (
+      <span key={key} className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${reward.mon ? 'bg-go-soft text-go-ink' : 'bg-card text-ink-2'}`}>
+        {reward.image && <img src={reward.image} alt="" width={20} height={20} loading="lazy" className="h-5 w-5 object-contain" />}
+        {words}
+      </span>
+    );
+  };
 
   const theme = TEMPLATE_THEMES[event.template];
   const title = eventTitle(event.name, idx?.speciesByDex, lang, ctx);
@@ -333,17 +348,31 @@ export function EventInfographicSheet({
                   <span className="text-xs font-bold">{labelTx(h.title)}</span>
                 </div>
                 {h.text && <p className="mt-1 text-xs leading-relaxed text-ink-2">{textTx(h.text)}</p>}
-                {h.image && (
-                  // A special background with the Pokémon that can carry it, in one frame.
-                  <div className="mt-2 flex items-start gap-3 rounded-xl border border-line bg-card p-2">
-                    <img src={h.image} alt={h.title} width={96} height={96} loading="lazy" className="h-24 w-24 shrink-0 rounded-lg object-cover" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold text-ink-3">{t.events_bg_eligible}</p>
-                      {h.mons && h.mons.length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{h.mons.map((m) => renderMonTile(m, 'wild'))}</div>}
+                {h.pictures && h.pictures.length > 0 && (
+                  // Special backgrounds and the Pokémon that can carry them, in one frame.
+                  <div className="mt-2 space-y-2 rounded-xl border border-line bg-card p-2">
+                    <div className="flex flex-wrap gap-2">
+                      {(allPictures.has(i) ? h.pictures : h.pictures.slice(0, PICTURES_SHOWN)).map((pic) => (
+                        <figure key={pic.image} className="w-24">
+                          <img src={pic.image} alt="" width={96} height={96} loading="lazy" className="h-24 w-24 rounded-lg object-cover" />
+                          {h.pictures!.length > 1 && <figcaption className="mt-0.5 line-clamp-2 text-[11px] font-semibold leading-tight text-ink-2">{pic.name}</figcaption>}
+                        </figure>
+                      ))}
                     </div>
+                    {h.pictures.length > PICTURES_SHOWN && (
+                      <button type="button" onClick={() => setAllPictures((s) => new Set(s).add(i))} aria-expanded={allPictures.has(i)} hidden={allPictures.has(i)} className="text-xs font-semibold text-sky underline-offset-2 hover:underline">
+                        {t.events_bg_more(h.pictures.length - PICTURES_SHOWN)}
+                      </button>
+                    )}
+                    {h.mons && h.mons.length > 0 && (
+                      <div>
+                        <p className="text-[11px] font-semibold text-ink-3">{t.events_bg_eligible}</p>
+                        <div className="mt-1 flex flex-wrap gap-1.5">{h.mons.map((m) => renderMonTile(m, 'wild'))}</div>
+                      </div>
+                    )}
                   </div>
                 )}
-                {!h.image && h.mons && h.mons.length > 0 && (
+                {!h.pictures?.length && h.mons && h.mons.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {h.mons.map((m) => {
                       const ctxText = `${event.name} ${h.title} ${m.name}`;
@@ -417,16 +446,48 @@ export function EventInfographicSheet({
           </section>
         )}
 
-        {/* Field Research */}
-        {(event.research.length > 0 || event.researchNote) && (
-          <section>
+        {/* Field Research, and Timed / Special Research step by step */}
+        {(event.research.length > 0 || event.researchNote || event.researchLines?.length) && (
+          <section className="space-y-2">
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_research}</h3>
-            <div className="rounded-xl border border-line p-2.5">
-              {event.researchNote && <p className="mb-2 text-xs text-ink-2">{textTx(event.researchNote)}</p>}
-              {event.research.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">{event.research.map((m) => renderMonTile(m, 'research'))}</div>
-              )}
-            </div>
+            {(() => {
+              // Encounters told in the steps are not listed again below them.
+              const inSteps = new Set((event.researchLines ?? []).flatMap((l) => l.steps.flatMap((st) => [...st.tasks.map((x) => x.reward?.image), ...st.rewards.map((r) => r.image)])));
+              const loose = event.research.filter((m) => !inSteps.has(m.image));
+              return (event.researchNote || loose.length > 0) && (
+                <div className="rounded-xl border border-line p-2.5">
+                  {event.researchNote && <p className="mb-2 text-xs text-ink-2">{textTx(event.researchNote)}</p>}
+                  {loose.length > 0 && <div className="flex flex-wrap gap-1.5">{loose.map((m) => renderMonTile(m, 'research'))}</div>}
+                </div>
+              );
+            })()}
+            {event.researchLines?.map((line, li) => (
+              <details key={li} open={li === 0} className="rounded-xl border border-line p-2.5">
+                <summary className="cursor-pointer text-sm font-bold">{labelTx(line.title) || t.events_research}</summary>
+                {line.text && <p className="mt-1 text-xs leading-relaxed text-ink-2">{textTx(line.text)}</p>}
+                <ol className="mt-2 space-y-2">
+                  {line.steps.map((st, si) => (
+                    <li key={si} className="rounded-lg bg-paper-2/40 p-2">
+                      {st.name && <p className="mb-1 text-xs font-bold text-ink-2">{labelTx(st.name)}</p>}
+                      <ul className="space-y-1">
+                        {st.tasks.map((task, ti) => (
+                          <li key={ti} className="flex items-center gap-2 text-xs">
+                            <span className="min-w-0 flex-1">{tx(task.task, (r) => researchTaskFr(r, species, lang, ctx))}</span>
+                            {task.reward && rewardChip(task.reward)}
+                          </li>
+                        ))}
+                      </ul>
+                      {st.rewards.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-1.5">
+                          <span className="text-[11px] font-semibold text-ink-3">{t.events_step_rewards}</span>
+                          {st.rewards.map((r, ri) => rewardChip(r, ri))}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            ))}
           </section>
         )}
 

@@ -553,13 +553,34 @@ export interface EventMonGroup {
   mons: EventDetailMon[];
 }
 
+/** One reward of a research task or page: its words ("Razz Berry ×5", "Lucario") and picture; `mon` for an encounter. */
+export interface ResearchReward {
+  label: string;
+  image?: string;
+  mon?: boolean;
+}
+
+/** One page of a Timed or Special Research. */
+export interface ResearchStep {
+  name: string;
+  tasks: { task: string; reward: ResearchReward | null }[];
+  rewards: ResearchReward[];
+}
+
+/** A Timed or Special Research of an event, step by step. */
+export interface ResearchLine {
+  title: string;
+  text: string | null;
+  steps: ResearchStep[];
+}
+
 export interface EventHighlight {
   kind: 'debut' | 'shiny' | 'background' | 'move' | 'super_max' | 'evolution' | 'info';
   title: string;
   text: string;
   mons?: EventDetailMon[];
-  /** A special background's picture (kind 'background'): its Pokémon are the ones that can carry it. */
-  image?: string;
+  /** Special backgrounds (kind 'background'), each with its picture: the Pokémon are the ones that can carry them. */
+  pictures?: { name: string; image: string }[];
 }
 
 export interface EventPaidOffer {
@@ -596,6 +617,8 @@ export interface RichGameEvent {
   eggGroups: EventMonGroup[];
   research: EventDetailMon[];
   researchNote: string | null;
+  /** Timed / Special Research told step by step (tasks and their rewards, then each page's rewards). */
+  researchLines?: ResearchLine[];
   rocket: EventDetailMon[];
   newShinies: EventDetailMon[];
   moves: EventMoveEntry[];

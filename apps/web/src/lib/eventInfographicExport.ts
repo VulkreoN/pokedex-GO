@@ -274,7 +274,7 @@ async function buildEventInfographicCanvas(
     event.image,
     ...event.bonuses.map((b) => b.image),
     ...(event.ticket?.bonuses ?? []).map((b) => b.image),
-    ...event.highlights.map((h) => h.image),
+    ...event.highlights.flatMap((h) => (h.pictures ?? []).map((pic) => pic.image)),
   ];
   const [{ byKey: sprites, cleanup: cleanupSprites }, { byUrl: rawAssets, cleanup: cleanupAssets }] = await Promise.all([
     loadSprites(allMons, idx),
@@ -388,12 +388,12 @@ async function buildEventInfographicCanvas(
       const hText = h.text ? eventTextFr(h.text, idx?.speciesByDex, lang, moveNames, { eventId: event.eventID }) : '';
       mctx.font = `500 19px ${FONT}`;
       const lines = hText ? wrapWords(mctx, hText, CW - 56, 4) : [];
-      // A special background takes the first column, its Pokémon the others.
-      const bgImg = h.image ? rawAssets.get(h.image) : undefined;
-      const cols = bgImg ? monCols - 1 : monCols;
-      const monRows = h.mons?.length ? Math.ceil(h.mons.length / cols) : bgImg ? 1 : 0;
+      // Special backgrounds: their pictures fill the first rows, then the Pokémon that can carry them.
+      const pics = (h.pictures ?? []).map((pic) => ({ name: pic.name, img: rawAssets.get(pic.image) })).filter((p): p is { name: string; img: HTMLImageElement } => !!p.img);
+      const picRows = Math.ceil(pics.length / monCols);
+      const monRows = (h.mons?.length ? Math.ceil(h.mons.length / monCols) : 0) + picRows;
       const hCard = 50 + lines.length * 25 + (monRows ? 14 + monRows * (monTileH + monGap) : 0) + 14;
-      return { h, hTitle, lines, hCard, bgImg, cols };
+      return { h, hTitle, lines, hCard, pics, picRows };
     });
     const totalH = 34 + items.reduce((sum, it) => sum + it.hCard + 12, 0);
     sections.push({
@@ -401,7 +401,7 @@ async function buildEventInfographicCanvas(
       draw: (ctx, topY) => {
         sectionHeader(ctx, t.events_highlights, PAD, topY);
         let y = topY + 32;
-        for (const { h, hTitle, lines, hCard, bgImg, cols } of items) {
+        for (const { h, hTitle, lines, hCard, pics, picRows } of items) {
           roundRect(ctx, PAD, y, CW, hCard, 18);
           ctx.fillStyle = pal.cardBg;
           ctx.fill();
@@ -418,15 +418,25 @@ async function buildEventInfographicCanvas(
           lines.forEach((line, li) => ctx.fillText(line, PAD + 22, y + 62 + li * 25));
 
           const gridY = y + 54 + lines.length * 25 + 10;
-          if (bgImg) {
+          pics.forEach((pic, pi) => {
+            const px = PAD + 16 + (pi % monCols) * (monTileW + monGap);
+            const py = gridY + Math.floor(pi / monCols) * (monTileH + monGap);
+            const picH = pics.length > 1 ? monTileH - 34 : monTileH;
             ctx.save();
-            roundRect(ctx, PAD + 16, gridY, monTileW, monTileH, 16);
+            roundRect(ctx, px, py, monTileW, picH, 16);
             ctx.clip();
-            drawCoverImage(ctx, bgImg, PAD + 16, gridY, monTileW, monTileH);
+            drawCoverImage(ctx, pic.img, px, py, monTileW, picH);
             ctx.restore();
-          }
+            if (pics.length > 1) {
+              ctx.fillStyle = 'rgba(241,245,249,0.85)';
+              ctx.font = `700 14px ${FONT}`;
+              ctx.textAlign = 'center';
+              ctx.fillText(fitText(ctx, pic.name, monTileW - 6), px + monTileW / 2, py + monTileH - 12);
+              ctx.textAlign = 'left';
+            }
+          });
           if (h.mons?.length) {
-            drawMonGrid(ctx, h.mons, PAD + 16 + (bgImg ? monTileW + monGap : 0), gridY, cols);
+            drawMonGrid(ctx, h.mons, PAD + 16, gridY + picRows * (monTileH + monGap));
           }
           y += hCard + 12;
         }

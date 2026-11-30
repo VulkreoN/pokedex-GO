@@ -44,8 +44,9 @@ export function mergeEvents(existing: ArchivedEvent[], live: LiveEvent[], now = 
       heading: e.heading,
       link: e.link,
       image: e.image,
-      start: e.start ?? null,
-      end: e.end ?? null,
+      // A feed that loses a past event's dates does not erase the ones we knew.
+      start: e.start ?? prev?.start ?? null,
+      end: e.end ?? prev?.end ?? null,
       ...(e.extraData ? { extraData: e.extraData } : {}),
       firstSeen: prev?.firstSeen ?? now,
       lastSeen: now,

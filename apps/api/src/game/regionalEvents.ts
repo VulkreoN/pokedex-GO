@@ -536,18 +536,23 @@ export function parseSerebiiEventPage(html: string, speciesByEn?: SpeciesSpriteL
     const content = part.replace(/^<h2>[\s\S]*?<\/h2>/i, '');
     const mons = serebiiMons(content, speciesByEn);
     if (/background/i.test(title)) {
-      // One per background: its picture and name, and the Pokémon that can carry it.
-      let found = false;
+      // Each background's picture and name, and the Pokémon that can carry it; backgrounds sharing the same Pokémon
+      // make one group (the six ESA museums), told once.
+      const groups: { pictures: { name: string; image: string }[]; mons: EventDetailMon[] }[] = [];
       for (const row of content.split(/<tr[\s>]/i).slice(1)) {
         const img = /<img[^>]+src="([^"]*locationcard[^"]*)"[^>]*>/i.exec(row);
         if (!img) continue;
-        found = true;
         const name = serebiiText(/alt="([^"]*)"/i.exec(img[0])?.[1] ?? '') || title;
         const src = img[1]!.startsWith('http') ? img[1]! : `https://www.serebii.net${img[1]!.startsWith('/') ? '' : '/'}${img[1]!}`;
         const rowMons = serebiiMons(`<tr>${row}`, speciesByEn);
-        out.highlights.push({ kind: 'background', title: name, text: '', image: src, ...(rowMons.length ? { mons: rowMons } : {}) });
+        const same = groups.find((g) => g.mons.map((m) => m.name).join('|') === rowMons.map((m) => m.name).join('|'));
+        if (same) same.pictures.push({ name, image: src });
+        else groups.push({ pictures: [{ name, image: src }], mons: rowMons });
       }
-      if (!found) out.highlights.push({ kind: 'background', title, text: '', ...(mons.length ? { mons } : {}) });
+      for (const g of groups) {
+        out.highlights.push({ kind: 'background', title: g.pictures.length === 1 ? g.pictures[0]!.name : title, text: '', pictures: g.pictures, ...(g.mons.length ? { mons: g.mons } : {}) });
+      }
+      if (!groups.length) out.highlights.push({ kind: 'background', title, text: '', ...(mons.length ? { mons } : {}) });
     } else if (/research/i.test(title)) {
       for (const m of mons) if (!out.research.some((x) => x.name === m.name)) out.research.push(m);
       // "Catch 1 Pikachu: Clefairy" for each task.
@@ -557,6 +562,8 @@ export function parseSerebiiEventPage(html: string, speciesByEn?: SpeciesSpriteL
       if (tasks.length) out.researchNote = tasks.join(' · ');
     } else if (!mons.length) {
       continue;
+    } else if (/new pok/i.test(title)) {
+      out.highlights.push({ kind: 'debut', title, text: '', mons });
     } else if (/raid/i.test(title)) {
       out.raidGroups.push({ label: title, mons });
     } else if (/egg|hatch/i.test(title)) {
@@ -569,13 +576,17 @@ export function parseSerebiiEventPage(html: string, speciesByEn?: SpeciesSpriteL
 }
 
 const serebiiPages = new Map<string, { at: number; details: SerebiiEventDetails | null }>();
+const SEREBII_EVENT_PAGE = /serebii\.net\/pokemongo\/reallifeevents\//;
 
 /** Fills each Serebii event with what its own page says (a few pages at a time, each kept for the cache's time). */
-async function withSerebiiDetails(events: RichGameEvent[], speciesByEn?: SpeciesSpriteLookup): Promise<RichGameEvent[]> {
-  const fromSerebii = events.filter((e) => e.eventID.startsWith('serebii-') && /serebii\.net\/pokemongo\/reallifeevents\//.test(e.link));
-  for (let i = 0; i < fromSerebii.length; i += 4) {
+async function withSerebiiDetails(events: RichGameEvent[], speciesByEn?: SpeciesSpriteLookup, serebiiOf = new Map<string, string>()): Promise<RichGameEvent[]> {
+  // Its own Serebii page, or the one of a Serebii event it doubles (Pokémon GO Wiki's ESA partnership = Serebii's GO x ESA).
+  const pageOf = (e: RichGameEvent) => (SEREBII_EVENT_PAGE.test(e.link) ? e.link : serebiiOf.get(e.eventID));
+  const pages = [...new Set(events.map(pageOf).filter((l): l is string => !!l))];
+  for (let i = 0; i < pages.length; i += 4) {
     await Promise.all(
-      fromSerebii.slice(i, i + 4).map(async (e) => {
+      pages.slice(i, i + 4).map(async (link) => {
+        const e = { link };
         const hit = serebiiPages.get(e.link);
         if (!hit || Date.now() - hit.at > CACHE_MS) {
           const html = await fetch(e.link, { headers: UA, signal: AbortSignal.timeout(12_000) })
@@ -587,17 +598,22 @@ async function withSerebiiDetails(events: RichGameEvent[], speciesByEn?: Species
     );
   }
   return events.map((e) => {
-    const d = serebiiPages.get(e.link)?.details;
+    const page = pageOf(e);
+    const d = page ? serebiiPages.get(page)?.details : undefined;
     if (!d) return e;
+    const own = page === e.link;
+    // Serebii's backgrounds (picture + Pokémon) replace a mere "backgrounds available" line from another source.
+    const bgFromSerebii = d.highlights.some((h) => h.kind === 'background' && h.pictures?.length);
+    const kept = bgFromSerebii ? e.highlights.filter((h) => !(h.kind === 'background' && !h.pictures?.length)) : e.highlights;
     return {
       ...e,
-      summary: d.summary ?? e.summary,
+      summary: own ? (d.summary ?? e.summary) : (e.summary ?? d.summary),
       spawnGroups: e.spawnGroups.length ? e.spawnGroups : d.spawnGroups,
       raidGroups: e.raidGroups.length ? e.raidGroups : d.raidGroups,
       eggGroups: e.eggGroups.length ? e.eggGroups : d.eggGroups,
       research: e.research.length ? e.research : d.research,
       researchNote: e.researchNote ?? d.researchNote,
-      highlights: [...e.highlights, ...d.highlights],
+      highlights: [...kept, ...d.highlights],
     };
   });
 }
@@ -626,13 +642,17 @@ function isSameEvent(a: RichGameEvent, b: RichGameEvent): boolean {
   return shared / Math.min(ta.size, tb.size) >= 0.75;
 }
 
-/** Merges Leek Duck events with regional events, preferring Leek Duck when both cover the same event. */
-export function mergeRegionalEvents(baseEvents: RichGameEvent[], regionalEvents: RichGameEvent[]): RichGameEvent[] {
+/**
+ * Merges Leek Duck events with regional events, preferring Leek Duck when both cover the same event. A Serebii event
+ * page that doubles a kept one is noted in `serebiiOf` (event id -> page), so its details still fill the kept one.
+ */
+export function mergeRegionalEvents(baseEvents: RichGameEvent[], regionalEvents: RichGameEvent[], serebiiOf?: Map<string, string>): RichGameEvent[] {
   const merged = [...baseEvents];
   for (const reg of regionalEvents) {
     const dup = merged.find((b) => isSameEvent(b, reg));
     if (dup) {
       if (!dup.location && reg.location) dup.location = reg.location;
+      if (serebiiOf && SEREBII_EVENT_PAGE.test(reg.link) && !SEREBII_EVENT_PAGE.test(dup.link)) serebiiOf.set(dup.eventID, reg.link);
       continue;
     }
     merged.push(reg);
@@ -773,7 +793,8 @@ export async function getRegionalEvents(speciesByEn?: SpeciesSpriteLookup): Prom
 
   // Supplement with Serebii Real-Life Events table (deduplicated against Fandom)
   const serebiiEvents = serebiiHtml ? parseSerebiiRealLifeHtml(serebiiHtml, now) : [];
-  const combined = await withSerebiiDetails(mergeRegionalEvents(parsed, serebiiEvents), speciesByEn);
+  const serebiiOf = new Map<string, string>();
+  const combined = await withSerebiiDetails(mergeRegionalEvents(parsed, serebiiEvents, serebiiOf), speciesByEn, serebiiOf);
 
   regionalCache = { at: Date.now(), events: combined };
   return combined;

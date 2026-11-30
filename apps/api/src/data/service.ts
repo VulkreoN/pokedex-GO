@@ -36,7 +36,7 @@ export interface DataStatus {
   pipelineVersion?: number;
 }
 
-const FILES = { dataset: 'pokedex.json', tools: 'tools.json', events: 'events-archive.json', status: 'status.json', seen: 'seen-species.json', firstSeen: 'first-seen.json' };
+const FILES = { dataset: 'pokedex.json', tools: 'tools.json', events: 'events-archive.json', status: 'status.json', seen: 'seen-species.json', firstSeen: 'first-seen.json', seenInEvents: 'seen-in-events.json' };
 const SCRAPEDDUCK = 'https://raw.githubusercontent.com/bigfoott/ScrapedDuck/data/';
 
 const SOURCE_REPOS: { name: string; label: string; repo: string; branch?: string }[] = [
@@ -64,6 +64,8 @@ class DataService {
   private overridesCache: ManualOverrides | null = null;
   /** Dex numbers ever seen on Leek Duck (raids, eggs, research, events): proof a species is in the game. */
   private seenSpecies = new Set<number>();
+  /** Forms (and shinies) seen in an event that has started: out in the game, whatever the game master says yet. */
+  private seenInEvents = { released: new Set<string>(), shiny: new Set<string>() };
   /** Variant key -> first date it appeared in a build (estimated on the baseline run). */
   private firstSeen: Record<string, string> | null = null;
   /** Unknown keys get estimates instead of "today" on the next run (first run, or after a repair). */
@@ -240,6 +242,10 @@ class DataService {
       this.seenSpecies = new Set(JSON.parse(await readFile(path.join(env.dataDir, FILES.seen), 'utf8')) as number[]);
     } catch {}
     try {
+      const seen = JSON.parse(await readFile(path.join(env.dataDir, FILES.seenInEvents), 'utf8')) as { released?: string[]; shiny?: string[] };
+      this.seenInEvents = { released: new Set(seen.released ?? []), shiny: new Set(seen.shiny ?? []) };
+    } catch {}
+    try {
       this.firstSeen = JSON.parse(await readFile(path.join(env.dataDir, FILES.firstSeen), 'utf8')) as Record<string, string>;
       const dropped = repairFirstSeen(this.firstSeen);
       if (dropped) {
@@ -405,8 +411,31 @@ class DataService {
         abilities: r.abilities,
       };
     }
+    // Seen in an event that has started: out (and its shiny, when the event offers it), unless a manager said otherwise.
+    for (const k of this.seenInEvents.released) {
+      const m = manual[k];
+      if (!m) manual[k] = { released: true };
+      else if (m.released === null || m.released === undefined) manual[k] = { ...m, released: true };
+    }
+    for (const k of this.seenInEvents.shiny) {
+      const m = manual[k];
+      if (!m) manual[k] = { shinyReleased: true };
+      else if (m.shinyReleased === null || m.shinyReleased === undefined) manual[k] = { ...m, shinyReleased: true };
+    }
     this.overridesCache = manual;
     return manual;
+  }
+
+  /** Notes forms and shinies seen in started events; returns how many are new. They count as out from now on. */
+  async noteSeenInEvents(released: Iterable<string>, shiny: Iterable<string>): Promise<number> {
+    let added = 0;
+    for (const k of released) if (!this.seenInEvents.released.has(k)) (this.seenInEvents.released.add(k), added++);
+    for (const k of shiny) if (!this.seenInEvents.shiny.has(k)) (this.seenInEvents.shiny.add(k), added++);
+    if (added) {
+      await writeFile(path.join(env.dataDir, FILES.seenInEvents), JSON.stringify({ released: [...this.seenInEvents.released].sort(), shiny: [...this.seenInEvents.shiny].sort() })).catch(() => {});
+      this.invalidateOverrides();
+    }
+    return added;
   }
 }
 

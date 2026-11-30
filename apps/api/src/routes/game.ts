@@ -9,6 +9,7 @@ import { fetchOEmbed, parseTweetUrl } from '../game/oembed.js';
 import { getPromoCodes } from '../game/promo.js';
 import { getEventSpawns } from '../game/eventSpawns.js';
 import { getRichEventById, getRichEvents } from '../game/eventDetails.js';
+import { withCatalogBackgrounds } from '../game/catalogBackgrounds.js';
 import type { SpeciesSpriteLookup } from '../game/regionalEvents.js';
 import { dataService } from '../data/service.js';
 import { getResearch } from '../game/research.js';
@@ -28,7 +29,7 @@ const ALLOWED_ASSET_HOSTS = new Set([
   'www.serebii.net',
 ]);
 
-function buildSpeciesSpriteLookup(): SpeciesSpriteLookup | undefined {
+export function buildSpeciesSpriteLookup(): SpeciesSpriteLookup | undefined {
   const ds = dataService.rawDataset;
   if (!ds) return undefined;
   const coverByDex = new Map<number, (typeof ds.variants)[number]>();
@@ -153,7 +154,7 @@ export const gameRoutes = new Hono<AuthEnv>()
   /** Rich event details (bonuses, debuts, tiered raids, GO Pass, ticket rewards, regional events) for automatic event infographics. */
   .get('/events', async (c) => {
     try {
-      return c.json({ events: await getRichEvents(buildSpeciesSpriteLookup()) });
+      return c.json({ events: withCatalogBackgrounds(await getRichEvents(buildSpeciesSpriteLookup()), dataService.rawDataset) });
     } catch (e) {
       return c.json({ events: [], error: (e as Error).message }, 502);
     }
@@ -164,7 +165,7 @@ export const gameRoutes = new Hono<AuthEnv>()
     try {
       const event = await getRichEventById(id, dataService.findArchivedEvent(id) ?? null, buildSpeciesSpriteLookup());
       if (!event) return c.json({ error: 'not_found' }, 404);
-      return c.json({ event });
+      return c.json({ event: withCatalogBackgrounds([event], dataService.rawDataset)[0] });
     } catch (e) {
       return c.json({ error: (e as Error).message }, 502);
     }

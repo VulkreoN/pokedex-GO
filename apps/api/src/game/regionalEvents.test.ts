@@ -228,7 +228,7 @@ describe('Serebii real-life event page', () => {
     expect(d.research.map((m) => m.name)).toEqual(['Clefairy', 'Lunatone']);
     expect(d.researchNote).toBe('Catch 10 Pokémon : Clefairy, Lunatone');
     expect(d.highlights).toEqual([
-      { kind: 'background', title: 'Pokemon Astronomical Observatory', text: '', image: 'https://www.serebii.net/pokemongo/locationcard/th/x.jpg', mons: [expect.objectContaining({ name: 'Clefairy' })] },
+      { kind: 'background', title: 'Pokemon Astronomical Observatory', text: '', pictures: [{ name: 'Pokemon Astronomical Observatory', image: 'https://www.serebii.net/pokemongo/locationcard/th/x.jpg' }], mons: [expect.objectContaining({ name: 'Clefairy' })] },
     ]);
   });
 });
