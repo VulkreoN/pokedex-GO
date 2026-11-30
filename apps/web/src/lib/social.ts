@@ -116,7 +116,7 @@ export function useRealtime(loggedIn: boolean) {
         void qc.invalidateQueries({ queryKey: ['friend-lists', e.ownerId] });
         void qc.invalidateQueries({ queryKey: ['postcards-discover'] });
       } else if (e.type === 'friends') {
-        for (const k of ['friends', 'friend-requests', 'friends-lists', 'friend-lists', 'postcards-discover']) void qc.invalidateQueries({ queryKey: [k] });
+        for (const k of ['friends', 'friend-requests', 'friends-lists', 'friend-lists', 'postcards-discover', 'friends-directory']) void qc.invalidateQueries({ queryKey: [k] });
       } else if (e.type === 'notification') {
         void qc.invalidateQueries({ queryKey: ['notifications'] });
       } else if (e.type === 'announcement') {

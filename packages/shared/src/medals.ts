@@ -9,7 +9,7 @@ import { vivillonPatternFromKey } from './vivillon.js';
 
 export type MedalTier = 0 | 1 | 2 | 3 | 4 | 5; // locked | bronze | silver | gold | platinum | legend (secret, some medals only)
 
-export type MedalCategory = 'pokedex' | 'challenge' | 'region';
+export type MedalCategory = 'pokedex' | 'challenge' | 'region' | 'secret';
 
 export type MedalId =
   // In-game Pokédex categories (10)
@@ -33,7 +33,9 @@ export type MedalId =
   | 'size_dex'
   | 'hundo_dex'
   // Regional Pokédexes Gen 1–9 (9)
-  | `gen_${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
+  | `gen_${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
+  // Secret medals (see secretMedals.ts)
+  | import('./secretMedals.js').SecretMedalId;
 
 /** Kept exported for backwards compatibility with older callers. */
 export const MEDAL_MIN_LIST_ENTRIES = 25;

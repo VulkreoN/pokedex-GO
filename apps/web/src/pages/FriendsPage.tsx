@@ -5,14 +5,15 @@ import { computeMedals, vivillonPatternFromKey, type VivillonPattern } from '@my
 import { MedalsCard } from '../components/Medals.js';
 import { Sparkle } from '../components/Sprite.js';
 import { useToast } from '../components/toast.js';
-import { Badge, Button, Chip, CopyButton, Empty, HoldButton, IconButton, Progress, Sheet, Spinner, TextField, TopBar, buttonClass } from '../components/ui.js';
+import { Badge, Button, Chip, CopyButton, Empty, HoldButton, IconButton, Progress, Sheet, Spinner, SwitchThumb, TextField, TopBar, buttonClass } from '../components/ui.js';
 import { BannerSlot } from '../components/BannerSlot.js';
 import { normalize, useDataset } from '../lib/dataset.js';
+import { useEasterEgg } from '../components/EasterEggs.js';
 import { errorMessage, fmtCode } from '../lib/errors.js';
 import { useMe, useSetFriendCode } from '../lib/auth.js';
 import { useLang, useT } from '../lib/i18n.js';
 import { PinButton } from './ListsPage.js';
-import { useFriendLists, useFriendRequests, useFriends, useLuckyFriend, useMembership, usePinFriend, useRemoveFriend, useRespondFriendRequest, useSendFriendRequest, type Friend } from '../lib/lists.js';
+import { useDirectory, useDirectoryVisible, useFriendLists, useFriendRequests, useFriends, useLuckyFriend, useMembership, usePinFriend, useRemoveFriend, useRespondFriendRequest, useSendFriendRequest, type DirectoryPlayer, type Friend } from '../lib/lists.js';
 import { VisibilityIcon } from './ListsPage.js';
 import { FriendQr, QrScanSheet } from '../components/FriendQr.js';
 import { PageTourButton } from '../components/PageTour.js';
@@ -116,10 +117,17 @@ export function FriendsPage() {
   const [menuFor, setMenuFor] = useState<Friend | null>(null);
   const { lang } = useLang();
   const wantedVivillon = useWantedVivillonSet();
+  const findEgg = useEasterEgg();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    // 0000 0000 0000: Professor Oak.
+    if (/^0{12}$/.test(code.replace(/\D/g, ''))) {
+      setCode('');
+      void findEgg('prof_oak');
+      return;
+    }
     try {
       const r = await send.mutateAsync(code);
       toast(r.accepted ? t.now_friends(r.friend!.username) : t.sent_to(r.to!.username));
@@ -178,6 +186,7 @@ export function FriendsPage() {
                 <Button tone="primary" type="submit" className="flex-1" disabled={send.isPending || code.replace(/\D/g, '').length !== 12}>{t.send_request}</Button>
               </div>
             </form>
+            <TrainerDirectory />
             <QrScanSheet
               open={scanning}
               onClose={() => setScanning(false)}
@@ -338,6 +347,98 @@ export function FriendsPage() {
   );
 }
 
+/**
+ * Every trainer of the app, while an admin keeps the directory open (the first months, a small circle): a request in
+ * one tap, no code. Hidden altogether when it is closed.
+ */
+function TrainerDirectory() {
+  const t = useT();
+  const toast = useToast();
+  const { lang } = useLang();
+  const [query, setQuery] = useState('');
+  const q = useDirectory(query.trim());
+  const setVisible = useDirectoryVisible();
+  const send = useSendFriendRequest();
+  const respond = useRespondFriendRequest();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!q.data?.enabled) return null;
+  const { visible, players } = q.data;
+
+  const act = async (p: DirectoryPlayer) => {
+    setBusy(p.id);
+    try {
+      if (p.request?.state === 'received') {
+        await respond.mutateAsync({ id: p.request.id, action: 'accept' });
+        toast(t.now_friends(p.username));
+      } else if (p.request?.state === 'sent') {
+        await respond.mutateAsync({ id: p.request.id, action: 'decline' });
+      } else {
+        const r = await send.mutateAsync({ userId: p.id });
+        toast(r.accepted ? t.now_friends(p.username) : t.sent_to(p.username));
+      }
+    } catch (err) {
+      toast(errorMessage(t, err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <section className="card space-y-3 p-4" aria-label={t.directory_title}>
+      <div>
+        <h2 className="text-base font-bold">{t.directory_title}</h2>
+        <p className="mt-0.5 text-xs text-ink-3">{t.directory_hint}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={visible}
+        disabled={setVisible.isPending}
+        onClick={() => setVisible.mutate(!visible)}
+        className="flex w-full items-center gap-3 rounded-card border border-line px-3 py-2.5 text-left disabled:opacity-60"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">{t.directory_me}</span>
+          {!visible && <span className="block text-xs text-ink-3">{t.directory_me_hint}</span>}
+        </span>
+        <SwitchThumb on={visible} />
+      </button>
+      <input
+        type="search"
+        inputMode="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t.directory_search}
+        aria-label={t.directory_search}
+        className="min-h-10 w-full rounded-xl border border-field bg-card px-3 text-[16px] placeholder:text-ink-3 focus:border-sky"
+      />
+      {players.length === 0 ? (
+        <Empty>{query.trim() ? t.nothing_here : t.directory_empty}</Empty>
+      ) : (
+        <ul className="divide-y divide-line/60">
+          {players.map((p) => (
+            <li key={p.id} className="flex items-center gap-2 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{p.username}</span>
+                <span className="block text-xs text-ink-3">{t.directory_line(p.lists, new Date(p.createdAt).toLocaleDateString(lang, { month: 'long', year: 'numeric' }))}</span>
+              </span>
+              <Button
+                tone={p.request?.state === 'sent' ? 'ghost' : 'primary'}
+                className="min-h-9 shrink-0 px-3 text-sm"
+                disabled={busy === p.id}
+                aria-label={p.request?.state === 'sent' ? t.directory_cancel : undefined}
+                onClick={() => void act(p)}
+              >
+                {p.request?.state === 'received' ? t.directory_accept : p.request?.state === 'sent' ? `✓ ${t.directory_sent}` : `+ ${t.directory_add}`}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function LuckyButton({ on, label, onClick, className = '' }: { on: boolean; label: string; onClick: () => void; className?: string }) {
   return (
     <button
@@ -447,7 +548,7 @@ export function FriendListsPage() {
               </section>
 
               {/* Friend's badges / medals */}
-              {medals && <MedalsCard data={medals} title={t.friend_medals_title} />}
+              {medals && <MedalsCard data={medals} title={t.friend_medals_title} secret={q.data?.profile?.secretMedals ?? null} />}
             </div>
 
             {/* Friend's shared collections */}

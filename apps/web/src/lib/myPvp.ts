@@ -1,4 +1,5 @@
 /** "My PvP Pokémon" and saved PvP teams: kept server-side per player, private. */
+import { checkPvpTeam } from './eggBus.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PvpLeague, PvpTeam } from '@mydexpogo/shared';
 import { api } from './api.js';
@@ -40,7 +41,7 @@ export function useSavePvpTeam() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: { name: string; league: PvpLeague; members: string[]; note?: string | null }) =>
-      api<{ team: PvpTeam }>('/pvp-teams', { body }),
+      api<{ team: PvpTeam }>('/pvp-teams', { body }).then((r) => (checkPvpTeam(body.members), r)),
     onSuccess: () => qc.invalidateQueries({ queryKey: TEAMS_KEY }),
   });
 }
@@ -49,7 +50,7 @@ export function useUpdatePvpTeam() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (vars: { id: string; name?: string; league?: PvpLeague; members?: string[]; note?: string | null }) =>
-      api<{ team: PvpTeam }>(`/pvp-teams/${vars.id}`, { method: 'PATCH', body: { name: vars.name, league: vars.league, members: vars.members, note: vars.note } }),
+      api<{ team: PvpTeam }>(`/pvp-teams/${vars.id}`, { method: 'PATCH', body: { name: vars.name, league: vars.league, members: vars.members, note: vars.note } }).then((r) => (checkPvpTeam(vars.members), r)),
     onSuccess: () => qc.invalidateQueries({ queryKey: TEAMS_KEY }),
   });
 }

@@ -10,11 +10,14 @@ import {
   type Medal,
   type MedalId,
   type MedalTier,
+  type SecretMedal,
 } from '@mydexpogo/shared';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../lib/api.js';
 import { Badge, Button, Progress, Sheet } from './ui.js';
 import { useMe } from '../lib/auth.js';
 import { singleTagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
-import { useT } from '../lib/i18n.js';
+import { useLang, useT } from '../lib/i18n.js';
 import { useLists, useMembership } from '../lib/lists.js';
 
 const TIER_STYLES: Record<MedalTier, { bg: string; rim: string; text: string; dot: string }> = {
@@ -55,7 +58,47 @@ const MEDAL_GLYPHS: Record<MedalId, string> = {
   gen_7: 'VII',
   gen_8: 'VIII',
   gen_9: 'IX',
+  polyglot: '🗣️',
+  corrector: '✏️',
+  whistleblower: '📣',
+  network: '🤝',
+  loyal: '📅',
+  first_on_it: '⏱️',
+  soulmate: '💞',
+  retro: '📜',
+  pioneer: '🚩',
+  night_owl: '🦉',
+  alphabet: '🔠',
+  dizzy: '🌀',
+  stamped: '📮',
+  florist: '💐',
+  groomer: '✂️',
+  missingno: '▒',
+  arceus: '☀️',
+  mew_truck: '🚚',
+  magikarp: '🐟',
+  pokemon_day: '🎂',
+  prof_oak: '🧪',
+  gengar: '👻',
+  team_rocket: '🚀',
+  magikarp_team: '🎣',
+  pokeball: '⚾',
+  kecleon: '🦎',
 };
+
+export interface SecretMedalsData {
+  medals: SecretMedal[];
+  total: number;
+}
+
+const isSecret = (m: Medal): m is SecretMedal => m.category === 'secret';
+
+/** The count under a medal in the grids: next step, or a star when nothing is left (shinies left for a collection). */
+function medalCount(m: Medal): string {
+  if (isSecret(m) && m.collection) return m.tier === 4 ? `✨ ${m.collection.shinyDone} / ${m.collection.shinyTotal}` : '★';
+  if (isSecret(m) && m.unique) return '★';
+  return `${m.value}${m.next !== null ? ` / ${m.next}` : ' ★'}`;
+}
 
 /** Pokémon GO gym-style hexagonal/shield medal emblem colored by tier (Locked / Bronze / Silver / Gold / Platinum). */
 function MedalEmblem({ medal, size = 48 }: { medal: Medal; size?: number }) {
@@ -99,13 +142,17 @@ function MedalEmblem({ medal, size = 48 }: { medal: Medal; size?: number }) {
 export type MedalsSummaryData = ReturnType<typeof computeMedals>;
 
 /** Reusable medals card + interactive modal sheet (used on MePage and Friend profile pages). */
-export function MedalsCard({ data, title }: { data: MedalsSummaryData; title?: string }) {
+export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; title?: string; secret?: SecretMedalsData | null }) {
   const t = useT();
+  const { lang } = useLang();
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState<MedalId | null>(null);
 
   const heading = title ?? t.medals_title;
-  const allMedals = [...data.pokedex, ...data.challenges, ...data.regions];
+  const secretMedals = secret?.medals ?? [];
+  const allMedals: Medal[] = [...data.pokedex, ...data.challenges, ...data.regions, ...secretMedals];
+  const summary = { ...data.summary };
+  for (const m of secretMedals) summary[m.tier]++;
   // Preview top 4 medals: highest tier first, then highest progress toward next tier.
   const preview = [...allMedals]
     .sort((a, b) => b.tier - a.tier || b.progress - a.progress || b.value - a.value)
@@ -124,10 +171,10 @@ export function MedalsCard({ data, title }: { data: MedalsSummaryData; title?: s
           <h2 className="mr-auto text-base font-bold">{heading}</h2>
           <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
             {([5, 4, 3, 2, 1] as MedalTier[]).map((tier) =>
-              data.summary[tier] > 0 ? (
+              summary[tier] > 0 ? (
                 <span key={tier} className="tnum inline-flex items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-ink-2">
                   <span className={`h-2 w-2 rounded-full ${TIER_STYLES[tier].dot}`} aria-hidden="true" />
-                  {data.summary[tier]}
+                  {summary[tier]}
                 </span>
               ) : null,
             )}
@@ -172,6 +219,19 @@ export function MedalsCard({ data, title }: { data: MedalsSummaryData; title?: s
                   <p className="mt-0.5 text-xs text-ink-2">{medalDesc(selected)}</p>
                 </div>
               </div>
+              {isSecret(selected) && (selected.unique || selected.collection) ? (
+                <div className="mt-3 space-y-1 text-xs font-semibold text-ink-2">
+                  {selected.collection && (
+                    <p className="tnum">{t.medals_collection(selected.collection.done, selected.collection.total, selected.collection.shinyDone, selected.collection.shinyTotal)}</p>
+                  )}
+                  {selected.collection && selected.tier === 4 && <p>{t.medals_collection_legend}</p>}
+                  <p className="text-ink-3">
+                    {selected.unique ? `${t.medals_unique} · ` : ''}
+                    {selected.unlockedAt ? t.medals_unlocked_on(new Date(selected.unlockedAt).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })) : ''}
+                  </p>
+                </div>
+              ) : (
+              <>
               <div className="mt-3">
                 <div className="mb-1 flex items-center justify-between text-xs font-semibold">
                   <span className="tnum text-ink-2">
@@ -199,11 +259,22 @@ export function MedalsCard({ data, title }: { data: MedalsSummaryData; title?: s
                   );
                 })}
               </div>
+              </>
+              )}
             </div>
 
             <MedalGrid title={t.medals_pokedex} medals={data.pokedex} selectedId={selected.id} onSelect={setFocused} />
             <MedalGrid title={t.medals_challenges} medals={data.challenges} selectedId={selected.id} onSelect={setFocused} />
             <MedalGrid title={t.medals_regions} medals={data.regions} selectedId={selected.id} onSelect={setFocused} />
+            {secret && (
+              <MedalGrid
+                title={`${t.medals_secret} · ${t.medals_secret_found(secretMedals.length, secret.total)}`}
+                hint={secretMedals.length < secret.total ? t.medals_secret_hint : undefined}
+                medals={secretMedals}
+                selectedId={selected.id}
+                onSelect={setFocused}
+              />
+            )}
           </div>
         )}
       </Sheet>
@@ -226,16 +297,24 @@ export function TrainerMedalsCard() {
       completedLists,
     });
   }, [dataset.data, membership.data, lists.data]);
+  // Counted by the server (translations, friends, visits...) and kept once won.
+  const secret = useQuery({
+    queryKey: ['me', 'medals', membership.dataUpdatedAt],
+    queryFn: () => api<SecretMedalsData>('/auth/me/medals'),
+    enabled: !!me.data,
+    staleTime: 60_000,
+  });
 
   if (!me.data || !data) return null;
-  return <MedalsCard data={data} />;
+  return <MedalsCard data={data} secret={secret.data ?? null} />;
 }
 
-function MedalGrid({ title, medals, selectedId, onSelect }: { title: string; medals: Medal[]; selectedId: MedalId; onSelect: (id: MedalId) => void }) {
+function MedalGrid({ title, hint, medals, selectedId, onSelect }: { title: string; hint?: string; medals: Medal[]; selectedId: MedalId; onSelect: (id: MedalId) => void }) {
   const t = useT();
   return (
     <section>
       <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">{title}</h3>
+      {hint && <p className="-mt-1 mb-2 text-xs text-ink-3">{hint}</p>}
       <ul className="grid grid-cols-3 gap-2">
         {medals.map((m) => (
           <li key={m.id}>
@@ -250,7 +329,7 @@ function MedalGrid({ title, medals, selectedId, onSelect }: { title: string; med
               <MedalEmblem medal={m} size={44} />
               <span className="mt-2 w-full truncate text-[11px] font-bold leading-tight">{t.medal_names[m.id] ?? m.id}</span>
               <span className="tnum text-[11px] font-semibold text-ink-3">
-                {m.value}{m.next !== null ? ` / ${m.next}` : ' ★'}
+                {medalCount(m)}
               </span>
             </button>
           </li>

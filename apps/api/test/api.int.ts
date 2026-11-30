@@ -1047,3 +1047,51 @@ describe('abuse protection', () => {
     expect(statuses.at(-1)).toBe(429);
   });
 });
+
+describe('trainer directory', () => {
+  let a: Awaited<ReturnType<typeof register>>;
+  let b: Awaited<ReturnType<typeof register>>;
+  let hidden: Awaited<ReturnType<typeof register>>;
+  beforeAll(async () => {
+    a = await register(name('dira'));
+    b = await register(name('dirb'));
+    hidden = await register(name('dirh'));
+  });
+  const listed = async (c: typeof a, q = 'dir') => (await c.get(`/friends/directory?q=${q}`)).body.players.map((p: any) => p.username);
+
+  it('is closed by default: nobody listed, no request without a code', async () => {
+    expect((await a.get('/friends/directory')).body).toMatchObject({ enabled: false, visible: true, players: [] });
+    expect((await a.post('/friends/requests', { userId: b.user.id })).status).toBe(403);
+    // Only admins open it.
+    expect((await a.put('/admin/friends-settings', { directory: true })).status).toBe(403);
+  });
+
+  it('once open, lists everyone but me and my friends, and sends requests without a code', async () => {
+    expect((await admin.put('/admin/friends-settings', { directory: true })).status).toBe(200);
+    expect((await admin.get('/admin/audit?kind=admin')).body.entries[0]).toMatchObject({ action: 'settings.friends', data: { after: { directory: true } } });
+    expect(await listed(a)).toEqual(expect.arrayContaining([b.user.username, hidden.user.username]));
+    expect(await listed(a)).not.toContain(a.user.username);
+
+    expect((await a.post('/friends/requests', { userId: b.user.id })).status).toBe(201);
+    const seen = (await b.get('/friends/directory?q=dira')).body.players.find((p: any) => p.id === a.user.id);
+    expect(seen.request.state).toBe('received');
+    expect((await b.post(`/friends/requests/${seen.request.id}/accept`)).status).toBe(200);
+    // Friends now: out of each other's directory.
+    expect(await listed(a)).not.toContain(b.user.username);
+    expect((await a.get('/friends')).body.friends.map((f: any) => f.id)).toContain(b.user.id);
+  });
+
+  it('lets a player leave it, still reachable by friend code', async () => {
+    expect((await hidden.put('/friends/directory/me', { visible: false })).body.visible).toBe(false);
+    expect((await hidden.get('/friends/directory')).body.visible).toBe(false);
+    expect(await listed(a)).not.toContain(hidden.user.username);
+    expect((await a.post('/friends/requests', { userId: hidden.user.id })).status).toBe(404);
+    expect((await a.post('/friends/requests', { friendCode: hidden.user.friendCode })).status).toBe(201);
+  });
+
+  it('closes again: back to codes only', async () => {
+    expect((await admin.put('/admin/friends-settings', { directory: false })).status).toBe(200);
+    expect((await a.get('/friends/directory')).body.players).toEqual([]);
+    expect((await b.post('/friends/requests', { userId: hidden.user.id })).status).toBe(403);
+  });
+});

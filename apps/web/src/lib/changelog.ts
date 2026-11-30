@@ -14,6 +14,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30-v1-7',
+    version: '1.7',
+    date: '2026-11-30',
+    fr: [
+      'Médailles secrètes : elles restent cachées jusqu’à ce que tu les obtiennes, puis s’ajoutent à tes médailles dans Moi. Certaines récompensent ce que tu fais pour l’appli et avec tes amis, d’autres des collections complètes… et une médaille gagnée ne se perd jamais. Tes amis voient les tiennes sur ton profil.',
+      'Plus besoin de code ami pour ajouter quelqu’un : dans Amis › Ajouter, tu vois maintenant la liste de tous les dresseurs de l’appli. Trouve ton ami, touche « Ajouter », et il n’a plus qu’à accepter ta demande. Tu préfères ne pas être dans cette liste ? Désactive « Je suis visible dans l’annuaire » : on pourra toujours t’ajouter avec ton code ami.',
+      'Des secrets se sont glissés un peu partout dans l’appli. Certains débloquent même des thèmes qu’on ne trouve nulle part ailleurs. À toi de chercher.',
+    ],
+    en: [
+      'Secret medals: they stay hidden until you win them, then join your medals in Me. Some reward what you do for the app and with your friends, others whole collections… and a medal won is never lost. Your friends see yours on your profile.',
+      'No friend code needed to add someone anymore: Friends › Add now shows every trainer on the app. Find your friend, tap “Add”, and they just have to accept your request. Rather not be in that list? Turn off “I am visible in the directory”: you can still be added with your friend code.',
+      'Secrets have slipped in all over the app. Some even unlock themes you won’t find anywhere else. Go look for them.',
+    ],
+  },
+  {
     id: '2026-11-30-v1-6',
     version: '1.6',
     date: '2026-11-30',

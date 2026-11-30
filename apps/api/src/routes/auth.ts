@@ -3,6 +3,8 @@ import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { createSession, destroySession, hashPassword, liftEndedSuspension, publicUser, requireAuth, userFromRequest, verifyPassword, type AuthEnv } from '../auth.js';
+import { noteEgg, secretMedalsOf } from '../lib/secretMedals.js';
+import { SECRET_EGGS } from '@mydexpogo/shared';
 import { db, schema } from '../db/index.js';
 import { hashToken, newFriendCode, newId, normalizeFriendCode } from '../lib/ids.js';
 import { rateLimit } from '../lib/ratelimit.js';
@@ -119,6 +121,14 @@ export const authRoutes = new Hono<AuthEnv>()
     return c.json({ user: user ? publicUser(user) : null });
   })
   /** Logged-in: the welcome tour is finished (or skipped); it is not shown again. */
+  /** The secret medals the player has won (the others stay hidden). */
+  .get('/me/medals', requireAuth, async (c) => c.json(await secretMedalsOf(c.get('user').id)))
+  /** An easter egg found: its medal (and a secret theme for some). */
+  .post('/me/eggs', requireAuth, zValidator('json', z.object({ id: z.enum(SECRET_EGGS) })), async (c) => {
+    const me = c.get('user').id;
+    if (!(await noteEgg(me, c.req.valid('json').id))) return c.json({ error: 'not_today' }, 400);
+    return c.json(await secretMedalsOf(me));
+  })
   .post('/onboarded', requireAuth, async (c) => {
     await db.update(schema.users).set({ onboardedAt: new Date() }).where(eq(schema.users.id, c.get('user').id));
     return c.json({ ok: true });

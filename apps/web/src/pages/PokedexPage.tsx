@@ -1,4 +1,4 @@
-import { useDeferredValue, useLayoutEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigationType, useSearchParams } from 'react-router';
 import { neutralKey, type PokemonType, type Rarity, type Species, type Variant, type VariantKind } from '@mydexpogo/shared';
 import { AddToListSheet, groupVariants, type VariantGroup } from '../components/AddToList.js';
@@ -23,6 +23,7 @@ import { localized, typeName, useLang, useT } from '../lib/i18n.js';
 import { useList, useMembership, useRemoveEntries, useUpsertEntries } from '../lib/lists.js';
 import { selection, useSelection } from '../lib/selection.js';
 import { PageTourButton } from '../components/PageTour.js';
+import { useEasterEgg } from '../components/EasterEggs.js';
 import { useProgressive } from '../lib/progressive.js';
 
 /** Appeared in the last 45 days. */
@@ -59,6 +60,21 @@ export function PokedexPage() {
   const { lang } = useLang();
   const dataset = useDataset();
   const [query, setQuery] = useState(restore?.query ?? '');
+  // Easter eggs: MissingNo. shows up in the search; Arceus answers the third call.
+  const findEgg = useEasterEgg();
+  const eggWord = normalize(query).replace(/[^a-z]/g, '');
+  const arceusCalls = useRef(0);
+  useEffect(() => {
+    if (eggWord !== 'arceus') return;
+    arceusCalls.current++;
+    if (arceusCalls.current === 3) void findEgg('arceus');
+  }, [eggWord, findEgg]);
+  // Gengar, searched in the first minutes after midnight.
+  useEffect(() => {
+    if (eggWord !== 'ectoplasma' && eggWord !== 'gengar') return;
+    const now = new Date();
+    if (now.getHours() === 0 && now.getMinutes() < 15) void findEgg('gengar');
+  }, [eggWord, findEgg]);
   const [kinds, setKinds] = useState<Set<VariantKind>>(restore?.kinds ?? ALL_KINDS);
   const [onlyDatamined, setOnlyDatamined] = useState(restore?.onlyDatamined ?? false);
   /** The other way round: only what is in the game. */
@@ -516,7 +532,25 @@ export function PokedexPage() {
               )}
             </p>
             {multi && <p className="mb-2 text-xs text-ink-3">{t.multi_hint}</p>}
-            {(exploded ? cards.length : rows.length) === 0 && <Empty>{t.nothing_here}</Empty>}
+            {eggWord === 'missingno' ? (
+              <button
+                type="button"
+                onClick={() => void findEgg('missingno')}
+                className="card mb-3 flex w-full items-center gap-3 p-3 text-left"
+              >
+                <span className="egg-glitch grid h-14 w-14 shrink-0 grid-cols-4 overflow-hidden rounded-md" aria-hidden="true">
+                  {Array.from({ length: 16 }, (_, i) => (
+                    <span key={i} style={{ background: ['#233842', '#e9f4ea', '#7c35b8', '#c82c36', '#1d69bd'][(i * 7 + (i >> 2)) % 5] }} />
+                  ))}
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-mono font-bold">{t.egg_missingno_name}</span>
+                  <span className="block font-mono text-xs text-ink-3">{t.egg_missingno_hint}</span>
+                </span>
+              </button>
+            ) : (
+              (exploded ? cards.length : rows.length) === 0 && <Empty>{t.nothing_here}</Empty>
+            )}
             {exploded && (
               <ul className="stagger grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
                 {shownCards.map(({ species, group, id }) => {

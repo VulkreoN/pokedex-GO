@@ -18,7 +18,8 @@ import { applyTheme, getTheme, useTheme, type Theme } from '../lib/theme.js';
 import { errorMessage, fmtCode } from '../lib/errors.js';
 import { useAdminStats, useDataStatus } from '../lib/admin.js';
 import { setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
-import { TEAMS, TEAM_META, setTeam, useTeam } from '../lib/team.js';
+import { TEAMS, TEAM_META, setTeam, useTeam, useUnlockedTeams } from '../lib/team.js';
+import { noteThemeChange } from '../lib/eggBus.js';
 import { START_PAGES, setStartPage, useStartPage, type StartPage } from '../lib/startPage.js';
 import { resetAllTours, useTourState } from '../lib/tour.js';
 
@@ -50,9 +51,10 @@ export function MePage() {
   const isAdmin = me.data?.role === 'admin';
   const toast = useToast();
 
-  const pick = (th: Theme) => { setTheme(th); applyTheme(th); };
+  const pick = (th: Theme) => { if (th !== theme) noteThemeChange(); setTheme(th); applyTheme(th); };
   const { dark } = useTheme();
   const team = useTeam();
+  const unlockedTeams = useUnlockedTeams();
   const startPage = useStartPage();
   const startPageLabels: Record<StartPage, string> = {
     '/dex': t.nav_dex,
@@ -186,7 +188,7 @@ export function MePage() {
                   </div>
                   <h3 className="mb-2 mt-4 text-sm font-semibold text-ink-2">{t.team_colour}</h3>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4" role="group" aria-label={t.team_colour}>
-                    {TEAMS.map((tm) => {
+                    {[...TEAMS, ...unlockedTeams].map((tm) => {
                       const p = TEAM_META[tm].preview;
                       const active = team === tm;
                       return (

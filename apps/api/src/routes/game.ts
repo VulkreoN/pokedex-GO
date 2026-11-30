@@ -3,7 +3,8 @@ import { variantImageUrl } from '@mydexpogo/shared';
 import { desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { requireRole, type AuthEnv } from '../auth.js';
+import { requireRole, userFromRequest, type AuthEnv } from '../auth.js';
+import { noteRetro } from '../lib/secretMedals.js';
 import { db, schema } from '../db/index.js';
 import { fetchOEmbed, parseTweetUrl } from '../game/oembed.js';
 import { getPromoCodes } from '../game/promo.js';
@@ -163,8 +164,14 @@ export const gameRoutes = new Hono<AuthEnv>()
   .get('/events/:id', async (c) => {
     const id = c.req.param('id');
     try {
-      const event = await getRichEventById(id, dataService.findArchivedEvent(id) ?? null, buildSpeciesSpriteLookup());
+      const archived = dataService.findArchivedEvent(id) ?? null;
+      const event = await getRichEventById(id, archived, buildSpeciesSpriteLookup());
       if (!event) return c.json({ error: 'not_found' }, 404);
+      // A past event opened by a player counts for the Retro medal.
+      const end = Date.parse(event.end ?? archived?.end ?? '');
+      if (Number.isFinite(end) && end < Date.now()) {
+        void userFromRequest(c).then((u) => u && noteRetro(u.id, id)).catch(() => {});
+      }
       return c.json({ event: withCatalogBackgrounds([event], dataService.rawDataset)[0] });
     } catch (e) {
       return c.json({ error: (e as Error).message }, 502);

@@ -5,6 +5,7 @@ import { useFriendRequests } from '../lib/lists.js';
 import { useNotifications } from '../lib/social.js';
 import { useLang, useT } from '../lib/i18n.js';
 import { useTheme } from '../lib/theme.js';
+import { noteThemeChange } from '../lib/eggBus.js';
 import { copyText } from '../lib/api.js';
 import { feedback } from '../lib/feedback.js';
 
@@ -137,7 +138,7 @@ export function ThemeToggle() {
   const { dark, setTheme } = useTheme();
   const t = useT();
   return (
-    <IconButton label={dark ? t.theme_light : t.theme_dark} onClick={() => setTheme(dark ? 'light' : 'dark')}>
+    <IconButton label={dark ? t.theme_light : t.theme_dark} onClick={() => { noteThemeChange(); setTheme(dark ? 'light' : 'dark'); }}>
       {dark ? (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
       ) : (

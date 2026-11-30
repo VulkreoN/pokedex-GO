@@ -1,0 +1,243 @@
+/**
+ * Easter eggs: found here and there in the app (MissingNo. in the search, Arceus three times, the truck in About...),
+ * each one a secret medal on the account, some a secret theme on top. Also celebrates any secret medal just won.
+ */
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { SECRET_THEMES, type SecretEggId, type SecretMedalId } from '@mydexpogo/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '../lib/api.js';
+import { useMe } from '../lib/auth.js';
+import { imageUrl, useDataset } from '../lib/dataset.js';
+import { useT } from '../lib/i18n.js';
+import { useMembership } from '../lib/lists.js';
+import { onEgg } from '../lib/eggBus.js';
+import { setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
+import { useToast } from './toast.js';
+import type { SecretMedalsData } from './Medals.js';
+
+type Effect = 'glitch' | 'gold' | 'mew' | 'magikarp' | 'confetti' | 'gengar' | 'pokeball' | 'kecleon';
+
+const listeners = new Set<(e: Effect) => void>();
+/** Plays an effect over the whole app. */
+export function playEffect(e: Effect) {
+  listeners.forEach((l) => l(e));
+}
+
+const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
+  missingno: 'glitch',
+  arceus: 'gold',
+  mew_truck: 'mew',
+  magikarp: 'magikarp',
+  magikarp_team: 'magikarp',
+  pokemon_day: 'confetti',
+  gengar: 'gengar',
+  pokeball: 'pokeball',
+  kecleon: 'kecleon',
+};
+
+/** What the Poké Ball lets out: a Kanto Pokémon at random. */
+const randomDex = () => 1 + Math.floor(Math.random() * 151);
+const THEME_OF = Object.fromEntries(Object.entries(SECRET_THEMES).map(([theme, egg]) => [egg, theme])) as Partial<Record<SecretEggId, SecretTeam>>;
+
+export const SECRET_MEDALS_KEY = ['me', 'medals'] as const;
+const EGG_LINE_MS = 4500;
+
+/** Finds an egg: its effect, its theme (unlocked and put on), and its medal for a signed-in player. */
+export function useEasterEgg() {
+  const t = useT();
+  const toast = useToast();
+  const me = useMe();
+  const qc = useQueryClient();
+  return useCallback(
+    async (id: SecretEggId) => {
+      const effect = EFFECT_OF[id];
+      if (effect) playEffect(effect);
+      const theme = THEME_OF[id];
+      if (theme) {
+        unlockTeam(theme);
+        setTeam(theme);
+      }
+      const line = t.egg_found[id];
+      // The egg's line first, long enough to be read; the medal comes after it.
+      if (line) toast(line, { duration: EGG_LINE_MS });
+      if (!me.data) return;
+      try {
+        const r = await api<SecretMedalsData & { fresh: SecretMedalId[] }>('/auth/me/eggs', { body: { id } });
+        // Celebrated here, after the line: not again by the watcher.
+        qc.setQueriesData({ queryKey: SECRET_MEDALS_KEY }, { ...r, fresh: [] });
+        if (r.fresh.length) window.setTimeout(() => toast(t.medal_secret_won(r.fresh.map((m) => t.medal_names[m] ?? m).join(', ')), { duration: 3500 }), line ? EGG_LINE_MS + 200 : 0);
+      } catch {}
+    },
+    [t, toast, me.data, qc],
+  );
+}
+
+/** Counts taps on something; calls back on the n-th one within the time given. */
+export function useTapCount(n: number, onDone: () => void, windowMs = 2500) {
+  const taps = useRef<number[]>([]);
+  return () => {
+    const now = Date.now();
+    taps.current = [...taps.current.filter((x) => now - x < windowMs), now];
+    if (taps.current.length >= n) {
+      taps.current = [];
+      onDone();
+    }
+  };
+}
+
+/**
+ * Mounted once: plays the effects, checks the secret medals after each change of the lists (a collection completed...)
+ * to celebrate the ones just won, unlocks the themes the account has, and Pokémon Day.
+ */
+export function EasterEggs() {
+  const t = useT();
+  const toast = useToast();
+  const me = useMe();
+  const membership = useMembership(!!me.data);
+  const dataset = useDataset();
+  const find = useEasterEgg();
+  const [effect, setEffect] = useState<{ e: Effect; id: number; dex: number } | null>(null);
+
+  useEffect(() => {
+    const l = (e: Effect) => setEffect({ e, id: Date.now(), dex: randomDex() });
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, []);
+  useEffect(() => {
+    if (!effect) return;
+    const timer = window.setTimeout(() => setEffect(null), effect.e === 'pokeball' ? 5200 : 3200);
+    return () => window.clearTimeout(timer);
+  }, [effect]);
+
+  const medals = useQuery({
+    queryKey: [...SECRET_MEDALS_KEY, membership.dataUpdatedAt],
+    queryFn: () => api<SecretMedalsData & { fresh: SecretMedalId[] }>('/auth/me/medals'),
+    enabled: !!me.data,
+    staleTime: 60_000,
+  });
+  const celebrated = useRef(new Set<string>());
+  useEffect(() => {
+    const d = medals.data;
+    if (!d) return;
+    // Themes won on another device come along.
+    for (const [theme, egg] of Object.entries(SECRET_THEMES)) if (d.medals.some((m) => m.id === egg)) unlockTeam(theme as SecretTeam);
+    const fresh = (d.fresh ?? []).filter((id) => !celebrated.current.has(id));
+    if (!fresh.length) return;
+    fresh.forEach((id) => celebrated.current.add(id));
+    toast(t.medal_secret_won(fresh.map((m) => t.medal_names[m] ?? m).join(', ')));
+  }, [medals.data, t, toast]);
+
+  // Eggs told from outside a screen (a list named Team Rocket, a team of Magikarp, the theme changed ten times).
+  useEffect(() => onEgg((id) => void find(id)), [find]);
+
+  // The page pulled down from its top again and again (finger or wheel): five times in 15 s, the Poké Ball opens.
+  useEffect(() => {
+    let pulls: number[] = [];
+    let startY: number | null = null;
+    let lastWheel = 0;
+    const pulled = () => {
+      const now = Date.now();
+      pulls = [...pulls.filter((x) => now - x < 15_000), now];
+      if (pulls.length >= 5) {
+        pulls = [];
+        void find('pokeball');
+      }
+    };
+    const onStart = (e: TouchEvent) => { startY = window.scrollY <= 0 ? e.touches[0]!.clientY : null; };
+    const onEnd = (e: TouchEvent) => {
+      if (startY !== null && e.changedTouches[0]!.clientY - startY > 90) pulled();
+      startY = null;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (window.scrollY > 0 || e.deltaY > -40 || Date.now() - lastWheel < 700) return;
+      lastWheel = Date.now();
+      pulled();
+    };
+    window.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchend', onEnd, { passive: true });
+    window.addEventListener('wheel', onWheel, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onStart);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, [find]);
+
+  // Pokémon Day (27 February, Paris), once a year on this device.
+  useEffect(() => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    if (day.slice(5) !== '02-27') return;
+    try {
+      if (localStorage.getItem('pokemon-day') === day) return;
+      localStorage.setItem('pokemon-day', day);
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => void find('pokemon_day'), 1200);
+    return () => window.clearTimeout(timer);
+  }, [find]);
+
+  if (!effect) return null;
+  const sprite = (dex: number) => {
+    const idx = dataset.data;
+    const v = idx?.ds.variants.find((x) => x.dex === dex && x.kind === 'base') ?? idx?.ds.variants.find((x) => x.dex === dex);
+    return idx && v ? imageUrl(idx, v) : null;
+  };
+  return (
+    <div key={effect.id} className="pointer-events-none fixed inset-0 z-[100] overflow-hidden" aria-hidden="true">
+      {effect.e === 'gold' && <div className="egg-gold absolute inset-0" />}
+      {effect.e === 'glitch' && <div className="egg-glitch absolute inset-0 bg-[repeating-linear-gradient(0deg,rgb(0_0_0/0.12)_0_2px,transparent_2px_5px)] mix-blend-difference" />}
+      {effect.e === 'gengar' && (
+        <>
+          <div className="egg-dark absolute inset-0 bg-black/75" />
+          <div className="absolute inset-x-0 top-1/3 flex justify-center">
+            {sprite(94) ? <img src={sprite(94)!} alt="" className="egg-splash h-40 w-40" /> : <span className="egg-splash text-7xl">👻</span>}
+          </div>
+        </>
+      )}
+      {effect.e === 'kecleon' && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          {sprite(352) ? <img src={sprite(352)!} alt="" className="egg-hue h-40 w-40" /> : <span className="egg-hue text-7xl">🦎</span>}
+        </div>
+      )}
+      {effect.e === 'pokeball' && (
+        <div className="absolute inset-x-0 top-1/3 flex justify-center">
+          <span className="egg-ball relative block">
+            <svg width="112" height="112" viewBox="0 0 24 24" className="egg-ball-wobble block drop-shadow-lg" aria-hidden="true">
+              <circle cx="12" cy="12" r="11" fill="#fff" stroke="#233842" strokeWidth="1.2" />
+              <path d="M1 12a11 11 0 0 1 22 0z" fill="#c82c36" stroke="#233842" strokeWidth="1.2" />
+              <circle cx="12" cy="12" r="3.2" fill="#fff" stroke="#233842" strokeWidth="1.2" />
+            </svg>
+          </span>
+          <span className="egg-flash absolute top-1/2 h-40 w-40 -translate-y-1/2 rounded-full bg-white" />
+          {sprite(effect.dex) && <img src={sprite(effect.dex)!} alt="" className="egg-out absolute h-36 w-36" />}
+        </div>
+      )}
+      {(effect.e === 'mew' || effect.e === 'magikarp') && (
+        <div className="absolute inset-x-0 bottom-24 flex justify-center">
+          {sprite(effect.e === 'mew' ? 151 : 129) ? (
+            <img src={sprite(effect.e === 'mew' ? 151 : 129)!} alt="" className={`h-32 w-32 ${effect.e === 'mew' ? 'egg-rise' : 'egg-splash'}`} />
+          ) : (
+            <span className={`text-6xl ${effect.e === 'mew' ? 'egg-rise' : 'egg-splash'}`}>{effect.e === 'mew' ? '🩷' : '🐟'}</span>
+          )}
+        </div>
+      )}
+      {effect.e === 'confetti' && (
+        <>
+          {Array.from({ length: 36 }, (_, i) => (
+            <span
+              key={i}
+              className="egg-confetti absolute top-0 h-3 w-2 rounded-sm"
+              style={{
+                left: `${(i * 37) % 100}%`,
+                background: ['#e9b20f', '#c82c36', '#1d69bd', '#1f7d47', '#a855f7'][i % 5],
+                animationDelay: `${(i % 9) * 0.12}s`,
+                ['--fall' as string]: `${2.2 + (i % 5) * 0.3}s`,
+              }}
+            />
+          ))}
+        </>
+      )}
+    </div>
+  );
+}

@@ -3,8 +3,10 @@ import { createContext, useCallback, useContext, useRef, useState, type PointerE
 export interface ToastOptions {
   /** A button in the message, e.g. "Undo"; the message then stays longer. */
   action?: { label: string; onClick: () => void };
+  /** How long it stays, in ms (default: 2.2 s, 5 s with an action). */
+  duration?: number;
 }
-type Toast = { msg: string; action?: ToastOptions['action']; id: number };
+type Toast = { msg: string; action?: ToastOptions['action']; id: number; ms: number };
 
 const ToastContext = createContext<(msg: string, opts?: ToastOptions) => void>(() => {});
 
@@ -20,10 +22,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setDrag(0);
   };
   const show = useCallback((msg: string, opts?: ToastOptions) => {
-    setToast({ msg, action: opts?.action, id: Date.now() });
+    const ms = opts?.duration ?? (opts?.action ? 5000 : 2200);
+    setToast({ msg, action: opts?.action, id: Date.now(), ms });
     resetDrag();
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToast(null), opts?.action ? 5000 : 2200);
+    timer.current = window.setTimeout(() => setToast(null), ms);
   }, []);
   // A swipe sideways sends the message away before its time; capture keeps release clean outside the pill.
   const swipe = {
@@ -56,7 +59,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={toast.id}
             {...swipe}
             className="toast-in pointer-events-auto relative flex touch-none items-center gap-3 overflow-hidden rounded-full bg-ink py-2 pl-4 pr-2 text-sm font-semibold text-paper shadow-lg"
-            style={{ transform: drag ? `translateX(${drag}px) rotate(${drag / 30}deg)` : undefined, opacity: drag ? Math.max(0.2, 1 - Math.abs(drag) / 160) : undefined, ['--toast-ms' as string]: toast.action ? '5s' : '2.2s' }}
+            style={{ transform: drag ? `translateX(${drag}px) rotate(${drag / 30}deg)` : undefined, opacity: drag ? Math.max(0.2, 1 - Math.abs(drag) / 160) : undefined, ['--toast-ms' as string]: `${toast.ms}ms` }}
           >
             {/* The fuse: what is left of its time. */}
             <span aria-hidden="true" className="toast-fuse absolute inset-x-3 bottom-0.5 h-0.5 rounded-full bg-toast-accent/80" />

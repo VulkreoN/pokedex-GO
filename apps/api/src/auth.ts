@@ -2,6 +2,7 @@ import { hash, verify } from '@node-rs/argon2';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { noteVisit, visitDue } from './lib/secretMedals.js';
 import { db, schema } from './db/index.js';
 import { env } from './env.js';
 import { audit } from './lib/audit.js';
@@ -63,8 +64,10 @@ export async function userFromRequest(c: Context): Promise<AuthUser | null> {
     void db.update(schema.sessions).set({ lastUsedAt: new Date(), ...(ua ? { userAgent: ua } : {}) }).where(eq(schema.sessions.id, row.sid)).catch(() => {});
   }
   const { id, username, friendCode, role, createdAt, lastSeenAt, onboardedAt } = row.user;
-  if (!lastSeenAt || Date.now() - lastSeenAt.getTime() > 3600_000) {
+  // Hourly, and at the first request of a new day, so every day of visit is noted (Loyal medal).
+  if (visitDue(lastSeenAt)) {
     void db.update(schema.users).set({ lastSeenAt: new Date() }).where(eq(schema.users.id, id)).catch(() => {});
+    noteVisit(id);
   }
   return { id, username, friendCode, role, createdAt, onboardedAt };
 }

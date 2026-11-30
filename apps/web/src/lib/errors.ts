@@ -13,6 +13,7 @@ export function errorMessage(t: T, e: unknown): string {
       not_found: t.err_not_found,
       already_friends: t.err_already_friends,
       already_requested: t.err_already_requested,
+      directory_off: t.err_directory_off,
       self: t.err_self,
       validation: t.err_validation,
       suspended: t.err_suspended,

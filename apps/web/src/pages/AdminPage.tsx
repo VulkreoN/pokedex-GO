@@ -4,7 +4,7 @@ import type { Role } from '@mydexpogo/shared';
 import { ClientErrors } from '../components/ClientErrors.js';
 import { Sprite } from '../components/Sprite.js';
 import { useToast } from '../components/toast.js';
-import { Badge, Button, Chip, CopyButton, Empty, HoldButton, Odometer, Sheet, Spinner, TextField, TopBar } from '../components/ui.js';
+import { Badge, Button, Chip, CopyButton, Empty, HoldButton, Odometer, Sheet, Spinner, SwitchThumb, TextField, TopBar } from '../components/ui.js';
 import { api } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
 import {
@@ -21,6 +21,8 @@ import {
   useOverrides,
   useReports,
   useSignups,
+  useFriendSettings,
+  type FriendSettings,
   useUsers,
   type AdminUserFilter,
   type AdminUserSort,
@@ -627,6 +629,31 @@ function UserLists({ id }: { id: string }) {
   );
 }
 
+/** Opens or closes the trainer directory (friends without a code, for the first months). */
+function FriendDirectorySetting() {
+  const t = useT();
+  const q = useFriendSettings();
+  const save = useAdminAction((s: FriendSettings) => api('/admin/friends-settings', { method: 'PUT', body: s }));
+  const on = !!q.data?.settings.directory;
+  return (
+    <section className="card p-3">
+      <h2 className="text-base font-bold">{t.admin_directory}</h2>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        disabled={!q.data || save.isPending}
+        onClick={() => save.mutate({ directory: !on })}
+        className="mt-2 flex w-full items-center gap-3 rounded-card border border-line px-3 py-2.5 text-left disabled:opacity-60"
+      >
+        <span className="min-w-0 flex-1 text-sm font-semibold">{t.admin_directory_on}</span>
+        <SwitchThumb on={on} />
+      </button>
+      <p className="mt-1.5 text-xs text-ink-3">{t.admin_directory_hint}</p>
+    </section>
+  );
+}
+
 function Signups() {
   const t = useT();
   const { lang } = useLang();
@@ -659,6 +686,8 @@ function Signups() {
           )}
         </label>
       </section>
+
+      <FriendDirectorySetting />
 
       <section className="card p-3">
         <h2 className="text-base font-bold">{t.admin_invites}</h2>
@@ -730,6 +759,7 @@ function describe(e: AuditEntry, t: ReturnType<typeof useT>, variant: (key: stri
     case 'fix.set': return e.targetType === 'mon' ? t.audit.fixMon(who, (e.targetId ?? '').split('|')[1] ?? '') : t.audit.fixText(who, e.targetId ?? '');
     case 'fix.reset': return t.audit.fixReset(who, e.targetType === 'mon' ? (e.targetId ?? '').split('|')[1] ?? '' : e.targetId ?? '');
     case 'settings.signups': return t.audit.signups(who, t.admin_mode[d.after?.mode as 'open'] ?? '');
+    case 'settings.friends': return t.audit.friendsDirectory(who, !!d.after?.directory);
     case 'invite.create': return t.audit.inviteCreate(who, d.note ?? '');
     case 'invite.delete': return t.audit.inviteDelete(who);
     case 'announcement.create': return t.audit.announce(who, d.message);

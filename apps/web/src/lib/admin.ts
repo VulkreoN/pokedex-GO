@@ -166,6 +166,8 @@ export interface TrashedList { id: string; name: string; entries: number; delete
 export const useAdminUserTrash = (id: string | null) => useQuery({ queryKey: ['admin', 'user-trash', id], queryFn: () => api<{ lists: TrashedList[] }>(`/admin/users/${id}/trash`).then((r) => r.lists), enabled: !!id });
 export interface TrashedAccount { id: string; username: string; deletedAt: string; purgeAt: string; by: string | null }
 export const useAccountTrash = () => useQuery({ queryKey: ['admin', 'account-trash'], queryFn: () => api<{ accounts: TrashedAccount[] }>('/admin/trash/accounts').then((r) => r.accounts) });
+export interface FriendSettings { directory: boolean }
+export const useFriendSettings = () => useQuery({ queryKey: ['admin', 'friends-settings'], queryFn: () => api<{ settings: FriendSettings }>('/admin/friends-settings') });
 export const useSignups = () => useQuery({ queryKey: ['admin', 'signups'], queryFn: () => api<{ settings: SignupSettings; invites: Invite[] }>('/admin/signups') });
 export type AuditKind = 'all' | 'accounts' | 'lists' | 'data' | 'admin';
 export const useAudit = (offset: number, kind: AuditKind = 'all', q = '') =>

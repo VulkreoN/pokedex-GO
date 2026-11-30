@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EntryGender, FriendRequest, ListDetail, ListEntry, ListSummary, ListVisibility, MembershipEntry, PostcardFriendSuggestion, PublicUser, UserPostcard, VivillonPattern } from '@mydexpogo/shared';
+import type { EntryGender, FriendRequest, ListDetail, ListEntry, ListSummary, ListVisibility, MembershipEntry, PostcardFriendSuggestion, PublicUser, SecretMedal, UserPostcard, VivillonPattern } from '@mydexpogo/shared';
 
 /** What the app sends: no gender = every gender the Pokémon exists in (the server checks against the game master). */
 export type EntryInput = Omit<ListEntry, 'note' | 'gender'> & { gender?: EntryGender; note?: string | null };
 import { api } from './api.js';
+import { checkListName } from './eggBus.js';
 
 export type ListAccess = 'owner' | 'friend' | 'link';
 export type Friend = PublicUser & { since: string; favorite?: boolean; lucky?: boolean; lists?: number; postcards?: UserPostcard[] };
@@ -12,6 +13,8 @@ export interface FriendProfileStats {
   pvpCount: number;
   completedLists: number;
   entries: Pick<MembershipEntry, 'variantKey' | 'shiny' | 'tag' | 'done'>[];
+  /** The secret medals the friend has won (older servers: absent). */
+  secretMedals?: { medals: SecretMedal[]; total: number };
 }
 
 export const useLists = () => useQuery({ queryKey: ['lists'], queryFn: () => api<{ lists: ListSummary[] }>('/lists').then((r) => r.lists) });
@@ -37,13 +40,15 @@ function useListMutation<TVars, TRes>(fn: (vars: TVars) => Promise<TRes>, keys: 
 
 export const useCreateList = () =>
   useListMutation(
-    (body: { name: string; description?: string | null; visibility?: ListVisibility; alertPreEvolutions?: boolean; template?: { id: string; tag: string } | null }) => api<{ list: ListDetail }>('/lists', { body }),
+    (body: { name: string; description?: string | null; visibility?: ListVisibility; alertPreEvolutions?: boolean; template?: { id: string; tag: string } | null }) =>
+      api<{ list: ListDetail }>('/lists', { body }).then((r) => (checkListName(body.name), r)),
     () => [['lists'], ['lists-membership']],
   );
 
 export const useUpdateList = (id: string) =>
   useListMutation(
-    (body: { name?: string; description?: string | null; visibility?: ListVisibility; alertPreEvolutions?: boolean; template?: { id: string; tag: string } | null }) => api<{ list: ListDetail }>(`/lists/${id}`, { method: 'PATCH', body }),
+    (body: { name?: string; description?: string | null; visibility?: ListVisibility; alertPreEvolutions?: boolean; template?: { id: string; tag: string } | null }) =>
+      api<{ list: ListDetail }>(`/lists/${id}`, { method: 'PATCH', body }).then((r) => (checkListName(body.name), r)),
     () => [['lists'], ['list', id], ['lists-membership']],
   );
 
@@ -124,15 +129,39 @@ export const useDiscoverPostcards = (opts: { patterns?: VivillonPattern[]; all?:
   });
 };
 
+/** A friend request by friend code, or to a trainer picked in the directory (while it is on). */
 export const useSendFriendRequest = () =>
   useListMutation(
-    (friendCode: string) => api<{ accepted: boolean; friend?: PublicUser; to?: PublicUser }>('/friends/requests', { body: { friendCode } }),
-    () => [['friends'], ['friend-requests'], ['postcards-discover']],
+    (target: string | { userId: string }) =>
+      api<{ accepted: boolean; friend?: PublicUser; to?: PublicUser }>('/friends/requests', { body: typeof target === 'string' ? { friendCode: target } : target }),
+    () => [['friends'], ['friend-requests'], ['postcards-discover'], ['friends-directory']],
   );
 export const useRespondFriendRequest = () =>
   useListMutation(
     (vars: { id: string; action: 'accept' | 'decline' }) => api<{ ok: true }>(`/friends/requests/${vars.id}/${vars.action}`, { method: 'POST' }),
-    () => [['friends'], ['friend-requests'], ['postcards-discover']],
+    () => [['friends'], ['friend-requests'], ['postcards-discover'], ['friends-directory']],
+  );
+
+export interface DirectoryPlayer {
+  id: string;
+  username: string;
+  createdAt: string;
+  /** Collections friends could see. */
+  lists: number;
+  /** A pending request between us: sent by me, or received from them. */
+  request: { state: 'sent' | 'received'; id: string } | null;
+}
+/** The trainer directory: everyone (but friends and those who left it), while an admin keeps it on. */
+export const useDirectory = (q: string) =>
+  useQuery({
+    queryKey: ['friends-directory', q],
+    queryFn: () => api<{ enabled: boolean; visible: boolean; players: DirectoryPlayer[] }>(`/friends/directory${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+    placeholderData: (prev) => prev,
+  });
+export const useDirectoryVisible = () =>
+  useListMutation(
+    (visible: boolean) => api<{ visible: boolean }>('/friends/directory/me', { method: 'PUT', body: { visible } }),
+    () => [['friends-directory']],
   );
 /** My collections in a new order: shown at once, saved behind. */
 export function useReorderLists() {

@@ -8,7 +8,11 @@ export interface SignupSettings {
   /** Most new accounts a day, against bots; null: no limit. */
   dailyCap: number | null;
 }
-const DEFAULTS = { signups: { mode: 'open', dailyCap: null } as SignupSettings };
+export interface FriendSettings {
+  /** On: every trainer is listed for the others to send a request without a code (the first months, a small circle). */
+  directory: boolean;
+}
+const DEFAULTS = { signups: { mode: 'open', dailyCap: null } as SignupSettings, friends: { directory: false } as FriendSettings };
 type Settings = typeof DEFAULTS;
 
 const cache = new Map<string, { at: number; value: unknown }>();

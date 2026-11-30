@@ -1,0 +1,66 @@
+/** Secret medals: hidden until won, counted by the server, kept once won. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { name, register } from './client.js';
+
+type U = Awaited<ReturnType<typeof register>>;
+let a: U;
+let b: U;
+
+const entries = (from: number, to: number, done: boolean) =>
+  Array.from({ length: to - from + 1 }, (_, i) => ({ variantKey: String(from + i), gender: 'm', shiny: false, done }));
+
+const ids = (r: any) => r.body.medals.map((m: any) => m.id);
+
+beforeAll(async () => {
+  a = await register(name('meda'));
+  b = await register(name('medb'));
+  await b.post('/friends/requests', { friendCode: a.user.friendCode });
+  const req = (await a.get('/friends/requests')).body.requests[0];
+  await a.post(`/friends/requests/${req.id}/accept`);
+});
+
+describe('secret medals', () => {
+  it('shows only the medals won, out of how many exist', async () => {
+    const r = await a.get('/auth/me/medals');
+    expect(r.status).toBe(200);
+    expect(r.body.total).toBe(26);
+    // One of the first accounts of this fresh database.
+    expect(r.body.medals.find((m: any) => m.id === 'pioneer')).toMatchObject({ tier: 5, unique: true });
+    expect(ids(r)).not.toContain('soulmate');
+    expect(ids(r)).not.toContain('network');
+  });
+
+  it('makes soulmates of friends whose lists complete each other, and keeps it after the trades', async () => {
+    const la = (await a.post('/lists', { name: 'A' })).body.list.id;
+    const lb = (await b.post('/lists', { name: 'B' })).body.list.id;
+    await a.put(`/lists/${la}/entries`, { entries: [...entries(1, 10, true), ...entries(11, 20, false)] });
+    await b.put(`/lists/${lb}/entries`, { entries: [...entries(1, 9, false), ...entries(11, 20, true)] });
+    // Only 9 trades from a to b: not yet.
+    expect(ids(await a.get('/auth/me/medals'))).not.toContain('soulmate');
+    await b.put(`/lists/${lb}/entries`, { entries: entries(10, 10, false) });
+    expect((await a.get('/auth/me/medals')).body.medals.find((m: any) => m.id === 'soulmate')).toMatchObject({ tier: 1, value: 1 });
+    // Friends see it on the profile too.
+    const prof = (await b.get(`/friends/${a.user.id}/lists`)).body.profile;
+    expect(prof.secretMedals.medals.map((m: any) => m.id)).toContain('soulmate');
+    // The trades are done: the lists no longer match, the medal stays.
+    await b.put(`/lists/${lb}/entries`, { entries: entries(1, 10, true) });
+    expect(ids(await a.get('/auth/me/medals'))).toContain('soulmate');
+  });
+
+  it('turns an easter egg into a one-of-a-kind medal, celebrated once', async () => {
+    const r = await a.post('/auth/me/eggs', { id: 'missingno' });
+    expect(r.status).toBe(200);
+    expect(r.body.medals.find((m: any) => m.id === 'missingno')).toMatchObject({ tier: 5, unique: true });
+    expect(r.body.fresh).toContain('missingno');
+    expect((await a.post('/auth/me/eggs', { id: 'missingno' })).body.fresh).not.toContain('missingno');
+    // Only the eggs that exist; Pokémon Day only on its day.
+    expect((await a.post('/auth/me/eggs', { id: 'pioneer' })).status).toBe(400);
+    const isPokemonDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', month: '2-digit', day: '2-digit' }).format(new Date()) === '02-27';
+    expect((await a.post('/auth/me/eggs', { id: 'pokemon_day' })).status).toBe(isPokemonDay ? 200 : 400);
+  });
+
+  it('needs a session', async () => {
+    const anon = await fetch(`${process.env.API_URL ?? 'http://localhost:3100'}/api/auth/me/medals`);
+    expect(anon.status).toBe(401);
+  });
+});

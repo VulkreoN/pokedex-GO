@@ -109,7 +109,7 @@ class DataService {
     return this.raw ? new Map(this.raw.species.map((s) => [s.dex, s.name])) : null;
   }
 
-  private variantIndex: { version: string; manual: ManualOverrides; byKey: Map<string, Variant>; hunt: HuntIndex; tagRules: TagRules } | null = null;
+  private variantIndex: { version: string; manual: ManualOverrides; merged: Dataset; byKey: Map<string, Variant>; hunt: HuntIndex; tagRules: TagRules } | null = null;
   /** What players see for a variant right now (corrections included), for the admin journal's before / after. */
   async shownState(key: string): Promise<{ released: boolean; label: LocalizedText | null; genders: Gender[] | null; shinyReleased: boolean; noEvolve: boolean; noMega: boolean; kind: VariantKind; hidden: boolean } | null> {
     const manual = await this.loadOverrides();
@@ -167,6 +167,7 @@ class DataService {
       this.variantIndex = {
         version: this.raw.version,
         manual,
+        merged,
         byKey: new Map(merged.variants.map((v) => [v.key, v])),
         hunt: buildHuntIndex(merged),
         // Managers' "can be Lucky / Shadow / Dynamax" included.
@@ -181,6 +182,11 @@ class DataService {
     // Datasets built before pipeline v8 have no genders: treat them as unknown rather than "every gender".
     if (!this.raw || !this.raw.variants.some((v) => v.genders)) return null;
     return (await this.ensureVariantIndex())?.byKey ?? null;
+  }
+
+  /** The dataset with the managers' corrections applied (null until one is loaded). */
+  async mergedDataset(): Promise<Pick<Dataset, 'species' | 'variants'> | null> {
+    return (await this.ensureVariantIndex())?.merged ?? null;
   }
 
   /** Strict hunt & evolution index (managers' overrides applied), for raid/spawn/quest alerts. */

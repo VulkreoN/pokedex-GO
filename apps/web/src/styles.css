@@ -285,6 +285,64 @@ input, textarea { caret-color: var(--go); }
   --go: #1e73d8; --go-soft: #152b4a; --go-ink: #99c8ff; --sky: #78b8ff;
 }
 
+/* Secret themes, unlocked by easter eggs. Arceus: the Alpha Pokémon's gold. */
+[data-team='arceus'] {
+  --paper: #fbf6e6; --paper-2: #f3e9c8; --card: #ffffff; --line: #e6d7a6;
+  --ink: #3a2f12; --ink-2: #66542a; --ink-3: #6f5c30;
+  --sky-top: #c9a227; --sky-bottom: #8a6a12;
+  --go: #87660b; --go-soft: #fbefc4; --go-ink: #6b5108; --sky: #8a640a;
+}
+.dark[data-team='arceus'] {
+  --paper: #1c1910; --paper-2: #2f2a1b; --card: #27221a; --line: #463d27;
+  --ink: #fbf5e3; --ink-2: #d9ccaa; --ink-3: #b8a982;
+  --sky-top: #7a5d10; --sky-bottom: #4a380a;
+  --go: #94700c; --go-soft: #3d3216; --go-ink: #f2d478; --sky: #f0cd63;
+}
+/* Game Boy (DMG): four greens, square corners, pixelated sprites. */
+[data-team='gameboy'] {
+  --paper: #c4cfa1; --paper-2: #b3bf8c; --card: #d5dcb6; --line: #8b9a5b;
+  --ink: #0f380f; --ink-2: #234a23; --ink-3: #2c522c;
+  --sky-top: #306230; --sky-bottom: #0f380f;
+  --go: #306230; --go-soft: #aebb82; --go-ink: #0f380f; --sky: #1f4f1f;
+  --shadow: 0 2px 0 rgb(15 56 15 / 0.35);
+}
+.dark[data-team='gameboy'] {
+  --paper: #0f2a0f; --paper-2: #1b3d1b; --card: #163516; --line: #2e5a2e;
+  --ink: #d5e3a8; --ink-2: #b2c482; --ink-3: #9bb06a;
+  --sky-top: #1f4f1f; --sky-bottom: #0f380f;
+  --go: #3e7a3e; --go-soft: #234a23; --go-ink: #c4dc7a; --sky: #b6d36a;
+  --shadow: 0 2px 0 rgb(0 0 0 / 0.4);
+}
+[data-team='gameboy'] { --radius-card: 4px; }
+[data-team='gameboy'] img { image-rendering: pixelated; }
+
+/* Easter eggs. */
+@keyframes egg-glitch { 0%, 100% { transform: translate(0); filter: none; } 20% { transform: translate(-2px, 1px); filter: hue-rotate(90deg); } 40% { transform: translate(2px, -1px); filter: invert(1); } 60% { transform: translate(-1px, -2px); filter: hue-rotate(200deg) saturate(3); } 80% { transform: translate(1px, 2px); } }
+.egg-glitch { animation: egg-glitch 0.35s steps(2) infinite; }
+@keyframes egg-gold { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+.egg-gold { background: radial-gradient(circle at 50% 40%, rgb(255 230 140 / 0.95), rgb(201 162 39 / 0.6) 45%, transparent 75%); animation: egg-gold 1.8s ease-out both; }
+@keyframes egg-rise { 0% { transform: translateY(40px) scale(0.6); opacity: 0; } 30% { opacity: 1; } 70% { transform: translateY(-30px) scale(1); opacity: 1; } 100% { transform: translateY(-70px) scale(1); opacity: 0; } }
+.egg-rise { animation: egg-rise 2.6s ease-out both; }
+@keyframes egg-splash { 0% { transform: translate(-30vw, 0) rotate(0); } 25% { transform: translate(0, -35vh) rotate(-30deg); } 50% { transform: translate(30vw, 0) rotate(20deg); } 75% { transform: translate(60vw, -20vh) rotate(-20deg); } 100% { transform: translate(110vw, 10vh) rotate(10deg); } }
+.egg-splash { animation: egg-splash 2.4s ease-in-out both; }
+@keyframes egg-confetti { 0% { transform: translateY(-10vh) rotate(0); opacity: 1; } 100% { transform: translateY(110vh) rotate(720deg); opacity: 0.8; } }
+.egg-confetti { animation: egg-confetti var(--fall, 2.6s) linear both; }
+@keyframes egg-dark { 0% { opacity: 0; } 15%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.egg-dark { animation: egg-dark 3s ease-in-out both; }
+@keyframes egg-hue { 0% { opacity: 0; filter: hue-rotate(0); transform: scale(0.8); } 20% { opacity: 1; } 80% { opacity: 1; filter: hue-rotate(360deg); transform: scale(1.1); } 100% { opacity: 0; filter: hue-rotate(540deg); } }
+.egg-hue { animation: egg-hue 3s ease-in-out both; }
+@keyframes egg-ball { 0% { opacity: 0; transform: translateY(-40px) scale(0.6); } 8%, 62% { opacity: 1; transform: translateY(0) scale(1); } 70% { opacity: 1; transform: scale(1.2); } 76%, 100% { opacity: 0; transform: scale(0.3); } }
+.egg-ball { animation: egg-ball 3.4s ease-in-out both; }
+/* Three shakes, then still: the catch fails. */
+@keyframes egg-ball-wobble { 0%, 14%, 100% { transform: rotate(0); } 18% { transform: rotate(-22deg); } 22% { transform: rotate(18deg); } 26% { transform: rotate(0); } 34% { transform: rotate(-22deg); } 38% { transform: rotate(18deg); } 42% { transform: rotate(0); } 50% { transform: rotate(-26deg); } 54% { transform: rotate(22deg); } 58% { transform: rotate(0); } }
+.egg-ball-wobble { animation: egg-ball-wobble 3.4s ease-in-out both; transform-origin: 50% 90%; }
+@keyframes egg-flash { 0%, 66% { opacity: 0; transform: translateY(-50%) scale(0.2); } 74% { opacity: 0.95; transform: translateY(-50%) scale(1.3); } 90%, 100% { opacity: 0; transform: translateY(-50%) scale(1.6); } }
+.egg-flash { animation: egg-flash 3.4s ease-out both; }
+@keyframes egg-out { 0%, 50% { opacity: 0; transform: scale(0.2); } 60% { opacity: 1; transform: scale(1.15) translateY(-12px); } 68%, 95% { opacity: 1; transform: scale(1) translateY(0); } 100% { opacity: 0; } }
+.egg-out { animation: egg-out 5s ease-out both; }
+@keyframes egg-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px) rotate(-3deg); } 75% { transform: translateX(4px) rotate(3deg); } }
+.egg-shake { animation: egg-shake 0.25s ease-in-out; }
+
 /* Every page breathes under its header, whatever its own top spacing (outside the layers, so it wins). */
 header.topbar ~ main { padding-top: 1rem; }
 

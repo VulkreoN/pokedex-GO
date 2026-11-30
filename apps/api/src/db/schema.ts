@@ -27,6 +27,8 @@ export const users = pgTable(
     suspendedAt: timestamp('suspended_at', { withTimezone: true }),
     /** A suspension for a set time is lifted on its own past this date; null = until an admin lifts it. */
     suspendedUntil: timestamp('suspended_until', { withTimezone: true }),
+    /** Shown in the trainer directory while an admin keeps it on (the player can leave it). */
+    directoryVisible: boolean('directory_visible').notNull().default(true),
   },
   (t) => [
     uniqueIndex('users_username_lower_idx').on(sql`lower(${t.username})`),
@@ -509,4 +511,33 @@ export const deletedUsers = pgTable(
     snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull(),
   },
   (t) => [index('deleted_users_deleted_idx').on(t.deletedAt)],
+);
+
+/** Secret medals a player has won: the best tier and count reached, never taken back. */
+export const userMedals = pgTable(
+  'user_medals',
+  {
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    medal: text('medal').notNull(),
+    tier: integer('tier').notNull(),
+    value: integer('value').notNull(),
+    unlockedAt: timestamp('unlocked_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.medal] })],
+);
+
+/**
+ * Facts noted as they happen, for the secret medals nothing else keeps: a day of visit ('visit', the day), a catch
+ * right after its release ('first', the Pokémon), a catch at night ('night'), a past event opened ('retro', the event), an easter egg found ('egg', which).
+ */
+export const userMedalMarks = pgTable(
+  'user_medal_marks',
+  {
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull().$type<'visit' | 'first' | 'night' | 'retro' | 'egg'>(),
+    ref: text('ref').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.ref] })],
 );

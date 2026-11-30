@@ -4,6 +4,8 @@ import { relativeTime, useDataStatus } from '../lib/admin.js';
 import { useDataset } from '../lib/dataset.js';
 import { Changelog } from '../components/WhatsNew.js';
 import { useLang, useT } from '../lib/i18n.js';
+import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
+import { useState } from 'react';
 
 const DISCORD_SERVER_ID = '1574498006265233528';
 const DISCORD_WIDGET_URL = `https://discord.com/api/guilds/${DISCORD_SERVER_ID}/widget.json`;
@@ -124,6 +126,11 @@ export function AboutPage() {
   const dataset = useDataset();
   const ds = dataset.data?.ds;
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
+  const findEgg = useEasterEgg();
+  // Seven taps on the version: Magikarp. Three pushes on the truck: Mew was under it.
+  const tapVersion = useTapCount(7, () => void findEgg('magikarp'));
+  const [shake, setShake] = useState(0);
+  const pushTruck = useTapCount(3, () => void findEgg('mew_truck'), 4000);
 
   return (
     <>
@@ -143,7 +150,7 @@ export function AboutPage() {
         <section className="card p-4 text-sm">
           <h2 className="mb-2 text-base font-bold">{t.about_version_title}</h2>
           <dl className="space-y-1 text-ink-2">
-            <div className="flex justify-between gap-3"><dt>{t.about_version}</dt><dd className="tnum text-right font-semibold text-ink">{VERSION === 'dev' ? 'dev' : `v${VERSION}`}{COMMIT && COMMIT !== 'dev' && <span className="block text-xs font-normal text-ink-3">{COMMIT.slice(0, 7)}</span>}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{t.about_version}</dt><dd className="tnum select-none text-right font-semibold text-ink" onClick={tapVersion}>{VERSION === 'dev' ? 'dev' : `v${VERSION}`}{COMMIT && COMMIT !== 'dev' && <span className="block text-xs font-normal text-ink-3">{COMMIT.slice(0, 7)}</span>}</dd></div>
             {BUILT && <div className="flex justify-between gap-3"><dt>{t.about_built}</dt><dd className="tnum text-right font-semibold text-ink">{date(BUILT)}</dd></div>}
             {ds && (
               <div className="flex justify-between gap-3">
@@ -200,6 +207,25 @@ export function AboutPage() {
         </section>
 
         <p className="px-1 text-xs leading-relaxed text-ink-3">{t.about_legal}</p>
+        <div className="flex justify-end px-1">
+          <button
+            type="button"
+            key={shake}
+            title={t.egg_truck}
+            aria-label={t.egg_truck}
+            onClick={() => { setShake((n) => n + 1); pushTruck(); }}
+            className={`text-ink-3/50 transition hover:text-ink-3 ${shake ? 'egg-shake' : ''}`}
+          >
+            <svg width="44" height="24" viewBox="0 0 22 12" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true">
+              <rect x="0" y="1" width="13" height="8" />
+              <rect x="13" y="4" width="6" height="5" />
+              <rect x="14" y="5" width="3" height="2" className="opacity-40" />
+              <rect x="19" y="6" width="2" height="3" />
+              <rect x="2" y="9" width="3" height="3" />
+              <rect x="15" y="9" width="3" height="3" />
+            </svg>
+          </button>
+        </div>
       </main>
     </>
   );

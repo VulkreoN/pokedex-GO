@@ -1,0 +1,154 @@
+/**
+ * Secret medals: hidden until won, then shown with the others. Some count what a player does for the app or with
+ * friends (counted by the server), some are a whole collection (every Unown...): Platinum for all of them, Legend
+ * when every shiny is there too. A medal won is never taken back.
+ */
+import { neutralKey } from './keys.js';
+import type { Medal, MedalTier } from './medals.js';
+import { tierFor } from './medals.js';
+import type { Dataset, MembershipEntry, Species, Variant } from './types.js';
+
+/** Easter eggs a player finds in the app (each one a one-of-a-kind medal). */
+export const SECRET_EGGS = ['missingno', 'arceus', 'mew_truck', 'magikarp', 'pokemon_day', 'prof_oak', 'gengar', 'team_rocket', 'magikarp_team', 'pokeball', 'kecleon'] as const;
+export type SecretEggId = (typeof SECRET_EGGS)[number];
+/** Counted by the server, from what the player did. */
+export const SECRET_COUNTED = ['polyglot', 'corrector', 'whistleblower', 'network', 'loyal', 'first_on_it', 'soulmate', 'retro', 'pioneer', 'night_owl', ...SECRET_EGGS] as const;
+/** Whole collections, from the player's own lists. */
+export const SECRET_COLLECTIONS = ['alphabet', 'dizzy', 'stamped', 'florist', 'groomer'] as const;
+
+export type SecretCountedId = (typeof SECRET_COUNTED)[number];
+export type SecretCollectionId = (typeof SECRET_COLLECTIONS)[number];
+export type SecretMedalId = SecretCountedId | SecretCollectionId;
+export const SECRET_MEDAL_IDS: readonly SecretMedalId[] = [...SECRET_COUNTED, ...SECRET_COLLECTIONS];
+
+type Five = readonly [number, number, number, number, number];
+
+/** Bronze → Legend; a unique medal is Legend at once ([1, 1, 1, 1, 1]). */
+export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
+  polyglot: [5, 15, 30, 60, 100], // house translations
+  corrector: [1, 2, 4, 7, 10], // manual corrections of the data
+  whistleblower: [1, 3, 6, 12, 20], // reports that led to a fix
+  network: [3, 5, 10, 15, 25], // friends
+  loyal: [7, 30, 100, 200, 365], // longest run of days in a row
+  first_on_it: [1, 10, 25, 50, 100], // Pokémon caught within 24 h of their release
+  soulmate: [1, 2, 3, 5, 10], // friends whose lists and yours make 10 trades each way
+  retro: [1, 10, 25, 50, 100], // past events opened
+  pioneer: [1, 1, 1, 1, 1], // among the first 50 accounts
+  night_owl: [1, 1, 1, 1, 1], // a list updated between 3 and 5 a.m.
+  missingno: [1, 1, 1, 1, 1], // MissingNo. found in the Pokédex search
+  arceus: [1, 1, 1, 1, 1], // Arceus searched three times: the golden theme
+  mew_truck: [1, 1, 1, 1, 1], // the truck in About pushed: Mew, and the Game Boy theme
+  magikarp: [1, 1, 1, 1, 1], // the version number tapped seven times
+  pokemon_day: [1, 1, 1, 1, 1], // the app opened on Pokémon Day (27 February)
+  prof_oak: [1, 1, 1, 1, 1], // the friend code 0000 0000 0000
+  gengar: [1, 1, 1, 1, 1], // Gengar searched just after midnight
+  team_rocket: [1, 1, 1, 1, 1], // a collection named Team Rocket
+  magikarp_team: [1, 1, 1, 1, 1], // a PvP team of three Magikarp
+  pokeball: [1, 1, 1, 1, 1], // the page pulled down again and again
+  kecleon: [1, 1, 1, 1, 1], // the look changed ten times in a minute
+};
+
+/** Secret themes and the egg that unlocks each. */
+export const SECRET_THEMES = { arceus: 'arceus', gameboy: 'mew_truck' } as const satisfies Record<string, SecretEggId>;
+
+export function isSecretEggId(id: string): id is SecretEggId {
+  return (SECRET_EGGS as readonly string[]).includes(id);
+}
+
+/** Collections: 1 = every form (Platinum), 2 = every form and every shiny one (Legend). */
+const COLLECTION_THRESHOLDS: Five = [1, 1, 1, 1, 2];
+
+/** Every released form of these Pokémon. */
+export const SECRET_COLLECTION_DEX: Record<SecretCollectionId, readonly number[]> = {
+  alphabet: [201], // Unown
+  dizzy: [327], // Spinda
+  stamped: [666], // Vivillon
+  florist: [669, 670, 671], // Flabébé, Floette, Florges
+  groomer: [676], // Furfrou
+};
+
+/** Mutual trades a friend's lists and yours must allow, each way, for Soulmate. */
+export const SOULMATE_TRADES = 10;
+/** Accounts that count as pioneers. */
+export const PIONEER_ACCOUNTS = 50;
+
+export interface CollectionProgress {
+  done: number;
+  total: number;
+  shinyDone: number;
+  shinyTotal: number;
+}
+
+export interface SecretMedal extends Medal {
+  id: SecretMedalId;
+  category: 'secret';
+  /** Won once, nothing to climb (shown as Legend). */
+  unique?: true;
+  /** A collection: what is caught of it, normal and shiny. */
+  collection?: CollectionProgress;
+  /** When the player first won it. */
+  unlockedAt?: string;
+}
+
+/** Where every collection stands for these entries: released forms caught, and shinies of those whose shiny is out. */
+export function computeSecretCollections(
+  ds: Pick<Dataset, 'species' | 'variants'>,
+  entries: Pick<MembershipEntry, 'variantKey' | 'shiny' | 'done'>[],
+): Record<SecretCollectionId, CollectionProgress> {
+  const speciesByDex = new Map<number, Species>(ds.species.map((s) => [s.dex, s]));
+  const caught = new Set<string>();
+  const caughtShiny = new Set<string>();
+  for (const e of entries) {
+    if (!e.done) continue;
+    const k = neutralKey(e.variantKey);
+    caught.add(k);
+    if (e.shiny) caughtShiny.add(k);
+  }
+  const out = {} as Record<SecretCollectionId, CollectionProgress>;
+  for (const id of SECRET_COLLECTIONS) {
+    const dexes = new Set(SECRET_COLLECTION_DEX[id]);
+    const forms = new Map<string, Variant>();
+    for (const v of ds.variants) {
+      const sp = speciesByDex.get(v.dex);
+      if (!dexes.has(v.dex) || v.kind !== 'form' || v.datamined || !sp?.released) continue;
+      forms.set(neutralKey(v.key), v);
+    }
+    const p: CollectionProgress = { done: 0, total: forms.size, shinyDone: 0, shinyTotal: 0 };
+    for (const [k, v] of forms) {
+      if (caught.has(k)) p.done++;
+      if (v.hasShiny && v.shinyReleased !== false && speciesByDex.get(v.dex)?.shinyReleased !== false) {
+        p.shinyTotal++;
+        if (caughtShiny.has(k)) p.shinyDone++;
+      }
+    }
+    out[id] = p;
+  }
+  return out;
+}
+
+/** 0, 1 (every form) or 2 (every form and every shiny). An empty collection is never won. */
+export function collectionLevel(p: CollectionProgress): number {
+  if (!p.total || p.done < p.total) return 0;
+  return p.shinyDone >= p.shinyTotal ? 2 : 1;
+}
+
+export function secretThresholds(id: SecretMedalId): Five {
+  return (SECRET_THRESHOLDS as Record<string, Five>)[id] ?? COLLECTION_THRESHOLDS;
+}
+
+/** One secret medal for a count (or a collection level), with its tier. */
+export function makeSecretMedal(id: SecretMedalId, value: number, extra: Pick<SecretMedal, 'collection' | 'unlockedAt'> = {}): SecretMedal {
+  const thresholds = secretThresholds(id);
+  const { tier, next, progress } = tierFor(value, thresholds);
+  const unique = thresholds[0] === thresholds[4];
+  return { id, category: 'secret', value, thresholds, tier, next, progress, ...(unique ? { unique: true } : {}), ...extra };
+}
+
+/** How many secret medals exist (what "found x / y" counts against). */
+export const SECRET_MEDALS_TOTAL = SECRET_MEDAL_IDS.length;
+
+export function isSecretMedalId(id: string): id is SecretMedalId {
+  return (SECRET_MEDAL_IDS as readonly string[]).includes(id);
+}
+
+export type { MedalTier };

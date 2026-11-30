@@ -362,6 +362,15 @@ export const adminRoutes = new Hono<AuthEnv>()
     await audit(c.get('user').id, 'settings.signups', 'settings', 'signups', { before, after });
     return c.json({ settings: after });
   })
+  /* ---------- Friends ---------- */
+  .get('/friends-settings', async (c) => c.json({ settings: await getSetting('friends') }))
+  .put('/friends-settings', zValidator('json', z.object({ directory: z.boolean() })), async (c) => {
+    const before = await getSetting('friends');
+    const after = c.req.valid('json');
+    await setSetting('friends', after, c.get('user').id);
+    await audit(c.get('user').id, 'settings.friends', 'settings', 'friends', { before, after });
+    return c.json({ settings: after });
+  })
   .post('/invites', zValidator('json', z.object({ note: z.string().trim().max(60).optional(), maxUses: z.number().int().min(1).max(100).default(1), days: z.number().int().min(1).max(90).default(14) })), async (c) => {
     const b = c.req.valid('json');
     const code = randomBytes(6).toString('hex').toUpperCase().match(/.{1,4}/g)!.join('-');

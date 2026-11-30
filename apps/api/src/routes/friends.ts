@@ -1,12 +1,14 @@
 import { zValidator } from '@hono/zod-validator';
 import { MEDAL_MIN_LIST_ENTRIES, VIVILLON_PATTERNS, isVivillonPattern, vivillonPatternFromKey, type PostcardFriendSuggestion, type UserPostcard, type VivillonPattern } from '@mydexpogo/shared';
-import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireAuth, type AuthEnv } from '../auth.js';
+import { secretMedalsOf } from '../lib/secretMedals.js';
 import { db, schema } from '../db/index.js';
 import { newId, normalizeFriendCode } from '../lib/ids.js';
 import { rateLimit } from '../lib/ratelimit.js';
+import { getSetting } from '../lib/settings.js';
 import { friendIdsOf, listSummaries } from './lists.js';
 import { hub } from '../notify/hub.js';
 import { notify } from '../notify/service.js';
@@ -20,6 +22,11 @@ const notifyAccepted = (requesterId: string, accepter: { id: string; username: s
   });
 
 const pub = (u: typeof schema.users.$inferSelect) => ({ id: u.id, username: u.username, friendCode: u.friendCode, createdAt: u.createdAt.toISOString() });
+
+/** Not suspended (or a suspension for a set time that is over). */
+const activeUser = () => or(isNull(schema.users.suspendedAt), lt(schema.users.suspendedUntil, new Date()));
+
+const DIRECTORY_MAX = 200;
 
 export async function areFriends(a: string, b: string): Promise<boolean> {
   const rows = await db.select({ userId: schema.friendships.userId }).from(schema.friendships).where(and(eq(schema.friendships.userId, a), eq(schema.friendships.friendId, b))).limit(1);
@@ -261,6 +268,70 @@ export const friendRoutes = new Hono<AuthEnv>()
     if (!r.length) return c.json({ error: 'not_friends' }, 404);
     return c.json({ ok: true });
   })
+  /** The trainer directory, while an admin keeps it on: everyone listed, to send a request without a code. */
+  .get('/directory', async (c) => {
+    const me = c.get('user');
+    const [{ directory: enabled }, [self]] = await Promise.all([
+      getSetting('friends'),
+      db.select({ visible: schema.users.directoryVisible }).from(schema.users).where(eq(schema.users.id, me.id)).limit(1),
+    ]);
+    const visible = self?.visible ?? true;
+    if (!enabled) return c.json({ enabled, visible, players: [] });
+    const q = (c.req.query('q') ?? '').trim().slice(0, 40);
+    const friendIds = await friendIdsOf(me.id);
+    const users = await db
+      .select()
+      .from(schema.users)
+      .where(
+        and(
+          ne(schema.users.id, me.id),
+          eq(schema.users.directoryVisible, true),
+          activeUser(),
+          friendIds.length ? notInArray(schema.users.id, friendIds) : undefined,
+          q ? sql`${schema.users.username} ilike ${`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`}` : undefined,
+        ),
+      )
+      .orderBy(sql`lower(${schema.users.username})`)
+      .limit(DIRECTORY_MAX);
+    const ids = users.map((u) => u.id);
+    const [counts, pending] = ids.length
+      ? await Promise.all([
+          db.select({ owner: schema.lists.ownerId, n: sql<number>`count(*)`.mapWith(Number) }).from(schema.lists).where(and(inArray(schema.lists.ownerId, ids), ne(schema.lists.visibility, 'private'))).groupBy(schema.lists.ownerId),
+          db
+            .select()
+            .from(schema.friendRequests)
+            .where(
+              and(
+                eq(schema.friendRequests.status, 'pending'),
+                or(and(eq(schema.friendRequests.fromId, me.id), inArray(schema.friendRequests.toId, ids)), and(eq(schema.friendRequests.toId, me.id), inArray(schema.friendRequests.fromId, ids))),
+              ),
+            ),
+        ])
+      : [[], []];
+    const listCount = new Map(counts.map((r) => [r.owner, r.n]));
+    const request = new Map<string, { state: 'sent' | 'received'; id: string }>();
+    for (const r of pending) {
+      if (r.fromId === me.id) request.set(r.toId, { state: 'sent', id: r.id });
+      else request.set(r.fromId, { state: 'received', id: r.id });
+    }
+    return c.json({
+      enabled,
+      visible,
+      players: users.map((u) => ({
+        id: u.id,
+        username: u.username,
+        createdAt: u.createdAt.toISOString(),
+        lists: listCount.get(u.id) ?? 0,
+        request: request.get(u.id) ?? null,
+      })),
+    });
+  })
+  /** Leave the directory, or come back to it (reachable by friend code either way). */
+  .put('/directory/me', zValidator('json', z.object({ visible: z.boolean() })), async (c) => {
+    const visible = c.req.valid('json').visible;
+    await db.update(schema.users).set({ directoryVisible: visible }).where(eq(schema.users.id, c.get('user').id));
+    return c.json({ visible });
+  })
   .get('/requests', async (c) => {
     const me = c.get('user');
     const rows = await db
@@ -277,11 +348,23 @@ export const friendRoutes = new Hono<AuthEnv>()
         .map((r) => ({ id: r.id, from: byId.get(r.fromId)!, to: byId.get(r.toId)!, status: r.status, createdAt: r.createdAt.toISOString() })),
     });
   })
-  .post('/requests', rateLimit({ windowMs: 60_000, max: 20 }), zValidator('json', z.object({ friendCode: z.string().max(40) })), async (c) => {
+  .post(
+    '/requests',
+    rateLimit({ windowMs: 60_000, max: 20 }),
+    zValidator('json', z.union([z.object({ friendCode: z.string().max(40) }), z.object({ userId: z.string().min(1).max(64) })])),
+    async (c) => {
     const me = c.get('user');
-    const code = normalizeFriendCode(c.req.valid('json').friendCode);
-    if (!code) return c.json({ error: 'invalid_code' }, 400);
-    const [target] = await db.select().from(schema.users).where(and(eq(schema.users.friendCode, code), isNull(schema.users.suspendedAt))).limit(1);
+    const body = c.req.valid('json');
+    let target: typeof schema.users.$inferSelect | undefined;
+    if ('friendCode' in body) {
+      const code = normalizeFriendCode(body.friendCode);
+      if (!code) return c.json({ error: 'invalid_code' }, 400);
+      [target] = await db.select().from(schema.users).where(and(eq(schema.users.friendCode, code), activeUser())).limit(1);
+    } else {
+      // Without a code: only from the directory, while it is on, to a trainer listed in it.
+      if (!(await getSetting('friends')).directory) return c.json({ error: 'directory_off' }, 403);
+      [target] = await db.select().from(schema.users).where(and(eq(schema.users.id, body.userId), eq(schema.users.directoryVisible, true), activeUser())).limit(1);
+    }
     if (!target) return c.json({ error: 'not_found' }, 404);
     if (target.id === me.id) return c.json({ error: 'self' }, 400);
     if (await areFriends(me.id, target.id)) return c.json({ error: 'already_friends' }, 409);
@@ -312,7 +395,8 @@ export const friendRoutes = new Hono<AuthEnv>()
     });
     hub.emit([me.id, target.id], { type: 'friends' });
     return c.json({ accepted: false, to: pub(target) }, 201);
-  })
+    },
+  )
   .post('/requests/:id/accept', async (c) => {
     const me = c.get('user');
     const [req] = await db.select().from(schema.friendRequests).where(eq(schema.friendRequests.id, c.req.param('id'))).limit(1);
@@ -356,7 +440,7 @@ export const friendRoutes = new Hono<AuthEnv>()
     if (!link) return c.json({ error: 'not_friends' }, 403);
     const [friend] = await db.select().from(schema.users).where(eq(schema.users.id, other)).limit(1);
     if (!friend) return c.json({ error: 'not_found' }, 404);
-    const [lists, unfollowedRows, postcardRows, caughtRows, [friendCount], [pvpMonCount], [pvpTeamCount]] = await Promise.all([
+    const [lists, unfollowedRows, postcardRows, caughtRows, [friendCount], [pvpMonCount], [pvpTeamCount], secret] = await Promise.all([
       listSummaries(and(eq(schema.lists.ownerId, other), inArray(schema.lists.visibility, ['friends', 'link']))!),
       db.select({ id: schema.listUnfollows.listId }).from(schema.listUnfollows).where(eq(schema.listUnfollows.userId, me.id)),
       db
@@ -377,6 +461,7 @@ export const friendRoutes = new Hono<AuthEnv>()
       db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(schema.friendships).where(eq(schema.friendships.userId, other)),
       db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(schema.pvpPokemon).where(eq(schema.pvpPokemon.userId, other)),
       db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(schema.pvpTeams).where(eq(schema.pvpTeams.userId, other)),
+      secretMedalsOf(other),
     ]);
     const unfollowed = new Set(unfollowedRows.map((r) => r.id));
     const postcards: UserPostcard[] = postcardRows
@@ -396,6 +481,7 @@ export const friendRoutes = new Hono<AuthEnv>()
         pvpCount: (pvpMonCount?.n ?? 0) + (pvpTeamCount?.n ?? 0),
         completedLists: lists.filter((l) => l.entryCount >= MEDAL_MIN_LIST_ENTRIES && l.doneCount === l.entryCount).length,
         entries: caughtRows,
+        secretMedals: secret,
       },
     });
   });

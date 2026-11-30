@@ -13,6 +13,7 @@ import { dataService } from '../data/service.js';
 import { audit } from '../lib/audit.js';
 import { trashList } from '../lib/trash.js';
 import { listHistory, recordListEvent, undoListEvent } from '../lists/history.js';
+import { noteListUpdate } from '../lib/secretMedals.js';
 
 export async function friendIdsOf(userId: string): Promise<string[]> {
   const rows = await db.select({ id: schema.friendships.friendId }).from(schema.friendships).where(eq(schema.friendships.userId, userId));
@@ -379,6 +380,7 @@ export const listRoutes = new Hono<AuthEnv>()
     });
     const caught = entries.filter((e) => e.done && !before.get(entryId(e))?.done);
     if (caught.length) await tellOfferersItIsCaught(list, me, caught);
+    void noteListUpdate(me.id, caught).catch((e) => console.error('secret medals', e));
     const added = entries.filter((e) => !before.has(entryId(e)));
     const uncaught = entries.filter((e) => !e.done && before.get(entryId(e))?.done === true);
     // Added already caught counts as added, not as caught as well.
