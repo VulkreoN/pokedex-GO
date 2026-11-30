@@ -23,6 +23,16 @@ describe('eventDetails parser', () => {
     expect(templateOf({ eventType: 'event', name: 'Tropical Paradise' })).toBe('event');
   });
 
+  it('takes the Pokémon listed in the opening description when no section names any (Max Mondays)', () => {
+    const html = `<div class="event-description"><p>Dynamax Deino may appear in Max Battles from December 7, 2026 through December 13, 2026.</p>
+      <ul class="pkmn-list-flex -dmax"><li class="pkmn-list-item"><div class="pkmn-list-img dark wild-area-dmax-frame">
+      <img src="https://cdn.leekduck.com/assets/img/pokemon_icons_crop_dmax/pokemon_icon_633_00.png" alt="" />
+      <img class="shiny-icon" src="https://cdn.leekduck.com/assets/img/icons/shiny-icon.png" alt="shiny" /></div><div class="pkmn-name">Deino</div></li></ul>
+      </div><footer></footer>`;
+    const e = parseEventHtml(html, baseEvent({ eventID: 'max-mondays-2026-12-07', eventType: 'max-mondays', name: 'Dynamax Deino during Max Monday' }));
+    expect(e.featured).toEqual([{ name: 'Deino', image: 'https://cdn.leekduck.com/assets/img/pokemon_icons_crop_dmax/pokemon_icon_633_00.png', canBeShiny: true }]);
+  });
+
   it('extracts Gigantamax free bonuses, time-window bonuses, paid ticket rewards and new shiny', () => {
     const html = `<div class="event-description">
       <p>Gigantamax Inteleon arrives on December 5 from 2 pm to 5 pm.</p>

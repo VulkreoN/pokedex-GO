@@ -435,6 +435,12 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
     }
   }
 
+  // Pokémon listed in the opening description, before any section (Max Mondays list their Dynamax Pokémon there):
+  // the event's featured Pokémon when no section names any.
+  if (!featured.length && !spawnGroups.length && !raidGroups.length) {
+    for (const m of readMons(parts[0] ?? '')) if (!featured.some((x) => x.image === m.image)) featured.push(m);
+  }
+
   // Enrich from ScrapedDuck extraData for Spotlight Hours & Community Days when HTML sections are minimal.
   const template = templateOf(base);
   if (template === 'spotlight' && base.extraData?.spotlight) {
