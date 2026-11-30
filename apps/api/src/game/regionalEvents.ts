@@ -21,6 +21,7 @@ const DAY_MS = 86_400_000;
 let regionalCache: { at: number; events: RichGameEvent[] } | null = null;
 
 export function resetRegionalEventsCache() {
+  serebiiPages.clear();
   regionalCache = null;
 }
 
@@ -495,6 +496,101 @@ export function parseSerebiiRealLifeHtml(html: string, now = Date.now()): RichGa
   return out;
 }
 
+/** What one Serebii real-life event page says beyond its table row: what to tell, catch, research, and its backgrounds. */
+export type SerebiiEventDetails = Pick<RichGameEvent, 'summary' | 'spawnGroups' | 'raidGroups' | 'eggGroups' | 'research' | 'researchNote' | 'highlights'>;
+
+const serebiiText = (html: string) => decodeHtml(html.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+
+/** The Pokémon of a Serebii table: each link to a Pokémon page, with our picture when the species is known. */
+function serebiiMons(html: string, speciesByEn?: SpeciesSpriteLookup): EventDetailMon[] {
+  const out: EventDetailMon[] = [];
+  for (const row of html.split(/<tr[\s>]/i).slice(1)) {
+    for (const m of row.matchAll(/<a href="\/pokemongo\/pokemon\/(\d+)[^"]*\.shtml">([\s\S]*?)<\/a>/gi)) {
+      const name = serebiiText(m[2]!);
+      if (!name || out.some((x) => x.name === name)) continue;
+      const ours = resolveSprite(name, speciesByEn);
+      out.push({ name, image: ours?.image ?? `https://www.serebii.net/pokemongo/pokemon/${m[1]}.png`, canBeShiny: /Shiny Capable/i.test(row) });
+    }
+  }
+  return out;
+}
+
+/**
+ * One Serebii real-life event page (pokemongo/reallifeevents/*.shtml): its description, spawns, raids, eggs, field
+ * research (rewards, and the tasks as a note), and location backgrounds with the Pokémon that can carry them.
+ */
+export function parseSerebiiEventPage(html: string, speciesByEn?: SpeciesSpriteLookup): SerebiiEventDetails {
+  const start = html.search(/<h1>/i);
+  const end = html.search(/<\/main>/i);
+  const body = html.slice(start < 0 ? 0 : start, end < 0 ? html.length : end);
+  const intro = /<td class="foocontent"[\s\S]*?<\/td>/i.exec(body)?.[0] ?? '';
+  // A line break inside a paragraph ends a sentence ("...in Japan<br />The event ran...").
+  const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
+  const paras = [...intro.matchAll(/<p>([\s\S]*?)<\/p>/gi)]
+    .map((m) => m[1]!.split(/<br\s*\/?>/i).map(serebiiText).filter(Boolean).map(sentence).join(' '))
+    .filter(Boolean);
+  const out: SerebiiEventDetails = { summary: paras.join(' ').slice(0, 400) || null, spawnGroups: [], raidGroups: [], eggGroups: [], research: [], researchNote: null, highlights: [] };
+
+  for (const part of body.split(/(?=<h2>)/i).slice(1)) {
+    const title = serebiiText(/<h2>([\s\S]*?)<\/h2>/i.exec(part)?.[1] ?? '');
+    const content = part.replace(/^<h2>[\s\S]*?<\/h2>/i, '');
+    const mons = serebiiMons(content, speciesByEn);
+    if (/background/i.test(title)) {
+      out.highlights.push({ kind: 'background', title, text: '', ...(mons.length ? { mons } : {}) });
+    } else if (/research/i.test(title)) {
+      for (const m of mons) if (!out.research.some((x) => x.name === m.name)) out.research.push(m);
+      // "Catch 1 Pikachu: Clefairy" for each task.
+      const tasks = [...content.matchAll(/<td class="fooinfo" valign="top">([\s\S]*?)<\/td>\s*<td class="fooinfo">((?:<table>[\s\S]*?<\/table>)|[\s\S]*?)\s*<\/td>/gi)]
+        .map((m) => `${serebiiText(m[1]!).replace(/&eacutelmon/gi, 'émon')} : ${serebiiMons(m[2]!).map((x) => x.name).join(', ') || serebiiText(m[2]!)}`)
+        .filter((t) => t.length > 3);
+      if (tasks.length) out.researchNote = tasks.join(' · ');
+    } else if (!mons.length) {
+      continue;
+    } else if (/raid/i.test(title)) {
+      out.raidGroups.push({ label: title, mons });
+    } else if (/egg|hatch/i.test(title)) {
+      out.eggGroups.push({ label: title, mons });
+    } else if (/spawn|wild|encounter/i.test(title)) {
+      out.spawnGroups.push({ label: 'Spawns', mons });
+    }
+  }
+  return out;
+}
+
+const serebiiPages = new Map<string, { at: number; details: SerebiiEventDetails | null }>();
+
+/** Fills each Serebii event with what its own page says (a few pages at a time, each kept for the cache's time). */
+async function withSerebiiDetails(events: RichGameEvent[], speciesByEn?: SpeciesSpriteLookup): Promise<RichGameEvent[]> {
+  const fromSerebii = events.filter((e) => e.eventID.startsWith('serebii-') && /serebii\.net\/pokemongo\/reallifeevents\//.test(e.link));
+  for (let i = 0; i < fromSerebii.length; i += 4) {
+    await Promise.all(
+      fromSerebii.slice(i, i + 4).map(async (e) => {
+        const hit = serebiiPages.get(e.link);
+        if (!hit || Date.now() - hit.at > CACHE_MS) {
+          const html = await fetch(e.link, { headers: UA, signal: AbortSignal.timeout(12_000) })
+            .then((r) => (r.ok ? r.text() : ''))
+            .catch(() => '');
+          serebiiPages.set(e.link, { at: Date.now(), details: html ? parseSerebiiEventPage(html, speciesByEn) : (hit?.details ?? null) });
+        }
+      }),
+    );
+  }
+  return events.map((e) => {
+    const d = serebiiPages.get(e.link)?.details;
+    if (!d) return e;
+    return {
+      ...e,
+      summary: d.summary ?? e.summary,
+      spawnGroups: e.spawnGroups.length ? e.spawnGroups : d.spawnGroups,
+      raidGroups: e.raidGroups.length ? e.raidGroups : d.raidGroups,
+      eggGroups: e.eggGroups.length ? e.eggGroups : d.eggGroups,
+      research: e.research.length ? e.research : d.research,
+      researchNote: e.researchNote ?? d.researchNote,
+      highlights: [...e.highlights, ...d.highlights],
+    };
+  });
+}
+
 function normEventKey(name: string): string {
   return name
     .normalize('NFD')
@@ -666,7 +762,7 @@ export async function getRegionalEvents(speciesByEn?: SpeciesSpriteLookup): Prom
 
   // Supplement with Serebii Real-Life Events table (deduplicated against Fandom)
   const serebiiEvents = serebiiHtml ? parseSerebiiRealLifeHtml(serebiiHtml, now) : [];
-  const combined = mergeRegionalEvents(parsed, serebiiEvents);
+  const combined = await withSerebiiDetails(mergeRegionalEvents(parsed, serebiiEvents), speciesByEn);
 
   regionalCache = { at: Date.now(), events: combined };
   return combined;

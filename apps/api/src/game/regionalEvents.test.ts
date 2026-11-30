@@ -4,6 +4,7 @@ import {
   mergeRegionalEvents,
   parseCurrentEventsTemplate,
   parseFandomRegionalPage,
+  parseSerebiiEventPage,
   parseSerebiiRealLifeHtml,
   type SpeciesSpriteLookup,
 } from './regionalEvents.js';
@@ -199,5 +200,33 @@ The '''National Trust collaboration''' was a sponsored regional event.
     expect(merged).toHaveLength(2);
     expect(merged[0]?.location).toBe('London, Toulouse');
     expect(merged[1]?.eventID).toBe('regional-mall');
+  });
+});
+
+describe('Serebii real-life event page', () => {
+  // Trimmed from serebii.net/pokemongo/reallifeevents/pokemonastronomicalobservatory.shtml
+  const html = `<table class="tab"><tr><td class="fooleft" colspan="2"><h1>Pokemon Astronomical Observatory</h1></td></tr>
+    <tr><td class="foocontent" valign="top"><b>Event Dates</b>:<br /> November 1st 2025 - ???<br /><b>Location</b>:<br /> Kanagawa, Japan<br />
+    <p>This event is a special tie-in event to the <a href="/museums/x.shtml"><u>Pok&eacute;mon Astronomical Observatory</u></a> in Japan<br />The event ran repeated at multiple locations</p></td></tr></table>
+    <p><h2><a name="spawn"></a>Spawn Increases In Event</h2></p><p><h3>Specific Pok&eacute;mon</h3></p><table class="dextab">
+    <tr><td class="cen"> #0025 </td><td class="cen"><a href="/pokemongo/pokemon/025.shtml"><img src="/pokemongo/pokemon/025.png" /></a></td>
+    <td class="fooinfo"><a href="/pokemongo/pokemon/025.shtml">Pikachu</a><br /><img src="/pokemongo/icons/shiny.png" alt="Shiny Capable" /></td></tr>
+    <tr><td class="cen"> #0605 </td><td class="cen"><a href="/pokemongo/pokemon/605.shtml"><img src="/pokemongo/pokemon/605.png" /></a></td>
+    <td class="fooinfo"><a href="/pokemongo/pokemon/605.shtml">Elgyem</a><br /></td></tr></table>
+    <p><h2><a name="research"></a>Event Exclusive Field Research</h2></p><table class="dextab"><tr><td class="fooevo"> Task </td><td class="fooevo"> Reward </td></tr><tr>
+    <tr><td class="fooinfo" valign="top">Catch 10 Pok&eacute;mon</td><td class="fooinfo"><table><tr><td class="pkmn"><a href="/pokemongo/pokemon/035.shtml"><img src="/pokemongo/pokemon/035.png" /></a></td><td><a href="/pokemongo/pokemon/035.shtml">Clefairy</a> Encounter</td></tr><tr><td class="pkmn"><a href="/pokemongo/pokemon/337.shtml"><img src="/pokemongo/pokemon/337.png" /></a></td><td><a href="/pokemongo/pokemon/337.shtml">Lunatone</a> Encounter</td></tr></table></td></tr></table>
+    <p><h2><a name="card"></a>Event Exclusive Location Backgrounds</h2></p><table class="dextab"><tr><td class="fooinfo"><img src="/pokemongo/locationcard/th/x.jpg" /></td>
+    <td class="fooinfo" valign="top"><b>Eligible Pok&eacute;mon</b><br /><a href="/pokemongo/pokemon/035.shtml"><u>Clefairy</u></a></td></tr></table></main>`;
+
+  it('reads its description, spawns, research tasks and rewards, and location backgrounds', () => {
+    const lookup = new Map([['pikachu', { dex: 25, image: 'https://ours/pm25.icon.png' }]]);
+    const d = parseSerebiiEventPage(html, lookup);
+    expect(d.summary).toBe('This event is a special tie-in event to the Pokémon Astronomical Observatory in Japan. The event ran repeated at multiple locations.');
+    expect(d.spawnGroups).toEqual([
+      { label: 'Spawns', mons: [{ name: 'Pikachu', image: 'https://ours/pm25.icon.png', canBeShiny: true }, { name: 'Elgyem', image: 'https://www.serebii.net/pokemongo/pokemon/605.png', canBeShiny: false }] },
+    ]);
+    expect(d.research.map((m) => m.name)).toEqual(['Clefairy', 'Lunatone']);
+    expect(d.researchNote).toBe('Catch 10 Pokémon : Clefairy, Lunatone');
+    expect(d.highlights).toEqual([{ kind: 'background', title: 'Event Exclusive Location Backgrounds', text: '', mons: [expect.objectContaining({ name: 'Clefairy' })] }]);
   });
 });

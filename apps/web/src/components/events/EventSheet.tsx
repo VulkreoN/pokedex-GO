@@ -21,6 +21,22 @@ import { TEMPLATE_THEMES } from '../EventInfographic.js';
 import { DateTiles, raidSourceOf } from './shared.js';
 import { FixMonSheet, FixTextSheet, type MonToFix, type TextToFix } from './FixSheets.js';
 
+/** The site an event's page is on, by name ("Leek Duck", "Serebii"...), or null for another one. */
+export function sourceSite(link: string): string | null {
+  const host = (() => {
+    try {
+      return new URL(link).hostname;
+    } catch {
+      return '';
+    }
+  })();
+  if (/leekduck\.com$/.test(host)) return 'Leek Duck';
+  if (/serebii\.net$/.test(host)) return 'Serebii';
+  if (/fandom\.com$/.test(host)) return 'Pokémon GO Wiki';
+  if (/pokemongolive\.com$/.test(host)) return 'Pokémon GO';
+  return null;
+}
+
 /** Full multi-section visual infographic sheet tailored to the event's template. */
 export function EventInfographicSheet({
   event,
@@ -553,7 +569,7 @@ export function EventInfographicSheet({
               )}
               {event.link && (
                 <a href={event.link} target="_blank" rel="noreferrer" className={buttonClass('quiet', `${inApp ? 'shrink-0' : 'flex-1'} text-sm`)}>
-                  {t.open_leekduck} ↗
+                  {t.open_source(sourceSite(event.link))} ↗
                 </a>
               )}
               <Button tone={inApp ? 'quiet' : 'primary'} className="shrink-0 text-sm" onClick={onClose}>{t.close}</Button>
