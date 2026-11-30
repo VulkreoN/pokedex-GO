@@ -341,17 +341,20 @@ async function buildEventInfographicCanvas(
       ctx.lineWidth = m.newShiny ? 2 : 1;
       ctx.stroke();
 
-      drawSpriteOrFallback(ctx, sprites.get(m.image), tx + (monTileW - 82) / 2, ty + 8, 82);
+      // With the "new" tag on top, the Pokémon sits a little lower and smaller, never under it.
+      const spriteSize = m.newShiny ? 70 : 82;
+      drawSpriteOrFallback(ctx, sprites.get(m.image), tx + (monTileW - spriteSize) / 2, m.newShiny ? ty + 28 : ty + 8, spriteSize);
       if (m.canBeShiny) sparkle(ctx, tx + monTileW - 18, ty + 18, 9, '#fbbf24');
       if (m.newShiny) {
-        roundRect(ctx, tx + 10, ty + 72, monTileW - 20, 18, 9);
+        // A small tag in the tile's corner, clear of the Pokémon.
+        ctx.font = `800 12px ${FONT}`;
+        const label = `✨ ${t.new_badge}`;
+        const w = ctx.measureText(label).width + 14;
+        roundRect(ctx, tx + 6, ty + 6, w, 20, 10);
         ctx.fillStyle = '#fbbf24';
         ctx.fill();
         ctx.fillStyle = '#0f172a';
-        ctx.font = `900 11px ${FONT}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(t.new_badge.toUpperCase(), tx + monTileW / 2, ty + 85);
-        ctx.textAlign = 'left';
+        ctx.fillText(label, tx + 13, ty + 20);
       }
 
       const fullName = liveName(m.name, m.image, idx, lang);

@@ -151,12 +151,9 @@ export function EventInfographicSheet({
           {m.canBeShiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
           {wanted && <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white">★</span>}
           {asCounter && <span className="absolute -bottom-0.5 -right-1 rounded-full bg-card/90 px-0.5 text-[11px] leading-none shadow-sm" aria-hidden="true">⚔️</span>}
-          {m.newShiny && (
-            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-amber-400 px-1 text-[11px] font-black uppercase text-slate-950">
-              {t.new_badge}
-            </span>
-          )}
         </span>
+        {/* Under the picture, not over it. */}
+        {m.newShiny && <span className="mt-0.5 whitespace-nowrap rounded-full bg-amber-400 px-1.5 text-[11px] font-bold leading-4 text-slate-950">✨ {t.new_badge}</span>}
         <span className={`mt-1 line-clamp-1 ${widthCls} text-[11px] font-semibold leading-tight`}>{main}</span>
         {form && <span className={`line-clamp-2 ${widthCls} text-[11px] font-medium leading-tight text-sky`}>{form}</span>}
         {raidInfo && (
