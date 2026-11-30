@@ -10,7 +10,8 @@ import { CountersSheet, EVENT_MARK, EventLegend, useEventMarks, useFromImage, us
 import { liveKey, useTools } from '../../lib/tools.js';
 import { inferRaidTier, raidBossSummary, weatherFr, type HuntSource, type RaidDifficultyTier, type ToolPokemon } from '@mydexpogo/shared';
 import { TYPE_COLORS, TypeBadge } from '../../components/TypeBadge.js';
-import { RAID_TIERS, currentRaidBosses, raidSchedule, type CurrentBoss, type RaidTier, dexFromImage, eventStatus, eventTitle, liveName, formatRange, formatUntil, useEvents, useRaids } from '../../lib/live.js';
+import { RAID_TIERS, announcedBosses, currentRaidBosses, formatHours, raidSchedule, type CurrentBoss, type RaidTier, dexFromImage, eventStatus, eventTitle, liveName, formatRange, formatUntil, useRaids, type GameEvent } from '../../lib/live.js';
+import { useEventsWithPages } from '../../components/events/shared.js';
 import { raidSource } from '../GamePage.js';
 import { CountdownBadge, LiveError, Section, raidCatchCp, useNowMinute } from './shared.js';
 
@@ -29,7 +30,7 @@ export function Raids() {
   const [tierFilter, setTierFilter] = useState<RaidTier | 'all'>('all');
   const [onlyHunts, setOnlyHunts] = useState(() => params.get('onlyHunts') === '1');
   const raids = useRaids();
-  const events = useEvents();
+  const events = useEventsWithPages();
   const dataset = useDataset();
   const idx = dataset.data;
   // This week's bosses by level (the announcements win over Leek Duck's lagging list), then Raid Hours, then what comes.
@@ -103,6 +104,45 @@ export function Raids() {
   };
   const upcomingSource = (eventName: string, bossName: string): HuntSource =>
     /shadow/i.test(eventName) || /^shadow /i.test(bossName) ? 'shadowRaid' : /\bmega\b|primal/i.test(`${eventName} ${bossName}`) ? 'megaRaid' : 'raid';
+  // "3-Star Raids" -> "3★", "Mega Raids" -> "Méga".
+  const tierBadge = (label: string) => {
+    const n = /(\d)-Star/i.exec(label)?.[1];
+    if (n) return `${/shadow/i.test(label) ? (lang === 'fr' ? 'Obscur ' : 'Shadow ') : ''}${n}★`;
+    if (/mega|méga/i.test(label)) return lang === 'fr' ? 'Méga' : 'Mega';
+    return null;
+  };
+  // The bosses an event announces (a raid announcement, or a Raid Day read on its page), tappable for counters.
+  const BossChips = ({ e }: { e: GameEvent }) => {
+    const list = announcedBosses(e);
+    if (!list.length) return null;
+    return (
+      <div className="mt-2 flex flex-wrap gap-2">
+        {list.map((b, i) => {
+          const context = `${e.name} ${b.tierLabel ?? ''}`;
+          const wanted = isWanted(b.image, b.name, upcomingSource(context, b.name), b.canBeShiny);
+          return (
+            <button
+              key={`${b.name}-${i}`}
+              type="button"
+              onClick={() => pickTarget(b.image, b.name, inferRaidTier(`${context} ${b.name}`))}
+              title={wanted ? t.game_wanted_badge : undefined}
+              className={`flex w-24 flex-col items-center rounded-lg p-1 text-center hover:bg-paper-2 ${wanted ? 'bg-go-soft/50 ring-2 ring-go/70' : ''}`}
+            >
+              <span className="relative">
+                <img src={b.image} alt="" width={56} height={56} loading="lazy" className="object-contain" />
+                {b.canBeShiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
+                {wanted && <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white">★</span>}
+              </span>
+              <span className="line-clamp-2 text-[11px] font-semibold leading-tight">{name(b.name, b.image)}</span>
+              {b.tierLabel && <span className="text-[10px] text-ink-3">{tierBadge(b.tierLabel)}</span>}
+              {b.hours && <span className="text-[10px] leading-tight text-ink-3">{formatHours(b.hours, lang)}</span>}
+              {cpLine({ image: b.image, name: b.name, tier: /shadow/i.test(`${context} ${b.name}`) ? 'shadow5' : undefined }, true)}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
   const allTiers = RAID_TIERS.filter((tier) => bosses.some((b) => b.tier === tier));
   const anyWanted = hasMissing && bosses.some((b) => isWanted(b.image, b.name, raidSource(b), b.canBeShiny));
   const visibleBosses = bosses.filter((b) => (tierFilter === 'all' || b.tier === tierFilter) && (!onlyHunts || isWanted(b.image, b.name, raidSource(b), b.canBeShiny)));
@@ -196,7 +236,8 @@ export function Raids() {
         <Section title={t.raid_moments} count={moments.length}>
           <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
             {moments.map((e) => (
-              <li key={e.eventID} className="card flex items-center gap-3 p-3">
+              <li key={e.eventID} className="card p-3">
+                <div className="flex items-center gap-3">
                 <span className="text-xl" aria-hidden="true">{e.eventType === 'raid-hour' ? '⏰' : '📅'}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{eventTitle(e.name, idx?.speciesByDex, lang)}</span>
@@ -206,6 +247,8 @@ export function Raids() {
                   {eventStatus(e, now) === 'current' && <Badge tone="grass">{t.raid_moment_now}</Badge>}
                   <CountdownBadge e={e} now={now} />
                 </div>
+                </div>
+                <BossChips e={e} />
               </li>
             ))}
           </ul>
@@ -222,30 +265,7 @@ export function Raids() {
                 <CountdownBadge e={e} now={now} />
               </div>
               <div className="mt-1 font-semibold">{eventTitle(e.name, idx?.speciesByDex, lang)}</div>
-              {!!e.extraData?.raidbattles?.bosses?.length && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {e.extraData.raidbattles.bosses.map((b, i) => {
-                    const wanted = isWanted(b.image, b.name, upcomingSource(e.name, b.name), b.canBeShiny);
-                    return (
-                        <button
-                        key={`${b.name}-${i}`}
-                        type="button"
-                        onClick={() => pickTarget(b.image, b.name, inferRaidTier(`${e.name} ${b.name}`))}
-                        title={wanted ? t.game_wanted_badge : undefined}
-                        className={`flex w-24 flex-col items-center rounded-lg p-1 text-center hover:bg-paper-2 ${wanted ? 'bg-go-soft/50 ring-2 ring-go/70' : ''}`}
-                      >
-                        <span className="relative">
-                          <img src={b.image} alt="" width={56} height={56} loading="lazy" className="object-contain" />
-                          {b.canBeShiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
-                          {wanted && <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white">★</span>}
-                        </span>
-                        <span className="line-clamp-2 text-[11px] font-semibold leading-tight">{name(b.name, b.image)}</span>
-                        {cpLine({ image: b.image, name: b.name, tier: /shadow/i.test(`${e.name} ${b.name}`) ? 'shadow5' : undefined }, true)}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <BossChips e={e} />
             </li>
           ))}
         </ul>

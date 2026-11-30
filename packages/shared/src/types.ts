@@ -551,6 +551,17 @@ export interface EventBonusItem {
 export interface EventMonGroup {
   label: string;
   mons: EventDetailMon[];
+  /**
+   * Local hours of this group on the event's day, when its page gives its own ("6:00 a.m. to 9:00 p.m., except
+   * during 2:00 p.m. to 5:00 p.m."): 24-hour "HH:MM".
+   */
+  hours?: EventHours;
+}
+
+export interface EventHours {
+  from: string;
+  to: string;
+  except?: { from: string; to: string };
 }
 
 /** One reward of a research task or page: its words ("Razz Berry ×5", "Lucario") and picture; `mon` for an encounter. */

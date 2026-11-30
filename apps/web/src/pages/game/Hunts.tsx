@@ -1,5 +1,6 @@
 /** "For me": the hunted Pokémon found in raids, eggs, research, events right now. */
 
+import { useEventsWithPages } from '../../components/events/shared.js';
 import { useMemo, useState } from 'react';
 import { useToast } from '../../components/toast.js';
 import { useMe } from '../../lib/auth.js';
@@ -15,7 +16,7 @@ import { localized, typeName, useLang, useT } from '../../lib/i18n.js';
 import { CountersSheet, useEventSpawns, useFromImage, useMissingHunts, useWantedMatches, type WantedMatchGroup } from '../../components/GameTools.js';
 import { rocketName, useRockets, useTools } from '../../lib/tools.js';
 import { researchTaskFr, type ToolPokemon } from '@mydexpogo/shared';
-import { currentRaidBosses, dedupeEventPlaceholders, dexFromImage, eventStatus, eventTitle, liveName, formatRange, formatUntil, isMaxEvent, useEggs, useEvents, useRaids, useResearch, type GameEvent, type LivePokemon } from '../../lib/live.js';
+import { currentRaidBosses, dedupeEventPlaceholders, dexFromImage, eventStatus, eventTitle, liveName, formatRange, formatUntil, isMaxEvent, useEggs, useRaids, useResearch, type GameEvent, type LivePokemon } from '../../lib/live.js';
 import { type Tab, raidSource } from '../GamePage.js';
 import { Events } from './EventsTab.js';
 import { CountdownBadge, ENDING_SOON_MS, Mon, Section } from './shared.js';
@@ -28,7 +29,7 @@ export function useLiveHunts(now: number) {
   const idx = dataset.data;
   const { hasMissing, isWanted, isWantedKey } = useMissingHunts();
   const raids = useRaids();
-  const events = useEvents();
+  const events = useEventsWithPages();
   const spawns = useEventSpawns();
   const rockets = useRockets();
   const research = useResearch();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eventLabelFr } from '@mydexpogo/shared';
-import { leekDuckRedirect, leekDuckTitle, parseEventHtml, readResearchLines, readSchedule, templateOf } from './eventDetails.js';
+import { leekDuckRedirect, leekDuckTitle, parseEventHtml, readHours, readResearchLines, readSchedule, templateOf } from './eventDetails.js';
 
 const baseEvent = (overrides: Partial<Parameters<typeof parseEventHtml>[1]> = {}) => ({
   eventID: 'test-event',
@@ -231,5 +231,13 @@ describe('plain titles under a section (Clone Special Raid Day)', () => {
 
   it('reads a move titled by its name', () => {
     expect(e.moves).toEqual([{ pokemon: 'Armored Mewtwo', move: 'Psystrike', mons: [] }]);
+  });
+});
+
+describe('hours of a group of raid bosses', () => {
+  it('reads a range and its exception', () => {
+    expect(readHours('Clone Pokémon appear in raids on December 19, 2026 from approximately 6:00 a.m. to 9:00 p.m. local time, except during 2:00 p.m. to 5:00 p.m.')).toEqual({ from: '06:00', to: '21:00', except: { from: '14:00', to: '17:00' } });
+    expect(readHours('Armored Mewtwo appears in five-star raids from 2:00 p.m. to 5:00 p.m. local time.')).toEqual({ from: '14:00', to: '17:00' });
+    expect(readHours('No hours here.')).toBeNull();
   });
 });

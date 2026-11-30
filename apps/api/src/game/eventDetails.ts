@@ -8,6 +8,7 @@
 import type {
   EventBonusItem,
   EventDetailMon,
+  EventHours,
   EventHighlight,
   EventMonGroup,
   EventMoveEntry,
@@ -221,6 +222,32 @@ function labelFromPreamble(preambleHtml: string, activeDay: string | null): { la
  * blocks (e.g. December Community Day Saturday / Rare / Sunday / Rare, or hourly spawns).
  * Falls back to a single group using `fallbackLabel` when there is only one list or plain `<li class="pkmn-list-item">`.
  */
+/** "7:05 p.m." -> "19:05". */
+function to24h(t: string): string | null {
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?$/i.exec(t.trim());
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3]!.toLowerCase() === 'p') h += 12;
+  return `${String(h).padStart(2, '0')}:${m[2] ?? '00'}`;
+}
+
+/** The hours a paragraph gives ("from 6:00 a.m. to 9:00 p.m. local time, except during 2:00 p.m. to 5:00 p.m."). */
+export function readHours(text: string): EventHours | null {
+  const time = String.raw`\d{1,2}(?::\d{2})?\s*[ap]\.?\s*m\.?`;
+  const range = new RegExp(`(${time})\\s*(?:to|–|-)\\s*(${time})`, 'gi');
+  const all = [...text.matchAll(range)];
+  if (!all.length) return null;
+  const first = all[0]!;
+  const from = to24h(first[1]!);
+  const to = to24h(first[2]!);
+  if (!from || !to) return null;
+  const exceptAt = text.search(/\bexcept\b/i);
+  const ex = exceptAt >= 0 ? all.find((m) => (m.index ?? 0) > exceptAt) : undefined;
+  const exFrom = ex ? to24h(ex[1]!) : null;
+  const exTo = ex ? to24h(ex[2]!) : null;
+  return { from, to, ...(exFrom && exTo ? { except: { from: exFrom, to: exTo } } : {}) };
+}
+
 /**
  * Lists under their own plain titles ("<h3>Appearing in 3-Star Raids</h3>"), one group per title ("3-Star Raids");
  * empty when the lists have no such titles.
@@ -484,12 +511,11 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
 
     // 9. Raids (preserving 1★, 3★, 5★, Mega, Shadow sub-groups!)
     if (parentH2 === 'raids' || id === 'raids') {
+      // Each block of bosses may have its own hours (clones all day but 2–5 p.m., Armored Mewtwo 2–5 p.m.).
+      const hours = readHours(readParagraphs(content.split(/<ul/i)[0] ?? '').join(' '));
       const tiers = readTitledGroups(content);
-      if (tiers.length) raidGroups.push(...tiers);
-      else {
-        const mons = readMons(content);
-        if (mons.length) raidGroups.push({ label: title, mons });
-      }
+      const groups = tiers.length ? tiers : (() => { const mons = readMons(content); return mons.length ? [{ label: title, mons }] : []; })();
+      raidGroups.push(...groups.map((g) => (hours ? { ...g, hours } : g)));
       continue;
     }
 

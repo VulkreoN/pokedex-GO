@@ -1,9 +1,10 @@
 /** What the event feed, the weekly schedule and the event sheet share: live events, themes, dates, preferences. */
 
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import type { EventBonusItem, EventDetailMon, EventTemplateKind, HuntSource, RichGameEvent } from '@mydexpogo/shared';
 import { api } from '../../lib/api.js';
-import type { GameEvent } from '../../lib/live.js';
+import { useEvents, withRichEvents, type GameEvent } from '../../lib/live.js';
 import { TEMPLATE_THEMES } from '../EventInfographic.js';
 
 export function useRichEvents() {
@@ -13,6 +14,14 @@ export function useRichEvents() {
     staleTime: 15 * 60_000,
     retry: 1,
   });
+}
+
+/** The feed's events (and the archive), with what the server read on their pages: renamed pages, Raid Day bosses. */
+export function useEventsWithPages() {
+  const events = useEvents();
+  const rich = useRichEvents();
+  const data = useMemo(() => (events.data ? withRichEvents(events.data, rich.data ?? []) : undefined), [events.data, rich.data]);
+  return { ...events, data };
 }
 
 export interface TemplateTheme {

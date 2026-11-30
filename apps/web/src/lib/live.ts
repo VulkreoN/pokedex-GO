@@ -1,4 +1,5 @@
 /** Live game data scraped from Leek Duck by ScrapedDuck (refreshed hourly on their side), plus our own event archive. */
+import type { EventHours } from '@mydexpogo/shared';
 import { formInnerFr, resolveLiveKey, type HuntIndex, type Variant } from '@mydexpogo/shared';
 import { useQuery } from '@tanstack/react-query';
 
@@ -29,6 +30,8 @@ export interface GameEvent {
   location?: string | null;
   /** Only known from our archive: Leek Duck no longer lists it. */
   archived?: boolean;
+  /** Raid bosses by level read on the event's own page (a Raid Day, a Raid Hour), from our server. */
+  raidGroups?: { label: string; mons: LivePokemon[]; hours?: EventHours }[];
   extraData?: {
     generic?: { hasSpawns?: boolean; hasFieldResearchTasks?: boolean };
     raidbattles?: { bosses: LivePokemon[]; shinies?: LivePokemon[] };
@@ -135,10 +138,11 @@ export function eventStatus(e: Pick<GameEvent, 'start' | 'end' | 'archived'>, no
 
 /** Leek Duck uses PokeMiners picture names, so a boss can be linked back to our Pokédex. */
 export function dexFromImage(url: string): number | null {
-  // pm25.icon.png, pokemon_icon_025_00.png, poke_capture_0025_000_uk_n_00000000_f_n.png, Serebii's pokemongo/pokemon/025.png
-  const m = /\/(?:pm(\d+)\.|pokemon_icon_(\d{3})_|poke_capture_(\d{4})_|pokemongo\/pokemon\/(\d{3,4})\.png)/.exec(url);
+  // pm25.icon.png, pokemon_icon_025_00.png, pokemon_icon_pm0003_00_pgo_copy2019.png (Leek Duck's clones),
+  // poke_capture_0025_000_uk_n_00000000_f_n.png, Serebii's pokemongo/pokemon/025.png
+  const m = /\/(?:pm(\d+)\.|pokemon_icon_(\d{3})_|pokemon_icon_pm(\d{4})_|poke_capture_(\d{4})_|pokemongo\/pokemon\/(\d{3,4})\.png)/.exec(url);
   if (!m) return null;
-  return Number(m[1] ?? m[2] ?? m[3] ?? m[4]);
+  return Number(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]);
 }
 
 const REGION_FR: Record<string, string> = { Alolan: "d'Alola", Galarian: 'de Galar', Hisuian: 'de Hisui', Paldean: 'de Paldea' };
@@ -464,6 +468,12 @@ const runningNow = (e: GameEvent, now: number) => e.eventType === 'raid-battles'
 export function currentRaidBosses(raids: RaidBoss[], events: GameEvent[], now = Date.now()): CurrentBoss[] {
   const running = events.filter((e) => runningNow(e, now) && eventTier(e));
   const announced = new Set(running.map((e) => eventTier(e)!));
+  // A Raid Day or Raid Hour under way: its own bosses, by level, fill the raids of those levels (each group at its own
+  // hours when the page gives them: the clones all day but 2–5 p.m., Armored Mewtwo 2–5 p.m.).
+  const today = new Date(now).toDateString();
+  const raidDays = events.filter(
+    (e) => (e.eventType === 'raid-day' || e.eventType === 'raid-hour') && !!e.raidGroups?.length && !!e.start && (eventStatus(e, now) === 'current' || new Date(e.start).toDateString() === today),
+  );
   const listed = new Map(raids.map((b) => [pictureKey(b.image), b]));
   // Bosses an announcement that is over names (Leek Duck clears its dates, or they are past).
   const ended = new Set(events.filter((e) => e.eventType === 'raid-battles' && !runningNow(e, now) && eventStatus(e, now) !== 'upcoming').flatMap((e) => (e.extraData?.raidbattles?.bosses ?? []).map((b) => pictureKey(b.image))));
@@ -478,6 +488,22 @@ export function currentRaidBosses(raids: RaidBoss[], events: GameEvent[], now = 
       const fromList = listed.get(pictureKey(b.image));
       const name = tier === 'shadow5' && !/^shadow /i.test(b.name) ? `Shadow ${b.name}` : b.name;
       out.push({ tier, name, image: b.image, canBeShiny: !!(b.canBeShiny ?? fromList?.canBeShiny), combatPower: fromList?.combatPower, types: fromList?.types, boostedWeather: fromList?.boostedWeather, end: e.end! });
+    }
+  }
+  for (const e of raidDays) {
+    for (const g of e.raidGroups!) {
+      const win = groupWindow(e, g.hours, now);
+      if (!win.on) continue;
+      for (const m of g.mons) {
+        const tier = bossTier(g.label, m.name);
+        if (!tier) continue;
+        announced.add(tier);
+        const key = `${tier}|${pictureKey(m.image)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const fromList = listed.get(pictureKey(m.image));
+        out.push({ tier, name: m.name, image: m.image, canBeShiny: !!(m.canBeShiny || fromList?.canBeShiny), combatPower: fromList?.combatPower, types: fromList?.types, boostedWeather: fromList?.boostedWeather, ...(win.end ? { end: win.end } : {}) });
+      }
     }
   }
   for (const b of raids) {
@@ -495,16 +521,72 @@ export function currentRaidBosses(raids: RaidBoss[], events: GameEvent[], now = 
   return out.sort((a, b) => RAID_TIERS.indexOf(a.tier) - RAID_TIERS.indexOf(b.tier));
 }
 
-/** Raid Hours and Raid Days now or within two weeks; raid-battle announcements still to come. */
+/** Raid Hours and Raid Days now or within two weeks; raid-battle announcements (and further Raid Days whose bosses are known) still to come. */
 export function raidSchedule(events: GameEvent[], now = Date.now()) {
   const soon = now + 14 * 86_400_000;
   const dated = dedupeEventPlaceholders(events)
     .filter((e) => e.start && e.end && eventStatus(e, now) !== 'past')
     .sort((a, b) => a.start!.localeCompare(b.start!));
+  const isMoment = (e: GameEvent) => e.eventType === 'raid-hour' || e.eventType === 'raid-day';
   return {
-    moments: dated.filter((e) => (e.eventType === 'raid-hour' || e.eventType === 'raid-day') && new Date(e.start!).getTime() <= soon),
-    next: dated.filter((e) => e.eventType === 'raid-battles' && eventStatus(e, now) === 'upcoming'),
+    moments: dated.filter((e) => isMoment(e) && new Date(e.start!).getTime() <= soon),
+    next: dated.filter(
+      (e) =>
+        eventStatus(e, now) === 'upcoming' &&
+        (e.eventType === 'raid-battles' || (isMoment(e) && new Date(e.start!).getTime() > soon && !!e.raidGroups?.length)),
+    ),
   };
+}
+
+/** The bosses an event announces: a raid-battle announcement's, or those of a Raid Day / Hour read on its page. */
+export function announcedBosses(e: GameEvent): (LivePokemon & { tierLabel?: string; hours?: EventHours })[] {
+  if (e.extraData?.raidbattles?.bosses?.length) return e.extraData.raidbattles.bosses;
+  return (e.raidGroups ?? []).flatMap((g) => g.mons.map((m) => ({ ...m, tierLabel: g.label, ...(g.hours ? { hours: g.hours } : {}) })));
+}
+
+/** "6h–21h, sauf 14h–17h" / "6–9 p.m."-style hours of a group of bosses, short. */
+export function formatHours(h: EventHours, lang: 'fr' | 'en'): string {
+  const fmt = (t: string) => {
+    const [hh, mm] = t.split(':').map(Number) as [number, number];
+    if (lang === 'fr') return mm ? `${hh}h${String(mm).padStart(2, '0')}` : `${hh}h`;
+    const h12 = hh % 12 || 12;
+    return `${h12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${hh < 12 ? 'a.m.' : 'p.m.'}`;
+  };
+  const range = (a: string, b: string) => `${fmt(a)}–${fmt(b)}`;
+  return h.except ? `${range(h.from, h.to)}, ${lang === 'fr' ? 'sauf' : 'except'} ${range(h.except.from, h.except.to)}` : range(h.from, h.to);
+}
+
+/**
+ * Whether a group of bosses with its own hours is in raids now, on its event's day, and until when. Without hours,
+ * the event's own dates say it.
+ */
+function groupWindow(e: GameEvent, hours: EventHours | undefined, now: number): { on: boolean; end: string | null } {
+  if (!hours) return { on: eventStatus(e, now) === 'current', end: e.end };
+  const day = e.start?.slice(0, 10);
+  if (!day) return { on: false, end: null };
+  const at = (hm: string) => new Date(`${day}T${hm}:00`).getTime();
+  const inside = now >= at(hours.from) && now < at(hours.to);
+  const ex = hours.except;
+  if (!inside || (ex && now >= at(ex.from) && now < at(ex.to))) return { on: false, end: null };
+  const until = ex && now < at(ex.from) ? ex.from : hours.to;
+  return { on: true, end: `${day}T${until}:00` };
+}
+
+/**
+ * The feed's events with what our server read on their pages: the real name of a renamed page ("Raid Day" became
+ * "Clone Special Raid Day") and the raid bosses by level of Raid Days and Raid Hours.
+ */
+export function withRichEvents(events: GameEvent[], rich: { eventID: string; name: string; link: string; raidGroups?: { label: string; mons: { name: string; image: string; canBeShiny?: boolean }[]; hours?: EventHours }[] }[]): GameEvent[] {
+  if (!rich.length) return events;
+  const byId = new Map(rich.map((r) => [r.eventID, r]));
+  return events.map((e) => {
+    const r = byId.get(e.eventID);
+    if (!r) return e;
+    const raids = (e.eventType === 'raid-day' || e.eventType === 'raid-hour') && r.raidGroups?.length
+      ? r.raidGroups.map((g) => ({ label: g.label, mons: g.mons.map((m) => ({ name: m.name, image: m.image, canBeShiny: !!m.canBeShiny })), ...(g.hours ? { hours: g.hours } : {}) }))
+      : undefined;
+    return { ...e, name: r.name || e.name, link: r.link || e.link, ...(raids ? { raidGroups: raids } : {}) };
+  });
 }
 
 /**
