@@ -95,7 +95,7 @@ export function EventSpawnsTab() {
             {grid.map(({ m, event, featured }) => (
               <li key={m.image} className="flex flex-col items-center">
                 <Mon p={m} wanted={isWanted(m.image, m.name, 'wild', m.canBeShiny)} />
-                <span className={`mt-0.5 line-clamp-1 w-[4.5rem] text-center text-[10px] leading-tight ${featured ? 'font-semibold text-sky' : 'text-ink-3'}`}>{featured ? `★ ${event}` : event}</span>
+                <span className={`mt-0.5 line-clamp-1 w-[4.5rem] text-center text-[11px] leading-tight ${featured ? 'font-semibold text-sky' : 'text-ink-3'}`}>{featured ? `★ ${event}` : event}</span>
               </li>
             ))}
           </ul>

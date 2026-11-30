@@ -152,7 +152,7 @@ function HuntActions({
       key={key(m)}
       to={`/lists/${m.listId}`}
       onClick={(e) => e.stopPropagation()}
-      className="inline-flex min-w-0 max-w-[9.5rem] items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-[10px] font-semibold text-ink-2 hover:text-ink"
+      className="inline-flex min-w-0 max-w-[9.5rem] items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-[11px] font-semibold text-ink-2 hover:text-ink"
       title={m.listName}
     >
       {m.shiny && <Sparkle className="h-2.5 w-2.5 shrink-0 text-shiny" />}
@@ -169,7 +169,7 @@ function HuntActions({
         onMarkCaught(m, monName);
       }}
       aria-label={`${t.hunts_mark_caught} · ${m.listName}`}
-      className="inline-flex min-h-6 shrink-0 items-center gap-0.5 rounded-full bg-go px-2 py-0.5 text-[10px] font-bold text-white transition hover:brightness-110 active:scale-95 disabled:opacity-50"
+      className="inline-flex min-h-6 shrink-0 items-center gap-0.5 rounded-full bg-go px-2 py-0.5 text-[11px] font-bold text-white transition hover:brightness-110 active:scale-95 disabled:opacity-50"
     >
       {label}
     </button>
@@ -188,7 +188,7 @@ function HuntActions({
             onClick={toggle}
             aria-expanded={open}
             aria-label={open ? t.hunts_lists_hide : t.hunts_lists_show(matches.length)}
-            className="tnum inline-flex min-h-6 items-center rounded-full px-1.5 text-[10px] font-semibold text-ink-3 hover:bg-paper-2 hover:text-ink"
+            className="tnum inline-flex min-h-6 items-center rounded-full px-1.5 text-[11px] font-semibold text-ink-3 hover:bg-paper-2 hover:text-ink"
           >
             {open ? `${t.hunts_lists_count(matches.length)} ▴` : `+${matches.length - shown} ▾`}
           </button>
@@ -199,7 +199,7 @@ function HuntActions({
           <button
             type="button"
             onClick={toggle}
-            className="inline-flex min-h-6 items-center gap-0.5 rounded-full bg-go px-2 py-0.5 text-[10px] font-bold text-white transition hover:brightness-110 active:scale-95"
+            className="inline-flex min-h-6 items-center gap-0.5 rounded-full bg-go px-2 py-0.5 text-[11px] font-bold text-white transition hover:brightness-110 active:scale-95"
           >
             ✓ {t.hunts_mark_caught} ▾
           </button>
@@ -306,7 +306,7 @@ export function MyHuntsOverview({
                     className="relative shrink-0 rounded-lg p-0.5 hover:bg-paper-2"
                   >
                     <img src={b.image} alt="" width={50} height={50} loading="lazy" className="object-contain" />
-                    <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-card px-0.5 text-[9px] shadow-sm" aria-hidden="true">⚔️</span>
+                    <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-card px-0.5 text-[11px] shadow-sm" aria-hidden="true">⚔️</span>
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5 font-semibold">
@@ -339,7 +339,7 @@ export function MyHuntsOverview({
               return (
                 <li key={m.image} className="card flex flex-col items-center p-2 text-center ring-2 ring-go/60">
                   <Mon p={m} wanted />
-                  <span className="mt-0.5 line-clamp-1 w-full text-[10px] text-ink-3">
+                  <span className="mt-0.5 line-clamp-1 w-full text-[11px] text-ink-3">
                     {isEndingSoon(end) ? `⏳ ${event}` : event}
                   </span>
                   <HuntActions idx={idx} matches={matches} monName={label} compact onMarkCaught={markCaught} busy={upsert.isPending} />
@@ -405,7 +405,7 @@ export function MyHuntsOverview({
                             onClick={() => pickTarget(m.image, m.name)}
                             aria-label={t.counters_title(label)}
                             title={t.counters_title(label)}
-                            className="absolute -right-1.5 top-[30px] z-10 flex h-5 w-5 items-center justify-center rounded-full bg-card text-[10px] shadow ring-1 ring-line hover:bg-paper-2"
+                            className="absolute -right-1.5 top-[30px] z-10 flex h-5 w-5 items-center justify-center rounded-full bg-card text-[11px] shadow ring-1 ring-line hover:bg-paper-2"
                           >
                             ⚔️
                           </button>

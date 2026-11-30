@@ -47,7 +47,7 @@ export function TextField({ label, className = '', ...props }: InputHTMLAttribut
       {label && <span className="mb-1 block text-sm font-medium text-ink-2">{label}</span>}
       <input
         {...props}
-        className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] text-ink placeholder:text-ink-3 focus:border-sky"
+        className="min-h-11 w-full rounded-xl border border-field bg-card px-3 text-[16px] text-ink placeholder:text-ink-3 focus:border-sky"
       />
     </label>
   );
@@ -62,7 +62,7 @@ export function PasswordField({ label, className = '', ...props }: Omit<InputHTM
     <div className={className}>
       <label htmlFor={id} className="mb-1 block text-sm font-medium text-ink-2">{label}</label>
       <div className="relative">
-        <input id={id} {...props} type={shown ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" spellCheck={false} className="min-h-11 w-full rounded-xl border border-line bg-card py-0 pl-3 pr-12 text-[16px] text-ink placeholder:text-ink-3 focus:border-sky" />
+        <input id={id} {...props} type={shown ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" spellCheck={false} className="min-h-11 w-full rounded-xl border border-field bg-card py-0 pl-3 pr-12 text-[16px] text-ink placeholder:text-ink-3 focus:border-sky" />
         <button type="button" onClick={() => setShown((v) => !v)} aria-label={shown ? t.password_hide : t.password_show} aria-pressed={shown} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-ink-3 hover:text-ink">
           {shown ? (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7a9.6 9.6 0 0 0 5.4-1.6" /></svg>
@@ -85,10 +85,13 @@ export function Badge({ tone, children }: { tone: 'shiny' | 'datamined' | 'muted
   return <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-none ${cls}`}>{children}</span>;
 }
 
-export function Progress({ done, total }: { done: number; total: number }) {
+/** A progress bar. Screen readers hear `label`, by default "12 / 40 attrapés". */
+export function Progress({ done, total, label }: { done: number; total: number; label?: string }) {
+  const t = useT();
   const pct = total ? Math.round((done / total) * 100) : 0;
+  const name = label ?? t.progress(done, total);
   return (
-    <div className="track h-2 w-full overflow-hidden rounded-full bg-paper-2" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+    <div className="track h-2 w-full overflow-hidden rounded-full bg-paper-2" role="progressbar" aria-label={name} aria-valuetext={name} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
       <div className="h-full rounded-full bg-go transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
     </div>
   );
@@ -125,7 +128,7 @@ export function NotificationsBell() {
   return (
     <Link to="/notifications" aria-label={n ? `${t.notifications} (${n})` : t.notifications} title={t.notifications} className="icon-btn relative inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-2 hover:bg-paper-2">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" /></svg>
-      {n > 0 && <span className="tnum absolute right-1 top-1 min-w-4 rounded-full bg-berry px-1 text-center text-[10px] font-bold leading-4 text-white">{n > 9 ? '9+' : n}</span>}
+      {n > 0 && <span className="tnum absolute right-1 top-1 min-w-4 rounded-full bg-berry px-1 text-center text-[11px] font-bold leading-4 text-on-berry">{n > 9 ? '9+' : n}</span>}
     </Link>
   );
 }
@@ -174,14 +177,14 @@ export function BottomNav() {
             key={it.to}
             to={it.to}
             end={false}
-            className={({ isActive }) => `relative z-10 flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition-colors ${isActive ? 'text-go-ink dark:text-go' : 'text-ink-3'}`}
+            className={({ isActive }) => `relative z-10 flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition-colors ${isActive ? 'text-go-ink' : 'text-ink-3'}`}
           >
             {({ isActive }) => (
               <>
                 <span className="relative">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={isActive ? 2.4 : 1.8} strokeLinecap="round" strokeLinejoin="round">{it.icon}</svg>
                   {it.badge > 0 && (
-                    <span className="tnum absolute -right-2 -top-1 min-w-4 rounded-full bg-berry px-1 text-center text-[9px] font-bold leading-4 text-white">
+                    <span className="tnum absolute -right-2 -top-1 min-w-4 rounded-full bg-berry px-1 text-center text-[11px] font-bold leading-4 text-on-berry">
                       {it.badge > 9 ? '9+' : it.badge}
                     </span>
                   )}
@@ -202,6 +205,7 @@ let openSheetCount = 0;
 export function Sheet({ open, onClose, title, footer, children }: { open: boolean; onClose: () => void; title?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const t = useT();
   useEffect(() => {
     const d = ref.current;
@@ -237,6 +241,7 @@ export function Sheet({ open, onClose, title, footer, children }: { open: boolea
   return (
     <dialog
       ref={ref}
+      aria-labelledby={title ? titleId : undefined}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       className="m-0 mt-auto w-full max-w-3xl justify-self-center overscroll-contain rounded-t-3xl bg-card p-0 text-ink backdrop:bg-[var(--backdrop)] open:animate-[sheet_.22s_ease-out] sm:m-auto sm:w-[calc(100%-2rem)] sm:max-w-2xl sm:rounded-3xl md:max-w-3xl"
@@ -244,7 +249,7 @@ export function Sheet({ open, onClose, title, footer, children }: { open: boolea
       <div className="pb-safe flex max-h-[90vh] flex-col px-4 pt-2 sm:max-h-[88vh] sm:px-5 sm:pt-4">
         <div className="mx-auto mb-2 h-1.5 w-10 shrink-0 rounded-full bg-line sm:hidden" />
         <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
-          <h2 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
+          <h2 id={titleId} className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
           <IconButton label={t.close} onClick={onClose}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </IconButton>
@@ -377,8 +382,8 @@ export function HoldButton({ children, onConfirm, ms = 1200, disabled = false, c
       style={{ ['--hold-ms' as string]: `${ms}ms`, touchAction: 'none' }}
     >
       <span aria-hidden="true" className={`hold-fill ${holding || done ? 'hold-fill-on' : ''}`} />
-      <span className={`relative z-10 transition-colors ${holding || done ? 'text-white' : ''}`}>{done ? '…' : children}</span>
-      <span className="relative z-10 block text-[10px] font-medium opacity-70">{holding ? t.hold_keep : t.hold_hint}</span>
+      <span className={`relative z-10 transition-colors ${holding || done ? 'text-on-berry' : ''}`}>{done ? '…' : children}</span>
+      <span className="relative z-10 block text-[11px] font-medium opacity-70">{holding ? t.hold_keep : t.hold_hint}</span>
     </button>
   );
 }
@@ -431,7 +436,8 @@ export function Odometer({ value, className = '' }: { value: number; className?:
     return () => cancelAnimationFrame(raf);
   }, []);
   return (
-    <span className={`tnum ${className}`} aria-label={text}>
+    <span className={`tnum ${className}`}>
+      <span className="sr-only">{text}</span>
       <span aria-hidden="true" className="odo">
         {[...text].map((ch, i) =>
           /\d/.test(ch) ? (

@@ -127,7 +127,7 @@ export function AddPresetsBar({
           <span className="truncate">
             {activeTag ? tagLabel(undefined, activeTag, t) : `${t.trait} : ${t.tag_}`}
           </span>
-          <span aria-hidden="true" className="text-[10px] opacity-70">{tagMenuOpen ? '▴' : '▾'}</span>
+          <span aria-hidden="true" className="text-[11px] opacity-70">{tagMenuOpen ? '▴' : '▾'}</span>
         </button>
       </div>
       {tagMenuOpen && (
@@ -398,7 +398,7 @@ export function QuickAddSheet({
                     aria-label={t.search_placeholder}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-line bg-card px-3 pr-10 text-[16px] text-ink placeholder:text-ink-3 focus:border-sky"
+                    className="min-h-11 w-full rounded-xl border border-field bg-card px-3 pr-10 text-[16px] text-ink placeholder:text-ink-3 focus:border-sky"
                   />
                   {query && (
                     <button
@@ -499,9 +499,9 @@ export function QuickAddSheet({
                               )}
                             </span>
                             <span className="mt-1 w-full truncate text-[12px] font-bold leading-tight">{spName}</span>
-                            {lbl && <span className="line-clamp-1 w-full text-[10px] leading-tight text-ink-2">{lbl}</span>}
+                            {lbl && <span className="line-clamp-1 w-full text-[11px] leading-tight text-ink-2">{lbl}</span>}
                             {st && (
-                              <span className={`mt-1 text-[10px] font-bold ${st === 'caught' ? 'text-go-ink' : 'text-sky'}`}>
+                              <span className={`mt-1 text-[11px] font-bold ${st === 'caught' ? 'text-go-ink' : 'text-sky'}`}>
                                 {st === 'caught' ? t.already_caught_short : t.already_in_list}
                               </span>
                             )}

@@ -188,11 +188,11 @@ function FighterCard({ side, s, idx, pvp, name, onPick }: { side: SideKey; s: Re
               {t.tag_shadow}
             </label>
           )}
-          <select aria-label={t.move_fast} value={current[0]} onChange={(e) => setMove(0, e.target.value)} className="w-full rounded-lg border border-line bg-card px-1.5 py-1 text-ink">
+          <select aria-label={t.move_fast} value={current[0]} onChange={(e) => setMove(0, e.target.value)} className="w-full rounded-lg border border-field bg-card px-1.5 py-1 text-ink">
             {species.fastMoves.map((id) => <option key={id} value={id}>{mv(id)}</option>)}
           </select>
           {[1, 2].map((slot) => (
-            <select key={slot} aria-label={`${t.battle_charged} ${slot}`} value={current[slot] ?? ''} onChange={(e) => setMove(slot, e.target.value)} className="w-full rounded-lg border border-line bg-card px-1.5 py-1 text-ink">
+            <select key={slot} aria-label={`${t.battle_charged} ${slot}`} value={current[slot] ?? ''} onChange={(e) => setMove(slot, e.target.value)} className="w-full rounded-lg border border-field bg-card px-1.5 py-1 text-ink">
               {slot === 2 && <option value="">—</option>}
               {species.chargedMoves.map((id) => <option key={id} value={id}>{mv(id)} ({moves.get(id)?.energy})</option>)}
             </select>
@@ -227,7 +227,7 @@ function ResultCard({ r, names, pvp, fighters }: { r: BattleResult; names: [stri
   };
   return (
     <section className="card mt-4 p-3" aria-label={t.battle_result}>
-      <h2 className={`text-center text-lg font-extrabold ${r.winner === 0 ? 'text-go-ink dark:text-go' : r.winner === 1 ? 'text-berry' : ''}`}>{verdict}</h2>
+      <h2 className={`text-center text-lg font-extrabold ${r.winner === 0 ? 'text-go-ink' : r.winner === 1 ? 'text-berry' : ''}`}>{verdict}</h2>
       <div className="mt-3 grid grid-cols-2 gap-3">
         {([0, 1] as const).map((i) => (
           <div key={i}>

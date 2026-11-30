@@ -193,7 +193,7 @@ export function ListsPage() {
               onChange={(e) => setListQuery(e.target.value)}
               placeholder={t.search_placeholder}
               aria-label={t.my_lists}
-              className="min-h-10 w-full rounded-xl border border-line bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
+              className="min-h-10 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
             />
             {listQuery && (
               <button type="button" onClick={() => setListQuery('')} aria-label={t.search_clear} className="absolute right-1.5 top-1/2 -mt-1 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2">✕</button>

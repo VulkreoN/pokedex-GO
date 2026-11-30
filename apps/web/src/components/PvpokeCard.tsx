@@ -79,7 +79,7 @@ export function PvpokeCard({ idx, pvp, me }: { idx: DatasetIndex; pvp: PvpData; 
               <div className="tnum mt-1 text-xs text-ink-3">{t.pvpoke_of(r.of)}</div>
             </div>
             <div className="ml-auto text-right">
-              <div className="tnum text-xl font-bold leading-none text-go-ink dark:text-go">{r.score.toLocaleString(lang, { maximumFractionDigits: 1 })}</div>
+              <div className="tnum text-xl font-bold leading-none text-go-ink">{r.score.toLocaleString(lang, { maximumFractionDigits: 1 })}</div>
               <div className="mt-1 text-xs text-ink-3">{t.pvpoke_score}</div>
             </div>
           </div>
@@ -140,7 +140,7 @@ function Matchups({ title, list, idx, pvp }: { title: string; list: RankedDetail
             <span className="flex flex-col items-center text-center">
               {v && <Sprite idx={idx} variant={v} size={44} />}
               <span className="w-full truncate text-[11px] font-semibold leading-tight">{name}</span>
-              {o.shadow && <span className="text-[10px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
+              {o.shadow && <span className="text-[11px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
             </span>
           );
           return <li key={o.speciesId}>{p ? <Link to={`/pvp/${encodeURIComponent(p.key)}`} className="block rounded-lg py-1 hover:bg-paper-2">{body}</Link> : body}</li>;

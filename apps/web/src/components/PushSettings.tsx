@@ -40,7 +40,7 @@ export function PushSettings() {
       <h2 className="text-base font-bold">{t.push_title}</h2>
       {state === 'on' && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="text-sm font-semibold text-go-ink dark:text-go">{t.push_on}</span>
+          <span className="text-sm font-semibold text-go-ink">{t.push_on}</span>
           <Button tone="ghost" className="min-h-9 px-3 text-sm" disabled={busy} onClick={() => run(disablePush)}>{t.push_disable}</Button>
         </div>
       )}

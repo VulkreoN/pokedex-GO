@@ -66,7 +66,7 @@ export function ImportSearch({ idx, list, onDone }: { idx: DatasetIndex; list: L
           autoCorrect="off"
           spellCheck={false}
           aria-label={t.import_label}
-          className="w-full rounded-xl border border-line bg-card p-3 font-mono text-[15px] text-ink placeholder:text-ink-3 focus:border-sky"
+          className="w-full rounded-xl border border-field bg-card p-3 font-mono text-[15px] text-ink placeholder:text-ink-3 focus:border-sky"
         />
       </label>
       <InitialStatusField done={prefs.done} onChange={(done) => setPrefs({ done })} />

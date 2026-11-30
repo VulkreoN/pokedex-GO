@@ -74,11 +74,11 @@ export function PostcardBadges({
             key={p.pattern}
             className={`inline-flex items-center gap-1 rounded-xl border font-semibold ${
               compact ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-0.5 text-xs'
-            } ${hit ? 'border-go/60 bg-go-soft/50 text-go-ink dark:text-go' : 'border-line bg-paper/70 text-ink-2'}`}
+            } ${hit ? 'border-go/60 bg-go-soft/50 text-go-ink' : 'border-line bg-paper/70 text-ink-2'}`}
           >
             <VivillonSprite idx={dataset.data} pattern={p.pattern} size={compact ? 18 : 24} />
             <span>{vivillonName(p.pattern, lang)}</span>
-            <span className="tnum text-[10px] opacity-80">{p.quantity === null ? '∞' : `×${p.quantity}`}</span>
+            <span className="tnum text-[11px] opacity-80">{p.quantity === null ? '∞' : `×${p.quantity}`}</span>
           </span>
         );
       })}
@@ -275,7 +275,7 @@ function PostcardsEditSheet({
                               const n = parseInt(e.target.value, 10);
                               if (!Number.isNaN(n)) setQty(pattern, n);
                             }}
-                            className="tnum h-7 w-14 rounded-lg border border-line bg-card px-1.5 text-center text-sm font-bold"
+                            className="tnum h-7 w-14 rounded-lg border border-field bg-card px-1.5 text-center text-sm font-bold"
                           />
                           <button
                             type="button"
@@ -503,7 +503,7 @@ export function PostcardsDiscoverSection() {
                       <span
                         key={p.pattern}
                         className={`inline-flex items-center gap-1 rounded-xl border px-2 py-0.5 text-xs font-semibold ${
-                          hit ? 'border-go/60 bg-go-soft/50 text-go-ink dark:text-go' : 'border-line bg-paper/60 text-ink-2'
+                          hit ? 'border-go/60 bg-go-soft/50 text-go-ink' : 'border-line bg-paper/60 text-ink-2'
                         }`}
                       >
                         <VivillonSprite idx={dataset.data} pattern={p.pattern} size={24} />

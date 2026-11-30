@@ -144,7 +144,7 @@ export function MedalsCard({ data, title }: { data: MedalsSummaryData; title?: s
               >
                 <MedalEmblem medal={m} size={46} />
                 <span className="mt-2 w-full truncate text-[11px] font-semibold leading-tight">{t.medal_names[m.id] ?? m.id}</span>
-                <span className={`tnum text-[10px] font-bold ${TIER_STYLES[m.tier].text}`}>{t.medals_tiers[m.tier]}</span>
+                <span className={`tnum text-[11px] font-bold ${TIER_STYLES[m.tier].text}`}>{t.medals_tiers[m.tier]}</span>
               </button>
             </li>
           ))}
@@ -179,9 +179,13 @@ export function MedalsCard({ data, title }: { data: MedalsSummaryData; title?: s
                   </span>
                   <span className="tnum font-bold text-ink">{selected.value}</span>
                 </div>
-                <Progress done={selected.next === null ? 1 : Math.round(selected.progress * 100)} total={selected.next === null ? 1 : 100} />
+                <Progress
+                  done={selected.next === null ? 1 : Math.round(selected.progress * 100)}
+                  total={selected.next === null ? 1 : 100}
+                  label={selected.next === null ? t.medals_maxed : selected.tier === 4 ? t.medals_next_secret(selected.value) : t.medals_next(selected.value, selected.next)}
+                />
               </div>
-              <div className={`mt-2.5 grid gap-1 text-center text-[10px] font-semibold ${selected.thresholds.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>
+              <div className={`mt-2.5 grid gap-1 text-center text-[11px] font-semibold ${selected.thresholds.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>
                 {selected.thresholds.map((th, i) => {
                   const lv = (i + 1) as MedalTier;
                   const reached = selected.value >= th;
@@ -245,7 +249,7 @@ function MedalGrid({ title, medals, selectedId, onSelect }: { title: string; med
             >
               <MedalEmblem medal={m} size={44} />
               <span className="mt-2 w-full truncate text-[11px] font-bold leading-tight">{t.medal_names[m.id] ?? m.id}</span>
-              <span className="tnum text-[10px] font-semibold text-ink-3">
+              <span className="tnum text-[11px] font-semibold text-ink-3">
                 {m.value}{m.next !== null ? ` / ${m.next}` : ' ★'}
               </span>
             </button>
@@ -267,7 +271,7 @@ export function CollectionStatsSheet({ open, onClose, idx, list }: { open: boole
         <div className="space-y-5">
           <div className="rounded-card bg-paper-2/60 p-3.5">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="tnum text-3xl font-black text-go-ink dark:text-go">{stats.pct} %</span>
+              <span className="tnum text-3xl font-black text-go-ink">{stats.pct} %</span>
               <span className="tnum text-sm font-semibold text-ink-2">{t.progress(stats.done, stats.total)}</span>
             </div>
             <div className="mt-2">
@@ -279,7 +283,7 @@ export function CollectionStatsSheet({ open, onClose, idx, list }: { open: boole
                   <span>✨ {t.stats_shiny_progress}</span>
                   <span className="tnum text-ink-2">{stats.shinyDone} / {stats.shinyTotal} ({Math.round((stats.shinyDone / stats.shinyTotal) * 100)} %)</span>
                 </div>
-                <Progress done={stats.shinyDone} total={stats.shinyTotal} />
+                <Progress done={stats.shinyDone} total={stats.shinyTotal} label={`${t.stats_shiny_progress} : ${stats.shinyDone} / ${stats.shinyTotal}`} />
               </div>
             )}
           </div>
@@ -340,7 +344,7 @@ function StatBars({ title, rows }: { title: string; rows: { key: string; label: 
                 {r.sub && <span className="text-ink-3">{r.sub}</span>}
                 <span className="tnum ml-auto font-semibold text-ink-2">{r.done} / {r.total} ({pct} %)</span>
               </div>
-              <Progress done={r.done} total={r.total} />
+              <Progress done={r.done} total={r.total} label={`${r.label} : ${r.done} / ${r.total}`} />
             </li>
           );
         })}

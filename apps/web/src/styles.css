@@ -15,7 +15,7 @@
   --ink: #233842;
   --ink-2: #4a5f6a;
   --ink-3: #50646e;
-  --sky-top: #158296;
+  --sky-top: #127688;
   --sky-bottom: #246ec4;
   --on-sky: #ffffff;
   --go: #1f7d47;             /* primary action */
@@ -31,11 +31,14 @@
   --shadow-ink: #7c35b8;
   --toast-accent: #74b3ff;
   --berry: #c82c36;
+  --on-berry: #ffffff;
   --backdrop: rgb(15 34 48 / 0.5);
   --team-mystic: #2472cc;
   --team-valor: #d43b32;
   --team-instinct: #a66800;
   --nav-h: 4rem;
+  /* Field outlines: ink-3 pulled toward the card, >= 3:1 on card and paper in every palette (WCAG 1.4.11). */
+  --field: color-mix(in srgb, var(--ink-3) 80%, var(--card));
   --shadow: 0 1px 2px rgb(35 56 66 / 0.06), 0 6px 16px -8px rgb(35 56 66 / 0.18);
 }
 .dark {
@@ -63,6 +66,7 @@
   --shadow-ink: #c79bff;
   --toast-accent: #1d69bd;
   --berry: #ff9096;
+  --on-berry: #3a0d12;
   --backdrop: rgb(8 16 24 / 0.65);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.2), 0 8px 20px -10px rgb(0 0 0 / 0.5);
 }
@@ -73,6 +77,7 @@
   --color-paper-2: var(--paper-2);
   --color-card: var(--card);
   --color-line: var(--line);
+  --color-field: var(--field);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
@@ -89,6 +94,7 @@
   --color-shadow-ink: var(--shadow-ink);
   --color-toast-accent: var(--toast-accent);
   --color-berry: var(--berry);
+  --color-on-berry: var(--on-berry);
   --radius-card: 16px;
   --shadow-card: var(--shadow);
 }
@@ -129,11 +135,11 @@ h1, h2, h3 { font-variation-settings: 'opsz' 96, 'wdth' 96; letter-spacing: -0.0
 .sky-header input:focus-visible, .sky-header select:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .dark .sky-header input, .dark .sky-header select { background: rgb(255 255 255 / 0.14); color: #fff; }
 .dark .sky-header input::placeholder { color: rgb(255 255 255 / 0.78); }
-.sky-header .chip { border-color: rgb(255 255 255 / 0.45); color: #fff; background: rgb(255 255 255 / 0.12); }
+.sky-header .chip { border-color: rgb(255 255 255 / 0.45); color: #fff; background: rgb(0 0 0 / 0.12); }
 .sky-header .chip-active { background: #fff; color: #233842; border-color: #fff; }
 .sky-header .icon-btn { color: #fff; }
 .sky-header .icon-btn:hover { background: rgb(255 255 255 / 0.15); }
-.sky-header .muted { color: rgb(255 255 255 / 0.8); }
+.sky-header .muted { color: rgb(255 255 255 / 0.95); }
 .sky-header .track { background: rgb(255 255 255 / 0.25); }
 
 /* Pokédex silhouette: a missing Pokémon shows as a dark cut-out, like the in-game "seen" entries */
@@ -217,14 +223,14 @@ input, textarea { caret-color: var(--go); }
 [data-team='instinct'] {
   --paper: #faf4e4; --paper-2: #f1e6ca; --card: #ffffff; --line: #e4d5af;
   --ink: #382c16; --ink-2: #665432; --ink-3: #725f3b;
-  --sky-top: #c98300; --sky-bottom: #9c5200;
+  --sky-top: #9a5f00; --sky-bottom: #8a4800;
   --go: #a66700; --go-soft: #fdf0c8; --go-ink: #7a4a00; --sky: #995a00;
 }
 .dark[data-team='instinct'] {
   --paper: #1e1b14; --paper-2: #332c20; --card: #29241b; --line: #493f2e;
   --ink: #fbf6ea; --ink-2: #d8ccb3; --ink-3: #b7a88a;
   --sky-top: #9a6508; --sky-bottom: #6a3d06;
-  --go: #c4820a; --go-soft: #433417; --go-ink: #f8d47c; --sky: #f5ca5c;
+  --go: #9f6a08; --go-soft: #433417; --go-ink: #f8d47c; --sky: #f5ca5c;
 }
 
 [data-team='rocket'] {
@@ -250,12 +256,12 @@ input, textarea { caret-color: var(--go); }
   --paper: #1e151d; --paper-2: #332432; --card: #291d28; --line: #4a3548;
   --ink: #faf0f6; --ink-2: #d8bdd0; --ink-3: #b796ad;
   --sky-top: #9c2b63; --sky-bottom: #641946;
-  --go: #cf4284; --go-soft: #48203a; --go-ink: #ffb3d6; --sky: #ffa8d1;
+  --go: #cd3b80; --go-soft: #48203a; --go-ink: #ffb3d6; --sky: #ffa8d1;
 }
 
 [data-team='forest'] {
   --paper: #e8f3eb; --paper-2: #d5e9dc; --card: #ffffff; --line: #bedbc8;
-  --ink: #1b3428; --ink-2: #426152; --ink-3: #4e6e5e;
+  --ink: #1b3428; --ink-2: #426152; --ink-3: #4a6858;
   --sky-top: #176b49; --sky-bottom: #104d3b;
   --go: #187049; --go-soft: #d2f0df; --go-ink: #12593a; --sky: #146c5c;
 }
@@ -263,7 +269,7 @@ input, textarea { caret-color: var(--go); }
   --paper: #131e19; --paper-2: #22352c; --card: #1b2a23; --line: #324c3f;
   --ink: #ecf6f0; --ink-2: #b4cec0; --ink-3: #8eb09e;
   --sky-top: #1a5c41; --sky-bottom: #113b2d;
-  --go: #279460; --go-soft: #1b3f2e; --go-ink: #9be8bf; --sky: #7ee0ad;
+  --go: #238557; --go-soft: #1b3f2e; --go-ink: #9be8bf; --sky: #7ee0ad;
 }
 
 [data-team='oled'] {
@@ -276,7 +282,7 @@ input, textarea { caret-color: var(--go); }
   --paper: #07090d; --paper-2: #191f2a; --card: #11151d; --line: #273040;
   --ink: #f1f4f9; --ink-2: #b2bccd; --ink-3: #8e9ab0;
   --sky-top: #151d2e; --sky-bottom: #0c111d;
-  --go: #2a7de1; --go-soft: #152b4a; --go-ink: #99c8ff; --sky: #78b8ff;
+  --go: #1e73d8; --go-soft: #152b4a; --go-ink: #99c8ff; --sky: #78b8ff;
 }
 
 /* Every page breathes under its header, whatever its own top spacing (outside the layers, so it wins). */
@@ -303,6 +309,8 @@ button:active > .switch .switch-on { transform: translateX(1rem) scaleX(1.22); }
   /* Preserve hold-to-confirm progress feedback so destructive actions still communicate duration clearly. */
   .hold-fill { transition: transform 0.2s ease-out !important; }
   .hold-fill-on { transition: transform var(--hold-ms, 1.2s) linear !important; }
+  /* Confirmations still show something happened: a short fade instead of the pop, flare or slide. */
+  .pop, .flare, .toast-in { animation: fade-in 0.2s ease-out both !important; }
 }
 
 /* Toasts: a fuse burns down for the time left. */

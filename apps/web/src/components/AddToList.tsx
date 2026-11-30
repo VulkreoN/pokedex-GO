@@ -307,7 +307,7 @@ export function AddToListSheet({
                     <span className="relative">
                       <Sprite idx={idx} variant={o.variant} shiny={o.shiny} size={52} />
                       {o.shiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
-                      {on && <span className="absolute -left-1 top-0 flex h-4 w-4 items-center justify-center rounded-full bg-go text-[10px] text-white">✓</span>}
+                      {on && <span className="absolute -left-1 top-0 flex h-4 w-4 items-center justify-center rounded-full bg-go text-[11px] text-white">✓</span>}
                     </span>
                     {optionLabel(o)}
                   </button>
@@ -333,8 +333,8 @@ export function AddToListSheet({
                     return (
                       <button key={b.id} type="button" title={b.label} aria-pressed={on} onClick={() => setBgs((p) => { const n = new Set(p); on ? n.delete(b.id) : n.add(b.id); return n; })} className={`relative h-16 w-24 shrink-0 overflow-hidden rounded-xl border-2 ${on ? 'border-go' : 'border-line'}`}>
                         <img src={b.image} alt={b.label} loading="lazy" className="h-full w-full object-cover" />
-                        <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 text-[10px] text-white">{b.label}</span>
-                        {on && <span className="absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-go text-[10px] text-white">✓</span>}
+                        <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 text-[11px] text-white">{b.label}</span>
+                        {on && <span className="absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-go text-[11px] text-white">✓</span>}
                       </button>
                     );
                   })}
@@ -353,7 +353,7 @@ export function AddToListSheet({
                 onChange={(e) => setListFilter(e.target.value)}
                 placeholder={t.add_filter_lists}
                 aria-label={t.add_filter_lists}
-                className="mb-2 min-h-9 w-full rounded-xl border border-line bg-paper/40 px-3 text-sm text-ink placeholder:text-ink-3 focus:border-sky"
+                className="mb-2 min-h-9 w-full rounded-xl border border-field bg-paper/40 px-3 text-sm text-ink placeholder:text-ink-3 focus:border-sky"
               />
             )}
             {lists.data?.length === 0 && !newName && <p className="mb-2 text-sm text-ink-2">{t.no_lists_yet}</p>}

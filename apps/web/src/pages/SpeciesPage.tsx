@@ -281,7 +281,7 @@ export function SpeciesPage() {
               <Chip active={multi} onClick={() => setMulti((m) => !m)} aria-label={t.multi_select} className="min-h-8 px-2.5 text-xs">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="m8 12 3 3 5-6" /></svg>
                 {t.multi_short}
-                {picksMap.size > 0 && <span className="tnum rounded-full bg-go px-1.5 text-[10px] font-bold leading-4 text-white">{picksMap.size}</span>}
+                {picksMap.size > 0 && <span className="tnum rounded-full bg-go px-1.5 text-[11px] font-bold leading-4 text-white">{picksMap.size}</span>}
               </Chip>
             )}
           </span>
@@ -319,7 +319,7 @@ export function SpeciesPage() {
               aria-label={t.variant_search}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] placeholder:text-ink-3 focus:border-sky"
+              className="min-h-11 w-full rounded-xl border border-field bg-card px-3 text-[16px] placeholder:text-ink-3 focus:border-sky"
             />
             <nav className="flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible" aria-label={t.sections}>
               {shown.map(([title, groups], i) =>
@@ -499,7 +499,7 @@ function ReportSheet({ open, onClose, groups }: { open: boolean; onClose: () => 
         <div className="space-y-3">
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-ink-2">{t.report_variant}</span>
-            <select value={chosen} onChange={(e) => setKey(e.target.value)} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] text-ink">
+            <select value={chosen} onChange={(e) => setKey(e.target.value)} className="min-h-11 w-full rounded-xl border border-field bg-card px-3 text-[16px] text-ink">
               {groups.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}
             </select>
           </label>
@@ -511,7 +511,7 @@ function ReportSheet({ open, onClose, groups }: { open: boolean; onClose: () => 
           </div>
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-ink-2">{t.report_message}</span>
-            <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={300} rows={3} className="w-full rounded-xl border border-line bg-card px-3 py-2 text-[16px]" />
+            <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={300} rows={3} className="w-full rounded-xl border border-field bg-card px-3 py-2 text-[16px]" />
           </label>
           <Button tone="primary" className="w-full" disabled={sending || !chosen} onClick={send}>{t.report_send}</Button>
         </div>

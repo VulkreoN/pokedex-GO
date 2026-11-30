@@ -78,7 +78,7 @@ export function BottleCaps() {
           <span className="tnum w-7 shrink-0 text-right text-lg font-bold">{current}</span>
         </div>
         {current === 15 ? (
-          <p className="mt-2 text-sm font-semibold text-go-ink dark:text-go">{t.caps_maxed}</p>
+          <p className="mt-2 text-sm font-semibold text-go-ink">{t.caps_maxed}</p>
         ) : (
           <p className="mt-1 text-xs text-ink-3">{t.caps_remaining(15 - current)}</p>
         )}

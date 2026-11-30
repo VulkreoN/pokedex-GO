@@ -266,22 +266,22 @@ export function EventFeed({ now }: { now: number }) {
             <div className="relative flex items-start gap-2.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${theme.pillClass}`}>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${theme.pillClass}`}>
                     <span aria-hidden="true">{theme.icon}</span>
                     {t.events_templates[e.template] ?? e.heading}
                   </span>
                   {isLocal && (
-                    <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-amber-400/25 px-2 py-0.5 text-[10px] font-bold text-amber-100 ring-1 ring-amber-300/45">
+                    <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-amber-400/25 px-2 py-0.5 text-[11px] font-bold text-amber-100 ring-1 ring-amber-300/45">
                       📍 {formatLocationBadge(e.location, lang) ?? t.weekly_local_badge}
                     </span>
                   )}
                   {cd && (
-                    <span className="tnum rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-bold text-white">
+                    <span className="tnum rounded-full bg-black/40 px-2 py-0.5 text-[11px] font-bold text-white">
                       {cd.kind === 'ends' ? t.countdown_ends_in(cd.text) : t.countdown_starts_in(cd.text)}
                     </span>
                   )}
                   {hunts > 0 && (
-                    <span className="tnum rounded-full bg-go px-2 py-0.5 text-[10px] font-bold text-white">
+                    <span className="tnum rounded-full bg-go px-2 py-0.5 text-[11px] font-bold text-white">
                       ★ {t.events_hunts_count(hunts)}
                     </span>
                   )}
@@ -289,11 +289,11 @@ export function EventFeed({ now }: { now: number }) {
                 <h3 className="mt-1.5 text-base font-extrabold leading-snug drop-shadow-sm">{title}</h3>
                 {/* Highlight quick tags */}
                 <div className="mt-1.5 flex flex-wrap gap-1">
-                  {hasDebut && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold">{t.events_debut}</span>}
-                  {hasNewShiny && <span className="rounded bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">✨ {t.events_new_shiny}</span>}
-                  {hasBg && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold">🎴 {t.events_special_bg}</span>}
-                  {e.goPass && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold">🎫 {t.events_gopass}</span>}
-                  {e.bonuses.length > 0 && <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold">{t.events_bonus_count(e.bonuses.length)}</span>}
+                  {hasDebut && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">{t.events_debut}</span>}
+                  {hasNewShiny && <span className="rounded bg-amber-400/90 px-1.5 py-0.5 text-[11px] font-extrabold text-slate-950">✨ {t.events_new_shiny}</span>}
+                  {hasBg && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">🎴 {t.events_special_bg}</span>}
+                  {e.goPass && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">🎫 {t.events_gopass}</span>}
+                  {e.bonuses.length > 0 && <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-semibold">{t.events_bonus_count(e.bonuses.length)}</span>}
                 </div>
               </div>
               <DateTiles start={e.start} end={e.end} lang={lang} ongoingLabel={isLocal && !e.end ? t.weekly_ongoing : undefined} />
@@ -359,7 +359,7 @@ export function EventFeed({ now }: { now: number }) {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t.events_search}
             aria-label={t.events_search}
-            className="min-h-10 w-full rounded-xl border border-line bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
+            className="min-h-10 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
           />
           {searchQuery && (
             <button type="button" onClick={() => setSearchQuery('')} aria-label={t.search_clear} className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2">

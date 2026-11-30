@@ -61,8 +61,8 @@ export function Events({ huntsTotal, onGoHunts }: { huntsTotal: number; onGoHunt
           className="mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-go/35 bg-go-soft/55 px-3.5 py-2.5 text-left transition hover:brightness-[0.98] active:scale-[0.99]"
         >
           <span className="text-base" aria-hidden="true">🎯</span>
-          <span className="tnum min-w-0 flex-1 text-sm font-bold text-go-ink dark:text-go">{t.hunts_banner(huntsTotal)}</span>
-          <span className="shrink-0 text-xs font-bold text-go-ink dark:text-go">{t.hunts_banner_cta} ›</span>
+          <span className="tnum min-w-0 flex-1 text-sm font-bold text-go-ink">{t.hunts_banner(huntsTotal)}</span>
+          <span className="shrink-0 text-xs font-bold text-go-ink">{t.hunts_banner_cta} ›</span>
         </button>
       )}
       {visiblePromos.length > 0 && (

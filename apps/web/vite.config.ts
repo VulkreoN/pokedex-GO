@@ -25,7 +25,7 @@ export default defineConfig({
         short_name: 'MyDexPoGo',
         description: 'Listes de Pokémon GO à partager entre amis',
         lang: 'fr',
-        theme_color: '#158296',
+        theme_color: '#127688',
         background_color: '#e9f4ea',
         display: 'standalone',
         start_url: '/',

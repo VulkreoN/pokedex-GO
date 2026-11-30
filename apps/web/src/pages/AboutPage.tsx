@@ -85,7 +85,7 @@ function DiscordWidgetCard() {
                     {m.avatar_url ? (
                       <img src={m.avatar_url} alt="" width={20} height={20} loading="lazy" className="h-5 w-5 rounded-full object-cover" />
                     ) : (
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#5865F2] text-[10px] font-bold text-white">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#5865F2] text-[11px] font-bold text-white">
                         {m.username.slice(0, 1).toUpperCase()}
                       </span>
                     )}
@@ -132,9 +132,9 @@ export function AboutPage() {
         <section className="sky-header rounded-card p-5">
           <img src="/icons/icon.svg" alt="" width={56} height={56} className="rounded-2xl shadow-card" />
           <h2 className="mt-3 text-[26px] font-bold leading-tight">MyDexPoGo</h2>
-          <p className="mt-1 text-sm opacity-80">{t.about_pitch}</p>
+          <p className="muted mt-1 text-sm">{t.about_pitch}</p>
           <p className="mt-3 text-sm">
-            {t.about_made_by} <strong>Hakim</strong> <span className="opacity-70">(VulkreoN)</span>
+            {t.about_made_by} <strong>Hakim</strong> <span className="muted">(VulkreoN)</span>
           </p>
         </section>
 

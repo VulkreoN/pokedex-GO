@@ -173,7 +173,7 @@ export function WelcomePage() {
                 <SwitchThumb on={prefill} />
               </button>
             )}
-            {listId && <p className="text-sm font-semibold text-go-ink dark:text-go">{t.welcome_list_done}</p>}
+            {listId && <p className="text-sm font-semibold text-go-ink">{t.welcome_list_done}</p>}
           </div>,
           <>
             <Button tone="ghost" disabled={creatingList} onClick={() => { setTemplate(null); next(); }}>{t.welcome_later}</Button>
@@ -190,7 +190,7 @@ export function WelcomePage() {
           codeSaved ? t.welcome_friends_text : t.welcome_code_text,
           codeSaved ? (
             <div className="sky-header flex flex-col items-center gap-3 rounded-card p-4">
-              <div className="text-sm opacity-80">{t.my_code}</div>
+              <div className="muted text-sm">{t.my_code}</div>
               <div className="tnum text-[26px] font-bold tracking-wider">{fmtCode(me.data.friendCode)}</div>
               <FriendQr code={me.data.friendCode} size={160} />
               <CopyButton tone="ghost" className="bg-white/15 text-inherit hover:bg-white/25" text={me.data!.friendCode} />

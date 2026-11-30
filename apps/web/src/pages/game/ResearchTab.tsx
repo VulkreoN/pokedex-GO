@@ -73,7 +73,7 @@ export function Research() {
                   <span key={`${r.name}-${i}`} className="flex flex-col items-center text-center">
                     <span className="relative">
                       <img src={r.image} alt="" width={40} height={40} loading="lazy" className="h-10 w-10 object-contain" />
-                      {r.quantity && <span className="tnum absolute -bottom-1 -right-2 rounded-md bg-paper-2 px-1 text-[10px] font-bold leading-tight">×{r.quantity.toLocaleString(lang)}</span>}
+                      {r.quantity && <span className="tnum absolute -bottom-1 -right-2 rounded-md bg-paper-2 px-1 text-[11px] font-bold leading-tight">×{r.quantity.toLocaleString(lang)}</span>}
                     </span>
                     <span className="mt-1 line-clamp-2 w-[4.5rem] text-[11px] leading-tight text-ink-2">{rewardName(r)}</span>
                   </span>
@@ -99,7 +99,7 @@ export function Research() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t.research_search}
           aria-label={t.research_search}
-          className="min-h-10 w-full rounded-xl border border-line bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
+          className="min-h-10 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
         />
         {query && (
           <button type="button" onClick={() => setQuery('')} aria-label={t.search_clear} className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2">✕</button>

@@ -207,7 +207,7 @@ export function FriendsPage() {
               {me.data && (
                 <section className="sky-header rounded-card p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm opacity-70">{t.my_code}</span>
+                    <span className="muted text-sm">{t.my_code}</span>
                     <button type="button" onClick={() => setEditingCode(true)} className="rounded-full bg-white/10 px-3 py-1 text-sm font-semibold hover:bg-white/20 dark:bg-black/10 dark:hover:bg-black/20">{t.my_code_edit}</button>
                   </div>
                   <div className="tnum mt-1 text-[28px] font-bold tracking-wider">{fmtCode(me.data.friendCode)}</div>
@@ -267,7 +267,7 @@ export function FriendsPage() {
                     onChange={(e) => setFriendQuery(e.target.value)}
                     placeholder={t.friends_search}
                     aria-label={t.friends_search}
-                    className="min-h-10 w-full rounded-xl border border-line bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
+                    className="min-h-10 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
                   />
                   {friendQuery && (
                     <button type="button" onClick={() => setFriendQuery('')} aria-label={t.search_clear} className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2">✕</button>

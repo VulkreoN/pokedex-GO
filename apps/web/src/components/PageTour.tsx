@@ -595,7 +595,7 @@ export function PageTourSheet({
                 {step.icon}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="tnum text-[11px] font-bold uppercase tracking-wide text-go-ink dark:text-go">
+                <p className="tnum text-[11px] font-bold uppercase tracking-wide text-go-ink">
                   {t.tour_step(stepIdx + 1, def.steps.length)}
                 </p>
                 <h3 className="text-base font-extrabold leading-tight">{step.title}</h3>

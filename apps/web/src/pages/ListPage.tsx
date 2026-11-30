@@ -519,11 +519,11 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
             )}
             {list.entries.length > 0 && (
               <div className="flex gap-2">
-                <Button tone="quiet" className="min-h-10 flex-1 gap-2 border border-line bg-card text-sm text-go-ink shadow-card hover:bg-paper-2 dark:text-go" onClick={() => setStrings(true)}>
+                <Button tone="quiet" className="min-h-10 flex-1 gap-2 border border-line bg-card text-sm text-go-ink shadow-card hover:bg-paper-2" onClick={() => setStrings(true)}>
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a1 1 0 0 1 1-1h10" /></svg>
                   {t.copy_for_game}
                 </Button>
-                <Button tone="quiet" className="min-h-10 gap-2 border border-line bg-card text-sm text-go-ink shadow-card hover:bg-paper-2 dark:text-go" onClick={() => setSharing(true)}>
+                <Button tone="quiet" className="min-h-10 gap-2 border border-line bg-card text-sm text-go-ink shadow-card hover:bg-paper-2" onClick={() => setSharing(true)}>
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg>
                   {t.export_share}
                 </Button>
@@ -568,7 +568,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
               aria-label={t.list_search}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="min-h-10 w-full rounded-xl border border-line bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
+              className="min-h-10 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
             />
             {query && (
               <button type="button" onClick={() => setQuery('')} aria-label={t.search_clear} className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2">✕</button>
@@ -588,7 +588,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                   value={sort}
                   onChange={(e) => setSort(e.target.value as CardSort)}
                   aria-label={t.sort_title}
-                  className="min-h-8 min-w-0 max-w-full rounded-full border border-line bg-card py-0 pl-2.5 pr-7 text-sm font-semibold text-ink"
+                  className="min-h-8 min-w-0 max-w-full rounded-full border border-field bg-card py-0 pl-2.5 pr-7 text-sm font-semibold text-ink"
                 >
                   {CARD_SORTS.map((k) => <option key={k} value={k}>{t.card_sort[k]}</option>)}
                 </select>
@@ -662,10 +662,10 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                       )}
                     </div>
                     <span className="mt-1 w-full truncate text-center text-[12px] font-semibold leading-tight">{localized(sp.name, lang)}</span>
-                    {v.label && <span className="w-full truncate text-center text-[10px] leading-tight text-ink-3">{localized(v.label, lang)}</span>}
-                    {c.tag && <span className="w-full truncate text-center text-[10px] font-semibold leading-tight text-ink-2">{tagLabel(idx, c.tag, t)}</span>}
+                    {v.label && <span className="w-full truncate text-center text-[11px] leading-tight text-ink-3">{localized(v.label, lang)}</span>}
+                    {c.tag && <span className="w-full truncate text-center text-[11px] font-semibold leading-tight text-ink-2">{tagLabel(idx, c.tag, t)}</span>}
                     {c.members.find((m) => m.note)?.note && (
-                      <span className="w-full truncate text-center text-[10px] italic leading-tight text-ink-3">{c.members.find((m) => m.note)!.note}</span>
+                      <span className="w-full truncate text-center text-[11px] italic leading-tight text-ink-3">{c.members.find((m) => m.note)!.note}</span>
                     )}
                   </button>
                   {gendered && (
@@ -688,15 +688,15 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
                             }`}
                           >
                             {genderSymbol(m.gender)}
-                            {m.done && <span className="pop text-[10px]">✓</span>}
+                            {m.done && <span className="pop text-[11px]">✓</span>}
                           </button>
                         );
                       })}
                     </div>
                   )}
-                  {myOffers && <span className="mt-0.5 rounded-md bg-sky/15 px-1.5 text-[10px] font-bold text-sky">{t.offer_mine}</span>}
+                  {myOffers && <span className="mt-0.5 rounded-md bg-sky/15 px-1.5 text-[11px] font-bold text-sky">{t.offer_mine}</span>}
                   {offerLines.map((m) => (
-                    <span key={m.gender} className="mt-0.5 max-w-full truncate rounded-md bg-sky/15 px-1.5 text-[10px] font-bold text-sky">
+                    <span key={m.gender} className="mt-0.5 max-w-full truncate rounded-md bg-sky/15 px-1.5 text-[11px] font-bold text-sky">
                       {genderSymbol(m.gender)} {t.offer_by(m.offers!.map((o) => o.username))}
                     </span>
                   ))}

@@ -86,7 +86,7 @@ function PvpSearch() {
           {r && <span className="tnum absolute left-1.5 top-1 text-[11px] font-bold text-ink-3">#{r.rank}</span>}
           {delta !== undefined && (
             <span
-              className={`tnum absolute right-1 top-1 rounded px-1 text-[9px] font-bold leading-3.5 ${
+              className={`tnum absolute right-1 top-1 rounded px-1 text-[11px] font-bold leading-3.5 ${
                 delta === null ? 'bg-info-soft text-info-ink' : delta > 0 ? 'bg-go-soft text-go-ink' : delta < 0 ? 'bg-berry/15 text-berry' : 'text-ink-3'
               }`}
             >
@@ -100,11 +100,11 @@ function PvpSearch() {
             return (
               <>
                 <span className="w-full truncate text-center text-[12px] font-semibold">{base}</span>
-                {form && <span className="w-full truncate text-center text-[10px] leading-tight text-ink-3">{form}</span>}
+                {form && <span className="w-full truncate text-center text-[11px] leading-tight text-ink-3">{form}</span>}
               </>
             );
           })()}
-          {r?.shadow && <span className="text-[10px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
+          {r?.shadow && <span className="text-[11px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
         </Link>
       </li>
     );
@@ -474,7 +474,7 @@ function PvpDetail({ pkey }: { pkey: string }) {
               <select
                 value={level ?? ''}
                 onChange={(e) => set({ l: e.target.value || null })}
-                className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] text-ink"
+                className="min-h-11 w-full rounded-xl border border-field bg-card px-3 text-[16px] text-ink"
               >
                 <option value="">{t.pvp_level_unknown}</option>
                 {levelSteps(pvp.maxLevel + 1).map((l) => <option key={l} value={l}>{l}</option>)}
@@ -493,7 +493,7 @@ function PvpDetail({ pkey }: { pkey: string }) {
                   const found = e.target.value ? levelsForCp(pvp, me, iv, Number(e.target.value), pvp.maxLevel + 1) : [];
                   if (found.length >= 1) set({ l: String(found[0]) });
                 }}
-                className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] text-ink placeholder:text-ink-3"
+                className="min-h-11 w-full rounded-xl border border-field bg-card px-3 text-[16px] text-ink placeholder:text-ink-3"
               />
             </label>
           </div>
@@ -575,7 +575,7 @@ function IvSlider({ label, value, onChange }: { label: string; value: number; on
           +
         </button>
       </label>
-      <span className={`tnum w-6 shrink-0 text-right text-lg font-bold ${value === 15 ? 'text-go-ink dark:text-go' : ''}`}>{value}</span>
+      <span className={`tnum w-6 shrink-0 text-right text-lg font-bold ${value === 15 ? 'text-go-ink' : ''}`}>{value}</span>
     </div>
   );
 }
@@ -727,7 +727,7 @@ function LeagueCard({ league, p, idx, pvp, iv, level, floor, maxLevel, costKind,
         ) : cpNow !== null && cpNow > cap ? (
           <p className="text-sm font-semibold text-berry">{t.pvp_too_high(cpNow)}</p>
         ) : level >= r.level ? (
-          <p className="text-sm font-semibold text-go-ink dark:text-go">{t.pvp_ready}</p>
+          <p className="text-sm font-semibold text-go-ink">{t.pvp_ready}</p>
         ) : (
           <div className="text-sm">
             <span className="text-ink-2">{t.pvp_from(level)}</span>

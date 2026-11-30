@@ -119,7 +119,7 @@ function PokemonPicker({ tools, onPick, releasedOnly = false }: { tools: ToolsDa
   return (
     <div>
       <div className="relative">
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search_placeholder} aria-label={t.tools_pick} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3" />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search_placeholder} aria-label={t.tools_pick} className="min-h-11 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3" />
         {q && (
           <button type="button" onClick={() => setQ('')} aria-label={t.search_clear} className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2">
             ✕
@@ -407,7 +407,7 @@ export function RocketTab() {
         <div className="flex flex-wrap gap-x-3 gap-y-1.5">
           {[r.firstPokemon, r.secondPokemon, r.thirdPokemon].map((slot, i) => (
             <div key={i} className="flex items-start gap-1 border-l border-line pl-2 first:border-0 first:pl-0">
-              <span className="tnum mt-2 text-[10px] font-bold text-ink-3">{i + 1}</span>
+              <span className="tnum mt-2 text-[11px] font-bold text-ink-3">{i + 1}</span>
               {slot.map((m) => {
                 const p = fromImage(m.image, m.name);
                 const monLabel = p ? local(p.name, lang) : m.name;
@@ -427,7 +427,7 @@ export function RocketTab() {
                     } ${monWanted ? 'bg-go-soft/55' : ev ? (m.isEncounter ? 'bg-sky/15' : EVENT_MARK) : ''}`}
                   >
                     <img src={m.image} alt="" width={38} height={38} loading="lazy" decoding="async" className="h-9 w-9 object-contain" />
-                    <span className="mt-0.5 w-full truncate text-[10px] font-semibold leading-tight text-ink-2">{monLabel}</span>
+                    <span className="mt-0.5 w-full truncate text-[11px] font-semibold leading-tight text-ink-2">{monLabel}</span>
                     {monWanted && <span className="absolute -left-1 -top-1 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white">★</span>}
                   </button>
                 );
@@ -448,7 +448,7 @@ export function RocketTab() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t.rocket_search_quote}
           aria-label={t.rocket_search_quote}
-          className="min-h-10 w-full rounded-xl border border-line bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
+          className="min-h-10 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
         />
         {query && (
           <button type="button" onClick={() => setQuery('')} aria-label={t.search_clear} className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2">
@@ -551,7 +551,7 @@ function CounterList({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="tnum flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-ink-2">
               <span>
-                <span className="text-ink-3">{t.raid_cp_label} :</span> {summary.cpMin20}–<strong className="font-bold text-ink">{summary.cp20}</strong> <span className="text-[10px] text-ink-3">({t.game_hundo})</span>
+                <span className="text-ink-3">{t.raid_cp_label} :</span> {summary.cpMin20}–<strong className="font-bold text-ink">{summary.cp20}</strong> <span className="text-[11px] text-ink-3">({t.game_hundo})</span>
               </span>
               <span title={t.boosted}>
                 🌤️ {summary.cpMin25}–<strong className="font-bold text-ink">{summary.cp25}</strong>
@@ -681,7 +681,7 @@ export function CostsTool() {
                 setFrom(next);
                 if (next > to) setTo(next);
               }}
-              className="min-h-9 rounded-lg border border-line bg-card px-2"
+              className="min-h-9 rounded-lg border border-field bg-card px-2"
             >
               {levels.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
@@ -694,7 +694,7 @@ export function CostsTool() {
                 setTo(next);
                 if (next < from) setFrom(next);
               }}
-              className="min-h-9 rounded-lg border border-line bg-card px-2"
+              className="min-h-9 rounded-lg border border-field bg-card px-2"
             >
               {levels.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
@@ -1041,7 +1041,7 @@ export function EvolutionsTool() {
     <div className="space-y-3">
       <p className="text-sm text-ink-2">{t.evo_help}</p>
       <div className="relative">
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search_placeholder} aria-label={t.evo_search} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3" />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search_placeholder} aria-label={t.evo_search} className="min-h-11 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3" />
         {q && (
           <button type="button" onClick={() => setQ('')} aria-label={t.search_clear} className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2">
             ✕

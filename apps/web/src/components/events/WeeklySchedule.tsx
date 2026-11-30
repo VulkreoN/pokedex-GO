@@ -377,13 +377,13 @@ export function WeeklySchedule({
           ))}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-wide text-white/75">
+          <div className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide text-white/75">
             <span className="truncate">
               {isMega ? (lang === 'fr' ? 'Méga' : 'Mega') : isShadow ? (lang === 'fr' ? 'Obscur' : 'Shadow') : '5★'} · {t.weekly_raids_new}
             </span>
-            {item.hunts > 0 && <span className="ml-auto shrink-0 rounded-full bg-go px-1 text-[8px] font-bold text-white">★{item.hunts}</span>}
+            {item.hunts > 0 && <span className="ml-auto shrink-0 rounded-full bg-go px-1 text-[11px] font-bold text-white">★{item.hunts}</span>}
           </div>
-          <div className={`font-bold leading-tight text-white ${compact ? 'line-clamp-2 text-[10px]' : 'truncate text-xs'}`}>{title}</div>
+          <div className={`font-bold leading-tight text-white ${compact ? 'line-clamp-2 text-[11px]' : 'truncate text-xs'}`}>{title}</div>
         </div>
       </button>
     );
@@ -403,11 +403,11 @@ export function WeeklySchedule({
         className={`flex w-full flex-col rounded-xl border p-1.5 text-left transition hover:brightness-110 ${st.pill} ${item.hunts > 0 ? 'ring-1 ring-emerald-400' : ''}`}
       >
         <div className="flex items-center gap-1">
-          <span className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-bold ${st.badge}`}>
+          <span className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] font-bold ${st.badge}`}>
             <span aria-hidden="true">{st.icon}</span>
             <span className="tnum">{timeFmt.format(new Date(item.startMs))}</span>
           </span>
-          {item.hunts > 0 && <span className="ml-auto rounded-full bg-go px-1 text-[8px] font-bold text-white">★{item.hunts}</span>}
+          {item.hunts > 0 && <span className="ml-auto rounded-full bg-go px-1 text-[11px] font-bold text-white">★{item.hunts}</span>}
         </div>
         <div className="mt-1 flex items-center gap-1.5">
           {item.sprite && (
@@ -415,8 +415,8 @@ export function WeeklySchedule({
           )}
           <div className="min-w-0 flex-1">
             <div className={`font-bold leading-tight text-white ${compact ? 'line-clamp-2 text-[11px]' : 'text-xs'}`}>{headline}</div>
-            {isGbl && <div className="mt-0.5 line-clamp-1 text-[10px] text-indigo-200/85">{fullTitle}</div>}
-            {!compact && <div className="tnum mt-0.5 text-[10px] text-white/75">{fmtTimeWindow(item.startMs, item.endMs)}</div>}
+            {isGbl && <div className="mt-0.5 line-clamp-1 text-[11px] text-indigo-200/85">{fullTitle}</div>}
+            {!compact && <div className="tnum mt-0.5 text-[11px] text-white/75">{fmtTimeWindow(item.startMs, item.endMs)}</div>}
           </div>
         </div>
       </button>
@@ -447,13 +447,13 @@ export function WeeklySchedule({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
             <span className="truncate text-xs font-bold leading-tight text-white">{title}</span>
-            {item.hunts > 0 && <span className="ml-auto shrink-0 rounded-full bg-go px-1 text-[8px] font-bold text-white">★{item.hunts}</span>}
+            {item.hunts > 0 && <span className="ml-auto shrink-0 rounded-full bg-go px-1 text-[11px] font-bold text-white">★{item.hunts}</span>}
           </div>
           {item.locationLabel && (
-            <div className="mt-0.5 truncate text-[10px] font-medium text-amber-100/90">{item.locationLabel}</div>
+            <div className="mt-0.5 truncate text-[11px] font-medium text-amber-100/90">{item.locationLabel}</div>
           )}
           {datePart && (
-            <div className="tnum mt-0.5 truncate text-[10px] text-sky-200/80">{datePart}</div>
+            <div className="tnum mt-0.5 truncate text-[11px] text-sky-200/80">{datePart}</div>
           )}
         </div>
       </button>
@@ -473,7 +473,7 @@ export function WeeklySchedule({
             <h2 className="text-base font-black tracking-tight sm:text-lg">📅 {t.weekly_title}</h2>
             <span className="tnum text-xs font-semibold text-sky-200 sm:text-sm">{rangeLabel}</span>
             {seasonName && (
-              <span className="max-w-full truncate rounded-full border border-sky-300/30 bg-sky-400/15 px-2 py-0.5 text-[10px] font-bold text-sky-100">
+              <span className="max-w-full truncate rounded-full border border-sky-300/30 bg-sky-400/15 px-2 py-0.5 text-[11px] font-bold text-sky-100">
                 ✨ {seasonName}
               </span>
             )}
@@ -562,7 +562,7 @@ export function WeeklySchedule({
         {/* Band 1: Recurring weekly Daily Discoveries */}
         {showDaily && (
           <div>
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sky-200/80">📆 {t.weekly_daily_title}</p>
+            <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-sky-200/80">📆 {t.weekly_daily_title}</p>
             <div className="grid grid-cols-7 gap-1.5">
               {DAILY_DISCOVERIES.map((dd, i) => {
                 if (!dd) {
@@ -584,7 +584,7 @@ export function WeeklySchedule({
                       <span aria-hidden="true">{dd.icon}</span>
                       <span className="truncate">{copy.title}</span>
                     </div>
-                    <ul className="mt-1 space-y-0.5 text-[10px] leading-snug text-white/80">
+                    <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-white/80">
                       {copy.lines.map((line, li) => (
                         <li key={li}>{line}</li>
                       ))}
@@ -599,7 +599,7 @@ export function WeeklySchedule({
         {/* Band 2: Raids rotations starting this week */}
         {hasRaidsRow && (
           <div>
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-rose-200/85">⚔️ {t.weekly_raids_row}</p>
+            <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-rose-200/85">⚔️ {t.weekly_raids_row}</p>
             <div className="grid grid-cols-7 gap-1.5">
               {days.map((d) => {
                 const dRaids = raidsByDay[d.index] ?? [];
@@ -620,7 +620,7 @@ export function WeeklySchedule({
 
         {/* Band 3: Global events (single-day grid + multi-day spanning bars + ongoing global events) */}
         <div className="space-y-1.5">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-white/70">🗓️ {t.weekly_events_row}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">🗓️ {t.weekly_events_row}</p>
           <div className="grid grid-cols-7 gap-1.5">
             {days.map((d) => {
               const dEvents = dailyByDay[d.index] ?? [];
@@ -652,14 +652,14 @@ export function WeeklySchedule({
                   >
                     {m.startsBefore && <span className="text-xs opacity-70" aria-hidden="true">‹</span>}
                     {!m.startsBefore && (
-                      <span className="tnum shrink-0 rounded bg-black/30 px-1.5 py-0.5 text-[10px] font-bold text-white/90">
+                      <span className="tnum shrink-0 rounded bg-black/30 px-1.5 py-0.5 text-[11px] font-bold text-white/90">
                         {timeFmt.format(new Date(m.startMs))}
                       </span>
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-xs font-extrabold text-white">{title}</span>
-                        {m.hunts > 0 && <span className="shrink-0 rounded-full bg-go px-1.5 py-0.5 text-[9px] font-bold text-white">★{m.hunts}</span>}
+                        {m.hunts > 0 && <span className="shrink-0 rounded-full bg-go px-1.5 py-0.5 text-[11px] font-bold text-white">★{m.hunts}</span>}
                       </div>
                     </div>
                     {m.sprites.length > 0 && (
@@ -709,7 +709,7 @@ export function WeeklySchedule({
                 {hasHunts && (
                   <span className="absolute right-0.5 top-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-go text-[7px] font-bold text-white" aria-hidden="true">★</span>
                 )}
-                <span className="text-[10px] font-bold uppercase opacity-75">{d.wdLetter}</span>
+                <span className="text-[11px] font-bold uppercase opacity-75">{d.wdLetter}</span>
                 <span className="tnum text-sm font-black leading-tight">{d.dayNum}</span>
                 <span className="mt-0.5 flex h-1.5 items-center gap-0.5">
                   {count > 0 && <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-go' : 'bg-amber-300'}`} />}
@@ -722,14 +722,14 @@ export function WeeklySchedule({
         <div className="mt-2.5 space-y-2 rounded-xl border border-white/10 bg-white/[0.06] p-2.5">
           <div className="flex items-center gap-2 text-xs font-bold text-white/90">
             <span>{selectedDay.wdShort} {selectedDay.dayNum} {selectedDay.monthShort}</span>
-            {selectedDay.isToday && <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950">{t.weekly_today}</span>}
+            {selectedDay.isToday && <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[11px] font-black text-slate-950">{t.weekly_today}</span>}
           </div>
           {showDaily && selectedDiscovery && (
             <div className={`rounded-xl border px-2.5 py-2 ${selectedDiscovery.accent}`}>
               <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-white">
                 <span aria-hidden="true">{selectedDiscovery.icon}</span>
                 <span>{lang === 'fr' ? selectedDiscovery.fr.title : selectedDiscovery.en.title}</span>
-                <span className="ml-auto text-[9px] font-semibold uppercase tracking-wide text-white/65">{t.weekly_daily_short}</span>
+                <span className="ml-auto text-[11px] font-semibold uppercase tracking-wide text-white/65">{t.weekly_daily_short}</span>
               </div>
               <p className="mt-0.5 text-[11px] leading-snug text-white/85">
                 {(lang === 'fr' ? selectedDiscovery.fr.lines : selectedDiscovery.en.lines).join(' · ')}
@@ -764,9 +764,9 @@ export function WeeklySchedule({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-xs font-extrabold text-white">{title}</span>
-                      {m.hunts > 0 && <span className="shrink-0 rounded-full bg-go px-1.5 py-0.5 text-[9px] font-bold text-white">★{m.hunts}</span>}
+                      {m.hunts > 0 && <span className="shrink-0 rounded-full bg-go px-1.5 py-0.5 text-[11px] font-bold text-white">★{m.hunts}</span>}
                     </div>
-                    <div className="tnum text-[10px] text-white/75">
+                    <div className="tnum text-[11px] text-white/75">
                       {m.startsBefore ? '‹ ' : ''}{sDay.wdShort} {sDay.dayNum} → {eDay.wdShort} {eDay.dayNum}{m.endsAfter ? ' ›' : ''}
                     </div>
                   </div>
@@ -795,7 +795,7 @@ export function WeeklySchedule({
           {visibleLocal.length > 0 ? (
             <>
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-200/85">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-200/85">
                   📍 {t.weekly_also_local} <span className="tnum opacity-75">({visibleLocal.length})</span>
                 </p>
                 <button

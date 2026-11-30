@@ -13,7 +13,7 @@ export function TypeBadge({ type, small = false }: { type: string; small?: boole
   const darkInk = DARK_INK_TYPES.has(type);
   return (
     <span
-      className={`rounded-md font-bold ${small ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'}`}
+      className={`rounded-md font-bold ${small ? 'px-1.5 py-px text-[11px]' : 'px-2 py-0.5 text-xs'}`}
       style={{ background: TYPE_COLORS[type] ?? '#50646e', color: darkInk ? '#1c2a30' : '#ffffff' }}
     >
       {typeName(type, lang)}

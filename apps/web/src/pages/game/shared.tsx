@@ -54,13 +54,13 @@ export function Mon({ p, size = 56, caption = true, event, wanted = false, regio
           </span>
         )}
         {regional && (
-          <span className="absolute -bottom-0.5 -right-1 text-[10px] leading-none" title={t.egg_regional} aria-label={t.egg_regional}>
+          <span className="absolute -bottom-0.5 -right-1 text-[11px] leading-none" title={t.egg_regional} aria-label={t.egg_regional}>
             🌍
           </span>
         )}
       </span>
       {caption && <span className="mt-0.5 line-clamp-2 w-[4.5rem] text-[11px] font-semibold leading-tight">{liveName(p.name, p.image, idx, lang)}</span>}
-      {sub && <span className="tnum w-[4.5rem] truncate text-[10px] font-semibold leading-tight text-ink-3">{sub}</span>}
+      {sub && <span className="tnum w-[4.5rem] truncate text-[11px] font-semibold leading-tight text-ink-3">{sub}</span>}
     </span>
   );
   const look = `inline-flex flex-col items-center rounded-lg p-0.5 ${wanted ? 'bg-go-soft/50 ring-2 ring-go/70' : event ? EVENT_MARK : ''}`;

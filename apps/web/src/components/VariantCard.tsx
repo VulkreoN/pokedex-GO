@@ -81,10 +81,10 @@ export function VariantCard({
             return shown ? <span className="absolute -right-2 top-0 text-[11px] font-bold text-ink-3" aria-label={shown}>{shown}</span> : null;
           })()}
           {shiny && v.hasShiny && <Sparkle className="absolute -left-2 top-0 text-shiny" />}
-          {showSpecies && <span className="tnum absolute -left-2 -top-1 text-[10px] font-semibold text-ink-3">#{species.dex}</span>}
+          {showSpecies && <span className="tnum absolute -left-2 -top-1 text-[11px] font-semibold text-ink-3">#{species.dex}</span>}
           {inCollection && (
             <span
-              className={`absolute -right-2 bottom-0 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold ${
+              className={`absolute -right-2 bottom-0 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[11px] font-bold ${
                 inCollection === 'caught' ? 'bg-go text-white' : 'bg-sky text-white'
               }`}
               title={inCollection === 'caught' ? t.already_caught_short : t.already_in_list}

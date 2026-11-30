@@ -215,7 +215,7 @@ export function TagPicker({
             placeholder={t.tag_custom_placeholder}
             aria-label={t.tag_custom}
             autoFocus
-            className="min-h-9 flex-1 rounded-xl border border-line bg-card px-2.5 text-sm text-ink placeholder:text-ink-3 focus:border-sky"
+            className="min-h-9 flex-1 rounded-xl border border-field bg-card px-2.5 text-sm text-ink placeholder:text-ink-3 focus:border-sky"
           />
           <button
             type="button"

@@ -564,7 +564,7 @@ export function PokedexPage() {
                         <div className="relative">
                           <span className="tnum absolute -left-1 top-0 text-[11px] font-semibold text-ink-3">#{s.dex}</span>
                           <Sprite idx={idx} variant={shownVar} shiny={effectiveShiny && shownVar.hasShiny} muted={!s.released} size={72} />
-                          {extra > 0 && <span className="tnum absolute -right-1 bottom-0 rounded-md bg-ink px-1 text-[10px] font-bold text-card">+{extra}</span>}
+                          {extra > 0 && <span className="tnum absolute -right-1 bottom-0 rounded-md bg-ink px-1 text-[11px] font-bold text-card">+{extra}</span>}
                           {coverStatus && (
                             <span
                               className={`absolute -right-1 top-0 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[8px] font-bold text-white ${coverStatus === 'caught' ? 'bg-go' : 'bg-sky'}`}
@@ -579,7 +579,7 @@ export function PokedexPage() {
                               aria-label={t.filter_datamined}
                             />
                           )}
-                          {isRecent(newest(s.dex)) && <span className="absolute -left-2 bottom-0 rounded-md bg-go px-1 text-[9px] font-bold text-white">{t.new_badge}</span>}
+                          {isRecent(newest(s.dex)) && <span className="absolute -left-2 bottom-0 rounded-md bg-go px-1 text-[11px] font-bold text-white">{t.new_badge}</span>}
                         </div>
                         <span className="mt-1 w-full truncate text-center text-[12px] font-semibold leading-tight">{localized(s.name, lang)}</span>
                         {pvpMode && <PvpTops p={pvpOf(idx, cover)} />}

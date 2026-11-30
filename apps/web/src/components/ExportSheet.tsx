@@ -374,7 +374,7 @@ function ExportPreview({
             </p>
           </div>
           {friendCode && (
-            <span className="tnum shrink-0 rounded-full bg-black/20 px-2 py-0.5 font-mono text-[10px] font-bold ring-1 ring-white/25">
+            <span className="tnum shrink-0 rounded-full bg-black/20 px-2 py-0.5 font-mono text-[11px] font-bold ring-1 ring-white/25">
               {fmtCode(friendCode)}
             </span>
           )}
@@ -384,7 +384,7 @@ function ExportPreview({
           <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: theme.headerTrack }}>
             <div className="h-full rounded-full" style={{ width: `${pct}%`, background: theme.headerBar }} />
           </div>
-          <span className="tnum shrink-0 text-[10px] font-bold">{t.progress(done, total)}</span>
+          <span className="tnum shrink-0 text-[11px] font-bold">{t.progress(done, total)}</span>
         </div>
       </div>
 
@@ -408,7 +408,7 @@ function ExportPreview({
                   <Sprite idx={idx} variant={v} shiny={c.shiny} dim={caught} size={44} className="relative" />
                   {c.shiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
                 </div>
-                <span className="w-full truncate text-[10px] font-bold leading-tight">{localized(sp.name, lang)}</span>
+                <span className="w-full truncate text-[11px] font-bold leading-tight">{localized(sp.name, lang)}</span>
               </div>
             );
           })}

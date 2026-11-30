@@ -125,7 +125,7 @@ export function MePage() {
               ) : (
                 <section className="sky-header rounded-card p-4">
                   <h2 className="text-[22px] font-bold leading-tight">{t.welcome_title}</h2>
-                  <p className="mt-1 text-sm opacity-80">{t.welcome_text}</p>
+                  <p className="muted mt-1 text-sm">{t.welcome_text}</p>
                   <Link to="/login" className={buttonClass('primary', 'mt-3')}>{t.login}</Link>
                 </section>
               )}
@@ -136,7 +136,7 @@ export function MePage() {
                     <span className="block font-bold">{t.review_title}</span>
                     <span className="block text-sm text-ink-2">{t.review_pending(status.data?.feed?.pending ?? 0)}</span>
                   </span>
-                  {(status.data?.feed?.pending ?? 0) > 0 && <span className="tnum rounded-full bg-berry px-2 py-0.5 text-xs font-bold text-white">{status.data?.feed?.pending}</span>}
+                  {(status.data?.feed?.pending ?? 0) > 0 && <span className="tnum rounded-full bg-berry px-2 py-0.5 text-xs font-bold text-on-berry">{status.data?.feed?.pending}</span>}
                   <span className="text-ink-3">›</span>
                 </Link>
               )}
@@ -206,7 +206,7 @@ export function MePage() {
                           </div>
                           <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold">
                             <span className="min-w-0 flex-1 truncate">{t.team_names[tm]}</span>
-                            {active && <span className="text-go-ink dark:text-go" aria-hidden="true">✓</span>}
+                            {active && <span className="text-go-ink" aria-hidden="true">✓</span>}
                           </div>
                         </button>
                       );
@@ -325,9 +325,9 @@ function AdminCard() {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-lg font-bold">{t.admin_panel}</span>
-        <span className="block text-sm opacity-80">{t.admin_panel_hint}</span>
+        <span className="muted block text-sm">{t.admin_panel_hint}</span>
       </span>
-      {waiting > 0 && <span className="tnum rounded-full bg-berry px-2 py-0.5 text-sm font-bold text-white">{waiting}</span>}
+      {waiting > 0 && <span className="tnum rounded-full bg-berry px-2 py-0.5 text-sm font-bold text-on-berry">{waiting}</span>}
     </Link>
   );
 }

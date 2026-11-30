@@ -105,17 +105,17 @@ export function EventInfographicSheet({
           <img src={m.image} alt="" width={52} height={52} loading="lazy" className="h-[52px] w-[52px] object-contain" />
           {m.canBeShiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
           {wanted && <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white">★</span>}
-          {asCounter && <span className="absolute -bottom-0.5 -right-1 rounded-full bg-card/90 px-0.5 text-[9px] leading-none shadow-sm" aria-hidden="true">⚔️</span>}
+          {asCounter && <span className="absolute -bottom-0.5 -right-1 rounded-full bg-card/90 px-0.5 text-[11px] leading-none shadow-sm" aria-hidden="true">⚔️</span>}
           {m.newShiny && (
-            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-amber-400 px-1 text-[8px] font-black uppercase text-slate-950">
+            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-amber-400 px-1 text-[11px] font-black uppercase text-slate-950">
               {t.new_badge}
             </span>
           )}
         </span>
         <span className={`mt-1 line-clamp-1 ${widthCls} text-[11px] font-semibold leading-tight`}>{main}</span>
-        {form && <span className={`line-clamp-2 ${widthCls} text-[9.5px] font-medium leading-tight text-sky`}>{form}</span>}
+        {form && <span className={`line-clamp-2 ${widthCls} text-[11px] font-medium leading-tight text-sky`}>{form}</span>}
         {raidInfo && (
-          <span className={`tnum mt-0.5 flex flex-col items-center ${widthCls} text-[9.5px] leading-tight text-ink-2`}>
+          <span className={`tnum mt-0.5 flex flex-col items-center ${widthCls} text-[11px] leading-tight text-ink-2`}>
             <span>
               💯 <strong className="text-ink">{raidInfo.cp20}</strong> · 🌤️{raidInfo.cp25}
             </span>
@@ -188,16 +188,16 @@ export function EventInfographicSheet({
           <div className="relative flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${theme.pillClass}`}>
+                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${theme.pillClass}`}>
                   {theme.icon} {t.events_templates[event.template] ?? event.heading}
                 </span>
                 {(event.location || isLocalEvent(event)) && (
-                  <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-amber-400/25 px-2 py-0.5 text-[10px] font-bold text-amber-100 ring-1 ring-amber-300/45">
+                  <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-amber-400/25 px-2 py-0.5 text-[11px] font-bold text-amber-100 ring-1 ring-amber-300/45">
                     📍 {formatLocationBadge(event.location, lang) ?? t.weekly_local_badge}
                   </span>
                 )}
                 {cd && (
-                  <span className="tnum rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-bold">
+                  <span className="tnum rounded-full bg-black/40 px-2 py-0.5 text-[11px] font-bold">
                     {cd.kind === 'ends' ? t.countdown_ends_in(cd.text) : t.countdown_starts_in(cd.text)}
                   </span>
                 )}
@@ -246,12 +246,12 @@ export function EventInfographicSheet({
                       </div>
                     )}
                     <div className="mt-1.5 flex flex-wrap justify-center gap-1">
-                      {m.newShiny && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950">✨ {t.events_new_shiny}</span>}
+                      {m.newShiny && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-black text-slate-950">✨ {t.events_new_shiny}</span>}
                       {isRaid && (
                         <button
                           type="button"
                           onClick={() => onPickCounter(m, hero.counterTarget, raidInfo?.tier)}
-                          className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/30"
+                          className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-white/30"
                         >
                           ⚔️ {t.tool_counters}
                         </button>

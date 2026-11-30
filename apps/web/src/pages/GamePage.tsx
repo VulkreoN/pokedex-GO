@@ -57,7 +57,7 @@ export function GamePage() {
             >
               {labels[id]}
               {id === 'hunts' && hunts.total > 0 && (
-                <span className={`tnum rounded-full px-1.5 text-[10px] font-bold leading-4 ${tab === 'hunts' ? 'bg-white/25 text-white' : 'bg-go text-white'}`}>
+                <span className={`tnum rounded-full px-1.5 text-[11px] font-bold leading-4 ${tab === 'hunts' ? 'bg-white/25 text-white' : 'bg-go text-white'}`}>
                   {hunts.total > 99 ? '99+' : hunts.total}
                 </span>
               )}

@@ -34,7 +34,7 @@ export function DateTiles({ start, end, lang, ongoingLabel }: { start: string | 
     return (
       <div className="flex shrink-0 flex-col items-center overflow-hidden rounded-lg bg-white text-slate-900 shadow-sm">
         <span className="px-2 py-1 text-xs font-black">📍</span>
-        <span className="w-full bg-amber-400 px-2 py-0.5 text-center text-[9px] font-extrabold uppercase tracking-wide text-slate-900">
+        <span className="w-full bg-amber-400 px-2 py-0.5 text-center text-[11px] font-extrabold uppercase tracking-wide text-slate-900">
           {ongoingLabel}
         </span>
       </div>
@@ -47,10 +47,10 @@ export function DateTiles({ start, end, lang, ongoingLabel }: { start: string | 
   const tile = (d: Date, sub?: string) => (
     <div className="flex min-w-[3.1rem] flex-col items-center overflow-hidden rounded-lg bg-white text-slate-900 shadow-sm">
       <span className="tnum px-1.5 pt-0.5 text-base font-black leading-tight">{d.getDate()}</span>
-      <span className="w-full bg-amber-400 px-1 py-0.5 text-center text-[9px] font-extrabold uppercase tracking-wide text-slate-900">
+      <span className="w-full bg-amber-400 px-1 py-0.5 text-center text-[11px] font-extrabold uppercase tracking-wide text-slate-900">
         {monthFmt.format(d).replace(/\.$/, '')}
       </span>
-      {sub && <span className="tnum bg-slate-900/90 px-1 py-0.5 text-[9px] font-bold text-white w-full text-center">{sub}</span>}
+      {sub && <span className="tnum bg-slate-900/90 px-1 py-0.5 text-[11px] font-bold text-white w-full text-center">{sub}</span>}
     </div>
   );
 
@@ -58,7 +58,7 @@ export function DateTiles({ start, end, lang, ongoingLabel }: { start: string | 
     return (
       <div className="flex shrink-0 flex-col items-center gap-0.5">
         {tile(s)}
-        <span className="tnum text-[10px] font-bold text-white/90">
+        <span className="tnum text-[11px] font-bold text-white/90">
           {timeFmt.format(s)}{e ? ` – ${timeFmt.format(e)}` : ''}
         </span>
       </div>

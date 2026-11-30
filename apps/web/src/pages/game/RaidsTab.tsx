@@ -80,7 +80,7 @@ export function Raids() {
     if (!cp) return null;
     if (compact) {
       return (
-        <div className="tnum mt-0.5 text-[10px] leading-tight text-ink-2">
+        <div className="tnum mt-0.5 text-[11px] leading-tight text-ink-2">
           <div>
             {cp.normal[0]}–<strong className="font-bold text-ink">{cp.normal[1]}</strong>
           </div>
@@ -93,7 +93,7 @@ export function Raids() {
     return (
       <div className="tnum flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-2">
         <span>
-          PC {cp.normal[0]}–<strong className="font-bold text-ink">{cp.normal[1]}</strong> <span className="text-[10px] text-ink-3">({t.game_hundo})</span>
+          PC {cp.normal[0]}–<strong className="font-bold text-ink">{cp.normal[1]}</strong> <span className="text-[11px] text-ink-3">({t.game_hundo})</span>
         </span>
         <span className="text-ink-3" title={t.boosted}>
           🌤️ {cp.boosted[0]}–<strong className="font-semibold text-ink-2">{cp.boosted[1]}</strong>
@@ -163,12 +163,12 @@ export function Raids() {
                         {cpLine(b)}
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
                           {playersLabel && (
-                            <span className="tnum inline-flex items-center rounded-md bg-paper-2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">
+                            <span className="tnum inline-flex items-center rounded-md bg-paper-2 px-1.5 py-0.5 text-[11px] font-semibold text-ink-2">
                               👥 {playersLabel}
                             </span>
                           )}
                           {b.end && (
-                            <span className="flex flex-wrap items-center gap-1.5 font-medium text-go-ink dark:text-go">
+                            <span className="flex flex-wrap items-center gap-1.5 font-medium text-go-ink">
                               <span>{formatUntil(b.end, lang)}</span>
                               <CountdownBadge e={{ end: b.end }} now={now} />
                             </span>

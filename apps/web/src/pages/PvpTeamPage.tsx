@@ -134,7 +134,7 @@ export function PvpTeamPage() {
                   <div className="mt-1.5 flex flex-wrap gap-1.5">{shared.map((x) => <TypeBadge key={x.type} type={x.type} />)}</div>
                 </>
               ) : (
-                <p className="mt-1 text-sm text-go-ink dark:text-go">{t.team_weak_none}</p>
+                <p className="mt-1 text-sm text-go-ink">{t.team_weak_none}</p>
               )}
               {uncovered.length > 0 && (
                 <>
@@ -199,10 +199,10 @@ export function PvpTeamPage() {
             const v = p && picture(idx, p);
             const inner = (
               <>
-                {n > 1 && <span className={`tnum absolute right-1 top-0 rounded-md px-1 text-[10px] font-bold ${tone === 'berry' ? 'bg-berry/15 text-berry' : 'bg-go-soft text-go-ink'}`}>×{n}</span>}
+                {n > 1 && <span className={`tnum absolute right-1 top-0 rounded-md px-1 text-[11px] font-bold ${tone === 'berry' ? 'bg-berry/15 text-berry' : 'bg-go-soft text-go-ink'}`}>×{n}</span>}
                 {v && <Sprite idx={idx} variant={v} size={44} />}
                 <span className="w-full truncate text-[11px] font-semibold leading-tight">{p ? localized(p.name, lang).replace(/ \(.*\)$/, '') : ref.name}</span>
-                {ref.shadow && <span className="text-[10px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
+                {ref.shadow && <span className="text-[11px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
               </>
             );
             return (
@@ -290,8 +290,8 @@ export function PickSheet({ open, league, onClose, onPick, onClear }: { open: bo
         <button type="button" onClick={() => { setQ(''); onPick(p.key); }} className="flex w-full flex-col items-center rounded-lg py-1 hover:bg-paper-2">
           {v && ds.data && <Sprite idx={ds.data} variant={v} size={48} />}
           <span className="w-full truncate text-center text-[11px] font-semibold">{localized(p.name, lang)}</span>
-          {sub && <span className="tnum text-[10px] text-ink-3">{sub}</span>}
-          {shadow && <span className="text-[9px] font-semibold text-berry">{t.tag_shadow}</span>}
+          {sub && <span className="tnum text-[11px] text-ink-3">{sub}</span>}
+          {shadow && <span className="text-[11px] font-semibold text-berry">{t.tag_shadow}</span>}
         </button>
       </li>
     );
@@ -299,7 +299,7 @@ export function PickSheet({ open, league, onClose, onPick, onClear }: { open: bo
 
   return (
     <Sheet open={open} onClose={onClose} title={t.team_pick}>
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.pvp_search} aria-label={t.pvp_search} className="mb-2 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] placeholder:text-ink-3" />
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.pvp_search} aria-label={t.pvp_search} className="mb-2 min-h-11 w-full rounded-xl border border-field bg-card px-3 text-[16px] placeholder:text-ink-3" />
       {q.trim() ? (
         <ul className="grid grid-cols-4 gap-1.5">
           {searchList.map((p) => tile(p))}
@@ -417,7 +417,7 @@ function PopularTeams({ league, onLoad }: { league: League; onLoad: (keys: strin
           aria-label={t.team_popular_sort}
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as 'games' | 'score')}
-          className="min-h-8 rounded-full border border-line bg-card px-2.5 text-xs font-semibold text-ink"
+          className="min-h-8 rounded-full border border-field bg-card px-2.5 text-xs font-semibold text-ink"
         >
           <option value="games">{t.team_popular_sort_games}</option>
           <option value="score">{t.team_popular_sort_score}</option>
@@ -432,7 +432,7 @@ function PopularTeams({ league, onLoad }: { league: League; onLoad: (keys: strin
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t.team_popular_search}
           aria-label={t.team_popular_search}
-          className="min-h-10 w-full rounded-xl border border-line bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
+          className="min-h-10 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 focus:border-sky"
         />
         {filter && (
           <button type="button" onClick={() => setFilter('')} aria-label={t.search_clear} className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2">
@@ -452,7 +452,7 @@ function PopularTeams({ league, onLoad }: { league: League; onLoad: (keys: strin
                     <span key={m.speciesId} className="flex min-w-0 flex-col items-center">
                       {v && <Sprite idx={idx} variant={v} size={44} />}
                       <span className="w-full truncate text-center text-[11px] font-semibold leading-tight">{localized(p!.name, lang).replace(/ \(.*\)$/, '')}</span>
-                      {m.shadow && <span className="text-[10px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
+                      {m.shadow && <span className="text-[11px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
                     </span>
                   );
                 })}

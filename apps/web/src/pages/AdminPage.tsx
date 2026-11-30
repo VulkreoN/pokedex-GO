@@ -55,7 +55,7 @@ export function AdminPage() {
             return (
               <Chip key={id} role="tab" aria-selected={tab === id} active={tab === id} ref={(el) => { if (el && tab === id) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }} onClick={() => setParams(id === 'dashboard' ? {} : { tab: id }, { replace: true })}>
                 {t.admin_tabs[id]}
-                {count > 0 && <span className="tnum rounded-full bg-berry px-1.5 text-[10px] font-bold leading-4 text-white">{count}</span>}
+                {count > 0 && <span className="tnum rounded-full bg-berry px-1.5 text-[11px] font-bold leading-4 text-on-berry">{count}</span>}
               </Chip>
             );
           })}
@@ -113,9 +113,9 @@ function Dashboard() {
         <div className="mt-3 flex h-28 items-end gap-1.5" role="img" aria-label={s.signupsByWeek.map((w) => `${w.week}: ${w.n}`).join(', ')}>
           {s.signupsByWeek.map((w) => (
             <div key={w.week} className="flex flex-1 flex-col items-center justify-end gap-1">
-              <span className="tnum text-[10px] text-ink-2">{w.n || ''}</span>
+              <span className="tnum text-[11px] text-ink-2">{w.n || ''}</span>
               <div className="w-full rounded-t-md bg-go" style={{ height: `${Math.max(2, (w.n / max) * 80)}px` }} />
-              <span className="tnum text-[9px] text-ink-3">{new Date(w.week).toLocaleDateString(lang, { day: 'numeric', month: 'short' })}</span>
+              <span className="tnum text-[11px] text-ink-3">{new Date(w.week).toLocaleDateString(lang, { day: 'numeric', month: 'short' })}</span>
             </div>
           ))}
         </div>
@@ -213,7 +213,7 @@ function Users({ onAudit }: { onAudit: (username: string) => void }) {
           aria-label={t.sort_title}
           value={sort}
           onChange={(e) => { setSort(e.target.value as AdminUserSort); setOffset(0); }}
-          className="ml-auto min-h-8 rounded-full border border-line bg-card px-2.5 text-xs font-semibold text-ink"
+          className="ml-auto min-h-8 rounded-full border border-field bg-card px-2.5 text-xs font-semibold text-ink"
         >
           {(['role', 'recent', 'created'] as AdminUserSort[]).map((s) => (
             <option key={s} value={s}>{t.admin_users_sort[s]}</option>
@@ -458,7 +458,7 @@ function UserSheet({ id, onClose, onOpen, onAudit }: { id: string | null; onClos
           )}
           <section>
             <p className="mb-1 text-xs font-medium text-ink-3">{t.admin_message_title}</p>
-            <textarea aria-label={t.admin_message_title} value={message} maxLength={500} rows={2} placeholder={t.admin_message_hint} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-xl border border-line bg-card px-3 py-2 text-[16px] placeholder:text-ink-3" />
+            <textarea aria-label={t.admin_message_title} value={message} maxLength={500} rows={2} placeholder={t.admin_message_hint} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-xl border border-field bg-card px-3 py-2 text-[16px] placeholder:text-ink-3" />
             <Button className="mt-1 w-full text-sm" disabled={act.isPending || message.trim().length < 2} onClick={async () => { await act.mutateAsync({ path: `/admin/users/${u!.id}/message`, body: { message: message.trim() } }); setMessage(''); toast(t.admin_message_sent); }}>{t.admin_message_send}</Button>
           </section>
           {q.data.sessions.length > 0 && (
@@ -606,7 +606,7 @@ function UserLists({ id }: { id: string }) {
           <li key={l.id} className="p-2">
             {editing === l.id ? (
               <div className="flex gap-2">
-                <input aria-label={t.list_name} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} className="min-h-9 min-w-0 flex-1 rounded-lg border border-line bg-card px-2 text-[16px]" />
+                <input aria-label={t.list_name} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} className="min-h-9 min-w-0 flex-1 rounded-lg border border-field bg-card px-2 text-[16px]" />
                 <Button tone="primary" className="min-h-9 px-3 text-xs" disabled={!name.trim() || rename.isPending} onClick={async () => { await rename.mutateAsync({ id: l.id, name: name.trim() }); setEditing(null); toast(t.admin_renamed); }}>{t.save}</Button>
                 <Button tone="ghost" className="min-h-9 px-2 text-xs" onClick={() => setEditing(null)}>{t.cancel}</Button>
               </div>
@@ -655,7 +655,7 @@ function Signups() {
           <input type="checkbox" checked={s.dailyCap !== null} onChange={(e) => save.mutate({ ...s, dailyCap: e.target.checked ? 20 : null })} className="h-5 w-5 accent-go" />
           {t.admin_daily_cap}
           {s.dailyCap !== null && (
-            <input key={s.dailyCap} type="number" min={1} max={10000} defaultValue={s.dailyCap} onBlur={(e) => { const v = Number(e.target.value); if (v >= 1 && v !== s.dailyCap) save.mutate({ ...s, dailyCap: v }); }} className="tnum w-20 rounded-lg border border-line bg-card px-2 py-1" aria-label={t.admin_daily_cap} />
+            <input key={s.dailyCap} type="number" min={1} max={10000} defaultValue={s.dailyCap} onBlur={(e) => { const v = Number(e.target.value); if (v >= 1 && v !== s.dailyCap) save.mutate({ ...s, dailyCap: v }); }} className="tnum w-20 rounded-lg border border-field bg-card px-2 py-1" aria-label={t.admin_daily_cap} />
           )}
         </label>
       </section>
@@ -912,7 +912,7 @@ function Announcements() {
         <p className="mt-0.5 text-xs text-ink-3">{t.announce_hint}</p>
         <label className="mt-2 block">
           <span className="mb-1 block text-sm font-medium text-ink-2">{t.announce_message}</span>
-          <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={280} rows={3} className="w-full rounded-xl border border-line bg-card px-3 py-2 text-[16px]" />
+          <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={280} rows={3} className="w-full rounded-xl border border-field bg-card px-3 py-2 text-[16px]" />
         </label>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Chip active={level === 'info'} onClick={() => setLevel('info')}>{t.announce_info}</Chip>
