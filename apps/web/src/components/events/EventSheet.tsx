@@ -219,7 +219,7 @@ export function EventInfographicSheet({
       <div className="space-y-4">
         {isManager && (
           <div className={`flex items-center gap-2 rounded-xl p-2 ${fixing ? 'bg-sky/10 ring-2 ring-sky/40' : 'bg-paper-2/60'}`}>
-            <p className="min-w-0 flex-1 text-xs text-ink-2">{fixing ? t.fix_mode_hint : null}</p>
+            <p className="min-w-0 flex-1 text-xs text-ink-2">{fixing ? t.fix_mode_hint : t.fix_mode_offer}</p>
             <Button tone={fixing ? 'primary' : 'quiet'} className="min-h-9 shrink-0 text-sm" aria-pressed={fixing} onClick={() => setFixing((v) => !v)}>
               {fixing ? t.fix_mode_done : `✏️ ${t.fix_mode}`}
             </Button>
