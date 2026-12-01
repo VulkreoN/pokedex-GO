@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eventLabelFr } from '@mydexpogo/shared';
-import { leekDuckRedirect, leekDuckTitle, parseEventHtml, readHours, readResearchLines, readSchedule, templateOf } from './eventDetails.js';
+import { leekDuckRedirect, leekDuckTitle, parseEventHtml, readHours, readResearchLines, readSchedule, templateOf, withKnownDates } from './eventDetails.js';
 
 const baseEvent = (overrides: Partial<Parameters<typeof parseEventHtml>[1]> = {}) => ({
   eventID: 'test-event',
@@ -239,5 +239,16 @@ describe('hours of a group of raid bosses', () => {
     expect(readHours('Clone Pokémon appear in raids on December 19, 2026 from approximately 6:00 a.m. to 9:00 p.m. local time, except during 2:00 p.m. to 5:00 p.m.')).toEqual({ from: '06:00', to: '21:00', except: { from: '14:00', to: '17:00' } });
     expect(readHours('Armored Mewtwo appears in five-star raids from 2:00 p.m. to 5:00 p.m. local time.')).toEqual({ from: '14:00', to: '17:00' });
     expect(readHours('No hours here.')).toBeNull();
+  });
+});
+
+describe('withKnownDates', () => {
+  const base = { eventID: 'twilight-wishes-2026', name: 'Twilight Wishes', eventType: 'event', heading: 'Event', link: '', image: '' };
+  it('keeps the dates seen before when the feed drops them', () => {
+    const known = (id: string) => (id === base.eventID ? { start: '2026-11-25T10:00:00.000', end: '2026-11-30T20:00:00.000' } : undefined);
+    expect(withKnownDates([{ ...base, start: null, end: null }], known)[0]).toMatchObject({ start: '2026-11-25T10:00:00.000', end: '2026-11-30T20:00:00.000' });
+    // The feed's own dates win; an event never seen stays as it is.
+    expect(withKnownDates([{ ...base, start: '2026-12-01T10:00:00.000', end: null }], known)[0]).toMatchObject({ start: '2026-12-01T10:00:00.000', end: '2026-11-30T20:00:00.000' });
+    expect(withKnownDates([{ ...base, eventID: 'new', start: null, end: null }], known)[0]).toMatchObject({ start: null, end: null });
   });
 });

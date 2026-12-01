@@ -7,6 +7,7 @@ import {
   formatLocationBadge,
   isLocalEvent,
   liveName,
+  mergeLiveEvents,
   raidEventFor,
   shortDuration,
   type GameEvent,
@@ -143,5 +144,14 @@ describe('isLocalEvent & DAILY_DISCOVERIES', () => {
     expect(formatLocationBadge('Pokémon Center locations around Japan', 'fr')).toBe('🇯🇵 Pokémon Centers au Japon');
     expect(formatLocationBadge('Participating science and space museums across Europe', 'fr')).toBe('🇪🇺 6 musées scientifiques en Europe');
     expect(formatLocationBadge(null, 'fr')).toBeNull();
+  });
+});
+
+describe('mergeLiveEvents', () => {
+  it('keeps the archived dates of an event the feed lists without them, so it ends', () => {
+    const archived = ev('Twilight Wishes', '2026-11-25T10:00:00.000', '2026-11-30T20:00:00.000', { eventType: 'event' });
+    const [e] = mergeLiveEvents([archived], [{ ...archived, start: null, end: null }]);
+    expect(e).toMatchObject({ start: '2026-11-25T10:00:00.000', end: '2026-11-30T20:00:00.000' });
+    expect(eventStatus(e!, new Date('2026-12-01T12:00:00').getTime())).toBe('past');
   });
 });

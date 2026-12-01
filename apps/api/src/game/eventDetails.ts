@@ -726,11 +726,30 @@ async function fetchOneEvent(base: LiveEvent): Promise<RichGameEvent> {
   return assemble(await pending);
 }
 
+type KnownDates = (eventID: string) => { start: string | null; end: string | null } | undefined;
+let knownDates: KnownDates = () => undefined;
+/** Where the dates of events already seen are kept (the archive): the server wires it at start. */
+export function setKnownEventDates(fn: KnownDates) {
+  knownDates = fn;
+}
+
+/**
+ * Once an event is over, Leek Duck can drop its dates while still listing it: the dates seen before stay, so it
+ * reads as past instead of current and undated forever.
+ */
+export function withKnownDates(events: LiveEvent[], known: KnownDates): LiveEvent[] {
+  return events.map((e) => {
+    if (e.start && e.end) return e;
+    const k = known(e.eventID);
+    return k ? { ...e, start: e.start ?? k.start, end: e.end ?? k.end } : e;
+  });
+}
+
 async function loadRawEvents(): Promise<LiveEvent[]> {
   if (rawEventsCache && Date.now() - rawEventsCache.at < CACHE_MS) return rawEventsCache.events;
   const res = await fetch('https://raw.githubusercontent.com/bigfoott/ScrapedDuck/data/events.json', { headers: UA, signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`events.json: HTTP ${res.status}`);
-  const all = (await res.json()) as LiveEvent[];
+  const all = withKnownDates((await res.json()) as LiveEvent[], knownDates);
   rawEventsCache = { at: Date.now(), events: all };
   return all;
 }

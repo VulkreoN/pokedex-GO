@@ -9,7 +9,7 @@ import { db, schema } from '../db/index.js';
 import { fetchOEmbed, parseTweetUrl } from '../game/oembed.js';
 import { getPromoCodes } from '../game/promo.js';
 import { getEventSpawns } from '../game/eventSpawns.js';
-import { getRichEventById, getRichEvents } from '../game/eventDetails.js';
+import { getRichEventById, getRichEvents, setKnownEventDates } from '../game/eventDetails.js';
 import { withCatalogBackgrounds } from '../game/catalogBackgrounds.js';
 import type { SpeciesSpriteLookup } from '../game/regionalEvents.js';
 import { dataService } from '../data/service.js';
@@ -17,6 +17,9 @@ import { getResearch } from '../game/research.js';
 import { itemFr, questFr } from '../lib/gameTexts.js';
 import { LEAGUES, getBattleData, getPopularTeams, getPvpDetails, getPvpRankings, type League } from '../game/pvpRankings.js';
 import { rateLimit } from '../lib/ratelimit.js';
+
+// An event Leek Duck lists without its dates any more keeps the ones the archive saw.
+setKnownEventDates((id) => dataService.findArchivedEvent(id));
 
 const serialize = (p: typeof schema.posts.$inferSelect) => ({ ...p, postedAt: p.postedAt?.toISOString() ?? null, createdAt: p.createdAt.toISOString() });
 

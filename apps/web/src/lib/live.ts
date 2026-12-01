@@ -115,13 +115,24 @@ export const useEvents = () =>
         getJson<GameEvent[]>(`${BASE}events.json`).catch(() => [] as GameEvent[]),
         getJson<GameEvent[]>('/api/data/events-archive.json').catch(() => [] as GameEvent[]),
       ]);
-      const byId = new Map<string, GameEvent>();
-      for (const e of archive) byId.set(e.eventID, { ...e, archived: true });
-      for (const e of liveEvents) byId.set(e.eventID, e);
-      return [...byId.values()];
+      return mergeLiveEvents(archive, liveEvents);
     },
     ...live,
   });
+
+/**
+ * Live events over the archive. Once an event is over, Leek Duck can drop its dates while still listing it:
+ * the dates the archive kept stay, so it goes to "past" instead of reading as current, undated, forever.
+ */
+export function mergeLiveEvents(archive: GameEvent[], liveEvents: GameEvent[]): GameEvent[] {
+  const byId = new Map<string, GameEvent>();
+  for (const e of archive) byId.set(e.eventID, { ...e, archived: true });
+  for (const e of liveEvents) {
+    const prev = byId.get(e.eventID);
+    byId.set(e.eventID, prev ? { ...e, start: e.start ?? prev.start, end: e.end ?? prev.end } : e);
+  }
+  return [...byId.values()];
+}
 
 export type EventStatus = 'current' | 'upcoming' | 'past';
 
