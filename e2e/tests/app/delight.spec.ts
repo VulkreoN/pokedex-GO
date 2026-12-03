@@ -48,6 +48,14 @@ test('copy buttons say "Copied ✓"; species have their cry; the header takes th
   await expect(page.getByRole('button', { name: 'Écouter le cri de Pikachu', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Écouter le cri de Pikachu (Gigamax)', exact: true })).toBeVisible();
 
+  // Multi-form species with no base variant & distinct cries (e.g. Oricorio): cry sits under every form, not at the top.
+  await page.goto('/dex/741');
+  await expect(page.getByRole('button', { name: 'Écouter le cri de Plumeline', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Écouter le cri de Plumeline (Style Flamenco)', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Écouter le cri de Plumeline (Style Pom-Pom)', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Écouter le cri de Plumeline (Style Hula)', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Écouter le cri de Plumeline (Style Buyô)', exact: true })).toBeVisible();
+
   await page.goto('/me?tab=prefs');
   await page.getByRole('button', { name: 'Bravoure' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-team', 'valor');

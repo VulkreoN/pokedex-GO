@@ -27,6 +27,7 @@ import { rocketName, useRockets } from '../lib/tools.js';
 import { TypeBadge } from '../components/TypeBadge.js';
 import { EvolutionCard, useEventSpawns } from '../components/GameTools.js';
 import { CryButton } from '../components/CryButton.js';
+import { hasPerFormCriesOnly } from '../lib/cry.js';
 import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
 import { feedback } from '../lib/feedback.js';
 export { showdownId } from '../lib/cry.js';
@@ -172,6 +173,10 @@ export function SpeciesPage() {
   };
 
   const hasFemaleArt = useMemo(() => variants.some((v) => v.gender === 'f'), [variants]);
+  const perFormCries = useMemo(
+    () => (species ? hasPerFormCriesOnly(species, variants) : false),
+    [species, variants],
+  );
 
   const sections = useMemo(() => {
     const by = (kinds: string[]) => groupVariants(variants.filter((v) => kinds.includes(v.kind)));
@@ -270,14 +275,16 @@ export function SpeciesPage() {
               PvP
             </Link>
           )}
-          {/* Right side: cry, optional ♂/♀ art toggle, normal / shiny switch, and multi-select when several variants exist. */}
+          {/* Right side: cry (unless every form has its own below), optional ♂/♀ art toggle, normal / shiny switch, and multi-select when several variants exist. */}
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
-            <CryButton
-              dex={dex}
-              name={localized(species.name, lang)}
-              english={species.name.en}
-              onPlay={dex === 39 ? tapJigglyCry : tapDittoCry}
-            />
+            {!perFormCries && (
+              <CryButton
+                dex={dex}
+                name={localized(species.name, lang)}
+                english={species.name.en}
+                onPlay={dex === 39 ? tapJigglyCry : tapDittoCry}
+              />
+            )}
             {hasFemaleArt && (
               <span className="inline-flex rounded-full bg-paper-2 p-0.5">
                 {(['m', 'f'] as const).map((g) => {
@@ -392,6 +399,8 @@ export function SpeciesPage() {
                         shiny={effectiveShiny}
                         gender={gender}
                         showCry
+                        forceFormCry={perFormCries}
+                        onCryPlay={dex === 39 ? tapJigglyCry : tapDittoCry}
                         selectable={multi}
                         selected={picksMap.has(baseKey)}
                         pick={picksMap.get(baseKey)}

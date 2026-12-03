@@ -31,6 +31,8 @@ export function VariantCard({
   selected = false,
   showPvp = false,
   showCry = false,
+  forceFormCry = false,
+  onCryPlay,
   openOnTap = false,
   speciesLinkSuffix = '',
   inCollection = false,
@@ -51,6 +53,10 @@ export function VariantCard({
   showPvp?: boolean;
   /** Shows a dedicated cry button under Mega, Gigantamax and distinct-cry alternate forms (species page only). */
   showCry?: boolean;
+  /** Also shows the base-cry button on `form` cards when the species has no base variant and distinct form cries. */
+  forceFormCry?: boolean;
+  /** Optional callback fired whenever this card's cry button is tapped (e.g. Ditto easter egg tracking). */
+  onCryPlay?: () => void;
   /** Search results: a tap opens the Pokémon, adding is the button under it. */
   openOnTap?: boolean;
   /** Preserves query context (e.g. `?to=<listId>`) when navigating to the species page. */
@@ -133,9 +139,10 @@ export function VariantCard({
       {selectable && selected && pick && onPick && <PickToggles pick={pick} onPick={onPick} />}
       {showCry && !selectable && (() => {
         const cryId = variantCryId(species, v);
-        if (!cryId) return null;
-        const fullName = label ? `${localized(species.name, lang)} (${label})` : localized(species.name, lang);
-        return <CryButton dex={species.dex} name={fullName} english={species.name.en} cryId={cryId} size="pill" />;
+        if (!cryId && !(forceFormCry && v.kind === 'form')) return null;
+        const speciesName = localized(species.name, lang);
+        const fullName = label && label !== speciesName ? `${speciesName} (${label})` : speciesName;
+        return <CryButton dex={species.dex} name={fullName} english={species.name.en} cryId={cryId} size="pill" onPlay={onCryPlay} />;
       })()}
       {showPvp && <PvpTops p={pvpOf(idx, group.variants.find((x) => x.gender !== 'f') ?? v)} link />}
       {opens ? (

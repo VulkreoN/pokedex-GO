@@ -41,9 +41,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     fixes: {
       fr: [
         'Cris de Shifours Gigamax : les deux formes Gigamax de Shifours (Style Mille Poings et Style Poing Final) affichent bien chacune leur cri dédié.',
+        'Cris des Pokémon multi-formes sans forme de base (Plumeline, Shifours, Lougaroc, Boréas, Salarsen, Wimessir…) : le bouton de cri en haut de fiche disparaît au profit d’un bouton dédié directement sous chaque forme.',
       ],
       en: [
         'Gigantamax Urshifu cries: both Rapid Strike Style and Single Strike Style Gigantamax Urshifu now show their dedicated cry button.',
+        'Multi-form species with no base form (Oricorio, Urshifu, Lycanroc, Forces of Nature, Toxtricity, Indeedee…): the ambiguous top cry button is removed and each form now gets its own cry button right underneath.',
       ],
     },
   },

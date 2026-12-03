@@ -33,6 +33,7 @@ const FORM_CRY_SUFFIX: Record<string, string> = {
   '710:SUPER': 'super',
   '711:SUPER': 'super',
   '718:TEN_PERCENT': '10',
+  '718:COMPLETE_TEN_PERCENT': '10',
   '718:COMPLETE': 'complete',
   '720:UNBOUND': 'unbound',
   '741:POMPOM': 'pompom',
@@ -111,6 +112,21 @@ export function variantCryId(
   if (!form) return null;
   const suffix = FORM_CRY_SUFFIX[`${species.dex}:${form}`];
   return suffix ? `${base}-${suffix}` : null;
+}
+
+/**
+ * True when a species has no `base` variant and multiple `form` variants with distinct cries
+ * (e.g. Oricorio, Urshifu, Lycanroc, Toxtricity, Indeedee, Forces of Nature, Kyurem, Zygarde, Maushold, Tatsugiri).
+ * Species pages omit the ambiguous header cry button and show each form's cry directly underneath its card instead.
+ */
+export function hasPerFormCriesOnly(
+  species: Pick<Species, 'dex' | 'name'>,
+  variants: ReadonlyArray<Pick<Variant, 'kind' | 'form'> & { label?: Variant['label'] }>,
+): boolean {
+  if (variants.some((v) => v.kind === 'base')) return false;
+  const forms = variants.filter((v) => v.kind === 'form');
+  if (new Set(forms.map((v) => v.form ?? '')).size < 2) return false;
+  return forms.some((v) => variantCryId(species, v) !== null);
 }
 
 /** One player for the whole app: a new cry stops the one playing instead of piling up. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { showdownId, variantCryId } from './cry.js';
+import { hasPerFormCriesOnly, showdownId, variantCryId } from './cry.js';
 
 const sp = (dex: number, en: string) => ({ dex, name: { en } });
 
@@ -30,6 +30,7 @@ describe('Pokémon form & Mega cries', () => {
     expect(variantCryId(sp(646, 'Kyurem'), { kind: 'form', form: 'WHITE' })).toBe('kyurem-white');
     expect(variantCryId(sp(710, 'Pumpkaboo'), { kind: 'form', form: 'SUPER' })).toBe('pumpkaboo-super');
     expect(variantCryId(sp(718, 'Zygarde'), { kind: 'form', form: 'TEN_PERCENT' })).toBe('zygarde-10');
+    expect(variantCryId(sp(718, 'Zygarde'), { kind: 'form', form: 'COMPLETE_TEN_PERCENT' })).toBe('zygarde-10');
     expect(variantCryId(sp(718, 'Zygarde'), { kind: 'form', form: 'COMPLETE' })).toBe('zygarde-complete');
     expect(variantCryId(sp(720, 'Hoopa'), { kind: 'form', form: 'UNBOUND' })).toBe('hoopa-unbound');
     expect(variantCryId(sp(741, 'Oricorio'), { kind: 'form', form: 'POMPOM' })).toBe('oricorio-pompom');
@@ -63,5 +64,43 @@ describe('Pokémon form & Mega cries', () => {
     expect(variantCryId(sp(492, 'Shaymin'), { kind: 'form', form: 'LAND' })).toBeNull();
     expect(variantCryId(sp(710, 'Pumpkaboo'), { kind: 'form', form: 'AVERAGE' })).toBeNull();
     expect(variantCryId(sp(493, 'Arceus'), { kind: 'form', form: 'FIRE' })).toBeNull();
+  });
+
+  it('moves the cry button under each form for multi-form species without a base variant when forms have distinct cries', () => {
+    expect(hasPerFormCriesOnly(sp(741, 'Oricorio'), [
+      { kind: 'form', form: 'BAILE' },
+      { kind: 'form', form: 'PAU' },
+      { kind: 'form', form: 'POMPOM' },
+      { kind: 'form', form: 'SENSU' },
+    ])).toBe(true);
+
+    expect(hasPerFormCriesOnly(sp(892, 'Urshifu'), [
+      { kind: 'form', form: 'SINGLE_STRIKE' },
+      { kind: 'form', form: 'RAPID_STRIKE' },
+      { kind: 'gmax', form: 'BREAD_DOUGH_MODE' },
+    ])).toBe(true);
+
+    // Manager-hidden base variant (e.g. Shaymin with only Land + Sky forms)
+    expect(hasPerFormCriesOnly(sp(492, 'Shaymin'), [
+      { kind: 'form', form: 'LAND' },
+      { kind: 'form', form: 'SKY' },
+    ])).toBe(true);
+
+    // Species with a base variant keep the top cry button
+    expect(hasPerFormCriesOnly(sp(492, 'Shaymin'), [
+      { kind: 'base', form: null },
+      { kind: 'form', form: 'LAND' },
+      { kind: 'form', form: 'SKY' },
+    ])).toBe(false);
+
+    // Species without a base variant whose forms all share the exact same cry keep the single top button
+    expect(hasPerFormCriesOnly(sp(201, 'Unown'), [
+      { kind: 'form', form: 'UNOWN_A' },
+      { kind: 'form', form: 'UNOWN_B' },
+    ])).toBe(false);
+    expect(hasPerFormCriesOnly(sp(666, 'Vivillon'), [
+      { kind: 'form', form: 'MEADOW' },
+      { kind: 'form', form: 'POLAR' },
+    ])).toBe(false);
   });
 });

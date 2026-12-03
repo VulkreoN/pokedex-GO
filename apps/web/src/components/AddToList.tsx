@@ -10,7 +10,7 @@ import { useCreateList, useLists, useMembership, useUpsertEntries } from '../lib
 import { Sparkle, Sprite } from './Sprite.js';
 import { CryButton } from './CryButton.js';
 import { TagPicker } from './TagPicker.js';
-import { variantCryId } from '../lib/cry.js';
+import { hasPerFormCriesOnly, variantCryId } from '../lib/cry.js';
 import { useToast } from './toast.js';
 import { Badge, Button, Chip, Sheet, TextField } from './ui.js';
 
@@ -270,13 +270,18 @@ export function AddToListSheet({
   ) : undefined;
 
   const distinctCryId = group && species ? variantCryId(species, group.variants[0]!) : null;
+  const showSheetCry =
+    !!group &&
+    !!species &&
+    (!!distinctCryId ||
+      (group.variants[0]!.kind === 'form' && hasPerFormCriesOnly(species, idx.variantsByDex.get(species.dex) ?? [])));
   const sheetTitle = group && species ? (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <span className="truncate">{`${localized(species.name, lang)}${group.label ? ` · ${localized(group.label, lang)}` : ''}`}</span>
-      {distinctCryId && (
+      {showSheetCry && (
         <CryButton
           dex={species.dex}
-          name={group.label ? `${localized(species.name, lang)} (${localized(group.label, lang)})` : localized(species.name, lang)}
+          name={group.label && localized(group.label, lang) !== localized(species.name, lang) ? `${localized(species.name, lang)} (${localized(group.label, lang)})` : localized(species.name, lang)}
           english={species.name.en}
           cryId={distinctCryId}
           size="sm"
