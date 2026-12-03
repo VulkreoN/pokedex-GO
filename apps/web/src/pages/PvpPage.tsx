@@ -391,12 +391,12 @@ function PvpDetail({ pkey }: { pkey: string }) {
   useEffect(() => {
     if (me) rememberPvp(me.key);
   }, [me]);
-  // Secret medal "Le vrai Dieu": 0/0/0 (Nundo) on any Pokémon, or 15/15/15 on Bidoof (#399)!
+  // Secret medal "Le vrai Dieu": 0/0/0 (Nundo) or 15/15/15 (Hundo) on Bidoof (#399) only!
   useEffect(() => {
-    if (!me || !hasIvParams) return;
+    if (!me || me.dex !== 399 || !hasIvParams) return;
     const mode =
       iv.atk === 0 && iv.def === 0 && iv.sta === 0 ? 'nundo'
-      : me.dex === 399 && iv.atk === 15 && iv.def === 15 && iv.sta === 15 ? 'hundo'
+      : iv.atk === 15 && iv.def === 15 && iv.sta === 15 ? 'hundo'
       : '';
     if (!mode) {
       bidoofHit.current = '';
