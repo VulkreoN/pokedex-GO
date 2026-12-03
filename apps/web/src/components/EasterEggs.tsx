@@ -16,6 +16,7 @@ import { playEggSound, stopEggSound } from '../lib/eggAudio.js';
 import { setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { useToast } from './toast.js';
 import type { SecretMedalsData } from './Medals.js';
+import { ShootingStars } from './ShootingStars.js';
 
 export type Effect =
   | 'glitch'
@@ -113,7 +114,7 @@ const EFFECT_MS: Partial<Record<Effect, number>> = {
   giratina: 4400,
   snorlax: 7000,
   gholdengo: 4000,
-  jirachi: 4400,
+  jirachi: 4800,
   mimikyu: 4000,
   rocket: 3600,
   cry_quiz: 3200,
@@ -1207,36 +1208,32 @@ export function EasterEggs() {
             </>
           )}
 
-          {/* Jirachi ("Fais un vœu"): starry night veil + diagonal shooting star comet + Jirachi awakens! */}
+          {/* Jirachi ("Fais un vœu"): Animata shooting stars night sky + golden wish sparkles + Jirachi awakens! */}
           {effect.e === 'jirachi' && (
-            <>
-              <div className="egg-dark absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(30,58,138,0.68),rgba(9,13,34,0.88)_75%)]" />
-              {/* Diagonal shooting star comet */}
-              <div className="egg-comet absolute left-0 top-[14%] flex items-center">
-                <span className="h-1.5 w-48 rounded-full bg-gradient-to-r from-transparent via-amber-200 to-white shadow-[0_0_18px_rgba(253,224,71,0.95)]" />
-                <span className="-ml-2 text-3xl text-amber-100 drop-shadow-[0_0_14px_rgba(253,224,71,1)]">✦</span>
-              </div>
-              <div className="absolute inset-0 flex items-center justify-center">
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <span
-                    key={i}
-                    className="egg-sparkle-pop absolute text-2xl text-amber-200"
-                    style={{
-                      left: `${22 + ((i * 15) % 58)}%`,
-                      top: `${26 + ((i * 19) % 44)}%`,
-                      animationDelay: `${0.9 + i * 0.22}s`,
-                    }}
-                  >
-                    ✦
-                  </span>
-                ))}
-                {sprite(385) ? (
-                  <img src={sprite(385)!} alt="" className="egg-jirachi relative h-44 w-44 object-contain drop-shadow-[0_0_32px_rgba(253,224,71,0.95)]" />
-                ) : (
-                  <span className="egg-jirachi relative text-7xl">🌠</span>
-                )}
-              </div>
-            </>
+            <div className="egg-dark absolute inset-0" style={{ ['--egg-dur' as string]: '4.8s' }}>
+              <ShootingStars>
+                <div className="flex h-full w-full items-center justify-center">
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <span
+                      key={i}
+                      className="egg-sparkle-pop absolute text-2xl text-amber-200"
+                      style={{
+                        left: `${22 + ((i * 15) % 58)}%`,
+                        top: `${26 + ((i * 19) % 44)}%`,
+                        animationDelay: `${0.7 + i * 0.22}s`,
+                      }}
+                    >
+                      ✦
+                    </span>
+                  ))}
+                  {sprite(385) ? (
+                    <img src={sprite(385)!} alt="" className="egg-jirachi relative h-44 w-44 object-contain drop-shadow-[0_0_32px_rgba(253,224,71,0.95)]" />
+                  ) : (
+                    <span className="egg-jirachi relative text-7xl">🌠</span>
+                  )}
+                </div>
+              </ShootingStars>
+            </div>
           )}
 
           {/* Mimikyu ("Sous le déguisement"): pitch black + eerie glowing eyes + shadow claws -> cute Mimikyu! */}
