@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EntryGender, FriendRequest, ListDetail, ListEntry, ListSummary, ListVisibility, MembershipEntry, PostcardFriendSuggestion, PublicUser, SecretMedal, UserPostcard, VivillonPattern } from '@mydexpogo/shared';
+import type { EntryGender, FriendRequest, ListDetail, ListEntry, ListSummary, ListVisibility, MedalTier, MembershipEntry, PostcardFriendSuggestion, PublicUser, SecretMedal, UserPostcard, VivillonPattern } from '@mydexpogo/shared';
 
 /** What the app sends: no gender = every gender the Pokémon exists in (the server checks against the game master). */
 export type EntryInput = Omit<ListEntry, 'note' | 'gender'> & { gender?: EntryGender; note?: string | null };
@@ -13,8 +13,8 @@ export interface FriendProfileStats {
   pvpCount: number;
   completedLists: number;
   entries: Pick<MembershipEntry, 'variantKey' | 'shiny' | 'tag' | 'done'>[];
-  /** The secret medals the friend has won (older servers: absent). */
-  secretMedals?: { medals: SecretMedal[]; total: number };
+  /** The secret medals the friend has won (unowned secrets arrive as anonymous hiddenTiers to prevent spoilers). */
+  secretMedals?: { medals: SecretMedal[]; hiddenTiers?: MedalTier[]; total: number };
 }
 
 export const useLists = () => useQuery({ queryKey: ['lists'], queryFn: () => api<{ lists: ListSummary[] }>('/lists').then((r) => r.lists) });

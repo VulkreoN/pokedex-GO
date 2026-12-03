@@ -559,7 +559,7 @@ export function FriendListsPage() {
               </section>
 
               {/* Friend's badges / medals */}
-              {medals && <MedalsCard data={medals} title={t.friend_medals_title} secret={q.data?.profile?.secretMedals ?? null} />}
+              {medals && <MedalsCard data={medals} title={t.friend_medals_title} secret={q.data?.profile?.secretMedals ?? null} readOnly />}
             </div>
 
             {/* Friend's shared collections */}

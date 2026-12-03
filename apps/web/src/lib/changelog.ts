@@ -42,10 +42,14 @@ export const CHANGELOG: ChangelogEntry[] = [
       fr: [
         'Cris de Shifours Gigamax : les deux formes Gigamax de Shifours (Style Mille Poings et Style Poing Final) affichent bien chacune leur cri dédié.',
         'Cris des Pokémon multi-formes sans forme de base (Plumeline, Shifours, Lougaroc, Boréas, Salarsen, Wimessir…) : le bouton de cri en haut de fiche disparaît au profit d’un bouton dédié directement sous chaque forme.',
+        'Médailles secrètes sur les profils d’amis : les secrets qu’un ami a trouvés mais que tu n’as pas encore découverts restent désormais masqués (« ??? ») pour éviter tout spoiler.',
+        'Mise à jour de l’appli : le bandeau « Nouvelle version prête · Recharger » s’affiche désormais réellement dès qu’une mise à jour arrive (y compris dans les onglets laissés ouverts et en navigation privée).',
       ],
       en: [
         'Gigantamax Urshifu cries: both Rapid Strike Style and Single Strike Style Gigantamax Urshifu now show their dedicated cry button.',
         'Multi-form species with no base form (Oricorio, Urshifu, Lycanroc, Forces of Nature, Toxtricity, Indeedee…): the ambiguous top cry button is removed and each form now gets its own cry button right underneath.',
+        'Secret medals on friend profiles: secrets a friend unlocked that you haven’t discovered yet now stay masked (“???”) so nothing gets spoiled.',
+        'App updates: the “New version ready · Reload” banner now reliably appears whenever a new build ships (including in long-lived tabs and private windows).',
       ],
     },
   },

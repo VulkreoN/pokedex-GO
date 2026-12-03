@@ -43,11 +43,17 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        globIgnores: ['**/jspdf*.js', '**/jsQR*.js', '**/AdminPage*.js', '**/ReviewPage*.js'],
+        // Keep SW precache lean (core shell + fonts only) so SW updates install fast and rarely abort on slow networks.
+        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        globIgnores: ['**/jspdf*.js', '**/jsQR*.js', '**/AdminPage*.js', '**/ReviewPage*.js', '**/FixGuide*.js', '**/CryQuizSheet*.js', '**/shareImage*.js', '**/qrcode*.js'],
         navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/sounds\//],
         importScripts: ['push-sw.js'],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/icons/'),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'app-icons', expiration: { maxEntries: 64, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [0, 200] } },
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/sounds/'),
             handler: 'CacheFirst',

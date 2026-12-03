@@ -111,6 +111,8 @@ const MEDAL_GLYPHS: Record<MedalId, string> = {
 
 export interface SecretMedalsData {
   medals: SecretMedal[];
+  /** Anonymous tiers of secret medals this friend unlocked that the viewer hasn't discovered yet. */
+  hiddenTiers?: MedalTier[];
   total: number;
 }
 
@@ -162,25 +164,82 @@ function MedalEmblem({ medal, size = 48 }: { medal: Medal; size?: number }) {
   );
 }
 
+/** Masked mystery medal orb for secret medals a friend unlocked that the viewer hasn't found yet. */
+function HiddenMedalEmblem({ tier, size = 48 }: { tier: MedalTier; size?: number }) {
+  const s = TIER_STYLES[tier];
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex shrink-0 items-center justify-center rounded-full shadow-sm"
+      style={{
+        width: size,
+        height: size,
+        background: s.bg,
+        boxShadow: tier === 5 ? `0 0 0 2px ${s.rim}, 0 0 16px rgba(168,85,247,0.45)` : tier === 4 ? `0 0 0 2px ${s.rim}, 0 0 12px rgba(99,102,241,0.3)` : `0 0 0 2px ${s.rim}`,
+      }}
+    >
+      <span
+        className="flex items-center justify-center rounded-full bg-black/35 font-black text-white/95 drop-shadow-sm text-lg"
+        style={{ width: size - 10, height: size - 10 }}
+      >
+        ?
+      </span>
+      {tier > 0 && (
+        <span
+          className="absolute -bottom-1 flex gap-0.5 rounded-full bg-card px-1 py-0.5 shadow"
+          style={{ border: `1px solid ${s.rim}` }}
+        >
+          {(tier === 5 ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]).map((lv) => (
+            <span
+              key={lv}
+              className={`h-1.5 w-1.5 rounded-full ${lv <= tier ? s.dot : 'bg-line'}`}
+            />
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export type MedalsSummaryData = ReturnType<typeof computeMedals>;
 
 /** Reusable medals card + interactive modal sheet (used on MePage and Friend profile pages). */
-export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; title?: string; secret?: SecretMedalsData | null }) {
+export function MedalsCard({
+  data,
+  title,
+  secret,
+  readOnly = false,
+}: {
+  data: MedalsSummaryData;
+  title?: string;
+  secret?: SecretMedalsData | null;
+  /** True on friend profiles: disables personal action buttons (replay animation, open Cry Quiz) and shows masked-secret copy. */
+  readOnly?: boolean;
+}) {
   const t = useT();
   const { lang } = useLang();
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState<MedalId | null>(null);
+  const [focusedHidden, setFocusedHidden] = useState<{ index: number; tier: MedalTier } | null>(null);
 
   const heading = title ?? t.medals_title;
   const secretMedals = secret?.medals ?? [];
+  const hiddenTiers = secret?.hiddenTiers ?? [];
+  const secretFoundCount = secretMedals.length + hiddenTiers.length;
   const allMedals: Medal[] = [...data.pokedex, ...data.challenges, ...data.regions, ...secretMedals];
   const summary = { ...data.summary };
   for (const m of secretMedals) summary[m.tier]++;
+  for (const tier of hiddenTiers) summary[tier]++;
   // Preview top 4 medals: highest tier first, then highest progress toward next tier.
   const preview = [...allMedals]
     .sort((a, b) => b.tier - a.tier || b.progress - a.progress || b.value - a.value)
     .slice(0, 4);
   const selected = (focused ? allMedals.find((m) => m.id === focused) : null) ?? preview[0] ?? data.pokedex[0]!;
+
+  const selectMedal = (id: MedalId) => {
+    setFocusedHidden(null);
+    setFocused(id);
+  };
 
   const medalDesc = (m: Medal) =>
     m.category === 'region'
@@ -209,7 +268,7 @@ export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; t
             <li key={m.id}>
               <button
                 type="button"
-                onClick={() => { setFocused(m.id); setOpen(true); }}
+                onClick={() => { selectMedal(m.id); setOpen(true); }}
                 className="flex w-full flex-col items-center rounded-xl py-1.5 text-center transition hover:bg-paper-2 active:scale-[0.98]"
               >
                 <MedalEmblem medal={m} size={46} />
@@ -225,12 +284,27 @@ export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; t
         </Button>
       </section>
 
-      <Sheet open={open} onClose={() => setOpen(false)} title={heading}>
+      <Sheet open={open} onClose={() => { setOpen(false); setFocusedHidden(null); }} title={heading}>
         {open && (
           <div className="space-y-4">
             {/* Selected medal detail card — stays pinned while scrolling through the medal grids */}
             <div className="sticky top-0 z-10 bg-card pb-2">
               <div className="rounded-card border border-line bg-paper-2/50 p-3 shadow-sm">
+              {focusedHidden ? (
+                <div className="flex items-center gap-3">
+                  <HiddenMedalEmblem tier={focusedHidden.tier} size={56} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold">???</span>
+                      <Badge tone={focusedHidden.tier >= 4 ? 'datamined' : focusedHidden.tier === 3 ? 'shiny' : focusedHidden.tier > 0 ? 'grass' : 'muted'}>
+                        {t.medals_tiers[focusedHidden.tier]}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 text-xs text-ink-2">{t.medals_secret_friend_locked}</p>
+                  </div>
+                </div>
+              ) : (
+              <>
               <div className="flex items-center gap-3">
                 <MedalEmblem medal={selected} size={56} />
                 <div className="min-w-0 flex-1">
@@ -255,6 +329,7 @@ export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; t
                       {selected.unlockedAt ? t.medals_unlocked_on(new Date(selected.unlockedAt).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })) : ''}
                     </p>
                   </div>
+                  {!readOnly && (
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     {selected.tier > 0 && selected.id === 'cry_quiz' && (
                       <Button
@@ -283,6 +358,7 @@ export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; t
                       </Button>
                     )}
                   </div>
+                  )}
                 </div>
               ) : (
               <>
@@ -315,19 +391,30 @@ export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; t
               </div>
               </>
               )}
+              </>
+              )}
               </div>
             </div>
 
-            <MedalGrid title={t.medals_pokedex} medals={data.pokedex} selectedId={selected.id} onSelect={setFocused} />
-            <MedalGrid title={t.medals_challenges} medals={data.challenges} selectedId={selected.id} onSelect={setFocused} />
-            <MedalGrid title={t.medals_regions} medals={data.regions} selectedId={selected.id} onSelect={setFocused} />
+            <MedalGrid title={t.medals_pokedex} medals={data.pokedex} selectedId={focusedHidden ? null : selected.id} onSelect={selectMedal} />
+            <MedalGrid title={t.medals_challenges} medals={data.challenges} selectedId={focusedHidden ? null : selected.id} onSelect={selectMedal} />
+            <MedalGrid title={t.medals_regions} medals={data.regions} selectedId={focusedHidden ? null : selected.id} onSelect={selectMedal} />
             {secret && (
               <MedalGrid
-                title={`${t.medals_secret} · ${t.medals_secret_found(secretMedals.length, secret.total)}`}
-                hint={secretMedals.length < secret.total ? t.medals_secret_hint : undefined}
+                title={`${t.medals_secret} · ${t.medals_secret_found(secretFoundCount, secret.total)}`}
+                hint={
+                  readOnly && hiddenTiers.length > 0
+                    ? t.medals_secret_friend_hint
+                    : secretFoundCount < secret.total
+                      ? t.medals_secret_hint
+                      : undefined
+                }
                 medals={secretMedals}
-                selectedId={selected.id}
-                onSelect={setFocused}
+                hiddenTiers={hiddenTiers}
+                selectedId={focusedHidden ? null : selected.id}
+                selectedHiddenIndex={focusedHidden?.index ?? null}
+                onSelect={selectMedal}
+                onSelectHidden={(index, tier) => setFocusedHidden({ index, tier })}
               />
             )}
           </div>
@@ -365,7 +452,25 @@ export function TrainerMedalsCard() {
   return <MedalsCard data={data} secret={secret.data ?? null} />;
 }
 
-function MedalGrid({ title, hint, medals, selectedId, onSelect }: { title: string; hint?: string; medals: Medal[]; selectedId: MedalId; onSelect: (id: MedalId) => void }) {
+function MedalGrid({
+  title,
+  hint,
+  medals,
+  hiddenTiers = [],
+  selectedId,
+  selectedHiddenIndex = null,
+  onSelect,
+  onSelectHidden,
+}: {
+  title: string;
+  hint?: string;
+  medals: Medal[];
+  hiddenTiers?: MedalTier[];
+  selectedId: MedalId | null;
+  selectedHiddenIndex?: number | null;
+  onSelect: (id: MedalId) => void;
+  onSelectHidden?: (index: number, tier: MedalTier) => void;
+}) {
   const t = useT();
   return (
     <section>
@@ -387,6 +492,23 @@ function MedalGrid({ title, hint, medals, selectedId, onSelect }: { title: strin
               <span className="tnum text-[11px] font-semibold text-ink-3">
                 {medalCount(m)}
               </span>
+            </button>
+          </li>
+        ))}
+        {hiddenTiers.map((tier, i) => (
+          <li key={`hidden-${i}`}>
+            <button
+              type="button"
+              aria-pressed={selectedHiddenIndex === i}
+              aria-label={`??? · ${t.medals_tiers[tier]}`}
+              onClick={() => onSelectHidden?.(i, tier)}
+              className={`flex w-full flex-col items-center rounded-xl border p-2 text-center transition active:scale-[0.98] ${
+                selectedHiddenIndex === i ? 'border-go bg-go-soft/40' : 'border-line bg-card hover:bg-paper-2'
+              }`}
+            >
+              <HiddenMedalEmblem tier={tier} size={44} />
+              <span className="mt-2 w-full truncate text-[11px] font-bold leading-tight text-ink-2">???</span>
+              <span className="tnum text-[11px] font-semibold text-ink-3">★</span>
             </button>
           </li>
         ))}

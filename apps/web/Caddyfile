@@ -35,9 +35,19 @@
 		file_server
 	}
 
-	handle {
-		# Everything else (index.html, sw.js, manifest) is revalidated on each load so a deploy reaches everyone.
+	# Static icons & audio revalidate via ETag without forcing full redownloads.
+	handle /icons/* {
 		header Cache-Control "no-cache"
+		file_server
+	}
+	handle /sounds/* {
+		header Cache-Control "no-cache"
+		file_server
+	}
+
+	handle {
+		# Entry points (index.html, sw.js, manifest) must never be served stale by browsers or proxies/VPNs.
+		header Cache-Control "no-cache, no-store, must-revalidate"
 		try_files {path} /index.html
 		file_server
 	}

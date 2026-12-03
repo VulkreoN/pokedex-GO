@@ -68,12 +68,37 @@ describe('secret medals', () => {
     expect((await a.post('/auth/me/eggs', { id: 'rotom' })).body.medals.map((m: any) => m.id)).toContain('rotom');
   });
 
-  it("shows the author's account with every medal at its top", async () => {
+  it("shows the author's account with every medal at its top, without leaking unowned secrets to friends", async () => {
     const vulk = await register('vulk');
     const r = (await vulk.get('/auth/me/medals')).body;
     expect(r.medals).toHaveLength(r.total);
     expect(r.medals.every((m: any) => m.tier === m.thresholds.length)).toBe(true);
     expect(r.fresh).toEqual([]);
+
+    // Become friends with b: b must only see secrets b already unlocked, and zero unowned ids anywhere in the payload.
+    await b.post('/friends/requests', { friendCode: vulk.user.friendCode });
+    const req = (await vulk.get('/friends/requests')).body.requests.find((x: any) => x.from.id === b.user.id);
+    await vulk.post(`/friends/requests/${req.id}/accept`);
+
+    const bOwn = new Set<string>((await b.get('/auth/me/medals')).body.medals.map((m: any) => m.id));
+    expect(bOwn.has('cry_quiz')).toBe(false);
+    expect(bOwn.has('missingno')).toBe(false);
+
+    const profBefore = (await b.get(`/friends/${vulk.user.id}/lists`)).body.profile;
+    const shownIds: string[] = profBefore.secretMedals.medals.map((m: any) => m.id);
+    expect(shownIds.every((id) => bOwn.has(id))).toBe(true);
+    expect(profBefore.secretMedals.medals.length + profBefore.secretMedals.hiddenTiers.length).toBe(SECRET_MEDALS_TOTAL);
+    const rawJson = JSON.stringify(profBefore);
+    expect(rawJson).not.toContain('cry_quiz');
+    expect(rawJson).not.toContain('missingno');
+    expect(rawJson).not.toContain('eevee_names');
+    expect(rawJson).not.toContain('ditto');
+
+    // Once b unlocks cry_quiz themselves, it is revealed on vulk's profile too.
+    await b.post('/auth/me/eggs', { id: 'cry_quiz' });
+    const profAfter = (await b.get(`/friends/${vulk.user.id}/lists`)).body.profile;
+    expect(profAfter.secretMedals.medals.map((m: any) => m.id)).toContain('cry_quiz');
+    expect(profAfter.secretMedals.hiddenTiers).toHaveLength(profBefore.secretMedals.hiddenTiers.length - 1);
   });
 
   it('needs a session', async () => {

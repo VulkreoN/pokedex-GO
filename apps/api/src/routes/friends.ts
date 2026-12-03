@@ -440,7 +440,7 @@ export const friendRoutes = new Hono<AuthEnv>()
     if (!link) return c.json({ error: 'not_friends' }, 403);
     const [friend] = await db.select().from(schema.users).where(eq(schema.users.id, other)).limit(1);
     if (!friend) return c.json({ error: 'not_found' }, 404);
-    const [lists, unfollowedRows, postcardRows, caughtRows, [friendCount], [pvpMonCount], [pvpTeamCount], secret] = await Promise.all([
+    const [lists, unfollowedRows, postcardRows, caughtRows, [friendCount], [pvpMonCount], [pvpTeamCount], secret, mySecret] = await Promise.all([
       listSummaries(and(eq(schema.lists.ownerId, other), inArray(schema.lists.visibility, ['friends', 'link']))!),
       db.select({ id: schema.listUnfollows.listId }).from(schema.listUnfollows).where(eq(schema.listUnfollows.userId, me.id)),
       db
@@ -462,7 +462,15 @@ export const friendRoutes = new Hono<AuthEnv>()
       db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(schema.pvpPokemon).where(eq(schema.pvpPokemon.userId, other)),
       db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(schema.pvpTeams).where(eq(schema.pvpTeams.userId, other)),
       secretMedalsOf(other),
+      secretMedalsOf(me.id),
     ]);
+    const myUnlocked = new Set(mySecret.medals.map((m) => m.id));
+    // Only reveal secret medals the viewer has also discovered; the rest stay anonymous tiers (no ids, no spoilers).
+    const visibleSecretMedals = secret.medals.filter((m) => myUnlocked.has(m.id));
+    const hiddenTiers = secret.medals
+      .filter((m) => !myUnlocked.has(m.id))
+      .map((m) => m.tier)
+      .sort((a, b) => b - a);
     const unfollowed = new Set(unfollowedRows.map((r) => r.id));
     const postcards: UserPostcard[] = postcardRows
       .filter((r) => isVivillonPattern(r.pattern))
@@ -481,7 +489,11 @@ export const friendRoutes = new Hono<AuthEnv>()
         pvpCount: (pvpMonCount?.n ?? 0) + (pvpTeamCount?.n ?? 0),
         completedLists: lists.filter((l) => l.entryCount >= MEDAL_MIN_LIST_ENTRIES && l.doneCount === l.entryCount).length,
         entries: caughtRows,
-        secretMedals: secret,
+        secretMedals: {
+          medals: visibleSecretMedals,
+          hiddenTiers,
+          total: secret.total,
+        },
       },
     });
   });
