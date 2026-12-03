@@ -9,17 +9,16 @@ import { Chip, Spinner } from '../../components/ui.js';
 import { useLang, useT } from '../../lib/i18n.js';
 import { useEventSpawns, useMissingHunts, type EventSpawns } from '../../components/GameTools.js';
 import { dexFromImage, eventStatus, eventTitle, type LivePokemon } from '../../lib/live.js';
-import { CountdownBadge, LiveError, Mon, Section, useNowMinute } from './shared.js';
+import { CountdownBadge, LiveError, Mon, Section } from './shared.js';
 
 /**
  * What pops in the wild during the events (Leek Duck's event pages): all of it now in one grid, each Pokémon once
  * with its event; or event by event, with the ones starting soon.
  */
-export function EventSpawnsTab() {
+export function EventSpawnsTab({ now: nowMs }: { now: number }) {
   const t = useT();
   const { lang } = useLang();
   const [params] = useSearchParams();
-  const nowMs = useNowMinute();
   const dataset = useDataset();
   const q = useEventSpawns();
   const { hasMissing, isWanted } = useMissingHunts();
@@ -29,11 +28,11 @@ export function EventSpawnsTab() {
   const [openEvent, setOpenEvent] = useState<EventSpawns | null>(null);
   if (q.isPending) return <Spinner />;
   if (q.isError) return <LiveError retry={() => void q.refetch()} />;
-  const title = (e: EventSpawns) => eventTitle(e.name, dataset.data?.speciesByDex, lang);
+  const title = (e: EventSpawns) => eventTitle(e.name, dataset.data?.speciesByDex, lang, { eventId: e.eventID });
   const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString(lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
   const wild = q.data.filter((e) => e.featured.length || e.spawns.length);
-  const now = wild.filter((e) => eventStatus(e) === 'current');
-  const soon = wild.filter((e) => eventStatus(e) === 'upcoming');
+  const now = wild.filter((e) => eventStatus(e, nowMs) === 'current');
+  const soon = wild.filter((e) => eventStatus(e, nowMs) === 'upcoming');
   // Everything that pops now, each Pokémon once: featured first, then by Pokédex number.
   const all = new Map<string, { m: LivePokemon; event: string; featured: boolean }>();
   for (const e of now) {

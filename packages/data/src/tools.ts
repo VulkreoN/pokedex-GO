@@ -99,6 +99,8 @@ export const UNRELEASED_SHADOW_FORMS = new Set([
 ]);
 /** Legacy "_S" shadow-template placeholders in the game master (only Apex Lugia/Ho-Oh are distinct forms). */
 const APEX_FORMS = new Set(['249.fS', '250.fS']);
+/** Forms flagged `isCostume` in the Game Master that actually have distinct base stats & movesets (Armored Mewtwo). */
+const BATTLE_DISTINCT_COSTUMES = new Set(['150.fA']);
 
 const typeOf = (t?: string) => (t ? (t.replace('POKEMON_TYPE_', '').toLowerCase() as PokemonType) : null);
 const tokenOf = (pokemonId: string, form?: string) => {
@@ -175,8 +177,8 @@ export function extractTools(gm: GmEntry[], ctx: ToolsContext, version: string):
   for (const { m, ps } of templates) {
     const dex = Number(m[1]);
     const token = ps.form ? (ctx.resolveForm ? ctx.resolveForm(dex, ps.pokemonId, ps.form) : tokenOf(ps.pokemonId, ps.form)) : null;
-    if (token && (ctx.isCostume(dex, token) || /COPY|_\d{4}$|^\d{4}$/.test(token))) continue;
     const key = makeVariantKey({ dex, form: token, costume: null, gender: null });
+    if (token && !BATTLE_DISTINCT_COSTUMES.has(key) && (ctx.isCostume(dex, token) || /COPY|_\d{4}$|^\d{4}$/.test(token))) continue;
     // Skip formless duplicate templates when the species only exists as named forms in the Pokédex (e.g. Burmy, Wormadam, Deerling).
     const foldedTarget = !token ? (ctx.aliases?.[key] ?? (ctx.hasBaseVariant && !ctx.hasBaseVariant(dex) ? formOnlyTarget.get(dex) : undefined)) : undefined;
     if (foldedTarget) {

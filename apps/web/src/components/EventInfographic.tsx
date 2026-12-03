@@ -15,7 +15,7 @@ import { countdownOf, dedupeEventPlaceholders, dexFromImage, eventStatus, format
 import { useTools } from '../lib/tools.js';
 import { CountersSheet, useFromImage, useMissingHunts } from './GameTools.js';
 import { Sparkle } from './Sprite.js';
-import { Chip, Empty, Spinner } from './ui.js';
+import { Button, Chip, Empty, Spinner } from './ui.js';
 import { EventInfographicSheet } from './events/EventSheet.js';
 import { WeeklySchedule } from './events/WeeklySchedule.js';
 import { DateTiles, HIDE_LOCAL_KEY, type TemplateTheme, fallbackRichEvent, maxSourceOf, raidSourceOf, readBoolPref, useRichEvents, writeBoolPref } from './events/shared.js';
@@ -78,7 +78,9 @@ export function EventDetailModal({
   const fromImage = useFromImage(tools.data);
   const [counterTarget, setCounterTarget] = useState<{ target: ToolPokemon; tier?: RaidDifficultyTier } | null>(null);
 
-  const cached = event ? richList.data?.find((r) => r.eventID === event.eventID) : undefined;
+  const cached = event
+    ? richList.data?.find((r) => r.eventID === event.eventID || (!!event.link && r.link === event.link))
+    : undefined;
   const needsFetch = !!event && !cached;
   const detailQuery = useQuery({
     queryKey: ['live', 'rich-event', event?.eventID],
@@ -158,8 +160,13 @@ export function EventFeed({ now }: { now: number }) {
     const check = (m: EventDetailMon, src: HuntSource) => {
       if (!seen.has(m.image) && isWanted(m.image, m.name, src, m.canBeShiny)) seen.add(m.image);
     };
-    const featSrc: HuntSource = e.template === 'max' ? maxSourceOf(e, e.name) : e.template === 'raid_day' ? 'megaRaid' : 'wild';
     for (const m of e.featured) {
+      const featSrc: HuntSource =
+        e.template === 'max'
+          ? maxSourceOf(e, m.name)
+          : e.template === 'raid_day'
+            ? raidSourceOf(e.name, m.name)
+            : 'wild';
       const hero = resolveHeroMon(e, m, idx, tools.data, lang);
       if (
         !seen.has(m.image) &&
@@ -220,7 +227,15 @@ export function EventFeed({ now }: { now: number }) {
   };
 
   if (q.isPending) return <Spinner />;
-  if (q.isError && !events.length) return null;
+  if (q.isError && !events.length) {
+    return (
+      <Empty>
+        {t.live_error}
+        <br />
+        <Button tone="ghost" className="mt-3" onClick={() => void q.refetch()}>{t.retry}</Button>
+      </Empty>
+    );
+  }
 
   const renderCard = ({ e, hunts, isLocal }: { e: RichGameEvent; hunts: number; isLocal: boolean }) => {
     const theme = TEMPLATE_THEMES[e.template];
@@ -288,13 +303,14 @@ export function EventFeed({ now }: { now: number }) {
                 </div>
                 <h3 className="mt-1.5 text-base font-extrabold leading-snug drop-shadow-sm">{title}</h3>
                 {/* Highlight quick tags */}
-                <div className="mt-1.5 flex flex-wrap gap-1">
-                  {hasDebut && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">{t.events_debut}</span>}
-                  {hasNewShiny && <span className="rounded bg-amber-400/90 px-1.5 py-0.5 text-[11px] font-extrabold text-slate-950">✨ {t.events_new_shiny}</span>}
-                  {hasBg && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">🎴 {t.events_special_bg}</span>}
-                  {e.goPass && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">🎫 {t.events_gopass}</span>}
-                  {e.bonuses.length > 0 && <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-semibold">{t.events_bonus_count(e.bonuses.length)}</span>}
-                </div>
+                {(hasDebut || hasNewShiny || hasBg || !!e.goPass) && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {hasDebut && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">{t.events_debut}</span>}
+                    {hasNewShiny && <span className="rounded bg-amber-400/90 px-1.5 py-0.5 text-[11px] font-extrabold text-slate-950">✨ {t.events_new_shiny}</span>}
+                    {hasBg && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">🎴 {t.events_special_bg}</span>}
+                    {e.goPass && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">🎫 {t.events_gopass}</span>}
+                  </div>
+                )}
               </div>
               <DateTiles start={e.start} end={e.end} lang={lang} ongoingLabel={isLocal && !e.end ? t.weekly_ongoing : undefined} />
             </div>
@@ -326,6 +342,11 @@ export function EventFeed({ now }: { now: number }) {
                         <span className="text-go" aria-hidden="true">•</span>
                       )}
                       <span className="min-w-0 flex-1 truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
+                      {i === 1 && e.bonuses.length > 2 && (
+                        <span className="tnum shrink-0 rounded-full bg-paper-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
+                          +{e.bonuses.length - 2}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -369,49 +390,81 @@ export function EventFeed({ now }: { now: number }) {
         </div>
       )}
 
-      <div className="mb-2 flex flex-wrap gap-1.5">
-        <Chip active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} className="min-h-8 px-2.5 text-xs">{t.filter_all}</Chip>
-        <Chip active={statusFilter === 'current'} onClick={() => setStatusFilter('current')} className="min-h-8 px-2.5 text-xs">
-          {t.events_now} {events.filter((x) => x.status === 'current' && (!hideLocal || !x.isLocal)).length > 0 && <span className="tnum opacity-75">· {events.filter((x) => x.status === 'current' && (!hideLocal || !x.isLocal)).length}</span>}
-        </Chip>
-        <Chip active={statusFilter === 'upcoming'} onClick={() => setStatusFilter('upcoming')} className="min-h-8 px-2.5 text-xs">
-          {t.events_upcoming}
-        </Chip>
-        {anyHunts && (
-          <Chip active={onlyHunts} onClick={() => setOnlyHunts((v) => !v)} className="min-h-8 px-2.5 text-xs">{t.game_my_hunts}</Chip>
-        )}
-        {localFeedCount > 0 && (
-          <Chip active={hideLocal} onClick={toggleHideLocal} className="min-h-8 px-2.5 text-xs">
-            📍 {hideLocal ? t.weekly_local_hidden(localFeedCount) : t.weekly_hide_local}
-          </Chip>
-        )}
-      </div>
-
-      <div className="mb-3 flex gap-1.5 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
-        {([
+      {(() => {
+        const currentCount = events.filter((x) => x.status === 'current' && (!hideLocal || !x.isLocal)).length;
+        const cats: readonly (readonly [typeof catFilter, string])[] = [
           ['all', t.events_cat_all],
           ['events', t.events_cat_events],
           ['spotlight', t.events_cat_spotlight],
           ['raids', t.events_cat_raids],
           ['max', t.events_cat_max],
-          ['local', `📍 ${t.events_cat_local}${localFeedCount > 0 ? ` · ${localFeedCount}` : ''}`],
-        ] as const).map(([cid, label]) => (
-          <Chip
-            key={cid}
-            active={catFilter === cid}
-            onClick={() => {
-              setCatFilter(cid);
-              if (cid === 'local' && hideLocal) {
-                setHideLocal(false);
-                writeBoolPref(HIDE_LOCAL_KEY, false);
-              }
-            }}
-            className="min-h-7 shrink-0 px-2.5 text-[11px]"
-          >
-            {label}
-          </Chip>
-        ))}
-      </div>
+          ...(localFeedCount > 0 ? ([['local', `📍 ${t.events_cat_local} · ${localFeedCount}`]] as const) : []),
+        ];
+        return (
+          <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
+            <div className="inline-flex shrink-0 items-center rounded-full border border-line bg-paper-2/60 p-0.5">
+              <button
+                type="button"
+                aria-pressed={statusFilter === 'current'}
+                onClick={() => setStatusFilter((s) => (s === 'current' ? 'all' : 'current'))}
+                className={`min-h-7 rounded-full px-2.5 text-xs font-semibold transition ${
+                  statusFilter === 'current' ? 'bg-go text-white shadow-sm' : 'text-ink-2 hover:text-ink'
+                }`}
+              >
+                {t.events_now}
+                {currentCount > 0 && <span className="tnum opacity-80"> · {currentCount}</span>}
+              </button>
+              <button
+                type="button"
+                aria-pressed={statusFilter === 'upcoming'}
+                onClick={() => setStatusFilter((s) => (s === 'upcoming' ? 'all' : 'upcoming'))}
+                className={`min-h-7 rounded-full px-2.5 text-xs font-semibold transition ${
+                  statusFilter === 'upcoming' ? 'bg-go text-white shadow-sm' : 'text-ink-2 hover:text-ink'
+                }`}
+              >
+                {t.events_upcoming}
+              </button>
+            </div>
+            <span className="hidden h-4 w-px shrink-0 bg-line sm:inline-block" aria-hidden="true" />
+            {anyHunts && (
+              <Chip active={onlyHunts} onClick={() => setOnlyHunts((v) => !v)} className="min-h-8 shrink-0 px-2.5 text-xs">
+                {t.game_my_hunts}
+              </Chip>
+            )}
+            {cats.map(([cid, label]) => (
+              <Chip
+                key={cid}
+                active={cid === 'all' ? catFilter === 'all' && statusFilter === 'all' && !onlyHunts : catFilter === cid}
+                onClick={() => {
+                  if (cid === 'all') {
+                    setCatFilter('all');
+                    setStatusFilter('all');
+                    setOnlyHunts(false);
+                  } else {
+                    setCatFilter((prev) => (prev === cid ? 'all' : cid));
+                    if (cid === 'local' && hideLocal) {
+                      setHideLocal(false);
+                      writeBoolPref(HIDE_LOCAL_KEY, false);
+                    }
+                  }
+                }}
+                className="min-h-8 shrink-0 px-2.5 text-xs"
+              >
+                {label}
+              </Chip>
+            ))}
+            {localFeedCount > 0 && catFilter !== 'local' && (
+              <Chip
+                active={hideLocal}
+                onClick={toggleHideLocal}
+                className="min-h-8 shrink-0 px-2.5 text-xs"
+              >
+                {hideLocal ? `📍 ${t.weekly_local_hidden(localFeedCount)}` : `🚫 ${t.weekly_hide_local}`}
+              </Chip>
+            )}
+          </div>
+        );
+      })()}
 
       {visible.length === 0 && <Empty>{t.nothing_here}</Empty>}
 

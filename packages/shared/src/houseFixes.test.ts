@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { bonusFr, eventTextFr, eventTitle } from './eventNames.js';
-import { fixTagsProblem, houseMon, houseText, setHouseFixes, suggestModel, withoutHouseFixes, type HouseFix } from './houseFixes.js';
+import { bonusFr, eventTextFr, eventTitle, fixFiller } from './eventNames.js';
+import { applyModelToFrench, fixTagsProblem, houseMon, houseText, sampleModelPreview, setHouseFixes, suggestModel, unusedSourceTags, withoutHouseFixes, type HouseFix } from './houseFixes.js';
 import { resolveLiveKey } from './huntMatch.js';
 
 const species = new Map(
@@ -54,13 +54,54 @@ describe('house fixes (trad maison)', () => {
     expect(fixTagsProblem('Catch $(pokemon)', 'Attrape $(pokemon)')).toEqual([]);
   });
 
-  it('suggests a model from a sentence: Pokémon names, times and numbers become tags', () => {
+  it('suggests a model from a sentence: Pokémon names, times, numbers (including English words) and types become tags', () => {
     const isPokemon = (w: string) => names.has(w.toLowerCase());
     expect(suggestModel('Increased chance to encounter Minior from 5:00 p.m. to 9:00 p.m. local time each day', isPokemon)).toBe(
       'Increased chance to encounter $(pokemon) from $(heure) to $(heure) local time each day',
     );
     expect(suggestModel('Catch Pikachu and Eevee, earn 2,000 Stardust', isPokemon)).toBe('Catch $(pokemon), earn $(nombre) Stardust');
     expect(suggestModel('Mr. Mime appears', isPokemon)).toBe('$(pokemon) appears');
+    expect(suggestModel('Up to six Special Trades per day', isPokemon)).toBe('Up to $(nombre) Special Trades per day');
+    expect(suggestModel('Catch three Fairy-type Pokémon to get one that knows it', isPokemon)).toBe(
+      'Catch $(nombre) $(type)-type Pokémon to get one that knows it',
+    );
+  });
+
+  it('supports written English numbers in $(nombre) plus $(attaque), $(type) and $(objet)', () => {
+    const moveNames = { MOONBLAST: { en: 'Moonblast', fr: 'Pouvoir Lunaire' }, HYDRO_CANNON: { en: 'Hydro Cannon', fr: 'Hydroblast' } };
+    setHouseFixes([
+      text('Up to $(nombre) Special Trades per day', 'Jusqu’à $(nombre) échanges spéciaux par jour'),
+      text('Evolve $(pokemon) to learn $(attaque)', 'Fais évoluer $(pokemon) pour apprendre $(attaque)'),
+      text('Catch $(nombre) $(type)-type Pokémon for $(objet)', 'Attrape $(nombre) Pokémon de type $(type) pour $(objet)'),
+    ]);
+    expect(bonusFr('Up to six Special Trades per day', species, 'fr')).toBe('Jusqu’à 6 échanges spéciaux par jour');
+    expect(bonusFr('Up to 3 Special Trades per day', species, 'fr')).toBe('Jusqu’à 3 échanges spéciaux par jour');
+    expect(eventTextFr('Evolve Eevee to learn Hydro Cannon', species, 'fr', moveNames)).toBe('Fais évoluer Évoli pour apprendre Hydroblast');
+    expect(eventTextFr('Evolve Minior to learn Moonblast+', species, 'fr', moveNames)).toBe('Fais évoluer Météno pour apprendre Pouvoir Lunaire +');
+    expect(eventTextFr('Catch five Fairy-type Pokémon for Lure Module', species, 'fr', moveNames)).toBe(
+      'Attrape 5 Pokémon de type Fée pour Module Leurre',
+    );
+    expect(eventTextFr('Catch three Water- and Flying-type Pokémon for 2 Incense', species, 'fr', moveNames)).toBe(
+      'Attrape 3 Pokémon de type Eau et Vol pour 2 Encens',
+    );
+  });
+
+  it('syncs the French translation when making a sentence generic and flags unused source tags', () => {
+    const fill = fixFiller(species);
+    expect(
+      applyModelToFrench(
+        'Increased chance to encounter $(pokemon) from $(heure) to $(heure)',
+        'Increased chance to encounter Eevee from 5:00 p.m. to 9:00 p.m.',
+        'Évoli apparaît plus souvent de 17h00 à 21h00',
+        fill,
+      ),
+    ).toBe('$(pokemon) apparaît plus souvent de $(heure) à $(heure)');
+    expect(
+      applyModelToFrench('Up to $(nombre) Special Trades per day', 'Up to six Special Trades per day', 'Jusqu’à 6 échanges spéciaux par jour', fill),
+    ).toBe('Jusqu’à $(nombre) échanges spéciaux par jour');
+    expect(unusedSourceTags('Catch $(pokemon) at $(heure)', 'Attrape $(pokemon)')).toEqual(['heure']);
+    expect(unusedSourceTags('Catch $(pokemon)', 'Attrape $(pokemon)')).toEqual([]);
+    expect(sampleModelPreview('$(pokemon) apparaît à $(heure)')).toBe('Pikachu apparaît à 14h00');
   });
 
   it('titles follow too, and the rules alone can still be read', () => {

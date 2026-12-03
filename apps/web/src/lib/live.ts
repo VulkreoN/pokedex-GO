@@ -1,7 +1,8 @@
 /** Live game data scraped from Leek Duck by ScrapedDuck (refreshed hourly on their side), plus our own event archive. */
-import type { EventHours } from '@mydexpogo/shared';
+import type { EventHours, RichGameEvent } from '@mydexpogo/shared';
 import { formInnerFr, resolveLiveKey, type HuntIndex, type Variant } from '@mydexpogo/shared';
 import { useQuery } from '@tanstack/react-query';
+import { api } from './api.js';
 
 const BASE = 'https://raw.githubusercontent.com/bigfoott/ScrapedDuck/data/';
 
@@ -60,7 +61,8 @@ async function getJson<T>(url: string): Promise<T> {
 
 const live = { staleTime: 10 * 60_000, retry: 1 };
 
-export const useRaids = () => useQuery({ queryKey: ['live', 'raids'], queryFn: () => getJson<RaidBoss[]>(`${BASE}raids.json`), ...live });
+export const useRaids = (enabled = true) =>
+  useQuery({ queryKey: ['live', 'raids'], queryFn: () => getJson<RaidBoss[]>(`${BASE}raids.json`), enabled, ...live });
 export interface ResearchReward {
   kind: 'encounter' | 'item' | 'resource';
   name: string;
@@ -86,7 +88,7 @@ export interface ResearchCategory {
  * Field research read from Leek Duck by our API (event tasks apart, item rewards included). If that fails,
  * ScrapedDuck's list: encounters only, grouped by kind of task.
  */
-export const useResearch = () =>
+export const useResearch = (enabled = true) =>
   useQuery({
     queryKey: ['live', 'research'],
     queryFn: async () => {
@@ -102,12 +104,14 @@ export const useResearch = () =>
       }
       return [...groups.values()];
     },
+    enabled,
     ...live,
   });
-export const useEggs = () => useQuery({ queryKey: ['live', 'eggs'], queryFn: () => getJson<EggPokemon[]>(`${BASE}eggs.json`), ...live });
+export const useEggs = (enabled = true) =>
+  useQuery({ queryKey: ['live', 'eggs'], queryFn: () => getJson<EggPokemon[]>(`${BASE}eggs.json`), enabled, ...live });
 
 /** Live events merged with the archive, so past events stay visible. */
-export const useEvents = () =>
+export const useEvents = (enabled = true) =>
   useQuery({
     queryKey: ['live', 'events'],
     queryFn: async () => {
@@ -117,7 +121,18 @@ export const useEvents = () =>
       ]);
       return mergeLiveEvents(archive, liveEvents);
     },
+    enabled,
     ...live,
+  });
+
+/** Rich event pages parsed by our server (bonuses, featured Pokémon, spawns, tiered raids, eggs, research, Rocket). */
+export const useRichEvents = (enabled = true) =>
+  useQuery({
+    queryKey: ['live', 'rich-events'],
+    queryFn: () => api<{ events: RichGameEvent[] }>('/game/events').then((r) => r.events),
+    enabled,
+    staleTime: 15 * 60_000,
+    retry: 1,
   });
 
 /**
@@ -396,39 +411,12 @@ export function formatRange(start: string | null, end: string | null, lang: stri
   return sameDay ? `${day.format(s)} · ${time.format(s)} – ${time.format(e)}` : `${day.format(s)} ${time.format(s)} → ${day.format(e)} ${time.format(e)}`;
 }
 
-export interface CuratedPost {
-  id: string;
-  url: string;
-  author: string;
-  authorUrl: string | null;
-  text: string;
-  html: string;
-  links: string[];
-  codes: string[];
-  postedAt: string | null;
-  createdAt: string;
-}
 export interface PromoCode { code: string; title: string; description: string; rewards: string[]; redeemUrl: string }
 
-export const usePosts = () => useQuery({ queryKey: ['game', 'posts'], queryFn: () => getJson<{ posts: CuratedPost[] }>('/api/game/posts').then((r) => r.posts), staleTime: 60_000 });
 export const usePromoCodes = () => useQuery({ queryKey: ['game', 'promo'], queryFn: () => getJson<{ codes: PromoCode[] }>('/api/game/promo-codes').then((r) => r.codes), ...live });
 
 /** Events about Max Battles: Max Mondays, Dynamax / Gigantamax days, Max Battle days. */
 export const isMaxEvent = (e: GameEvent) => /max-|dynamax|gigantamax/i.test(`${e.eventType} ${e.name}`);
-
-/** Splits text into plain parts and URLs so links can be rendered clickable. */
-export function linkify(text: string): { text: string; url?: string }[] {
-  const out: { text: string; url?: string }[] = [];
-  const re = /https?:\/\/[^\s<>")]+/g;
-  let last = 0;
-  for (const m of text.matchAll(re)) {
-    if (m.index! > last) out.push({ text: text.slice(last, m.index) });
-    out.push({ text: m[0], url: m[0] });
-    last = m.index! + m[0].length;
-  }
-  if (last < text.length) out.push({ text: text.slice(last) });
-  return out;
-}
 
 export { eventTitle, monsFr } from '@mydexpogo/shared';
 

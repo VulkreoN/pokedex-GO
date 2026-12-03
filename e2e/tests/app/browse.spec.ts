@@ -511,9 +511,10 @@ test('long grids build more cards as they scroll in', async ({ page }) => {
 
 test('game tools: counters for any Pokémon, power-up and trade costs, buddy distances', async ({ page }) => {
   await page.goto('/game?tab=tools');
-  // Counters against Mewtwo, picked by name.
+  // Counters against Mewtwo, picked by name (Armored Mewtwo also appears with its own battle stats).
   await page.getByRole('searchbox', { name: 'Choisir un Pokémon' }).fill('mewtwo');
-  await page.getByRole('button', { name: /^#150 Mewtwo/ }).click();
+  await expect(page.getByRole('button', { name: /^#150 Mewtwo \(Armure\)/ })).toBeVisible();
+  await page.getByRole('button', { name: /^#150 Mewtwo Psy$/ }).click();
   const counters = page.getByRole('region', { name: 'Contres de Mewtwo' });
   await expect(counters.getByRole('listitem')).toHaveCount(12);
   await expect(counters.getByText(/Ailes de l’Aurore/)).toBeVisible();

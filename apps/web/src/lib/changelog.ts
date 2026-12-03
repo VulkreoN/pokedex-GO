@@ -4,7 +4,7 @@
  */
 export interface ChangelogEntry {
   id: string;
-  /** Release version shown alongside the date (e.g. "1.3", "1.2.1"). */
+  /** Release version shown alongside the date (e.g. "1.8", "1.7.11"). */
   version: string;
   /** Day of the update (YYYY-MM-DD). */
   date: string;
@@ -13,9 +13,62 @@ export interface ChangelogEntry {
   en: string[];
   /** What was fixed, told apart. */
   fixes?: { fr: string[]; en: string[] };
+  /**
+   * Show in the startup "What's new" banner.
+   * Defaults to true when the update adds new features, and false when it only contains bug fixes.
+   */
+  banner?: boolean;
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: '2026-12-03-v1-7-12',
+    version: '1.7.12',
+    date: '2026-12-03',
+    fr: [
+      'Événements plus clairs : une seule barre de filtres au-dessus des fiches (En cours, À venir, catégories, Mes chasses et Masquer les locaux), cartes allégées et bandeau « chasses actives » plus discret.',
+      'Combats Max et Raids enrichis : l’onglet Dynamax affiche les vrais Pokémon et bonus de chaque événement, les Raids gagnent un filtre « Shiny possible », et les fiches d’événements précisent les créneaux horaires de chaque groupe de boss.',
+      'Onglet Jeu allégé : « Pour moi » affiche uniquement tes collections sans le bouton « Attrapé » superflu, et « Ligue de combat » n’est plus en double dans Outils (tout reste dans PvP).',
+      'Traductions gérants plus simples : mode direct par défaut, puces balises cliquables, nouvelles balises Attaque / Type / Objet, nombres en lettres (« six », « three »…) reconnus et synchro automatique du français.',
+    ],
+    en: [
+      'Cleaner Events view: a single filter bar above event cards (Now, Upcoming, categories, My hunts and Hide local), lighter cards, and a more compact active hunts strip.',
+      'Richer Max Battles and Raids: the Dynamax tab shows each event’s actual Pokémon and bonuses, Raids get a “Shiny possible” filter, and event sheets show the time windows of each raid boss group.',
+      'Slimmer Game tab: “For me” shows only your collection links without the extra “Caught” button, and “Battle League” is no longer duplicated under Tools (everything lives in PvP).',
+      'Simpler manager translations: plain mode by default, clickable tag chips, new Move / Type / Item tags, English number words (“six”, “three”…) supported, and automatic French tag sync.',
+    ],
+    fixes: {
+      fr: [
+        'Journée de Raids spéciale clones & Mewtwo en Armure : tes Pokémon Clones et Mewtwo (Armure) avec un tag (Chanceux, 100 %…) ressortent bien comme cibles dans Raids et « Pour moi », et Mewtwo (Armure) a ses propres statistiques, ses vrais PC de raid (1 740–1 821) et ses contres dédiés.',
+        'Ma semaine & fiches d’événements : les événements renommés gardent leur vrai titre et leur fiche complète, les corrections maison s’appliquent dans tous les onglets de Jeu, et toucher un boss dans « Pour moi » ouvre ses contres sur le bon niveau de raid.',
+      ],
+      en: [
+        'Clone Special Raid Day & Armored Mewtwo: your Clone Pokémon and Armored Mewtwo tagged as Lucky, 100%… now highlight as active hunts in Raids and “For me”, and Armored Mewtwo has its own stats, accurate Raid CP (1,740–1,821), and dedicated counters.',
+        'This week & event sheets: renamed events keep their full title and details, house translation fixes apply across every Game tab, and tapping a boss in “For me” opens counters on the right raid tier.',
+      ],
+    },
+  },
+  {
+    id: '2026-12-01-v1-7-11',
+    version: '1.7.11',
+    date: '2026-12-01',
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'Événements terminés : un événement dont la source retire les dates (comme Souhaits du crépuscule) s’arrête bien au lieu de rester affiché en cours sans date.',
+        'Journées de Raids : les événements renommés (comme la Journée de Raids spéciale clones) apparaissent dans Raids et « Pour moi » sans doublon, avec les créneaux horaires de chaque groupe et les noms français.',
+        'Pokédex complet : toutes les 1 025 espèces sont bien listées (Paragruel inclus).',
+        'Confort : tirer la page vers le bas ne recharge plus l’appli par erreur sur Android, et une médaille gagnée ne masque plus la confirmation de ton action.',
+      ],
+      en: [
+        'Ended events: an event whose dates disappear from the source (such as Twilight Wishes) ends properly instead of staying live without dates.',
+        'Raid Days: renamed events (such as Clone Special Raid Day) show in Raids and “For me” without duplicates, with per-group hours and proper names.',
+        'Complete Pokédex: all 1,025 species are listed (including Basculegion).',
+        'Polish: pulling down no longer reloads the app by accident on Android, and winning a medal no longer hides the confirmation of what you just did.',
+      ],
+    },
+  },
   {
     id: '2026-11-30-v1-7',
     version: '1.7',
@@ -297,13 +350,27 @@ export function seenChangelog(): string | null {
   }
 }
 
-let cachedUnseen: ChangelogEntry[] = computeUnseen();
-
-function computeUnseen(seen = seenChangelog()): ChangelogEntry[] {
-  if (!seen) return CHANGELOG.slice(0, 1);
-  const i = CHANGELOG.findIndex((e) => e.id === seen);
-  return i < 0 ? CHANGELOG.slice(0, 1) : CHANGELOG.slice(0, i);
+/** Whether an entry triggers the startup "What's new" banner (fix-only entries stay silent unless `banner: true`). */
+export function showsInBanner(entry: ChangelogEntry): boolean {
+  return entry.banner ?? (entry.fr.length > 0 || entry.en.length > 0);
 }
+
+/** Pure selector used by `unseenChangelog` (and unit tests): returns unseen banner-triggering entries. */
+export function selectUnseenChangelog(entries: readonly ChangelogEntry[], seen: string | null): ChangelogEntry[] {
+  if (!seen) {
+    const latest = entries.find(showsInBanner);
+    return latest ? [latest] : [];
+  }
+  const i = entries.findIndex((e) => e.id === seen);
+  if (i < 0) {
+    const latest = entries.find(showsInBanner);
+    return latest ? [latest] : [];
+  }
+  const unseen = entries.slice(0, i);
+  return unseen.some(showsInBanner) ? unseen : [];
+}
+
+let cachedUnseen: ChangelogEntry[] = selectUnseenChangelog(CHANGELOG, seenChangelog());
 
 export function markChangelogSeen() {
   try {
@@ -313,9 +380,9 @@ export function markChangelogSeen() {
   listeners.forEach((l) => l());
 }
 
-/** The entries not seen on this device; only the newest one for a device that never saw any. */
+/** The entries not seen on this device; silent fix-only updates do not pop the banner on their own. */
 export function unseenChangelog(seen = seenChangelog()): ChangelogEntry[] {
-  return computeUnseen(seen);
+  return selectUnseenChangelog(CHANGELOG, seen);
 }
 
 export function useUnseenChangelog(): ChangelogEntry[] {

@@ -27,6 +27,9 @@ export interface PvpContext {
   resolveForm?: (dex: number, pokemonId: string, form: string) => string | null;
 }
 
+/** Forms flagged `isCostume` in the Game Master that actually have distinct base stats & movesets (Armored Mewtwo). */
+const BATTLE_DISTINCT_COSTUMES = new Set(['150.fA']);
+
 const typeOf = (t?: string) => (t ? (t.replace('POKEMON_TYPE_', '').toLowerCase() as PokemonType) : null);
 const rankOf = (ps: { pokemonId: string; form?: string }) => (ps.form === `${ps.pokemonId}_NORMAL` ? 0 : ps.form ? 2 : 1);
 const tokenOf = (pokemonId: string, form?: string) => {
@@ -55,10 +58,10 @@ export function extractPvp(gm: GmEntry[], ctx: PvpContext): PvpData | undefined 
     const dex = Number(m[1]);
     const token = ps.form ? (ctx.resolveForm ? ctx.resolveForm(dex, ps.pokemonId, ps.form) : tokenOf(ps.pokemonId, ps.form)) : null;
     if (!ctx.released(dex)) continue;
-    if (token && (ctx.isCostume(dex, token) || /COPY|_\d{4}$|^\d{4}$/.test(token))) continue;
+    const key = makeVariantKey({ dex, form: token, costume: null, gender: null });
+    if (token && !BATTLE_DISTINCT_COSTUMES.has(key) && (ctx.isCostume(dex, token) || /COPY|_\d{4}$|^\d{4}$/.test(token))) continue;
     const types = [typeOf(ps.type), typeOf(ps.type2)].filter((x): x is PokemonType => !!x);
     const s = ps.stats!;
-    const key = makeVariantKey({ dex, form: token, costume: null, gender: null });
     const id = `${dex}|${s.baseAttack}|${s.baseDefense}|${s.baseStamina}|${types.join('/')}`;
     let entry = byKey.get(key) ?? byStats.get(id);
     if (!entry) {

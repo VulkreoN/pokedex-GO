@@ -5,7 +5,7 @@
  * Shared across the web UI, exported PNG/PDF infographics, and push notifications.
  */
 
-import { houseText, type FixContext, type FixFiller } from './houseFixes.js';
+import { NUMBER_WORD_EN, houseText, type FixContext, type FixFiller } from './houseFixes.js';
 
 export type SpeciesNames = Map<number, { name: { en: string; fr?: string } }>;
 export type MoveNamesMap = Record<string, { en: string; fr?: string }>;
@@ -644,15 +644,41 @@ function datesToFr(s: string): string {
     .replace(/\blocal time\b/gi, 'heure locale');
 }
 
+/** Translates one or more English Pokémon type names ("Fairy", "Water- and Flying" -> "Fée", "Eau et Vol"). */
+function typesTextFr(raw: string): string {
+  const s = raw.replace(/\s+/g, ' ').trim();
+  const exact = TYPES_EN_FR[s.toLowerCase()];
+  if (exact) return exact;
+  return s
+    .replace(/\b(normal|fire|water|grass|electric|ice|fighting|poison|ground|flying|psychic|bug|rock|ghost|dragon|dark|steel|fairy)\b/gi, (w) => TYPES_EN_FR[w.toLowerCase()] ?? w)
+    .replace(/-\s+and\s+/gi, ' et ')
+    .replace(/\s+and\s+/gi, ' et ')
+    .replace(/\s+or\s+/gi, ' ou ');
+}
+
 /** Fills a manager's sentence model: what each tag caught, translated by the rules. */
 export function fixFiller(species?: SpeciesNames, moveNames?: MoveNamesMap): FixFiller {
   return (tag, v) => {
     switch (tag) {
       case 'pokemon': return monsFr(v, species);
       case 'forme': return formInnerFr(v);
+      case 'attaque': return moveFr(v, moveNames, 'fr');
+      case 'type': return typesTextFr(v);
+      case 'objet': {
+        const clean = v.replace(/\s+/g, ' ').trim();
+        return (
+          itemQuantityFr(clean, species) ??
+          EVENT_ITEMS_FR[clean.toLowerCase()] ??
+          EVENT_ITEMS_FR[clean.toLowerCase().replace(/s$/, '')] ??
+          eventTextFr(clean, species, 'fr', moveNames)
+        );
+      }
       case 'heure': return time12To24Fr(v);
       case 'date': return datesToFr(v);
-      case 'nombre': return v.replace(/,(?=\d{3}\b)/g, ' ');
+      case 'nombre': {
+        const word = NUMBER_WORD_EN[v.trim().toLowerCase()];
+        return word ?? v.replace(/,(?=\d{3}\b)/g, ' ');
+      }
       default: return eventTextFr(v, species, 'fr', moveNames);
     }
   };
@@ -905,9 +931,9 @@ export function promoTextFr(raw: string, species?: SpeciesNames, lang = 'fr', ct
 }
 
 /** Translates recurring Leek Duck event bonuses, rewards & ticket items into concise French. */
-export function bonusFr(raw: string, species?: SpeciesNames, lang = 'fr', ctx?: FixContext): string {
+export function bonusFr(raw: string, species?: SpeciesNames, lang = 'fr', ctx?: FixContext, moveNames?: MoveNamesMap): string {
   if (lang !== 'fr') return raw;
-  const fixed = houseText(raw, ctx, fixFiller(species));
+  const fixed = houseText(raw, ctx, fixFiller(species, moveNames));
   if (fixed !== undefined) return fixed;
   const s = raw.replace(/\s+/g, ' ').trim();
   const clean = s.replace(/\*+$/, '').trim();

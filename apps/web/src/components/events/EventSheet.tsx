@@ -1,6 +1,6 @@
 /** One event's infographic: bonuses, featured Pokémon, raids, research… with its exports. */
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { bonusFr, eventLabelFr, eventTextFr, eventTitle, inferRaidTier, promoTextFr, researchTaskFr, type ResearchReward, raidBossSummary, type EventBonusItem, type EventDetailMon, type HuntSource, type RaidDifficultyTier, type RichGameEvent, type ToolPokemon } from '@mydexpogo/shared';
 import { useMe } from '../../lib/auth.js';
@@ -9,7 +9,7 @@ import { useHouseFixes } from '../../lib/houseFixes.js';
 import { exportEventIcs } from '../../lib/eventIcal.js';
 import { exportEventInfographicPdf, moveNameLocalized, renderEventInfographicImage, resolveHeroMon } from '../../lib/eventInfographicExport.js';
 import { useLang, useT } from '../../lib/i18n.js';
-import { countdownOf, dexFromImage, sourceSite, formatLocationBadge, isLocalEvent, liveName, splitLiveLabel } from '../../lib/live.js';
+import { countdownOf, dexFromImage, formatHours, sourceSite, formatLocationBadge, isLocalEvent, liveName, splitLiveLabel } from '../../lib/live.js';
 import { canCopyPicture, canSharePictures, copyPicture, downloadBlob, sharePictures } from '../../lib/shareImage.js';
 import { useTools } from '../../lib/tools.js';
 import { useFromImage, useMissingHunts } from '../GameTools.js';
@@ -58,6 +58,15 @@ export function EventInfographicSheet({
   const [allPictures, setAllPictures] = useState<Set<number>>(new Set());
   useHouseFixes();
 
+  // Reset per-sheet UI state whenever another event is opened.
+  useEffect(() => {
+    setFixing(false);
+    setTextToFix(null);
+    setMonToFix(null);
+    setGuideOpen(false);
+    setAllPictures(new Set());
+  }, [event?.eventID]);
+
   if (!event) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
   const ctx = { eventId: event.eventID };
   const species = idx?.speciesByDex;
@@ -76,7 +85,7 @@ export function EventInfographicSheet({
       </button>
     );
   };
-  const bonusTx = (raw: string) => tx(raw, (r) => bonusFr(r, species, lang, ctx));
+  const bonusTx = (raw: string) => tx(raw, (r) => bonusFr(r, species, lang, ctx, moveNames));
   const labelTx = (raw: string) => tx(raw, (r) => eventLabelFr(r, lang, species, moveNames, ctx));
   const textTx = (raw: string | null | undefined) => tx(raw, (r) => eventTextFr(r, species, lang, moveNames, ctx));
   /** A research reward: its picture and words (an encounter by the Pokémon's name, an item in French). */
@@ -426,7 +435,10 @@ export function EventInfographicSheet({
             <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_raids}</h3>
             {event.raidGroups.map((g, i) => (
               <div key={i} className="rounded-xl border border-line p-2.5">
-                <p className="mb-1.5 text-xs font-bold text-ink-2">{labelTx(g.label)}</p>
+                <p className="mb-1.5 text-xs font-bold text-ink-2">
+                  {labelTx(g.label)}
+                  {g.hours && <span className="font-normal text-ink-3"> · {formatHours(g.hours, lang)}</span>}
+                </p>
                 <div className="flex flex-wrap gap-1.5">
                   {g.mons.map((m) => renderMonTile(m, raidSourceOf(g.label, m.name), true, inferRaidTier(`${g.label} ${m.name}`)))}
                 </div>

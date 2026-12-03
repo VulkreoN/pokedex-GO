@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { liveKey } from './tools.js';
 
-const keys = new Set(['386', '386.fATTACK', '386.fDEFENSE', '386.fSPEED', '641.fINCARNATE', '641.fTHERIAN', '376', '376.fMEGA', '227', '227.fMEGA', '80.fGALARIAN', '94', '94.fMEGA', '6.fMEGA_X', '37.fALOLA', '25.fGOFEST_2024_STIARA']);
-const known = { has: (k: string) => keys.has(k), dexOf: (n: string) => ({ skarmory: 227, charizard: 6 })[n.toLowerCase()] };
+const keys = new Set(['386', '386.fATTACK', '386.fDEFENSE', '386.fSPEED', '641.fINCARNATE', '641.fTHERIAN', '376', '376.fMEGA', '227', '227.fMEGA', '80.fGALARIAN', '94', '94.fMEGA', '6.fMEGA_X', '37.fALOLA', '25.fGOFEST_2024_STIARA', '25', '25.fCOPY_2019', '3.fCOPY_2019', '150', '150.fA']);
+const known = { has: (k: string) => keys.has(k), dexOf: (n: string) => ({ skarmory: 227, charizard: 6, mewtwo: 150 })[n.toLowerCase()] };
 
 describe("Leek Duck's pictures and names as our forms", () => {
   it('our own naming', () => {
@@ -16,6 +16,15 @@ describe("Leek Duck's pictures and names as our forms", () => {
     expect(liveKey('https://cdn/pokemon_icon_641_11.png', 'Shadow Tornadus (Incarnate Forme)', known)).toBe('641.fINCARNATE');
     expect(liveKey('https://cdn/pokemon_icon_094_51.png', 'Mega Gengar', known)).toBe('94.fMEGA');
     expect(liveKey('https://cdn/pokemon_icon_037_61.png', 'Alolan Vulpix', known)).toBe('37.fALOLA');
+  });
+  it("Leek Duck's clone and Armored Mewtwo pictures", () => {
+    expect(liveKey('https://cdn/pokemon_icon_pm0025_00_pgo_copy2019.png', 'Pikachu', known)).toBe('25.fCOPY_2019');
+    expect(liveKey('https://cdn/pokemon_icon_pm0003_00_pgo_copy2019.png', 'Venusaur', known)).toBe('3.fCOPY_2019');
+    expect(liveKey('https://cdn/pokemon_icon_pm0150_00_pgo_a.png', 'Armored Mewtwo', known)).toBe('150.fA');
+    expect(liveKey('https://cdn/pokemon_icon_pm0025_00_pgo_copy2019_shiny.png?v=1', 'Pikachu', known)).toBe('25.fCOPY_2019');
+    expect(liveKey('https://cdn/Armored%20Mewtwo.png', 'Armored Mewtwo', known)).toBe('150.fA');
+    // A suffix the Pokédex does not know: the species.
+    expect(liveKey('https://cdn/pokemon_icon_pm0025_00_pgo_zzz.png', 'Pikachu', known)).toBe('25');
   });
   it('just a name', () => {
     expect(liveKey('https://cdn/Mega%20Skarmory.png', 'Mega Skarmory', known)).toBe('227.fMEGA');

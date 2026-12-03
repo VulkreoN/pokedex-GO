@@ -1,7 +1,7 @@
-/** The Game tab's tools: best counters (raids, Team GO Rocket, any Pokémon), costs, buddy distances, the GO Battle League. */
+/** The Game tab's tools: best counters (raids, Team GO Rocket, any Pokémon), costs, buddy distances, special evolutions. */
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ETERNATUS_DEX, buildHuntMatcher, cupNameFr, entryMatchesLive, gblSeasonFr, inferHuntSource, neutralKey, nextFullMoons, powerUpCost, raidBossSummary, rankCounters, resolveLiveKey, weaknesses, type HuntMatcher, type HuntSource, type MembershipEntry, type PokemonType, type PowerUpKind, type RaidDifficultyTier, type ToolPokemon, type ToolsData } from '@mydexpogo/shared';
+import { ETERNATUS_DEX, buildHuntMatcher, cupNameFr, entryMatchesLive, inferHuntSource, neutralKey, nextFullMoons, powerUpCost, raidBossSummary, rankCounters, resolveLiveKey, weaknesses, type HuntMatcher, type HuntSource, type MembershipEntry, type PokemonType, type PowerUpKind, type RaidDifficultyTier, type ToolPokemon, type ToolsData } from '@mydexpogo/shared';
 import { Sprite } from './Sprite.js';
 import { TYPE_COLORS, TypeBadge } from './TypeBadge.js';
 import { Badge, Button, Chip, Empty, Sheet, Spinner } from './ui.js';
@@ -9,9 +9,7 @@ import { useMe } from '../lib/auth.js';
 import { entryVariant, normalize, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { typeName, useLang, useT } from '../lib/i18n.js';
 import { useLists, useMembership } from '../lib/lists.js';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../lib/api.js';
-import { currentRaidBosses, dexFromImage, eventStatus, eventTitle, liveName, useEvents, useRaids, type LivePokemon } from '../lib/live.js';
+import { currentRaidBosses, dedupeEventPlaceholders, dexFromImage, eventStatus, eventTitle, isLocalEvent, liveName, useEvents, useRaids, useRichEvents, type LivePokemon } from '../lib/live.js';
 import { liveKey, local, moveLabel, rocketName, useRockets, useTools } from '../lib/tools.js';
 
 /** Tells whether a live Pokémon (raid, egg, spawn, research, Rocket, Max) is missing in one of the signed-in player's collections. */
@@ -162,9 +160,60 @@ export interface EventSpawns {
   rocket: LivePokemon[];
 }
 
-/** Leek Duck's event pages, read by the server: what each event puts in the wild, raids, eggs, research, Rocket. */
-export function useEventSpawns() {
-  return useQuery({ queryKey: ['live', 'event-spawns'], queryFn: () => api<{ events: EventSpawns[] }>('/game/event-spawns').then((r) => r.events), staleTime: 10 * 60_000 });
+const NON_WILD_EVENT_TYPES = new Set([
+  'raid-battles', 'raid-hour', 'raid-day', 'go-battle-league', 'season',
+  'go-pass', 'max-mondays', 'max-battles', 'pokemon-go-tour-paid',
+  'timed-research', 'research', 'pokestop-showcase',
+]);
+
+function dedupeByImage(list: LivePokemon[]): LivePokemon[] {
+  const out: LivePokemon[] = [];
+  const seen = new Set<string>();
+  for (const m of list) {
+    if (!seen.has(m.image)) {
+      seen.add(m.image);
+      out.push(m);
+    }
+  }
+  return out;
+}
+
+/**
+ * What each global event puts in the wild, raids, eggs, research, and Rocket's hands — derived from the shared
+ * `/api/game/events` rich feed so Spawns, Hunts, event marks, and SpeciesPage stay in sync without a second request.
+ */
+export function useEventSpawns(enabled = true) {
+  const rich = useRichEvents(enabled);
+  const data = useMemo<EventSpawns[]>(() => {
+    const out: EventSpawns[] = [];
+    for (const r of dedupeEventPlaceholders(rich.data ?? [])) {
+      if (isLocalEvent(r)) continue;
+      const featured = r.template !== 'max' && r.template !== 'raid_day' && !NON_WILD_EVENT_TYPES.has(r.eventType) ? dedupeByImage(r.featured) : [];
+      const spawns = dedupeByImage(r.spawnGroups.flatMap((g) => g.mons));
+      const raids = dedupeByImage([...r.raidGroups.flatMap((g) => g.mons), ...(r.template === 'raid_day' ? r.featured : [])]);
+      const eggs = dedupeByImage(r.eggGroups.flatMap((g) => g.mons));
+      const research = dedupeByImage(r.research);
+      const rocket = dedupeByImage(r.rocket);
+      if (![featured, spawns, raids, eggs, research, rocket].some((l) => l.length)) continue;
+      out.push({
+        eventID: r.eventID,
+        name: r.name,
+        eventType: r.eventType,
+        link: r.link,
+        image: r.image,
+        start: r.start,
+        end: r.end,
+        featured,
+        spawns,
+        raids,
+        eggs,
+        research,
+        rocket,
+      });
+    }
+    return out.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
+  }, [rich.data]);
+  return { ...rich, data };
 }
 
 /**
@@ -176,17 +225,17 @@ export function useEventMarks(kind: 'raids' | 'eggs' | 'research' | 'rocket') {
   const idx = useDataset().data;
   const known = useKnownPokemon();
   const events = useEventSpawns().data;
-  const announced = useEvents().data;
+  const announced = useEvents(kind === 'raids').data;
   return useMemo(() => {
     const marks = new Map<string, string>();
     const weekly = new Set<string>();
     if (kind === 'raids')
       for (const e of announced ?? []) if (e.eventType === 'raid-battles' && eventStatus(e) === 'current') for (const b of e.extraData?.raidbattles?.bosses ?? []) { const k = liveKey(b.image, b.name, known); if (k) weekly.add(k); }
-    for (const e of events ?? []) {
+    for (const e of events) {
       if (e.eventType === 'season' || eventStatus(e) !== 'current') continue;
       for (const m of e[kind]) {
         const k = liveKey(m.image, m.name, known);
-        if (k && !weekly.has(k) && !marks.has(k)) marks.set(k, eventTitle(e.name, idx?.speciesByDex, lang));
+        if (k && !weekly.has(k) && !marks.has(k)) marks.set(k, eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID }));
       }
     }
     return (image: string, name: string) => {
@@ -853,43 +902,6 @@ export function cupsOf(name: string): string[] {
 /** "Great League: Mega Edition" -> "Ligue Super : édition Méga", "Holiday Cup: Great League Edition" -> "Coupe Fêtes : édition Ligue Super". */
 export function cupName(cup: string, lang: string): string {
   return cupNameFr(cup, lang);
-}
-
-export function LeagueTool() {
-  const t = useT();
-  const { lang } = useLang();
-  const events = useEvents();
-  if (events.isPending) return <Spinner />;
-  if (events.isError) return <Empty>{t.live_error}<br /><Button tone="ghost" className="mt-3" onClick={() => void events.refetch()}>{t.retry}</Button></Empty>;
-  const weeks = events.data
-    .filter((e) => e.eventType === 'go-battle-league' && eventStatus(e) !== 'past')
-    .sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
-  const date = (iso: string | null) => {
-    if (!iso) return '?';
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? '?' : d.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
-  };
-  const season = weeks[0]?.name.split(' | ')[1];
-  return (
-    <div className="space-y-3">
-      {season && <p className="text-sm text-ink-2">{t.league_season(gblSeasonFr(season, lang))}</p>}
-      {weeks.length === 0 && <Empty>{t.nothing_here}</Empty>}
-      <ul className="space-y-2">
-        {weeks.map((w) => {
-          const now = eventStatus(w) === 'current';
-          return (
-            <li key={w.eventID} className={`card p-3 ${now ? 'ring-2 ring-go' : ''}`}>
-              <p className="tnum text-xs text-ink-3">{date(w.start)} → {date(w.end)}{now && <span className="ml-2"><Badge tone="grass">{t.league_now}</Badge></span>}</p>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {cupsOf(w.name).map((c) => <span key={c} className="rounded-full bg-paper-2 px-2.5 py-1 text-sm font-semibold">{cupName(c, lang)}</span>)}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="text-xs text-ink-3">{t.league_note} <Link to="/pvp" className="font-semibold text-sky">{t.nav_pvp}</Link></p>
-    </div>
-  );
 }
 
 /* ---------- Special evolutions ---------- */

@@ -83,12 +83,14 @@ describe('event and quest alerts', () => {
       { userId: 'a', listId: 'l1', variantKey: '35', shiny: false, tag: '' },
       { userId: 'a', listId: 'l2', variantKey: '35', shiny: true, tag: '' },
       { userId: 'a', listId: 'l1', variantKey: '546.cSPRING_2024', shiny: true, tag: '' },
-      { userId: 'b', listId: 'l3', variantKey: '35', shiny: false, tag: 'lucky' },
+      { userId: 'b', listId: 'l3', variantKey: '35', shiny: false, tag: 'background' },
       { userId: 'c', listId: 'l4', variantKey: '35', shiny: false, tag: '' },
+      { userId: 'd', listId: 'l5', variantKey: '35', shiny: false, tag: 'lucky' },
     ];
     const out = matchHunt(found, missing, new Set(['c|spawn|35']), 'spawn', huntIndex);
-    expect([...out.keys()]).toEqual(['a']);
+    expect([...out.keys()]).toEqual(['a', 'd']);
     expect(out.get('a')!.map((h) => [h.mon.key, h.listIds])).toEqual([['35', ['l1']], ['546.cSPRING_2024', ['l1']]]);
+    expect(out.get('d')!.map((h) => [h.mon.key, h.listIds])).toEqual([['35', ['l5']]]);
   });
 
   it('respects per-list pre-evolution toggle, matches plain & Shadow on Rocket, expands Megas safely, and blocks Gigantamax / wrong costumes', () => {

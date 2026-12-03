@@ -1,12 +1,7 @@
-import { zValidator } from '@hono/zod-validator';
 import { variantImageUrl } from '@mydexpogo/shared';
-import { desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { z } from 'zod';
-import { requireRole, userFromRequest, type AuthEnv } from '../auth.js';
+import { userFromRequest, type AuthEnv } from '../auth.js';
 import { noteRetro } from '../lib/secretMedals.js';
-import { db, schema } from '../db/index.js';
-import { fetchOEmbed, parseTweetUrl } from '../game/oembed.js';
 import { getPromoCodes } from '../game/promo.js';
 import { getEventSpawns } from '../game/eventSpawns.js';
 import { getRichEventById, getRichEvents, setKnownEventDates } from '../game/eventDetails.js';
@@ -20,8 +15,6 @@ import { rateLimit } from '../lib/ratelimit.js';
 
 // An event Leek Duck lists without its dates any more keeps the ones the archive saw.
 setKnownEventDates((id) => dataService.findArchivedEvent(id));
-
-const serialize = (p: typeof schema.posts.$inferSelect) => ({ ...p, postedAt: p.postedAt?.toISOString() ?? null, createdAt: p.createdAt.toISOString() });
 
 const ALLOWED_ASSET_HOSTS = new Set([
   'cdn.leekduck.com',
@@ -64,13 +57,8 @@ function parseAllowedAssetUrl(raw: string | undefined): URL | null {
   }
 }
 
-/** Game tab data that is not a ScrapedDuck JSON: curated X posts, promo codes, field research, PvPoke rankings. */
+/** Game tab data that is not a ScrapedDuck JSON: promo codes, rich events, field research, PvPoke rankings. */
 export const gameRoutes = new Hono<AuthEnv>()
-  .get('/posts', async (c) => {
-    const rows = await db.select().from(schema.posts).orderBy(desc(schema.posts.postedAt), desc(schema.posts.createdAt)).limit(100);
-    c.header('cache-control', 'no-cache');
-    return c.json({ posts: rows.map(serialize) });
-  })
   .get('/promo-codes', async (c) => {
     try {
       return c.json({ codes: await getPromoCodes() });
@@ -233,22 +221,4 @@ export const gameRoutes = new Hono<AuthEnv>()
     } catch (e) {
       return c.json({ updated: null, teams: [], error: (e as Error).message }, 502);
     }
-  })
-  .post('/posts', requireRole('manager'), zValidator('json', z.object({ url: z.string().max(300) })), async (c) => {
-    const { url } = c.req.valid('json');
-    if (!parseTweetUrl(url)) return c.json({ error: 'invalid_url' }, 400);
-    let post;
-    try {
-      post = await fetchOEmbed(url);
-    } catch (e) {
-      return c.json({ error: 'oembed_failed', message: (e as Error).message }, 502);
-    }
-    const values = { ...post, addedBy: c.get('user').id };
-    await db.insert(schema.posts).values(values).onConflictDoUpdate({ target: schema.posts.id, set: { text: post.text, html: post.html, links: post.links, codes: post.codes, postedAt: post.postedAt } });
-    const [row] = await db.select().from(schema.posts).where(eq(schema.posts.id, post.id)).limit(1);
-    return c.json({ post: serialize(row!) }, 201);
-  })
-  .delete('/posts/:id', requireRole('manager'), async (c) => {
-    await db.delete(schema.posts).where(eq(schema.posts.id, c.req.param('id')));
-    return c.json({ ok: true });
   });

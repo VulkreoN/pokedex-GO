@@ -182,7 +182,18 @@ export function resolveLiveKey(image: string, name = '', known?: LiveKnown, ctx?
     return resolveFromDexAndName(dex, plainName, known);
   }
 
-  // 2. Legacy numbered format: .../pokemon_icon_037_61.png or .../pokemon_icon_025_00_05.png
+  // 2. Leek Duck's own pictures of a form: .../pokemon_icon_pm0025_00_pgo_copy2019.png (a clone),
+  //    .../pokemon_icon_pm0150_00_pgo_a.png (Armored Mewtwo). The form is the suffix, never the plain species.
+  const pgo = /pokemon_icon_pm(\d{4})_\d+_pgo_([a-z0-9_]+?)(?:_shiny)?\.png(?:$|[?#])/i.exec(image);
+  if (pgo) {
+    const dex = Number(pgo[1]);
+    const form = pgo[2]!.toUpperCase().replace(/([A-Z])(\d{4})$/, '$1_$2');
+    const costume = canonicalAlias(`${dex}.c${form}`, known);
+    if (known?.has(costume)) return costume;
+    return normalizeKnownToken(dex, `.f${form}`, known);
+  }
+
+  // 3. Legacy numbered format: .../pokemon_icon_037_61.png or .../pokemon_icon_025_00_05.png
   const old = /pokemon_icon_(\d{3,4})_(\d{2,})(?:_(\d{2,}))?/.exec(image);
   if (old) {
     const dex = Number(old[1]);
@@ -194,7 +205,7 @@ export function resolveLiveKey(image: string, name = '', known?: LiveKnown, ctx?
     return resolveFromDexAndName(dex, plainName, known);
   }
 
-  // 3. Name-only image (e.g. "Mega%20Skarmory.png"): fall back to English species lookup.
+  // 4. Name-only image (e.g. "Mega%20Skarmory.png"): fall back to English species lookup.
   if (!plainName || !known?.dexOf) return null;
   const speciesText = plainName
     .replace(/^(Gigantamax|Dynamax|Mega|Primal) /i, '')
@@ -450,19 +461,57 @@ export function candidateTargetKeys(index: HuntIndex | null, lives: Pick<LiveMon
   return [...keys];
 }
 
-/** True when a collection entry's tag can be obtained from the given live source. */
-export function sourceMatchesTag(source: HuntSource, tag: string, isMegaKey = false): boolean {
+type SourceBucket = 'wild' | 'raid' | 'shadowRaid' | 'rocket' | 'max' | 'gmax' | 'mega';
+
+const ALL_PLAIN_BUCKETS: SourceBucket[] = ['wild', 'raid', 'max', 'rocket', 'shadowRaid'];
+
+/**
+ * Live source buckets that can advance a hunt entry with the given tag(s):
+ * - Source-restricting tags: `shadow` / `purified` -> Rocket & Shadow Raids only; `dynamax` -> Max Battles only.
+ * - `nundo` (0 % IV): only sources with a 0/0/0 IV floor (`wild` & `rocket`, never raids/eggs/research/Max/Lucky/Purified).
+ * - Goal / roll modifier tags (`hundo`, `lucky`, `xxl`, `xxs`, custom `c:...`): match catchable sources (e.g. catching
+ *   Clone Venusaur in raids to mirror-trade for Lucky or hunting 100 % Armored Mewtwo in raids).
+ * - `background` / `bg:...`: never auto-matched on generic encounters (live feeds do not identify specific city/event BGs).
+ */
+function bucketsForTag(tag: string, isMegaTarget: boolean, isGmaxTarget: boolean): SourceBucket[] {
   const tokens = parseEntryTags(tag);
-  const hasShadowOrPurified = tokens.includes('shadow') || tokens.includes('purified');
+  if (tokens.some((t) => t === 'background' || t.startsWith('bg:'))) return [];
+
+  const hasShadow = tokens.includes('shadow');
+  const hasPurified = tokens.includes('purified');
+  const hasShadowOrPurified = hasShadow || hasPurified;
   const hasDynamax = tokens.includes('dynamax');
-  const hasUnmatchable = tokens.some((t) => t !== 'shadow' && t !== 'purified' && t !== 'dynamax');
-  if (hasUnmatchable) return false;
-  if (source === 'rocket' || source === 'shadowRaid') return !isMegaKey && !hasDynamax && (tokens.length === 0 || hasShadowOrPurified);
-  if (source === 'gmax') return !hasShadowOrPurified && (tokens.length === 0 || hasDynamax);
-  if (source === 'max') return !isMegaKey && !hasShadowOrPurified && (tokens.length === 0 || hasDynamax);
-  if (source === 'megaRaid') return tokens.length === 0;
-  // wild, egg, research, raid: plain catches only (never shadow, purified, lucky, dynamax, background, xxl/xxs, iv, custom)
-  return !isMegaKey && tokens.length === 0;
+  const hasNundo = tokens.includes('nundo');
+  const hasHundo = tokens.includes('hundo');
+  const hasLucky = tokens.includes('lucky');
+
+  if (hasShadowOrPurified && hasDynamax) return [];
+
+  if (hasNundo) {
+    if (hasHundo || hasPurified || hasLucky || hasDynamax || isMegaTarget || isGmaxTarget) return [];
+    return hasShadow ? ['rocket'] : ['wild', 'rocket'];
+  }
+
+  if (isGmaxTarget) return hasShadowOrPurified ? [] : ['gmax'];
+  if (isMegaTarget) return hasShadowOrPurified || hasDynamax ? [] : ['mega'];
+  if (hasDynamax) return ['max'];
+  if (hasShadowOrPurified) return ['shadowRaid', 'rocket'];
+  return ALL_PLAIN_BUCKETS;
+}
+
+function sourceToBucket(source: HuntSource, isMegaKey: boolean): SourceBucket {
+  if (source === 'wild') return 'wild';
+  if (source === 'gmax') return 'gmax';
+  if (source === 'max') return 'max';
+  if (source === 'rocket') return 'rocket';
+  if (source === 'shadowRaid') return 'shadowRaid';
+  if (source === 'megaRaid' && isMegaKey) return 'mega';
+  return 'raid';
+}
+
+/** True when a collection entry's tag can be obtained (or advanced) from the given live source. */
+export function sourceMatchesTag(source: HuntSource, tag: string, isMegaKey = false, isGmaxKey = false): boolean {
+  return bucketsForTag(tag, isMegaKey, isGmaxKey).includes(sourceToBucket(source, isMegaKey));
 }
 
 function canLiveBeShiny(index: HuntIndex | null, live: LiveMonRef): boolean {
@@ -488,13 +537,13 @@ export function entryMatchesLive(index: HuntIndex | null, entry: HuntEntry, live
 
   // Gigantamax entries only ever come from Gigantamax battles.
   if (targetIsGmax) {
-    return live.source === 'gmax' && sourceMatchesTag(live.source, entry.tag, false) && exact.includes(targetKey);
+    return live.source === 'gmax' && sourceMatchesTag(live.source, entry.tag, false, true) && exact.includes(targetKey);
   }
   // Mega/Primal entries come directly from Mega/Primal raids, OR (when pre-evolutions are enabled on the list)
   // from any Mega-capable pre-evolution across all non-Gigantamax sources (including Rocket & Shadow Raids,
   // since Shadow Pokémon can be purified and Mega Evolved).
   if (targetIsMega) {
-    if (entry.tag !== '') return false;
+    if (!bucketsForTag(entry.tag, true, false).length) return false;
     if (live.source === 'megaRaid' && exact.includes(targetKey)) return true;
     if (
       entry.alertPreEvolutions &&
@@ -508,7 +557,7 @@ export function entryMatchesLive(index: HuntIndex | null, entry: HuntEntry, live
     return false;
   }
 
-  if (!sourceMatchesTag(live.source, entry.tag, false)) return false;
+  if (!sourceMatchesTag(live.source, entry.tag, false, false)) return false;
 
   if (exact.includes(targetKey)) return true;
 
@@ -519,31 +568,8 @@ export function entryMatchesLive(index: HuntIndex | null, entry: HuntEntry, live
   return false;
 }
 
-type SourceBucket = 'plain' | 'shadowRaid' | 'rocket' | 'max' | 'gmax' | 'mega';
-
-const ALL_PLAIN_BUCKETS: SourceBucket[] = ['plain', 'max', 'rocket', 'shadowRaid'];
-
 function bucketsForEntry(entry: HuntEntry, isMegaTarget: boolean, isGmaxTarget: boolean): SourceBucket[] {
-  const tokens = parseEntryTags(entry.tag);
-  const hasShadowOrPurified = tokens.includes('shadow') || tokens.includes('purified');
-  const hasDynamax = tokens.includes('dynamax');
-  const hasUnmatchable = tokens.some((t) => t !== 'shadow' && t !== 'purified' && t !== 'dynamax');
-  if (hasUnmatchable) return [];
-  if (isGmaxTarget) return !hasShadowOrPurified && (tokens.length === 0 || hasDynamax) ? ['gmax'] : [];
-  if (isMegaTarget) return tokens.length === 0 ? ['mega'] : [];
-  if (tokens.length === 0) return ALL_PLAIN_BUCKETS;
-  if (hasDynamax && !hasShadowOrPurified) return ['max'];
-  if (hasShadowOrPurified && !hasDynamax) return ['shadowRaid', 'rocket'];
-  return [];
-}
-
-function sourceToBucket(source: HuntSource, isMegaKey: boolean): SourceBucket {
-  if (source === 'gmax') return 'gmax';
-  if (source === 'max') return 'max';
-  if (source === 'rocket') return 'rocket';
-  if (source === 'shadowRaid') return 'shadowRaid';
-  if (source === 'megaRaid' && isMegaKey) return 'mega';
-  return 'plain';
+  return bucketsForTag(entry.tag, isMegaTarget, isGmaxTarget);
 }
 
 export interface HuntMatcher {

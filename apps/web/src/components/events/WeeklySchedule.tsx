@@ -6,11 +6,11 @@ import { useDataset } from '../../lib/dataset.js';
 import { resolveHeroMon } from '../../lib/eventInfographicExport.js';
 import { exportWeeklyInfographicPdf, renderWeeklyInfographicImage } from '../../lib/infographic/weekly.js';
 import { useLang, useT } from '../../lib/i18n.js';
-import { DAILY_DISCOVERIES, dedupeEventPlaceholders, formatLocationBadge, isLocalEvent, useEvents, type GameEvent } from '../../lib/live.js';
+import { DAILY_DISCOVERIES, dedupeEventPlaceholders, formatLocationBadge, isLocalEvent, type GameEvent } from '../../lib/live.js';
 import { canCopyPicture, canSharePictures, copyPicture, downloadBlob, sharePictures } from '../../lib/shareImage.js';
 import { useToast } from '../toast.js';
 import { Button, Sheet } from '../ui.js';
-import { DAY_MS, SHOW_DAILY_KEY, fallbackRichEvent, previewSpriteOf, readBoolPref, startOfWeekMonday, weekKindStyle, writeBoolPref } from './shared.js';
+import { DAY_MS, SHOW_DAILY_KEY, fallbackRichEvent, previewSpriteOf, readBoolPref, startOfWeekMonday, useEventsWithPages, weekKindStyle, writeBoolPref } from './shared.js';
 
 /**
  * Automatic Monday → Sunday weekly calendar ("Ma semaine") inspired by GO Weekly infographics.
@@ -38,7 +38,7 @@ export function WeeklySchedule({
   const { lang } = useLang();
   const toast = useToast();
   const idx = useDataset().data;
-  const liveEvents = useEvents();
+  const liveEvents = useEventsWithPages();
   const [weekOffset, setWeekOffset] = useState(0);
   const todayDow = (new Date(now).getDay() + 6) % 7;
   const [mobileDay, setMobileDay] = useState(todayDow);
@@ -55,6 +55,7 @@ export function WeeklySchedule({
   };
 
   const richById = useMemo(() => new Map(richEvents.map((e) => [e.eventID, e])), [richEvents]);
+  const richByLink = useMemo(() => new Map(richEvents.filter((e) => e.link).map((e) => [e.link, e])), [richEvents]);
 
   const { days, rangeLabel, seasonName, dailyByDay, raidsByDay, multiDay, alsoGlobal, alsoLocal } = useMemo(() => {
     const mon = startOfWeekMonday(now, weekOffset);
@@ -162,7 +163,7 @@ export function WeeklySchedule({
 
     for (const ev of merged.values()) {
       if (!ev.start) continue;
-      const rich = richById.get(ev.eventID);
+      const rich = richById.get(ev.eventID) ?? (ev.link ? richByLink.get(ev.link) : undefined);
       const local = isLocalEvent({ ...ev, summary: rich?.summary, location: rich?.location ?? ev.location });
       const sMs = new Date(ev.start).getTime();
       const eMs = ev.end ? new Date(ev.end).getTime() : local ? Number.POSITIVE_INFINITY : sMs + 3600_000;
@@ -288,7 +289,7 @@ export function WeeklySchedule({
       alsoGlobal: globalLong,
       alsoLocal: localList,
     };
-  }, [now, weekOffset, lang, liveEvents.data, richEvents, richById, countHunts, idx]);
+  }, [now, weekOffset, lang, liveEvents.data, richEvents, richById, richByLink, countHunts, idx]);
 
   const timeFmt = useMemo(() => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }), [lang]);
   const fmtTimeWindow = (sMs: number, eMs: number) => {
@@ -796,18 +797,9 @@ export function WeeklySchedule({
         <div className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5">
           {visibleLocal.length > 0 ? (
             <>
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-200/85">
-                  📍 {t.weekly_also_local} <span className="tnum opacity-75">({visibleLocal.length})</span>
-                </p>
-                <button
-                  type="button"
-                  onClick={onToggleHideLocal}
-                  className="text-[11px] font-semibold text-amber-200/85 underline-offset-2 hover:text-white hover:underline"
-                >
-                  {t.weekly_hide_local}
-                </button>
-              </div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-200/85">
+                📍 {t.weekly_also_local} <span className="tnum opacity-75">({visibleLocal.length})</span>
+              </p>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
                 {visibleLocal.map(renderAlsoCard)}
               </div>

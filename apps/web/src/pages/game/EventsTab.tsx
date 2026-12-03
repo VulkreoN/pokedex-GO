@@ -8,7 +8,6 @@ import { Badge } from '../../components/ui.js';
 import { useLang, useT } from '../../lib/i18n.js';
 import { promoTextFr } from '@mydexpogo/shared';
 import { usePromoCodes } from '../../lib/live.js';
-import { useNowMinute } from './shared.js';
 
 const HIDDEN_PROMOS_KEY = 'hiddenPromoCodes';
 
@@ -28,10 +27,9 @@ function saveHiddenPromos(codes: string[]) {
   } catch {}
 }
 
-export function Events({ huntsTotal, onGoHunts }: { huntsTotal: number; onGoHunts: () => void }) {
+export function Events({ now, huntsTotal, onGoHunts }: { now: number; huntsTotal: number; onGoHunts: () => void }) {
   const t = useT();
   const { lang } = useLang();
-  const now = useNowMinute();
   const idx = useDataset().data;
   const promo = usePromoCodes();
   const [promoOpen, setPromoOpen] = useState(false);
@@ -58,15 +56,15 @@ export function Events({ huntsTotal, onGoHunts }: { huntsTotal: number; onGoHunt
         <button
           type="button"
           onClick={onGoHunts}
-          className="mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-go/35 bg-go-soft/55 px-3.5 py-2.5 text-left transition hover:brightness-[0.98] active:scale-[0.99]"
+          className="mb-2.5 flex w-full items-center gap-2 rounded-xl border border-go/30 bg-go-soft/50 px-3 py-1.5 text-left text-xs transition hover:brightness-[0.98] active:scale-[0.99]"
         >
-          <span className="text-base" aria-hidden="true">🎯</span>
-          <span className="tnum min-w-0 flex-1 text-sm font-bold text-go-ink">{t.hunts_banner(huntsTotal)}</span>
-          <span className="shrink-0 text-xs font-bold text-go-ink">{t.hunts_banner_cta} ›</span>
+          <span aria-hidden="true">🎯</span>
+          <span className="tnum min-w-0 flex-1 truncate font-bold text-go-ink">{t.hunts_banner(huntsTotal)}</span>
+          <span className="shrink-0 font-bold text-go-ink">{t.hunts_banner_cta} ›</span>
         </button>
       )}
       {visiblePromos.length > 0 && (
-        <section className="card mb-4 overflow-hidden">
+        <section className="card mb-3 overflow-hidden">
           <div className="flex items-center">
             <button
               type="button"

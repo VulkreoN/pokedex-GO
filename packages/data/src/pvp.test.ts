@@ -14,9 +14,11 @@ const gm = [
   mon('DUGTRIO', 51, 'DUGTRIO_ALOLA', 201, 142, 111),
   mon('DUGTRIO', 51, 'DUGTRIO_COPY_2019', 167, 136, 111),
   mon('DUGTRIO', 51, 'DUGTRIO_HALLOWEEN_2025', 167, 136, 111),
+  mon('MEWTWO', 150, 'MEWTWO_NORMAL', 300, 182, 214),
+  mon('MEWTWO', 150, 'MEWTWO_A', 182, 278, 214),
 ];
 const ctx = {
-  isCostume: (_: number, token: string) => token.startsWith('HALLOWEEN'),
+  isCostume: (dex: number, token: string) => token.startsWith('HALLOWEEN') || (dex === 150 && token === 'A'),
   released: () => true,
   name: (dex: number, token: string | null) => ({ en: token ? `${dex} ${token}` : String(dex) }),
   dexOf: () => undefined,
@@ -24,9 +26,10 @@ const ctx = {
 
 describe('extractPvp', () => {
   const pvp = extractPvp(gm as never, ctx)!;
-  it('keeps one entry per key, the _NORMAL stats winning over the formless template', () => {
-    expect(pvp.pokemon.map((p) => p.key)).toEqual(['50', '51', '51.fALOLA']);
+  it('keeps one entry per key, the _NORMAL stats winning over the formless template, and keeps battle-distinct Armored Mewtwo', () => {
+    expect(pvp.pokemon.map((p) => p.key)).toEqual(['50', '51', '51.fALOLA', '150', '150.fA']);
     expect(pvp.pokemon.find((p) => p.key === '51')!.def).toBe(136);
+    expect(pvp.pokemon.find((p) => p.key === '150.fA')).toMatchObject({ atk: 182, def: 278, sta: 214 });
   });
   it('resolves evolutions through _NORMAL forms', () => {
     expect(pvp.pokemon.find((p) => p.key === '50')!.evolutions).toEqual(['51']);

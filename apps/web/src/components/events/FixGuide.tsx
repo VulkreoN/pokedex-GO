@@ -66,12 +66,11 @@ const GUIDES: Record<Lang, Guide> = {
         id: 'text',
         icon: '📝',
         title: 'Corriger un texte, pas à pas',
-        paras: ['La fenêtre montre trois choses :'],
+        paras: ['Par défaut, la fenêtre va à l’essentiel :'],
         bullets: [
-          '« Phrase d’origine » : l’anglais tel que la source l’écrit. C’est lui qui est reconnu, à l’espace et aux majuscules près.',
-          '« Traduction automatique » : ce que donnent les règles, pour comparer.',
-          '« Ta traduction » : pré-remplie avec la traduction automatique, corrige-la.',
-          'Dessous, l’aperçu « Ici, ça donnera » montre le résultat exact sur ce texte. Vérifie-le avant d’enregistrer.',
+          '« Texte anglais d’origine » : affiché en lecture seule pour référence, impossible de casser la correspondance par erreur.',
+          '« Ta traduction » : pré-remplie avec la traduction automatique, corrige-la et touche « Enregistrer ».',
+          'Si tu modifies le texte, la traduction automatique reste visible juste dessous avec un bouton « Reprendre ».',
         ],
         examples: [
           {
@@ -87,8 +86,8 @@ const GUIDES: Record<Lang, Guide> = {
         icon: '🧩',
         title: 'Phrases modèles et balises',
         paras: [
-          'Beaucoup de phrases reviennent avec juste un Pokémon, une heure ou un nombre qui change. Plutôt que de corriger chaque version, remplace la partie qui change par une balise : ta correction servira à toutes les phrases de cette forme, à chaque événement.',
-          'Le bouton « Rendre générique » le fait pour toi : il remplace les noms de Pokémon, les heures et les nombres par leurs balises. Relis ensuite la phrase d’origine et ta traduction, et place la même balise au bon endroit en français.',
+          'Beaucoup de phrases reviennent avec juste un Pokémon, un nombre, une heure ou une attaque qui change. Ouvre la section « 🔁 Réutiliser pour d’autres événements » pour créer un modèle qui servira à tous les prochains événements.',
+          'Le bouton « ✨ Rendre générique » remplace automatiquement les noms de Pokémon, nombres (même écrits en lettres comme « six » ou « three »), heures et types dans l’anglais ET dans ta traduction française. Tu peux aussi sélectionner un mot puis toucher une puce balise sans rien taper au clavier.',
         ],
         examples: [
           {
@@ -98,9 +97,15 @@ const GUIDES: Record<Lang, Guide> = {
             note: 'Pour « Increased chance to encounter Eevee in the wild », et pareil avec n’importe quel Pokémon.',
           },
           {
-            source: 'Lure Modules activated during the event will last $(nombre) minutes',
-            value: 'Les Modules Leurres activés pendant l’événement durent $(nombre) minutes',
-            result: 'Les Modules Leurres activés pendant l’événement durent 60 minutes',
+            source: 'Up to $(nombre) Special Trades per day',
+            value: 'Jusqu’à $(nombre) échanges spéciaux par jour',
+            result: 'Jusqu’à 6 échanges spéciaux par jour',
+            note: 'Marche avec « 6 » comme avec « six » écrit en lettres.',
+          },
+          {
+            source: 'Evolve $(pokemon) to learn $(attaque)',
+            value: 'Fais évoluer $(pokemon) pour apprendre $(attaque)',
+            result: 'Fais évoluer Météno pour apprendre Pouvoir Lunaire +',
           },
           {
             source: 'Raid Hour from $(heure) to $(heure)',
@@ -114,19 +119,22 @@ const GUIDES: Record<Lang, Guide> = {
         id: 'tags',
         icon: '🏷️',
         title: 'Les balises',
-        paras: ['Chaque balise reprend ce que la phrase anglaise contient à cet endroit, et le traduit avec les règles de l’appli :'],
+        paras: ['Pas besoin de les taper à la main : clique sur les puces sous le champ. Chaque balise reprend ce que la phrase anglaise contient à cet endroit et le traduit :'],
         tags: [
           { tag: '$(pokemon)', catches: 'un ou plusieurs noms de Pokémon (« Pikachu and Eevee »)', becomes: 'leurs noms français (« Pikachu et Évoli »)' },
           { tag: '$(forme)', catches: 'une forme ou un costume (« Alolan », « Holiday Attire »)', becomes: 'son nom français' },
+          { tag: '$(attaque)', catches: 'un nom d’attaque (« Moonblast+ », « Hydro Cannon »)', becomes: 'son nom français (« Pouvoir Lunaire + », « Hydroblast »)' },
+          { tag: '$(type)', catches: 'un ou plusieurs types (« Fairy », « Water- and Flying »)', becomes: 'leurs noms français (« Fée », « Eau et Vol »)' },
+          { tag: '$(objet)', catches: 'un objet du jeu (« Lure Module », « 2 Incense »)', becomes: 'son nom français (« Module Leurre », « 2 Encens »)' },
+          { tag: '$(nombre)', catches: 'un chiffre ou un nombre en lettres (« 1,000 », « 3 », « six »)', becomes: 'le chiffre à la française (« 1 000 », « 3 », « 6 »)' },
           { tag: '$(heure)', catches: 'une heure (« 5:00 p.m. », « 11 a.m. »)', becomes: 'l’heure sur 24 h (« 17h00 »)' },
-          { tag: '$(date)', catches: 'une date (« Saturday, December 12 »)', becomes: 'la date française (« samedi 12 décembre »)' },
-          { tag: '$(nombre)', catches: 'un nombre (« 1,000 », « 3 »)', becomes: 'le même nombre, à la française (« 1 000 »)' },
+          { tag: '$(date)', catches: 'une date ou un jour (« Saturday, December 12 »)', becomes: 'la date française (« samedi 12 décembre »)' },
           { tag: '$(texte)', catches: 'n’importe quel passage', becomes: 'sa traduction automatique' },
         ],
         bullets: [
-          'Ta traduction ne peut utiliser que des balises présentes dans la phrase d’origine : sinon l’enregistrement est refusé.',
-          'Tu peux laisser une balise de côté en français (si le passage n’a pas besoin d’être répété), mais pas en inventer une.',
-          'Si l’aperçu dit « La phrase modèle ne correspond plus à ce texte », un mot hors balise ne colle plus à l’anglais : relis la phrase d’origine.',
+          'Sous « Ta traduction », seules les balises présentes dans le modèle anglais sont proposées : impossible de se tromper.',
+          'Si ton modèle capture une balise mais que tu oublies de la placer en français, un bandeau orange te prévient avant d’enregistrer.',
+          'L’aperçu vert montre le rendu exact sur cet événement + un exemple fictif pour vérifier que ton modèle s’adapte bien ailleurs.',
         ],
       },
       {
@@ -209,12 +217,11 @@ const GUIDES: Record<Lang, Guide> = {
         id: 'text',
         icon: '📝',
         title: 'Fixing a text, step by step',
-        paras: ['The sheet shows three things:'],
+        paras: ['By default, the sheet keeps things simple:'],
         bullets: [
-          '“Original sentence”: the English as the source writes it. It is what is matched, spaces and case aside.',
-          '“Automatic translation”: what the rules give, to compare.',
-          '“Your French”: filled with the automatic translation, fix it.',
-          'Below, the “Here it gives” preview shows the exact result on this text. Check it before saving.',
+          '“Original English text”: read-only for reference, so you cannot break matching by mistake.',
+          '“Your French”: pre-filled with the automatic translation — fix it and tap “Save”.',
+          'Once edited, the automatic translation stays visible right below with a “Use this” button.',
         ],
         examples: [
           {
@@ -230,8 +237,8 @@ const GUIDES: Record<Lang, Guide> = {
         icon: '🧩',
         title: 'Sentence models and tags',
         paras: [
-          'Many sentences come back with only a Pokémon, a time or a number changing. Rather than fixing each version, replace the changing part with a tag: your fix will serve every sentence of that shape, in every event.',
-          'The “Make it generic” button does it for you: it replaces Pokémon names, times and numbers with their tags. Then read the original sentence and your French again, and put the same tag at the right place in French.',
+          'Many sentences come back with only a Pokémon, a number, a time or a move changing. Open “🔁 Reuse for other events” to build a reusable model.',
+          '“✨ Make it generic” automatically replaces Pokémon names, numbers (including written words like “six” or “three”), times and types in BOTH English and your French translation. You can also highlight any word and tap a tag chip without typing syntax.',
         ],
         examples: [
           {
@@ -241,9 +248,15 @@ const GUIDES: Record<Lang, Guide> = {
             note: 'For “Increased chance to encounter Eevee in the wild”, and the same with any Pokémon.',
           },
           {
-            source: 'Lure Modules activated during the event will last $(nombre) minutes',
-            value: 'Les Modules Leurres activés pendant l’événement durent $(nombre) minutes',
-            result: 'Les Modules Leurres activés pendant l’événement durent 60 minutes',
+            source: 'Up to $(nombre) Special Trades per day',
+            value: 'Jusqu’à $(nombre) échanges spéciaux par jour',
+            result: 'Jusqu’à 6 échanges spéciaux par jour',
+            note: 'Works for both digits (“6”) and English words (“six”).',
+          },
+          {
+            source: 'Evolve $(pokemon) to learn $(attaque)',
+            value: 'Fais évoluer $(pokemon) pour apprendre $(attaque)',
+            result: 'Fais évoluer Météno pour apprendre Pouvoir Lunaire +',
           },
           {
             source: 'Raid Hour from $(heure) to $(heure)',
@@ -257,19 +270,22 @@ const GUIDES: Record<Lang, Guide> = {
         id: 'tags',
         icon: '🏷️',
         title: 'The tags',
-        paras: ['Each tag takes what the English sentence holds at that place, and translates it with the app’s rules:'],
+        paras: ['No need to type them by hand: tap the tag chips under the field. Each tag captures what the English sentence holds there and translates it:'],
         tags: [
           { tag: '$(pokemon)', catches: 'one or more Pokémon names (“Pikachu and Eevee”)', becomes: 'their French names (“Pikachu et Évoli”)' },
           { tag: '$(forme)', catches: 'a form or costume (“Alolan”, “Holiday Attire”)', becomes: 'its French name' },
+          { tag: '$(attaque)', catches: 'a move name (“Moonblast+”, “Hydro Cannon”)', becomes: 'its French name (“Pouvoir Lunaire +”, “Hydroblast”)' },
+          { tag: '$(type)', catches: 'one or more types (“Fairy”, “Water- and Flying”)', becomes: 'their French names (“Fée”, “Eau et Vol”)' },
+          { tag: '$(objet)', catches: 'an in-game item (“Lure Module”, “2 Incense”)', becomes: 'its French name (“Module Leurre”, “2 Encens”)' },
+          { tag: '$(nombre)', catches: 'digits or English words (“1,000”, “3”, “six”)', becomes: 'French numerals (“1 000”, “3”, “6”)' },
           { tag: '$(heure)', catches: 'a time (“5:00 p.m.”, “11 a.m.”)', becomes: 'the 24-hour time (“17h00”)' },
-          { tag: '$(date)', catches: 'a date (“Saturday, December 12”)', becomes: 'the French date (“samedi 12 décembre”)' },
-          { tag: '$(nombre)', catches: 'a number (“1,000”, “3”)', becomes: 'the same number, French style (“1 000”)' },
+          { tag: '$(date)', catches: 'a date or weekday (“Saturday, December 12”)', becomes: 'the French date (“samedi 12 décembre”)' },
           { tag: '$(texte)', catches: 'any passage', becomes: 'its automatic translation' },
         ],
         bullets: [
-          'Your French may only use tags the original sentence has: otherwise saving is refused.',
-          'You may leave a tag out in French (when the passage need not be repeated), not invent one.',
-          'If the preview says “The model no longer fits this text”, a word outside the tags no longer matches the English: read the original sentence again.',
+          'Under “Your French”, only tags present in the English model are offered so you cannot insert an invalid tag.',
+          'If your model captures a tag you forgot to use in French, an amber warning alerts you before saving.',
+          'The green preview shows both the exact result on this event and a sample preview on another event.',
         ],
       },
       {

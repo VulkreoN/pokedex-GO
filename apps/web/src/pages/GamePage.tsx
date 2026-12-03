@@ -70,11 +70,11 @@ export function GamePage() {
       </TopBar>
       <main className="mx-auto max-w-6xl px-3 pb-24 sm:px-5">
         <BannerSlot page="game" />
-        {tab === 'events' && <Events huntsTotal={hunts.total} onGoHunts={() => setTab('hunts')} />}
+        {tab === 'events' && <Events now={now} huntsTotal={hunts.total} onGoHunts={() => setTab('hunts')} />}
         {tab === 'hunts' && <MyHuntsOverview now={now} hunts={hunts} onGoTab={setTab} />}
-        {tab === 'raids' && <Raids />}
-        {tab === 'spawns' && <EventSpawnsTab />}
-        {tab === 'max' && <MaxBattles />}
+        {tab === 'raids' && <Raids now={now} />}
+        {tab === 'spawns' && <EventSpawnsTab now={now} />}
+        {tab === 'max' && <MaxBattles now={now} />}
         {tab === 'rocket' && <RocketTab />}
         {tab === 'research' && <Research />}
         {tab === 'eggs' && <Eggs />}

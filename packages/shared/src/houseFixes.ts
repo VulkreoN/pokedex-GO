@@ -35,17 +35,62 @@ export interface FixContext {
 export const UNKNOWN_FORM = 'UNKNOWN';
 
 /** The tags a sentence model may hold, and what each one catches in the English. */
-export const FIX_TAGS = ['pokemon', 'forme', 'heure', 'date', 'nombre', 'texte'] as const;
+export const FIX_TAGS = ['pokemon', 'forme', 'attaque', 'type', 'objet', 'nombre', 'heure', 'date', 'texte'] as const;
 export type FixTag = (typeof FIX_TAGS)[number];
+
+/** English number words accepted by `$(nombre)` and turned into French numerals ("six" -> "6"). */
+export const NUMBER_WORD_EN: Record<string, string> = {
+  zero: '0',
+  one: '1',
+  two: '2',
+  three: '3',
+  four: '4',
+  five: '5',
+  six: '6',
+  seven: '7',
+  eight: '8',
+  nine: '9',
+  ten: '10',
+  eleven: '11',
+  twelve: '12',
+  thirteen: '13',
+  fourteen: '14',
+  fifteen: '15',
+  sixteen: '16',
+  seventeen: '17',
+  eighteen: '18',
+  nineteen: '19',
+  twenty: '20',
+  thirty: '30',
+  forty: '40',
+  fifty: '50',
+  sixty: '60',
+  seventy: '70',
+  eighty: '80',
+  ninety: '90',
+  hundred: '100',
+};
+const NUMBER_WORDS_PATTERN = Object.keys(NUMBER_WORD_EN).join('|');
+/** Written numbers replaced automatically by `suggestModel` (skipping "one", often a pronoun like "get one that knows"). */
+const SUGGEST_NUMBER_WORDS_RE = new RegExp(
+  `\\b(${Object.keys(NUMBER_WORD_EN).filter((w) => w !== 'one').join('|')})\\b`,
+  'gi',
+);
+const TYPE_BEFORE_DASH_RE =
+  /\b(normal|fire|water|grass|electric|ice|fighting|poison|ground|flying|psychic|bug|rock|ghost|dragon|dark|steel|fairy)(?=-type\b)/gi;
+
 const TAG_RE: Record<FixTag, string> = {
   pokemon: '(.+?)',
   forme: '(.+?)',
+  attaque: '(.+?)',
+  type: '(.+?)',
+  objet: '(.+?)',
+  nombre: `(\\d[\\d,.]*|\\b(?:${NUMBER_WORDS_PATTERN})\\b)`,
   heure: '(\\d{1,2}(?::\\d{2})?\\s*(?:[ap]\\.?\\s?m\\.?)?)',
   date: '(.+?)',
-  nombre: '(\\d[\\d,.]*)',
   texte: '(.+?)',
 };
-const TAG_IN_TEXT = /\$\((pokemon|forme|heure|date|nombre|texte)\)/g;
+const TAG_IN_TEXT = /\$\((pokemon|forme|attaque|type|objet|nombre|heure|date|texte)\)/g;
 
 /** How a source text is matched: spaces folded, case ignored. */
 export const textFixKey = (raw: string) => raw.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -58,6 +103,12 @@ export const tagsOf = (text: string): FixTag[] => [...text.matchAll(TAG_IN_TEXT)
 export function fixTagsProblem(source: string, value: string): FixTag[] {
   const have = new Set(tagsOf(source));
   return [...new Set(tagsOf(value))].filter((t) => !have.has(t));
+}
+
+/** Tags captured by the English source that are not used anywhere in the French translation (likely an oversight). */
+export function unusedSourceTags(source: string, value: string): FixTag[] {
+  const used = new Set(tagsOf(value));
+  return [...new Set(tagsOf(source))].filter((t) => !used.has(t));
 }
 
 interface Model {
@@ -191,20 +242,28 @@ export function withoutHouseFixes<T>(fn: () => T): T {
 }
 
 /**
- * A sentence model from an English text: Pokémon names, times and numbers become tags ("Increased chance to encounter
- * Minior from 5:00 p.m." -> "... $(pokemon) from $(heure)"). `isPokemon` says whether words are a species' name.
+ * A sentence model from an English text: Pokémon names, times, numbers (digits and English words like "six")
+ * and "<Type>-type" become tags ("Up to six Special Trades" -> "Up to $(nombre) Special Trades").
  */
 export function suggestModel(raw: string, isPokemon: (words: string) => boolean): string {
   let out = raw.replace(/\s+/g, ' ').trim();
   out = out.replace(/\b\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m\.?/gi, '$(heure)');
   out = out.replace(/(?<![\w$(])\d[\d,.]*(?![\w)])/g, (n) => (/\d/.test(n) ? '$(nombre)' : n));
+  out = out.replace(SUGGEST_NUMBER_WORDS_RE, '$(nombre)');
+  out = out.replace(TYPE_BEFORE_DASH_RE, '$(type)');
   // Longest Pokémon names first ("Mr. Mime" before "Mime"), several in a row ("Pikachu and Eevee") make one tag.
   const words = out.split(' ');
   const res: string[] = [];
   for (let i = 0; i < words.length; ) {
+    if (words[i]!.includes('$(')) {
+      res.push(words[i++]!);
+      continue;
+    }
     let hit = 0;
     for (let len = Math.min(3, words.length - i); len >= 1; len--) {
-      const w = words.slice(i, i + len).join(' ').replace(/[.,;:!?’']+$/, '');
+      const slice = words.slice(i, i + len);
+      if (slice.some((x) => x.includes('$('))) continue;
+      const w = slice.join(' ').replace(/[.,;:!?’']+$/, '');
       if (w && isPokemon(w)) {
         hit = len;
         break;
@@ -217,4 +276,72 @@ export function suggestModel(raw: string, isPokemon: (words: string) => boolean)
     } else res.push(words[i++]!);
   }
   return res.join(' ').replace(/\$\(pokemon\)(?:,? (?:and|&) \$\(pokemon\)|, \$\(pokemon\))+/g, '$(pokemon)');
+}
+
+/**
+ * Replaces the corresponding values inside a French translation with the same tags captured by `sourceModel`
+ * ("Évoli apparaît plus souvent" + source "... $(pokemon) ..." -> "$(pokemon) apparaît plus souvent").
+ */
+export function applyModelToFrench(sourceModel: string, raw: string, currentFrench: string, fill?: FixFiller): string {
+  const md = compileModel({ kind: 'text', source: sourceModel, eventId: '', value: currentFrench });
+  if (!md) return currentFrench;
+  const m = md.re.exec(raw.replace(/\s+/g, ' ').trim());
+  if (!m) return currentFrench;
+  const existingCounts = new Map<FixTag, number>();
+  for (const tag of tagsOf(currentFrench)) existingCounts.set(tag, (existingCounts.get(tag) ?? 0) + 1);
+  const seenPerTag = new Map<FixTag, number>();
+  let out = currentFrench;
+  for (let i = 0; i < md.tags.length; i++) {
+    const tag = md.tags[i]!;
+    const idxForTag = seenPerTag.get(tag) ?? 0;
+    seenPerTag.set(tag, idxForTag + 1);
+    if (idxForTag < (existingCounts.get(tag) ?? 0)) continue;
+    const caught = m[i + 1]!.trim();
+    const translated = fill ? fill(tag, caught).trim() : caught;
+    const candidates = [...new Set([translated, caught].filter(Boolean))].sort((a, b) => b.length - a.length);
+    for (const cand of candidates) {
+      const boundaryStart = /^[A-Za-zÀ-ÖØ-öø-ÿ0-9]/.test(cand) ? '(?<![A-Za-zÀ-ÖØ-öø-ÿ0-9$(])' : '';
+      const boundaryEnd = /[A-Za-zÀ-ÖØ-öø-ÿ0-9]$/.test(cand) ? '(?![A-Za-zÀ-ÖØ-öø-ÿ0-9)])' : '';
+      const re = new RegExp(`${boundaryStart}${escapeRe(cand)}${boundaryEnd}`, 'i');
+      // Only match outside existing $(...) tag tokens.
+      const parts = out.split(/(\$\((?:pokemon|forme|attaque|type|objet|nombre|heure|date|texte)\))/g);
+      let replaced = false;
+      for (let p = 0; p < parts.length; p += 2) {
+        if (re.test(parts[p]!)) {
+          parts[p] = parts[p]!.replace(re, `$(${tag})`);
+          replaced = true;
+          break;
+        }
+      }
+      if (replaced) {
+        out = parts.join('');
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+const SAMPLE_FILL_FR: Record<FixTag, string[]> = {
+  pokemon: ['Pikachu', 'Évoli'],
+  forme: ['d’Alola', 'Costumé'],
+  attaque: ['Hydroblast', 'Pouvoir Lunaire'],
+  type: ['Feu', 'Fée'],
+  objet: ['Module Leurre', 'Encens'],
+  nombre: ['3', '10'],
+  heure: ['14h00', '17h00'],
+  date: ['samedi 12 mai', 'dimanche 13 mai'],
+  texte: ['…', '…'],
+};
+
+/** Illustrates what a sentence model would render on a different hypothetical event so managers see tags working. */
+export function sampleModelPreview(value: string): string | null {
+  if (!tagsOf(value).length) return null;
+  const used = new Map<FixTag, number>();
+  return value.replace(TAG_IN_TEXT, (_, tag: FixTag) => {
+    const list = SAMPLE_FILL_FR[tag];
+    const n = used.get(tag) ?? 0;
+    used.set(tag, n + 1);
+    return list[n % list.length]!;
+  });
 }

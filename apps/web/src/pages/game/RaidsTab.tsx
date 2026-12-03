@@ -13,13 +13,12 @@ import { TYPE_COLORS, TypeBadge } from '../../components/TypeBadge.js';
 import { RAID_TIERS, announcedBosses, currentRaidBosses, formatHours, raidSchedule, type CurrentBoss, type RaidTier, dexFromImage, eventStatus, eventTitle, liveName, formatRange, formatUntil, useRaids, type GameEvent } from '../../lib/live.js';
 import { useEventsWithPages } from '../../components/events/shared.js';
 import { raidSource } from '../GamePage.js';
-import { CountdownBadge, LiveError, Section, raidCatchCp, useNowMinute } from './shared.js';
+import { CountdownBadge, LiveError, Section, raidCatchCp } from './shared.js';
 
-export function Raids() {
+export function Raids({ now }: { now: number }) {
   const t = useT();
   const { lang } = useLang();
   const [params] = useSearchParams();
-  const now = useNowMinute();
   // A boss opens its best counters.
   const tools = useTools();
   const fromImage = useFromImage(tools.data);
@@ -29,13 +28,14 @@ export function Raids() {
   const [target, setTarget] = useState<{ mon: ToolPokemon; tier?: RaidDifficultyTier } | null>(null);
   const [tierFilter, setTierFilter] = useState<RaidTier | 'all'>('all');
   const [onlyHunts, setOnlyHunts] = useState(() => params.get('onlyHunts') === '1');
+  const [shinyOnly, setShinyOnly] = useState(false);
   const raids = useRaids();
   const events = useEventsWithPages();
   const dataset = useDataset();
   const idx = dataset.data;
   // This week's bosses by level (the announcements win over Leek Duck's lagging list), then Raid Hours, then what comes.
-  const bosses = useMemo(() => currentRaidBosses(raids.data ?? [], events.data ?? []), [raids.data, events.data]);
-  const { moments, next } = useMemo(() => raidSchedule(events.data ?? []), [events.data]);
+  const bosses = useMemo(() => currentRaidBosses(raids.data ?? [], events.data ?? [], now), [raids.data, events.data, now]);
+  const { moments, next } = useMemo(() => raidSchedule(events.data ?? [], now), [events.data, now]);
   const mapRaidTier = (tier: RaidTier, bossName: string): RaidDifficultyTier => {
     if (tier === 'shadow5') return 'shadow5';
     if (tier === 'shadow3' || tier === '3') return '3';
@@ -145,17 +145,28 @@ export function Raids() {
   };
   const allTiers = RAID_TIERS.filter((tier) => bosses.some((b) => b.tier === tier));
   const anyWanted = hasMissing && bosses.some((b) => isWanted(b.image, b.name, raidSource(b), b.canBeShiny));
-  const visibleBosses = bosses.filter((b) => (tierFilter === 'all' || b.tier === tierFilter) && (!onlyHunts || isWanted(b.image, b.name, raidSource(b), b.canBeShiny)));
+  const anyShiny = bosses.some((b) => b.canBeShiny);
+  const visibleBosses = bosses.filter(
+    (b) =>
+      (tierFilter === 'all' || b.tier === tierFilter) &&
+      (!onlyHunts || isWanted(b.image, b.name, raidSource(b), b.canBeShiny)) &&
+      (!shinyOnly || b.canBeShiny),
+  );
   const tiers = allTiers.filter((tier) => visibleBosses.some((b) => b.tier === tier));
 
   return (
     <>
       <p className="mb-2 text-sm text-ink-2">{t.raids_tap_hint}</p>
-      {(allTiers.length > 1 || anyWanted) && (
+      {(allTiers.length > 1 || anyWanted || anyShiny) && (
         <div className="mb-3 flex gap-1.5 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
           {anyWanted && (
             <Chip active={onlyHunts} onClick={() => setOnlyHunts((v) => !v)} className="min-h-8 shrink-0 px-2.5 text-xs">
               {t.game_my_hunts}
+            </Chip>
+          )}
+          {anyShiny && (
+            <Chip active={shinyOnly} onClick={() => setShinyOnly((v) => !v)} className="min-h-8 shrink-0 px-2.5 text-xs">
+              <Sparkle className={shinyOnly ? 'text-shiny' : ''} /> {t.game_shiny_possible}
             </Chip>
           )}
           {allTiers.length > 1 && (
@@ -240,7 +251,7 @@ export function Raids() {
                 <div className="flex items-center gap-3">
                 <span className="text-xl" aria-hidden="true">{e.eventType === 'raid-hour' ? '⏰' : '📅'}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{eventTitle(e.name, idx?.speciesByDex, lang)}</span>
+                  <span className="block font-semibold">{eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
                   <span className="block text-xs text-ink-2">{formatRange(e.start, e.end, lang)}</span>
                 </span>
                 <div className="flex shrink-0 flex-col items-end gap-1">
@@ -264,7 +275,7 @@ export function Raids() {
                 <span>{formatRange(e.start, e.end, lang)}</span>
                 <CountdownBadge e={e} now={now} />
               </div>
-              <div className="mt-1 font-semibold">{eventTitle(e.name, idx?.speciesByDex, lang)}</div>
+              <div className="mt-1 font-semibold">{eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID })}</div>
               <BossChips e={e} />
             </li>
           ))}

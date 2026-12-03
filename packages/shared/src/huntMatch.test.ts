@@ -261,6 +261,28 @@ describe('resolveLiveKey (strict)', () => {
     expect(resolveLiveKey(img('pm623.fNORMAL'), 'Golurk', index)).toBe('623');
   });
 
+  it("reads Leek Duck's own form pictures (clones, Armored Mewtwo) as the form", () => {
+    expect(resolveLiveKey('https://cdn/pokemon_icon_pm0006_00_pgo_copy2019.png', 'Charizard', index)).toBe('6.fCOPY_2019');
+    expect(resolveLiveKey('https://cdn/pokemon_icon_pm0150_00_pgo_a.png', 'Armored Mewtwo', index)).toBe('150.fA');
+    expect(resolveLiveKey('https://cdn/pokemon_icon_pm0025_00_pgo_copy2019_shiny.png?v=2', 'Pikachu', index)).toBe('25.fCOPY_2019');
+    const m = buildHuntMatcher(index, [entry('6.fCOPY_2019')]);
+    expect(m.isWanted('https://cdn/pokemon_icon_pm0006_00_pgo_copy2019.png', 'Charizard', 'raid')).toBe(true);
+    expect(buildHuntMatcher(index, [entry('6')]).isWanted('https://cdn/pokemon_icon_pm0006_00_pgo_copy2019.png', 'Charizard', 'raid')).toBe(false);
+    // Vipezarre regression: tagged clones & Armored Mewtwo (Chanceux / 100 %) highlight in Clone Special Raid Day!
+    const taggedClones = buildHuntMatcher(index, [
+      entry('6.fCOPY_2019', { tag: 'lucky' }),
+      entry('25.fCOPY_2019', { tag: 'hundo' }),
+      entry('150.fA', { tag: 'hundo' }),
+    ]);
+    expect(taggedClones.isWanted('https://cdn/pokemon_icon_pm0006_00_pgo_copy2019.png', 'Charizard', 'raid', false)).toBe(true);
+    expect(taggedClones.isWanted('https://cdn/pokemon_icon_pm0025_00_pgo_copy2019.png', 'Pikachu', 'raid', false)).toBe(true);
+    expect(taggedClones.isWanted('https://cdn/pokemon_icon_pm0150_00_pgo_a.png', 'Armored Mewtwo', 'raid', false)).toBe(true);
+    // Shiny-only clone hunt still respects shiny lock on Leek Duck (`canBeShiny: false`).
+    const shinyClone = buildHuntMatcher(index, [entry('25.fCOPY_2019', { shiny: true, tag: 'lucky' })]);
+    expect(shinyClone.isWanted('https://cdn/pokemon_icon_pm0025_00_pgo_copy2019.png', 'Pikachu', 'raid', false)).toBe(false);
+    expect(shinyClone.isWanted('https://cdn/pokemon_icon_pm0025_00_pgo_copy2019.png', 'Pikachu', 'raid', true)).toBe(true);
+  });
+
   it('NEVER degrades unknown explicit costumes or forms back to plain species', () => {
     expect(resolveLiveKey(img('pm25.cFUTURE_HAT_2099'), 'Future Hat Pikachu', index)).toBe('25.cFUTURE_HAT_2099');
     expect(resolveLiveKey(img('pm6.fUNKNOWN_CLONE_2099'), 'Clone Charizard', index)).toBe('6.fUNKNOWN_CLONE_2099');
@@ -434,11 +456,32 @@ describe('exact & pre-evolution hunt matching (Vipezarre & user regressions)', (
     expect(costRaichu.isWanted(img('pm25.cNO_EVOLVE'), 'Other Pikachu', 'wild', true)).toBe(false);
   });
 
-  it('respects shiny locks and tags (lucky/background/dynamax)', () => {
+  it('respects shiny locks and tags (lucky/hundo/nundo/size/custom/background/dynamax/shadow)', () => {
     expect(entryMatchesLive(index, entry('6', { shiny: true, alertPreEvolutions: true }), { key: '4', source: 'wild', canBeShiny: false })).toBe(false);
     expect(entryMatchesLive(index, entry('6', { shiny: true, alertPreEvolutions: true }), { key: '4', source: 'wild', canBeShiny: true })).toBe(true);
-    expect(entryMatchesLive(index, entry('4', { tag: 'lucky' }), { key: '4', source: 'wild', canBeShiny: true })).toBe(false);
+    // Goal / modifier tags (lucky, hundo, xxl, xxs, custom) advance through live catches (raids, wild, etc.).
+    expect(entryMatchesLive(index, entry('4', { tag: 'lucky' }), { key: '4', source: 'wild', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('4', { tag: 'hundo' }), { key: '4', source: 'raid', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('4', { tag: 'hundo+lucky' }), { key: '4', source: 'raid', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('4', { tag: 'xxl' }), { key: '4', source: 'wild', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('4', { tag: 'c:Top Raid' }), { key: '4', source: 'raid', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('6.fMEGA_X', { tag: 'hundo' }), { key: '6.fMEGA_X', source: 'megaRaid', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('6.fMEGA_X', { tag: 'shadow' }), { key: '6.fMEGA_X', source: 'megaRaid', canBeShiny: true })).toBe(false);
+    // Combined source + modifier tags still enforce the source strictly.
+    expect(entryMatchesLive(index, entry('4', { tag: 'hundo+shadow' }), { key: '4', source: 'wild', canBeShiny: true })).toBe(false);
+    expect(entryMatchesLive(index, entry('4', { tag: 'hundo+shadow' }), { key: '4', source: 'shadowRaid', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('4', { tag: 'hundo+dynamax' }), { key: '4', source: 'raid', canBeShiny: true })).toBe(false);
+    expect(entryMatchesLive(index, entry('4', { tag: 'hundo+dynamax' }), { key: '4', source: 'max', canBeShiny: true })).toBe(true);
+    // 0 % IV (nundo) only drops where IV floor is 0/0/0 (wild & Rocket grunts, never raids/eggs/research/Max/Shadow Raids).
+    expect(entryMatchesLive(index, entry('4', { tag: 'nundo' }), { key: '4', source: 'wild', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('4', { tag: 'nundo' }), { key: '4', source: 'rocket', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('4', { tag: 'nundo' }), { key: '4', source: 'raid', canBeShiny: true })).toBe(false);
+    expect(entryMatchesLive(index, entry('4', { tag: 'nundo' }), { key: '4', source: 'egg', canBeShiny: true })).toBe(false);
+    expect(entryMatchesLive(index, entry('4', { tag: 'nundo+shadow' }), { key: '4', source: 'rocket', canBeShiny: true })).toBe(true);
+    expect(entryMatchesLive(index, entry('4', { tag: 'nundo+shadow' }), { key: '4', source: 'shadowRaid', canBeShiny: true })).toBe(false);
+    // Backgrounds stay excluded on generic encounters; dynamax stays Max-only.
     expect(entryMatchesLive(index, entry('4', { tag: 'background' }), { key: '4', source: 'raid', canBeShiny: true })).toBe(false);
+    expect(entryMatchesLive(index, entry('4', { tag: 'bg:12' }), { key: '4', source: 'raid', canBeShiny: true })).toBe(false);
     expect(entryMatchesLive(index, entry('4', { tag: 'dynamax' }), { key: '4', source: 'wild', canBeShiny: true })).toBe(false);
     expect(entryMatchesLive(index, entry('4', { tag: 'dynamax' }), { key: '4', source: 'max', canBeShiny: true })).toBe(true);
     expect(entryMatchesLive(index, entry('6', { tag: 'dynamax', alertPreEvolutions: true }), { key: '4', source: 'max', canBeShiny: true })).toBe(true);

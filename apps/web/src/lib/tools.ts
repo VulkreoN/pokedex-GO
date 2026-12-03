@@ -20,7 +20,7 @@ export interface RocketLineup {
   thirdPokemon: RocketPokemon[];
 }
 
-export const useRockets = () =>
+export const useRockets = (enabled = true) =>
   useQuery({
     queryKey: ['live', 'rockets'],
     queryFn: async () => {
@@ -28,6 +28,7 @@ export const useRockets = () =>
       if (!res.ok) throw new Error(`rockets: ${res.status}`);
       return (await res.json()) as RocketLineup[];
     },
+    enabled,
     staleTime: 10 * 60_000,
     retry: 1,
   });
@@ -38,7 +39,7 @@ type Known = { has: (key: string) => boolean; dexOf?: (englishName: string) => n
 /**
  * Our variant key for a Pokémon Leek Duck shows, from its picture and name. Their pictures come three ways:
  * "pm376.fMEGA.icon.png" (our own naming), "pokemon_icon_386_13.png" (a number for the form: the name tells which,
- * "Deoxys (Defense)"), or just "Mega Skarmory.png". The name gives the form, the region, Mega / Primal; a key the
+ * "Deoxys (Defense)"; "pokemon_icon_pm0025_00_pgo_copy2019.png" for a clone), or just "Mega Skarmory.png". The name gives the form, the region, Mega / Primal; a key the
  * Pokédex does not know falls back to the plain species.
  */
 export function liveKey(image: string, name: string, known?: Known): string | null {
@@ -50,10 +51,17 @@ export function liveKey(image: string, name: string, known?: Known): string | nu
     const full = `${dex}${pm[2]}`;
     if (!known || known.has(full) || /\.f(MEGA|MEGA_X|MEGA_Y|PRIMAL)$/.test(full)) return full;
   } else {
-    const old = /pokemon_icon_(\d{3,4})_/.exec(image);
-    dex = old ? Number(old[1]) : known?.dexOf?.(plainName.replace(/^(Mega|Primal) /, '').replace(/^(Alolan|Galarian|Hisuian|Paldean) /, '').replace(/ [XY]$/, '').replace(/\s*\(.*\)$/, '').trim());
+    // "pokemon_icon_pm0025_00_pgo_copy2019.png" (a clone), "pokemon_icon_pm0150_00_pgo_a.png" (Armored Mewtwo).
+    const pgo = /pokemon_icon_pm(\d{4})_\d+_pgo_([a-z0-9_]+?)(?:_shiny)?\.png(?:$|[?#])/i.exec(image);
+    if (pgo) {
+      const form = pgo[2]!.toUpperCase().replace(/([A-Z])(\d{4})$/, '$1_$2');
+      for (const k of [`${Number(pgo[1])}.f${form}`, `${Number(pgo[1])}.c${form}`]) if (!known || known.has(k)) return k;
+    }
+    const old = /pokemon_icon_(?:pm)?(\d{3,4})_/.exec(image);
+    dex = old ? Number(old[1]) : known?.dexOf?.(plainName.replace(/^(Mega|Primal|Armored) /, '').replace(/^(Alolan|Galarian|Hisuian|Paldean) /, '').replace(/ [XY]$/, '').replace(/\s*\(.*\)$/, '').trim());
   }
   if (!dex) return null;
+  if (/^Armored /i.test(plainName) && (!known || known.has(`${dex}.fA`))) return `${dex}.fA`;
   const mega = /^Mega (.+?)( [XY])?$/.exec(plainName);
   if (mega) return `${dex}.fMEGA${mega[2] ? `_${mega[2].trim()}` : ''}`;
   if (/^Primal /.test(plainName)) return `${dex}.fPRIMAL`;

@@ -337,10 +337,7 @@ describe('roles', () => {
     expect(r.status).toBe(400);
   });
 
-  it('lets managers curate X posts, with URL checks', async () => {
-    expect((await anon.get('/game/posts')).status).toBe(200);
-    expect((await alice.post('/game/posts', { url: 'https://x.com/g47ix/status/1' })).status).toBe(403);
-    expect((await manager.post('/game/posts', { url: 'https://evil.example/status/1' })).status).toBe(400);
+  it('rejects disallowed hosts and schemes on the asset proxy', async () => {
     expect((await anon.get('/game/asset?url=https://evil.example/a.png')).status).toBe(400);
     expect((await anon.get('/game/asset?url=http://cdn.leekduck.com/a.png')).status).toBe(400);
   });

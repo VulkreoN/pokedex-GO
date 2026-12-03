@@ -1,13 +1,13 @@
-/** Game tab: the tools (counters, evolutions, costs, buddy, leagues…). */
+/** Game tab: the tools (counters, evolutions, costs, buddy, bottle caps). */
 
 import { useEffect, useState } from 'react';
 import { BottleCaps } from '../../components/BottleCaps.js';
 import { useSearchParams } from 'react-router';
 import { Chip } from '../../components/ui.js';
 import { useT } from '../../lib/i18n.js';
-import { BuddyTool, CostsTool, CountersTool, EvolutionsTool, LeagueTool } from '../../components/GameTools.js';
+import { BuddyTool, CostsTool, CountersTool, EvolutionsTool } from '../../components/GameTools.js';
 
-const TOOL_IDS = ['counters', 'evolutions', 'costs', 'buddy', 'league', 'caps'] as const;
+const TOOL_IDS = ['counters', 'evolutions', 'costs', 'buddy', 'caps'] as const;
 
 type ToolId = (typeof TOOL_IDS)[number];
 
@@ -30,7 +30,6 @@ export function Tools() {
     ['evolutions', t.tool_evolutions],
     ['costs', t.tool_costs],
     ['buddy', t.tool_buddy],
-    ['league', t.tool_league],
     ['caps', t.tool_caps],
   ];
   return (
@@ -42,7 +41,6 @@ export function Tools() {
       {tool === 'evolutions' && <EvolutionsTool />}
       {tool === 'costs' && <CostsTool />}
       {tool === 'buddy' && <BuddyTool />}
-      {tool === 'league' && <LeagueTool />}
       {tool === 'caps' && <BottleCaps />}
     </>
   );
