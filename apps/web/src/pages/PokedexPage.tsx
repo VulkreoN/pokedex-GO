@@ -23,7 +23,7 @@ import { localized, typeName, useLang, useT } from '../lib/i18n.js';
 import { useList, useMembership, useRemoveEntries, useUpsertEntries } from '../lib/lists.js';
 import { selection, useSelection } from '../lib/selection.js';
 import { PageTourButton } from '../components/PageTour.js';
-import { useEasterEgg } from '../components/EasterEggs.js';
+import { EEVEE_NICKNAMES, EEVEE_RING_WORDS, useEasterEgg } from '../components/EasterEggs.js';
 import { useProgressive } from '../lib/progressive.js';
 
 /** Appeared in the last 45 days. */
@@ -75,6 +75,43 @@ export function PokedexPage() {
     const now = new Date();
     if (now.getHours() === 0 && now.getMinutes() < 15) void findEgg('gengar');
   }, [eggWord, findEgg]);
+  // Eevee nickname tricks (targeted evolution) & "eevolution" / "eeveelution" / "evolition" (8-Eeveelution rainbow ring).
+  const lastEeveeWord = useRef('');
+  useEffect(() => {
+    const isNick = eggWord in EEVEE_NICKNAMES;
+    const isRing = EEVEE_RING_WORDS.has(eggWord);
+    if (!isNick && !isRing) {
+      lastEeveeWord.current = '';
+      return;
+    }
+    if (lastEeveeWord.current === eggWord) return;
+    const timer = window.setTimeout(() => {
+      lastEeveeWord.current = eggWord;
+      void findEgg('eevee_names', isRing ? 'ring' : eggWord);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [eggWord, findEgg]);
+  // Word & number search secrets: Distortion World (Giratina), Poké Flute (Snorlax), Wish (Jirachi), 999 Coins (Gholdengo).
+  const lastKeywordEgg = useRef('');
+  useEffect(() => {
+    const trimmed = query.trim();
+    const match =
+      eggWord === 'distorsion' || eggWord === 'distortion' ? 'giratina'
+      : eggWord === 'pokeflute' || eggWord === 'flute' ? 'snorlax'
+      : eggWord === 'voeu' || eggWord === 'voeux' || eggWord === 'wish' ? 'jirachi'
+      : trimmed === '999' ? 'gholdengo'
+      : null;
+    if (!match) {
+      lastKeywordEgg.current = '';
+      return;
+    }
+    if (lastKeywordEgg.current === match) return;
+    const timer = window.setTimeout(() => {
+      lastKeywordEgg.current = match;
+      void findEgg(match);
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [eggWord, query, findEgg]);
   const [kinds, setKinds] = useState<Set<VariantKind>>(restore?.kinds ?? ALL_KINDS);
   const [onlyDatamined, setOnlyDatamined] = useState(restore?.onlyDatamined ?? false);
   /** The other way round: only what is in the game. */

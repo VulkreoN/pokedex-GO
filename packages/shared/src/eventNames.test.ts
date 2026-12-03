@@ -65,6 +65,22 @@ describe('event names in French', () => {
     );
     expect(eventLabelFr('Tier 1 – Rank 10', 'fr')).toBe('Palier 1 · Rang 10');
     expect(eventLabelFr('Five-Star Raids*', 'fr')).toBe('Raids 5★');
+    expect(eventLabelFr('1-Star Raids', 'fr')).toBe('Raids 1★');
+    expect(eventLabelFr('3-Star Raids', 'fr')).toBe('Raids 3★');
+    expect(eventLabelFr('5-Star Raids', 'fr')).toBe('Raids 5★');
+    expect(monsFr('Armored Mewtwo', species)).toBe('Mewtwo (en Armure)');
+    expect(bonusFr('50% more XP from Raids', species, 'fr')).toBe('+50 % de PX en Raids');
+    expect(bonusFr('Receive up to six free Raid Passes from spinning Gym Photo Discs from 12:00 a.m. to 11:59 p.m. local time', species, 'fr')).toBe(
+      'Jusqu’à 6 passes de Raid gratuits aux Arènes (00h00–23h59)',
+    );
+    expect(eventLabelFr('Mega Banette: Super Max Level', 'fr', species)).toBe('Méga-Branette : Super Niveau Max');
+    expect(eventLabelFr('December 4 at 10:00 a.m. to December 7 at 8:00 p.m. local time', 'fr')).toBe(
+      '4 décembre à 10h00 – 7 décembre à 20h00 heure locale',
+    );
+    expect(eventTextFr('Starting with this event, Pikachu can learn the Fast Attack Soak.', species, 'fr')).toBe(
+      'À partir de cet événement, Pikachu peut apprendre l’Attaque Immédiate Détrempage.',
+    );
+    expect(monsFr('Gengar, Jigglypuff, or Pikachu', species)).toBe('Ectoplasma, Rondoudou ou Pikachu');
     expect(eventLabelFr('December 4 to December 7', 'fr')).toBe('4 décembre – 7 décembre');
     expect(eventLabelFr('12:00 a.m. to 5:00 p.m.', 'fr')).toBe('00h00 – 17h00');
     expect(eventTextFr('Gigantamax Inteleon arrives on December 5 from 2:00 p.m. to 5:00 p.m.', species, 'fr')).toBe(

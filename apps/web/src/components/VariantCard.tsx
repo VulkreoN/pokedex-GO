@@ -7,6 +7,8 @@ import { PvpTops } from './PvpTops.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { Sparkle, Sprite } from './Sprite.js';
 import { Badge } from './ui.js';
+import { CryButton } from './CryButton.js';
+import { variantCryId } from '../lib/cry.js';
 import { isRecent } from '../pages/PokedexPage.js';
 
 /** One form/costume of a species (male and female merged), tap to add it to a list. */
@@ -28,6 +30,7 @@ export function VariantCard({
   selectable = false,
   selected = false,
   showPvp = false,
+  showCry = false,
   openOnTap = false,
   speciesLinkSuffix = '',
   inCollection = false,
@@ -46,6 +49,8 @@ export function VariantCard({
   selectable?: boolean;
   selected?: boolean;
   showPvp?: boolean;
+  /** Shows a dedicated cry button under Mega, Gigantamax and distinct-cry alternate forms (species page only). */
+  showCry?: boolean;
   /** Search results: a tap opens the Pokémon, adding is the button under it. */
   openOnTap?: boolean;
   /** Preserves query context (e.g. `?to=<listId>`) when navigating to the species page. */
@@ -126,6 +131,12 @@ export function VariantCard({
         </button>
       )}
       {selectable && selected && pick && onPick && <PickToggles pick={pick} onPick={onPick} />}
+      {showCry && !selectable && (() => {
+        const cryId = variantCryId(species, v);
+        if (!cryId) return null;
+        const fullName = label ? `${localized(species.name, lang)} (${label})` : localized(species.name, lang);
+        return <CryButton dex={species.dex} name={fullName} english={species.name.en} cryId={cryId} size="pill" />;
+      })()}
       {showPvp && <PvpTops p={pvpOf(idx, group.variants.find((x) => x.gender !== 'f') ?? v)} link />}
       {opens ? (
         <button

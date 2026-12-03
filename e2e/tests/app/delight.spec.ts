@@ -45,7 +45,8 @@ test('copy buttons say "Copied ✓"; species have their cry; the header takes th
   await expect(page.locator('dialog[open]').getByText('Copié ✓')).toBeVisible();
 
   await page.goto('/dex/25');
-  await expect(page.getByRole('button', { name: 'Écouter le cri de Pikachu' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Écouter le cri de Pikachu', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Écouter le cri de Pikachu (Gigamax)', exact: true })).toBeVisible();
 
   await page.goto('/me?tab=prefs');
   await page.getByRole('button', { name: 'Bravoure' }).click();

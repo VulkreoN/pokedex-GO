@@ -130,7 +130,16 @@ export function AboutPage() {
   // Seven taps on the version: Magikarp. Three pushes on the truck: Mew was under it.
   const tapVersion = useTapCount(7, () => void findEgg('magikarp'));
   const [shake, setShake] = useState(0);
-  const pushTruck = useTapCount(3, () => void findEgg('mew_truck'), 4000);
+  const [truckPushed, setTruckPushed] = useState(false);
+  const pushTruck = useTapCount(
+    3,
+    () => {
+      setTruckPushed(true);
+      window.setTimeout(() => setTruckPushed(false), 4500);
+      void findEgg('mew_truck');
+    },
+    4000,
+  );
 
   return (
     <>
@@ -207,22 +216,91 @@ export function AboutPage() {
         </section>
 
         <p className="px-1 text-xs leading-relaxed text-ink-3">{t.about_legal}</p>
-        <div className="flex justify-end px-1">
+        <div className="relative flex items-end justify-end px-1 pt-2">
+          {truckPushed && (
+            <span className="pointer-events-none mr-1 text-base animate-pulse" aria-hidden="true">
+              ✨
+            </span>
+          )}
           <button
             type="button"
-            key={shake}
             title={t.egg_truck}
             aria-label={t.egg_truck}
             onClick={() => { setShake((n) => n + 1); pushTruck(); }}
-            className={`text-ink-3/50 transition hover:text-ink-3 ${shake ? 'egg-shake' : ''}`}
+            className={`group relative rounded-lg p-1 transition-transform duration-500 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky ${
+              truckPushed ? '-translate-x-7' : 'hover:scale-105 active:scale-95'
+            }`}
           >
-            <svg width="44" height="24" viewBox="0 0 22 12" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true">
-              <rect x="0" y="1" width="13" height="8" />
-              <rect x="13" y="4" width="6" height="5" />
-              <rect x="14" y="5" width="3" height="2" className="opacity-40" />
-              <rect x="19" y="6" width="2" height="3" />
-              <rect x="2" y="9" width="3" height="3" />
-              <rect x="15" y="9" width="3" height="3" />
+            {/* Dust puffs when pushing the Vermilion Harbor truck with Strength */}
+            {shake > 0 && !truckPushed && (
+              <span key={`dust-${shake}`} className="egg-truck-dust pointer-events-none absolute -right-2 bottom-1.5 flex gap-0.5" aria-hidden="true">
+                <span className="h-2 w-2 rounded-full bg-ink-3/45" />
+                <span className="h-1.5 w-1.5 rounded-full bg-ink-3/30" />
+              </span>
+            )}
+            {/* Iconic Pokémon FRLG / Red & Blue Vermilion Harbor S.S. Anne pixel-art truck */}
+            <svg
+              key={`svg-${shake}`}
+              width="66"
+              height="38"
+              viewBox="0 0 33 19"
+              shapeRendering="crispEdges"
+              aria-hidden="true"
+              className={`block drop-shadow-sm ${shake && !truckPushed ? 'egg-shake' : ''}`}
+            >
+              {/* Harbor pier ground shadow */}
+              <rect x="2" y="17" width="29" height="2" fill="#0f172a" opacity="0.22" />
+              {/* Dark outer chassis outline */}
+              <rect x="2" y="1" width="18" height="1" fill="#1e2430" />
+              <rect x="1" y="2" width="1" height="12" fill="#1e2430" />
+              <rect x="20" y="2" width="1" height="12" fill="#1e2430" />
+              <rect x="21" y="4" width="6" height="1" fill="#1e2430" />
+              <rect x="27" y="5" width="1" height="3" fill="#1e2430" />
+              <rect x="28" y="8" width="3" height="1" fill="#1e2430" />
+              <rect x="31" y="9" width="1" height="5" fill="#1e2430" />
+              <rect x="1" y="14" width="31" height="1" fill="#1e2430" />
+              {/* Cargo box: classic cream/white upper panel & ribbed metallic shade */}
+              <rect x="2" y="2" width="18" height="2" fill="#f7f2e4" />
+              <rect x="2" y="4" width="18" height="5" fill="#ebe3cf" />
+              <rect x="4" y="4" width="1" height="5" fill="#d5cbb3" />
+              <rect x="8" y="4" width="1" height="5" fill="#d5cbb3" />
+              <rect x="12" y="4" width="1" height="5" fill="#d5cbb3" />
+              <rect x="16" y="4" width="1" height="5" fill="#d5cbb3" />
+              {/* Cargo box lower red stripe & chassis */}
+              <rect x="2" y="9" width="18" height="1" fill="#f05a46" />
+              <rect x="2" y="10" width="18" height="3" fill="#cf3327" />
+              <rect x="2" y="13" width="18" height="1" fill="#981f17" />
+              {/* Rear taillight & bumper */}
+              <rect x="1" y="10" width="1" height="2" fill="#ef4444" />
+              <rect x="0" y="13" width="2" height="2" fill="#94a3b8" />
+              {/* Cab roof & pillars (red/cream two-tone) */}
+              <rect x="21" y="5" width="6" height="1" fill="#f05a46" />
+              <rect x="21" y="6" width="1" height="4" fill="#cf3327" />
+              {/* Sky-blue windshield & side window with crisp white pixel glare */}
+              <rect x="22" y="6" width="5" height="3" fill="#63b8e8" />
+              <rect x="22" y="6" width="2" height="1" fill="#c7ecff" />
+              <rect x="25" y="6" width="1" height="2" fill="#3a8ec4" />
+              <rect x="23" y="7" width="1" height="1" fill="#eef9ff" />
+              {/* Red cab door, hood & door handle */}
+              <rect x="21" y="9" width="10" height="1" fill="#f05a46" />
+              <rect x="21" y="10" width="10" height="3" fill="#cf3327" />
+              <rect x="21" y="13" width="10" height="1" fill="#981f17" />
+              <rect x="22" y="10" width="2" height="1" fill="#e2e8f0" />
+              {/* Headlight & chrome front bumper */}
+              <rect x="30" y="10" width="1" height="2" fill="#fde047" />
+              <rect x="31" y="12" width="2" height="2" fill="#cbd5e1" />
+              <rect x="31" y="14" width="2" height="1" fill="#64748b" />
+              {/* Wheel arches */}
+              <rect x="5" y="13" width="5" height="2" fill="#1e2430" />
+              <rect x="23" y="13" width="5" height="2" fill="#1e2430" />
+              {/* Rear tire + silver hubcap */}
+              <rect x="6" y="13" width="3" height="5" fill="#1f2937" />
+              <rect x="5" y="14" width="5" height="3" fill="#1f2937" />
+              <rect x="7" y="15" width="1" height="1" fill="#cbd5e1" />
+              {/* Front tire + silver hubcap */}
+              <rect x="24" y="13" width="3" height="5" fill="#1f2937" />
+              <rect x="23" y="14" width="5" height="3" fill="#1f2937" />
+              <rect x="25" y="15" width="1" height="1" fill="#cbd5e1" />
             </svg>
           </button>
         </div>

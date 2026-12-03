@@ -70,24 +70,43 @@ function getMoveMatcher(moveNames: MoveNamesMap) {
   return cached;
 }
 
+const MOVE_FR_FALLBACK: Record<string, string> = {
+  soak: 'Détrempage',
+  'chilling water': 'Douche Froide',
+};
+
 /**
  * Translates an exact move name (including "+" / "++" apex/Super Max suffixes, e.g. "Moonblast+" -> "Pouvoir Lunaire +")
  * or every English Pokémon GO move mentioned inside a sentence.
  */
 export function moveFr(raw: string, moveNames?: MoveNamesMap, lang = 'fr'): string {
-  if (lang !== 'fr' || !moveNames || !raw) return raw;
-  const { exact, re } = getMoveMatcher(moveNames);
+  if (lang !== 'fr' || !raw) return raw;
   const trimmed = raw.trim();
   const plus = /^(.+?)(\+{1,2})$/.exec(trimmed);
   const base = (plus ? plus[1]! : trimmed).trim().toLowerCase();
-  const hit = exact.get(base);
+  const fallbackHit = MOVE_FR_FALLBACK[base];
+  if (!moveNames) {
+    if (fallbackHit) return plus ? `${fallbackHit} ${plus[2]}` : fallbackHit;
+    return raw.replace(/\b(Chilling Water|Soak)(\+{1,2})?\b/gi, (_, n: string, suf?: string) => {
+      const fr = MOVE_FR_FALLBACK[n.toLowerCase()] ?? n;
+      return suf ? `${fr} ${suf}` : fr;
+    });
+  }
+  const { exact, re } = getMoveMatcher(moveNames);
+  const hit = exact.get(base) ?? fallbackHit;
   if (hit) return plus ? `${hit} ${plus[2]}` : hit;
-  if (!re) return raw;
-  return raw.replace(re, (full, name: string, suffix?: string) => {
-    const fr = exact.get(name.toLowerCase());
-    if (!fr) return full;
-    return suffix ? `${fr} ${suffix}` : fr;
+  let out = re
+    ? raw.replace(re, (full, name: string, suffix?: string) => {
+        const fr = exact.get(name.toLowerCase());
+        if (!fr) return full;
+        return suffix ? `${fr} ${suffix}` : fr;
+      })
+    : raw;
+  out = out.replace(/\b(Chilling Water|Soak)(\+{1,2})?\b/gi, (_, n: string, suf?: string) => {
+    const fr = exact.get(n.toLowerCase()) ?? MOVE_FR_FALLBACK[n.toLowerCase()] ?? n;
+    return suf ? `${fr} ${suf}` : fr;
   });
+  return out;
 }
 
 const REGION_FR: Record<string, string> = {
@@ -418,12 +437,14 @@ export function monsFr(text: string, species: SpeciesNames | undefined): string 
     .replace(/\bPrimal (\p{L}[\p{L}-]*)/gu, 'Primo-$1')
     .replace(/\bGigantamax (\p{L}[\p{L}-]*)/gu, '$1 Gigamax')
     .replace(/\bDynamax (\p{L}[\p{L}-]*)/gu, '$1 Dynamax')
+    .replace(/\bArmored (\p{L}[\p{L}-]*)/gu, '$1 (en Armure)')
     .replace(/\b(Alolan|Galarian|Hisuian|Paldean) (\p{L}[\p{L}-]*)/gu, (_, r: string, n: string) => `${n} ${REGION_FR[r]}`)
     .replace(
       /\bShadow (?!Raids?\b|Ball\b|Claw\b|Punch\b|Sneak\b|Force\b|Bone\b|Shard\b|Storm\b|Rush\b|End\b|Blitz\b|Rider\b|Pok[eé]mon\b)((?:M\.\s+\p{L}+|\p{L}[\p{L}.'-]*(?:\s+Jr\.)?)(?: (?:d['’]Alola|de Galar|de Hisui|de Paldea))?(?: \([^)]*\))?)/gu,
       '$1 obscur',
     )
     .replace(/,? and /g, ' et ')
+    .replace(/,? or /g, ' ou ')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -641,6 +662,7 @@ function datesToFr(s: string): string {
     )
     .replace(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/g, (wd) => WEEKDAYS_FR[wd] ?? wd)
     .replace(/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche),\s*(\d)/gi, '$1 $2')
+    .replace(/\bat\s+(\d{1,2}h\d{2})\b/gi, 'à $1')
     .replace(/\blocal time\b/gi, 'heure locale');
 }
 
@@ -971,8 +993,10 @@ export function bonusFr(raw: string, species?: SpeciesNames, lang = 'fr', ctx?: 
     [/^(\d+)[x×]\s*XP for evolving Pok[eé]mon$/i, (m) => `${m[1]}× PX d’évolution`],
     [/^(\d+)[x×]\s*Raid XP$/i, (m) => `${m[1]}× PX en Raids`],
     [/^(\d+)[x×]\s*XP from Raid Battles$/i, (m) => `${m[1]}× PX en Raids`],
+    [/^(\d+)%\s*more\s*XP\s*from\s*(?:Raid(?: Battles)?|Raids)$/i, (m) => `+${m[1]} % de PX en Raids`],
+    [/^(\d+)%\s*more\s*XP\s*from\s*Max Battles$/i, (m) => `+${m[1]} % de PX en Combats Max`],
     [/^(\d+)[x×]\s*XP from Max Battles$/i, (m) => `${m[1]}× PX en Combats Max`],
-    [/^(\d+)[x×]\s*Stardust from Raid Battles$/i, (m) => `${m[1]}× Poussières Étoile en Raids`],
+    [/^(\d+)[x×]\s*Stardust from (?:Raid Battles|Raids)$/i, (m) => `${m[1]}× Poussières Étoile en Raids`],
     [/^(\d+)[x×]\s*Stardust from Max Battles$/i, (m) => `${m[1]}× Poussières Étoile en Combats Max`],
     [/^(\d+)[x×]\s*Stardust from win rewards$/i, (m) => `${m[1]}× Poussières Étoile en récompenses de victoire`],
     [/^(\d+)[x×]\s*Chance for Trainers level 31 and up to receive Candy XL from catching Pok[eé]mon$/i, (m) => `${m[1]}× chances de Bonbons L à la capture (niv. 31+)`],
@@ -1003,7 +1027,7 @@ export function bonusFr(raw: string, species?: SpeciesNames, lang = 'fr', ctx?: 
     [/^Increased chance (?:for Pok[eé]mon )?to get Lucky Pok[eé]mon in trades$/i, () => 'Chances accrues d’obtenir des Pokémon Chanceux en échange'],
     [/Remote Raid limit (?:will )?increase(?:d)? (?:from \d+ )?to (\d+)/i, (m) => `Limite de Raids à distance portée à ${m[1]}`],
     [/^No Remote Raid limit/i, () => 'Aucune limite de Raids à distance'],
-    [/^Receive up to (\w+) (?:free |additional free |additional )?Raid Passes(?: per day)? from spinning Gym Photo Discs$/i, (m) => `Jusqu’à ${numWord(m[1]!)} passes de Raid gratuits${/per day/i.test(clean) ? '/jour' : ''} aux Arènes`],
+    [/^Receive up to (\w+) (?:free |additional free |additional )?Raid Passes(?: per day)? from spinning Gym Photo Discs(?:\s+from\s+(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s+to\s+(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)(?:\s+local time)?)?$/i, (m) => `Jusqu’à ${numWord(m[1]!)} passes de Raid gratuits${/per day/i.test(clean) ? '/jour' : ''} aux Arènes${m[2] && m[3] ? ` (${time12To24Fr(m[2])}–${time12To24Fr(m[3])})` : ''}`],
     [/^Up to (\w+) additional free Raid Passes from spinning Gym Photo Discs.*$/i, (m) => `Jusqu’à ${numWord(m[1]!)} passes de Raid gratuits en plus aux Arènes`],
     [/^Increased chance to encounter Kecleon at Pok[eé]Stops$/i, () => 'Chances accrues de rencontrer Kecleon aux PokéStops'],
     [/^Increased chance of encountering Shiny (.+?) from (.+)$/i, (m) => `Chances accrues de ${mons(m[1]!.replace(/\bShiny\s+/gi, ''))} shiny (${eventLabelFr(m[2]!, 'fr', species)})`],
@@ -1058,7 +1082,7 @@ export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', mo
   let out = raw.replace(/\s+/g, ' ').trim();
   const mons = (x: string) => monsFr(x, species);
   const typeFr = (t: string) => TYPES_EN_FR[t.toLowerCase()] ?? t;
-  const withMoves = (x: string) => (moveNames ? moveFr(x, moveNames, 'fr') : x);
+  const withMoves = (x: string) => moveFr(x, moveNames, 'fr');
 
   const sentenceRules: [RegExp, (m: RegExpExecArray) => string][] = [
     // "Mega Clefable makes its Pokémon GO debut during Clefable Super Mega Raid Day on Saturday, November 28, 2026, from 2:00 p.m. to 5:00 p.m. local time!"
@@ -1134,12 +1158,25 @@ export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', mo
     if (m) return withMoves(fn(m));
   }
 
-  // Phrase-level dictionary replacements for rich paragraphs (attack stats, research notes, summaries)
+    // Phrase-level dictionary replacements for rich paragraphs (attack stats, research notes, summaries)
   out = out
     .replace(/\bCelebrate\s+(.+?)\s+with\b/gi, 'Fête $1 avec')
+    .replace(/\bStarting with this event,\s*/gi, 'À partir de cet événement, ')
     .replace(/\bEnjoy increased chances? to encounter\b/gi, 'Profite de chances accrues de rencontrer')
+    .replace(/\bEnjoy event-themed Wild Encounters,\s*raids,?\s*and Field Research!?/gi, 'Profite d’apparitions sauvages, de Raids et d’Études de terrain thématiques !')
+    .replace(/\bEnjoy event-themed\b/gi, 'Profite des')
     .replace(/\bIncreased chances? to encounter\b/gi, 'Chances accrues de rencontrer')
     .replace(/\b(?:each|every) day\b/gi, 'chaque jour')
+    .replace(/,\s*originally discovered in the ([A-Za-z]+) region,\s*makes? (?:its|their) Pok[eé]mon GO debut\.?/gi, ', découvert à l’origine dans la région de $1, fait ses débuts dans Pokémon GO.')
+    .replace(/\bmakes? (?:its|their) Pok[eé]mon GO debut\b/gi, 'fait ses débuts dans Pokémon GO')
+    .replace(/\bcan reach(?: the)? Super Max(?: Mega)?[- ]?Level\b/gi, 'peut atteindre le Super Niveau Max')
+    .replace(/\bcan learn the (Fast|Charged) Attack\b/gi, (_, k: string) => `peut apprendre l’Attaque ${k.toLowerCase() === 'fast' ? 'Immédiate' : 'Chargée'}`)
+    .replace(/\bcan now use the additional (Fast|Charged) Attack\b/gi, (_, k: string) => `peut désormais utiliser l’Attaque ${k.toLowerCase() === 'fast' ? 'Immédiate' : 'Chargée'} supplémentaire`)
+    .replace(/\bwhile Mega[- ]Evolved\b/gi, 'lorsqu’il est Méga-Évolué')
+    .replace(/\bIts power increases with the Pok[eé]mon['’]s Mega[- ]Level\.?/gi, 'Sa puissance augmente avec le Méga-Niveau du Pokémon.')
+    .replace(/\b(?:and )?a guaranteed chance to decrease the opponent['’]s Attack by one stage\b/gi, 'et baisse garantie de l’Attaque adverse d’un niveau')
+    .replace(/\bIt will be available in (.+?) and from the event GO Pass(?:,?\s*and it can be Shiny if you['’]re lucky)?!?\b/gi, (_, where: string) => `Il sera disponible en ${eventLabelFr(where, 'fr', species, moveNames)} et via le GO Pass de l’événement, et pourra être chromatique avec un peu de chance !`)
+    .replace(/\band it can be Shiny if you['’]re lucky!?\b/gi, 'et il pourra être chromatique avec un peu de chance !')
     .replace(/\bIf you['’]re lucky,?\s*you (?:may|might) encounter a Shiny one!?\b/gi, 'Avec un peu de chance, tu pourras en rencontrer un shiny !')
     .replace(/\bIf you['’]re lucky,?\s*you (?:may|might) encounter one!?\b/gi, 'Avec un peu de chance, tu pourras le rencontrer !')
     .replace(/\bSome Trainers might even encounter the following!?\b/gi, 'Les plus chanceux pourront même rencontrer :')
@@ -1159,17 +1196,18 @@ export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', mo
     .replace(/\bevent-themed Field Research\b/gi, 'Études de terrain thématiques')
     .replace(/\brewards and bonuses from\b/gi, 'des récompenses et des bonus via')
     .replace(/\brewards and bonuses\b/gi, 'des récompenses et des bonus')
+    .replace(/\bfrom the event GO Pass\b/gi, 'via le GO Pass de l’événement')
     .replace(/\bfrom GO Pass\b/gi, 'via le GO Pass')
     .replace(/\bfrom Field Research\b/gi, 'en Études de terrain')
     .replace(/\bfor the duration of the event\b/gi, 'pendant toute la durée de l’événement')
     .replace(/\bComplete Pass Tasks to rank up\b/gi, 'Termine des tâches du Pass pour monter de rang')
     .replace(/\band more!/gi, 'et plus encore !')
-    .replace(/\bShiny (\p{L}[\p{L}-]*)/gu, '$1 shiny')
+    .replace(/\bShiny (?!if\b|in\b|for\b|or\b|and\b|from\b|with\b|at\b|to\b|during\b|when\b|after\b|before\b|odds\b|rate\b)(\p{L}[\p{L}-]*)/gu, '$1 shiny')
     .replace(/\ba\s+([A-Za-z]+)-?\s+and\s+([A-Za-z]+)-type\s+Pok[eé]mon\b/gi, (_, a: string, b: string) => `un Pokémon de type ${typeFr(a)} et ${typeFr(b)}`)
     .replace(/\ban?\s+([A-Za-z]+)-type\s+Pok[eé]mon\b/gi, (_, a: string) => `un Pokémon de type ${typeFr(a)}`)
-    .replace(/\bTrainer Battles:\s*(\d+)\s*power\b/gi, 'Combats de Dresseurs : $1 puissance')
-    .replace(/\bGyms and Raids:\s*(\d+)\s*power\b/gi, 'Arènes et Raids : $1 puissance')
-    .replace(/\bRaid Battles:\s*(\d+)\s*power\b/gi, 'Raids : $1 puissance')
+    .replace(/\bTrainer Battles:\s*(\d+)\s*power\b/gi, 'Combats de Dresseurs : $1 de puissance')
+    .replace(/\bGyms and Raids:\s*(\d+)\s*power\b/gi, 'Arènes et Raids : $1 de puissance')
+    .replace(/\bRaid Battles:\s*(\d+)\s*power\b/gi, 'Raids : $1 de puissance')
     .replace(/\bwill know the (Fast|Charged) Attack\b/gi, (_, k: string) => `connaîtra l’Attaque ${k.toLowerCase() === 'fast' ? 'Immédiate' : 'Chargée'}`)
     .replace(/\bwill be able to learn the (Fast|Charged) Attack\b/gi, (_, k: string) => `pourra apprendre l’Attaque ${k.toLowerCase() === 'fast' ? 'Immédiate' : 'Chargée'}`)
     .replace(/\bCharged Attack\b/gi, 'Attaque Chargée')
@@ -1178,6 +1216,7 @@ export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', mo
     .replace(/\bSuper Max Level\b/gi, 'Super Niveau Max')
     .replace(/\bSuper Max\b/gi, 'Super Niveau Max')
     .replace(/\bMega[- ]Level\b/gi, 'Méga-Niveau')
+    .replace(/\b(\p{L}[\p{L}'’-]*)\s+Mega[- ]Energy\b/gu, 'de la Méga-Énergie $1')
     .replace(/\bMega[- ]Energy\b/gi, 'Méga-Énergie')
     .replace(/\bMega[- ]Evolving\b/gi, 'Méga-Évoluer')
     .replace(/\bSpecial Backgrounds?\b/gi, 'Fonds spéciaux')
@@ -1227,9 +1266,12 @@ export function eventLabelFr(raw: string, lang = 'fr', species?: SpeciesNames, m
   const mv = (x: string) => moveFr(x, moveNames, 'fr');
 
   const map: [RegExp, (m: RegExpExecArray) => string][] = [
-    [/^One-Star Raids$/i, () => 'Raids 1★'],
-    [/^Three-Star Raids$/i, () => 'Raids 3★'],
-    [/^Five-Star Raids$/i, () => 'Raids 5★'],
+    [/^(?:One|1)-Star Raids$/i, () => 'Raids 1★'],
+    [/^(?:Three|3)-Star Raids$/i, () => 'Raids 3★'],
+    [/^(?:Five|5)-Star Raids$/i, () => 'Raids 5★'],
+    [/^Shadow (?:One|1)-Star Raids$/i, () => 'Raids obscurs 1★'],
+    [/^Shadow (?:Three|3)-Star Raids$/i, () => 'Raids obscurs 3★'],
+    [/^Shadow (?:Five|5)-Star Raids$/i, () => 'Raids obscurs 5★'],
     [/^Mega Raids$/i, () => 'Méga-Raids'],
     [/^Super Mega Raids?$/i, () => 'Super Méga-Raids'],
     [/^Super Mega Raid Battles$/i, () => 'Super Méga-Raids'],
@@ -1267,6 +1309,7 @@ export function eventLabelFr(raw: string, lang = 'fr', species?: SpeciesNames, m
     [/^Pok[eé]mon Debut$/i, () => 'Nouveau Pokémon'],
     [/^(.+?)\s+Debut$/i, (m) => `Début de ${mons(m[1]!)}`],
     [/^New Mega Level:\s*(.+)$/i, (m) => `Nouveau Méga-Niveau : ${/^Super Max(?: Level)?$/i.test(m[1]!.trim()) ? 'Super Niveau Max' : m[1]}`],
+    [/^(.+?):\s*Super Max(?: Level)?$/i, (m) => `${mons(m[1]!)} : Super Niveau Max`],
     [/^Super Max(?: Level)?$/i, () => 'Super Niveau Max'],
     [/^New Attack:\s*(.+)$/i, (m) => `Nouvelle attaque : ${mv(m[1]!)}`],
     [/^Attack Availability Update$/i, () => 'Nouvelle attaque'],

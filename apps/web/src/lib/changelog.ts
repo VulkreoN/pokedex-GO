@@ -22,6 +22,34 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-03-v1-8',
+    version: '1.8',
+    date: '2026-12-03',
+    banner: true,
+    fr: [
+      'Nouvelles affiches d’événements (PNG & PDF) : refonte graphique complète avec mises en page sur mesure selon le format — podium 3D + Méga-Évolutions conseillées et aperçu shiny pour les Heures Vedettes, scène multi-boss avec créneaux horaires pour les Journées Raids & Combats Max, et grille bento aérée avec sprites détourés et icônes officielles Pokémon GO (Raids, Nature, Méga, Œufs, Bonbons, Poussières Étoile, PX, Transporteur GO…) pour les événements longs.',
+      'Animations des médailles secrètes entièrement retravaillées : chaque secret gagne sa propre mise en scène (avec quelques sons et visuels cultes à découvrir), tu peux rejouer l’animation de toutes tes médailles secrètes débloquées depuis Moi › Médailles (dont l’encart de détail reste épinglé en scrollant), et un certain Pokémon rose attend désormais ton retour.',
+      'Onze nouveaux secrets et refonte des thèmes : les thèmes d’équipe affichent maintenant leur vrai blason officiel en filigrane discret, et les thèmes secrets (Arceus, Game Boy 1989, plus de nouveaux thèmes rares à débloquer !) ont été entièrement repensés avec leur propre ambiance.',
+      'Cris des Méga-Évolutions, Gigamax & formes : écoute les cris dédiés de chaque Méga-Évolution (Méga X / Y / Z et Primo-Résurgences), des 32 formes Gigamax (et Éthernatos Infinimax) ainsi que des formes au cri distinct (Plumeline, Lougaroc, Salarsen Grave, Ramoloss de Galar…) directement depuis la fiche du Pokémon.',
+    ],
+    en: [
+      'Redesigned event posters (PNG & PDF): tailored graphic compositions per template — 3D stage podium + PvP Rank #1 IVs + Recommended Megas and shiny preview for Spotlight Hours, multi-boss hero stage with time windows for Raid & Max Battle Days, and clean multi-column bento grids with free-floating sprites and official Pokémon GO icons (Raids, Wild, Mega, Eggs, Candy, Stardust, XP, GO Transporter…) for long events.',
+      'Revamped secret medal animations: every secret gets its own handcrafted scene (including a few iconic sounds and visuals to discover), unlocked secret medals can be replayed on demand from Me › Medals (with a sticky detail header while scrolling), and a certain pink Pokémon now patiently waits for your return.',
+      'Eleven new secrets & revamped themes: team themes now display their official emblem watermark subtly in the background, and secret themes (Arceus, 1989 Game Boy, plus new rare unlockable themes!) have been redesigned with their own atmosphere.',
+      'Mega, Gigantamax & alternate form cries: play the unique cry of every Mega Evolution (including Mega X / Y / Z and Primal Reversions), all 32 Gigantamax forms (plus Eternamax Eternatus), and forms with distinct cries (Sky Shaymin, Black/White Kyurem, Necrozma, Crowned Zacian/Zamazenta, Hoopa Unbound, Zygarde, Oricorio, Lycanroc, Low Key Toxtricity, Galarian Slowpoke…) right from the Pokémon’s page.',
+    ],
+    fixes: {
+      fr: [
+        'Icônes de bonus partout : les bonus sans image (Bonbons de transfert et de capture, Bonbons L, Poussières Étoile, PX d’évolution, Énergie Transporteur GO…) affichent désormais leur icône officielle aussi bien au fil de la page Événements et Combats Max que dans les fiches et exports PNG/PDF.',
+        'Traductions des affiches : les niveaux de Raids (1★ / 3★ / 5★), Mewtwo (en Armure), les bonus de PX en Raids et les passes gratuits horaires s’affichent bien en français sur les infographies exportées.',
+      ],
+      en: [
+        'Bonus icons everywhere: bonuses without a source image (Transfer & Catch Candy, Candy XL, Stardust, Evolution XP, GO Transporter Energy…) now show their official icon across the Events feed, Max Battles, detail sheets, and exported PNG/PDF posters.',
+        'Poster translations: Raid tiers (1★ / 3★ / 5★), Armored Mewtwo, Raid XP bonuses, and local-time free Raid Pass texts render cleanly in French on exported infographics.',
+      ],
+    },
+  },
+  {
     id: '2026-12-03-v1-7-12',
     version: '1.7.12',
     date: '2026-12-03',

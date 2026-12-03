@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { AddToListSheet, groupVariants, type VariantGroup } from '../components/AddToList.js';
 import { defaultPick, type DexPick } from '../components/BulkAddSheet.js';
@@ -26,7 +26,10 @@ import { selection, useSelection } from '../lib/selection.js';
 import { rocketName, useRockets } from '../lib/tools.js';
 import { TypeBadge } from '../components/TypeBadge.js';
 import { EvolutionCard, useEventSpawns } from '../components/GameTools.js';
-import { feedback, useFeedbackPref } from '../lib/feedback.js';
+import { CryButton } from '../components/CryButton.js';
+import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
+import { feedback } from '../lib/feedback.js';
+export { showdownId } from '../lib/cry.js';
 
 export function SpeciesPage() {
   const t = useT();
@@ -49,6 +52,27 @@ export function SpeciesPage() {
   const me = useMe();
   const isManager = me.data?.role === 'manager' || me.data?.role === 'admin';
   const toast = useToast();
+  const findEgg = useEasterEgg();
+  const tapSpeciesEgg = useTapCount(
+    5,
+    () => {
+      if (dex === 686) void findEgg('inkay');
+      else if (dex === 100 || dex === 101) void findEgg('electrode', String(dex));
+      else if (dex === 487) void findEgg('giratina');
+      else if (dex === 143) void findEgg('snorlax');
+      else if (dex === 778) void findEgg('mimikyu');
+    },
+    4000,
+  );
+  const hasTitleEgg = dex === 686 || dex === 100 || dex === 101 || dex === 487 || dex === 143 || dex === 778;
+  const tapDittoCry = useTapCount(5, () => void findEgg('ditto', String(dex)), 6000);
+  const tapJigglyCry = useTapCount(3, () => void findEgg('jigglypuff'), 5000);
+  // Jirachi awakens if opened on a mirror hour (11:11, 22:22, 00:00…).
+  useEffect(() => {
+    if (dex !== 385) return;
+    const now = new Date();
+    if (now.getHours() === now.getMinutes()) void findEgg('jirachi');
+  }, [dex, findEgg]);
   const overrides = useOverrides(isManager);
   const bulkOverride = useBulkOverride();
   const idx = dataset.data;
@@ -192,7 +216,15 @@ export function SpeciesPage() {
   return (
     <>
       <TopBar
-        title={<span><span className="tnum mr-2 opacity-60">#{dex}</span>{' '}{localized(species.name, lang)}</span>}
+        title={
+          hasTitleEgg ? (
+            <button type="button" onClick={tapSpeciesEgg} className="text-left focus-visible:outline-none">
+              <span className="tnum mr-2 opacity-60">#{dex}</span>{' '}{localized(species.name, lang)}
+            </button>
+          ) : (
+            <span><span className="tnum mr-2 opacity-60">#{dex}</span>{' '}{localized(species.name, lang)}</span>
+          )
+        }
         back
         actions={
           <div className="flex items-center">
@@ -240,7 +272,12 @@ export function SpeciesPage() {
           )}
           {/* Right side: cry, optional ♂/♀ art toggle, normal / shiny switch, and multi-select when several variants exist. */}
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
-            <CryButton dex={dex} name={localized(species.name, lang)} english={species.name.en} />
+            <CryButton
+              dex={dex}
+              name={localized(species.name, lang)}
+              english={species.name.en}
+              onPlay={dex === 39 ? tapJigglyCry : tapDittoCry}
+            />
             {hasFemaleArt && (
               <span className="inline-flex rounded-full bg-paper-2 p-0.5">
                 {(['m', 'f'] as const).map((g) => {
@@ -288,7 +325,13 @@ export function SpeciesPage() {
         </div>
 
         <LiveNowCard dex={dex} />
-        <EvolutionCard dex={dex} />
+        {dex === 686 ? (
+          <div onClick={tapSpeciesEgg}>
+            <EvolutionCard dex={dex} />
+          </div>
+        ) : (
+          <EvolutionCard dex={dex} />
+        )}
 
         {multi && visibleGroups.length > 0 && (
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-ink-3">
@@ -348,6 +391,7 @@ export function SpeciesPage() {
                         group={g}
                         shiny={effectiveShiny}
                         gender={gender}
+                        showCry
                         selectable={multi}
                         selected={picksMap.has(baseKey)}
                         pick={picksMap.get(baseKey)}
@@ -517,58 +561,5 @@ function ReportSheet({ open, onClose, groups }: { open: boolean; onClose: () => 
         </div>
       )}
     </Sheet>
-  );
-}
-
-/** One player for the whole app: a new cry stops the one playing instead of piling up. */
-let cryPlayer: HTMLAudioElement | null = null;
-
-/** Showdown's id of a species ("Mr. Mime" -> "mrmime", "Nidoran♀" -> "nidoranf", "Flabébé" -> "flabebe"). */
-export const showdownId = (english: string) =>
-  english.replace('♀', 'f').replace('♂', 'm').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-/**
- * Plays the Pokémon's cry, unless sounds are switched off in Me. MP3 from Showdown, which every iPhone plays (the
- * PokeAPI recordings are Ogg, which Safari does not reliably), the Ogg one if that fails.
- */
-function CryButton({ dex, name, english }: { dex: number; name: string; english: string }) {
-  const t = useT();
-  const sounds = useFeedbackPref('sounds');
-  const [playing, setPlaying] = useState(false);
-  if (!sounds) return null;
-  const play = () => {
-    // Started from the tap itself, as iPhone wants; the one playing stops first.
-    cryPlayer?.pause();
-    const audio = new Audio(`https://play.pokemonshowdown.com/audio/cries/${showdownId(english)}.mp3`);
-    audio.preload = 'auto';
-    cryPlayer = audio;
-    audio.volume = 0.6;
-    setPlaying(true);
-    let triedOgg = false;
-    let switching = false;
-    const done = () => {
-      if (cryPlayer === audio) setPlaying(false);
-    };
-    const tryFallback = (err?: unknown) => {
-      if (err && typeof err === 'object' && 'name' in err && (err as { name: string }).name === 'AbortError') return done();
-      if (triedOgg || cryPlayer !== audio) return done();
-      triedOgg = true;
-      switching = true;
-      audio.src = `https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/${dex}.ogg`;
-      void audio.play().catch(() => {
-        switching = false;
-        done();
-      });
-    };
-    audio.onplaying = () => { switching = false; };
-    audio.onended = () => { switching = false; done(); };
-    audio.onpause = () => { if (!switching) done(); };
-    audio.onerror = () => tryFallback();
-    void audio.play().catch((err) => tryFallback(err));
-  };
-  return (
-    <button type="button" onClick={play} aria-label={t.cry(name)} title={t.cry(name)} className={`inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-ink-2 transition hover:bg-paper-2 active:scale-[0.92] ${playing ? 'bg-sky/15 text-sky' : ''}`}>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`pointer-events-none ${playing ? 'pop' : ''}`}><path d="M11 5 6 9H3v6h3l5 4Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></svg>
-    </button>
   );
 }

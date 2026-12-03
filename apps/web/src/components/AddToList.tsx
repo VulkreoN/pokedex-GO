@@ -8,7 +8,9 @@ import { feedback } from '../lib/feedback.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useCreateList, useLists, useMembership, useUpsertEntries } from '../lib/lists.js';
 import { Sparkle, Sprite } from './Sprite.js';
+import { CryButton } from './CryButton.js';
 import { TagPicker } from './TagPicker.js';
+import { variantCryId } from '../lib/cry.js';
 import { useToast } from './toast.js';
 import { Badge, Button, Chip, Sheet, TextField } from './ui.js';
 
@@ -267,8 +269,24 @@ export function AddToListSheet({
     </div>
   ) : undefined;
 
+  const distinctCryId = group && species ? variantCryId(species, group.variants[0]!) : null;
+  const sheetTitle = group && species ? (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <span className="truncate">{`${localized(species.name, lang)}${group.label ? ` · ${localized(group.label, lang)}` : ''}`}</span>
+      {distinctCryId && (
+        <CryButton
+          dex={species.dex}
+          name={group.label ? `${localized(species.name, lang)} (${localized(group.label, lang)})` : localized(species.name, lang)}
+          english={species.name.en}
+          cryId={distinctCryId}
+          size="sm"
+        />
+      )}
+    </span>
+  ) : t.add_to_list;
+
   return (
-    <Sheet open={!!group} onClose={onClose} title={group && species ? `${localized(species.name, lang)}${group.label ? ` · ${localized(group.label, lang)}` : ''}` : t.add_to_list} footer={footer}>
+    <Sheet open={!!group} onClose={onClose} title={sheetTitle} footer={footer}>
       {group && species && (
         <div className="space-y-4">
           {/* 1. Versions (gender x normal/shiny) */}

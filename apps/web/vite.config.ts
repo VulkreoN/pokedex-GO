@@ -45,9 +45,14 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['**/jspdf*.js', '**/jsQR*.js', '**/AdminPage*.js', '**/ReviewPage*.js'],
-        navigateFallbackDenylist: [/^\/api\//, /^\/assets\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/sounds\//],
         importScripts: ['push-sw.js'],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/sounds/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'egg-sounds', expiration: { maxEntries: 64, maxAgeSeconds: 90 * 86400 }, cacheableResponse: { statuses: [0, 200] } },
+          },
           {
             urlPattern: ({ url }) => url.hostname === 'raw.githubusercontent.com' && url.pathname.includes('/ScrapedDuck/'),
             handler: 'NetworkFirst',

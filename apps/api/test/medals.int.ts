@@ -1,5 +1,6 @@
 /** Secret medals: hidden until won, counted by the server, kept once won. */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { SECRET_MEDALS_TOTAL } from '@mydexpogo/shared';
 import { name, register } from './client.js';
 
 type U = Awaited<ReturnType<typeof register>>;
@@ -23,7 +24,7 @@ describe('secret medals', () => {
   it('shows only the medals won, out of how many exist', async () => {
     const r = await a.get('/auth/me/medals');
     expect(r.status).toBe(200);
-    expect(r.body.total).toBe(33);
+    expect(r.body.total).toBe(SECRET_MEDALS_TOTAL);
     // One of the first accounts of this fresh database.
     expect(r.body.medals.find((m: any) => m.id === 'pioneer')).toMatchObject({ tier: 5, unique: true });
     expect(ids(r)).not.toContain('soulmate');

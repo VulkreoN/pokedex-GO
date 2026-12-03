@@ -665,8 +665,8 @@ test('PvP IV steppers/presets, battle swap, and Me profile stats + inline passwo
   await page.goto('/me');
   await expect(page.getByRole('link', { name: /0 collection/ })).toBeVisible();
   await page.getByRole('tab', { name: 'Préférences' }).click();
-  await page.getByRole('button', { name: 'Team Rocket' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-team', 'rocket');
+  await page.getByRole('button', { name: 'Sakura' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-team', 'sakura');
   await page.getByRole('tab', { name: 'Profil' }).click();
   await page.getByRole('button', { name: 'Changer mon mot de passe' }).click();
   const sheet = page.locator('dialog[open]');

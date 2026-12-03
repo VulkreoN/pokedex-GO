@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { showdownId, variantCryId } from './cry.js';
+
+const sp = (dex: number, en: string) => ({ dex, name: { en } });
+
+describe('Pokémon form & Mega cries', () => {
+  it('normalizes species names for Showdown audio URLs', () => {
+    expect(showdownId('Mr. Mime')).toBe('mrmime');
+    expect(showdownId('Nidoran♀')).toBe('nidoranf');
+    expect(showdownId('Nidoran♂')).toBe('nidoranm');
+    expect(showdownId('Flabébé')).toBe('flabebe');
+  });
+
+  it('maps Mega, Mega X/Y/Z, Tatsugiri Mega, and Primal forms to their Showdown cry stems', () => {
+    expect(variantCryId(sp(3, 'Venusaur'), { kind: 'mega', form: 'MEGA' })).toBe('venusaur-mega');
+    expect(variantCryId(sp(6, 'Charizard'), { kind: 'mega', form: 'MEGA_X' })).toBe('charizard-megax');
+    expect(variantCryId(sp(6, 'Charizard'), { kind: 'mega', form: 'MEGA_Y' })).toBe('charizard-megay');
+    expect(variantCryId(sp(359, 'Absol'), { kind: 'mega', form: 'MEGA_Z' })).toBe('absol-megaz');
+    expect(variantCryId(sp(382, 'Kyogre'), { kind: 'mega', form: 'PRIMAL' })).toBe('kyogre-primal');
+    expect(variantCryId(sp(383, 'Groudon'), { kind: 'mega', form: 'PRIMAL' })).toBe('groudon-primal');
+    expect(variantCryId(sp(978, 'Tatsugiri'), { kind: 'mega', form: 'MEGA_DROOPY' })).toBe('tatsugiri-mega');
+    expect(variantCryId(sp(718, 'Zygarde'), { kind: 'mega', form: 'MEGA' })).toBeNull();
+  });
+
+  it('maps verified alternate forms, Galarian Slowpoke, and female-distinct cries', () => {
+    expect(variantCryId(sp(79, 'Slowpoke'), { kind: 'regional', form: 'GALARIAN' })).toBe('slowpoke-galar');
+    expect(variantCryId(sp(492, 'Shaymin'), { kind: 'form', form: 'SKY' })).toBe('shaymin-sky');
+    expect(variantCryId(sp(641, 'Tornadus'), { kind: 'form', form: 'THERIAN' })).toBe('tornadus-therian');
+    expect(variantCryId(sp(646, 'Kyurem'), { kind: 'form', form: 'BLACK' })).toBe('kyurem-black');
+    expect(variantCryId(sp(646, 'Kyurem'), { kind: 'form', form: 'WHITE' })).toBe('kyurem-white');
+    expect(variantCryId(sp(710, 'Pumpkaboo'), { kind: 'form', form: 'SUPER' })).toBe('pumpkaboo-super');
+    expect(variantCryId(sp(718, 'Zygarde'), { kind: 'form', form: 'TEN_PERCENT' })).toBe('zygarde-10');
+    expect(variantCryId(sp(718, 'Zygarde'), { kind: 'form', form: 'COMPLETE' })).toBe('zygarde-complete');
+    expect(variantCryId(sp(720, 'Hoopa'), { kind: 'form', form: 'UNBOUND' })).toBe('hoopa-unbound');
+    expect(variantCryId(sp(741, 'Oricorio'), { kind: 'form', form: 'POMPOM' })).toBe('oricorio-pompom');
+    expect(variantCryId(sp(745, 'Lycanroc'), { kind: 'form', form: 'DUSK' })).toBe('lycanroc-dusk');
+    expect(variantCryId(sp(800, 'Necrozma'), { kind: 'form', form: 'DUSK_MANE' })).toBe('necrozma-duskmane');
+    expect(variantCryId(sp(849, 'Toxtricity'), { kind: 'form', form: 'LOW_KEY' })).toBe('toxtricity-lowkey');
+    expect(variantCryId(sp(876, 'Indeedee'), { kind: 'form', form: 'FEMALE' })).toBe('indeedee-f');
+    expect(variantCryId(sp(888, 'Zacian'), { kind: 'form', form: 'CROWNED_SWORD' })).toBe('zacian-crowned');
+    expect(variantCryId(sp(892, 'Urshifu'), { kind: 'form', form: 'RAPID_STRIKE' })).toBe('urshifu-rapidstrike');
+    expect(variantCryId(sp(916, 'Oinkologne'), { kind: 'form', form: 'FEMALE' })).toBe('oinkologne-f');
+    expect(variantCryId(sp(925, 'Maushold'), { kind: 'form', form: 'FAMILY_OF_FOUR' })).toBe('maushold-four');
+    expect(variantCryId(sp(978, 'Tatsugiri'), { kind: 'form', form: 'STRETCHY' })).toBe('tatsugiri-stretchy');
+  });
+
+  it('maps Gigantamax forms to bundled HOME MP3 cries and Eternamax to Showdown (never regular Dynamax/base)', () => {
+    expect(variantCryId(sp(6, 'Charizard'), { kind: 'gmax', form: 'GIGANTAMAX' })).toBe('/sounds/gmax/6.mp3');
+    expect(variantCryId(sp(25, 'Pikachu'), { kind: 'gmax', form: 'GIGANTAMAX' })).toBe('/sounds/gmax/25.mp3');
+    expect(variantCryId(sp(133, 'Eevee'), { kind: 'gmax', form: 'GIGANTAMAX' })).toBe('/sounds/gmax/133.mp3');
+    expect(variantCryId(sp(818, 'Inteleon'), { kind: 'gmax', form: 'GIGANTAMAX' })).toBe('/sounds/gmax/818.mp3');
+    expect(variantCryId(sp(892, 'Urshifu'), { kind: 'gmax', form: 'GIGANTAMAX' })).toBe('/sounds/gmax/892.mp3');
+    expect(variantCryId(sp(892, 'Urshifu'), { kind: 'gmax', form: 'GIGANTAMAX_RAPID_STRIKE' })).toBe('/sounds/gmax/892-rapid.mp3');
+    expect(variantCryId(sp(890, 'Eternatus'), { kind: 'gmax', form: 'ETERNAMAX' })).toBe('eternatus-eternamax');
+  });
+
+  it('returns null for forms that share the base species cry', () => {
+    expect(variantCryId(sp(25, 'Pikachu'), { kind: 'base', form: null })).toBeNull();
+    expect(variantCryId(sp(26, 'Raichu'), { kind: 'regional', form: 'ALOLA' })).toBeNull();
+    expect(variantCryId(sp(492, 'Shaymin'), { kind: 'form', form: 'LAND' })).toBeNull();
+    expect(variantCryId(sp(710, 'Pumpkaboo'), { kind: 'form', form: 'AVERAGE' })).toBeNull();
+    expect(variantCryId(sp(493, 'Arceus'), { kind: 'form', form: 'FIRE' })).toBeNull();
+  });
+});

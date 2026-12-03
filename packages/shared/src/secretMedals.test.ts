@@ -56,4 +56,15 @@ describe('maxed trainers', () => {
     expect(isMaxedTrainer('VulK')).toBe(true);
     expect(isMaxedTrainer('someone')).toBe(false);
   });
+
+  it('registers all v1.8 secret eggs and secret themes', async () => {
+    const { isSecretEggId, SECRET_THEMES } = await import('./secretMedals.js');
+    for (const id of ['ditto', 'inkay', 'jigglypuff', 'eevee_names', 'electrode', 'bidoof', 'giratina', 'snorlax', 'gholdengo', 'jirachi', 'mimikyu'] as const) {
+      expect(isSecretEggId(id)).toBe(true);
+      const m = makeSecretMedal(id, 1);
+      expect(m.tier).toBe(5);
+      expect(m.unique).toBe(true);
+    }
+    expect(SECRET_THEMES).toMatchObject({ arceus: 'arceus', gameboy: 'mew_truck', rocket: 'team_rocket', giratina: 'giratina' });
+  });
 });

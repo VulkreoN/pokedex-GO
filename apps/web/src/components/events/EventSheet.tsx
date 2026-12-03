@@ -8,6 +8,7 @@ import { useDataset } from '../../lib/dataset.js';
 import { useHouseFixes } from '../../lib/houseFixes.js';
 import { exportEventIcs } from '../../lib/eventIcal.js';
 import { exportEventInfographicPdf, moveNameLocalized, renderEventInfographicImage, resolveHeroMon } from '../../lib/eventInfographicExport.js';
+import { fallbackBonusIcon, resolveBonusIcon } from '../../lib/bonusIcons.js';
 import { useLang, useT } from '../../lib/i18n.js';
 import { countdownOf, dexFromImage, formatHours, sourceSite, formatLocationBadge, isLocalEvent, liveName, splitLiveLabel } from '../../lib/live.js';
 import { canCopyPicture, canSharePictures, copyPicture, downloadBlob, sharePictures } from '../../lib/shareImage.js';
@@ -91,9 +92,10 @@ export function EventInfographicSheet({
   /** A research reward: its picture and words (an encounter by the Pokémon's name, an item in French). */
   const rewardChip = (reward: ResearchReward, key?: number) => {
     const words = reward.mon && reward.image ? splitLiveLabel(liveName(reward.label, reward.image, idx, lang)).main : tx(reward.label, (r) => promoTextFr(r, species, lang, ctx));
+    const rewardImg = reward.mon ? reward.image : resolveBonusIcon(reward.image, reward.label);
     return (
       <span key={key} className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${reward.mon ? 'bg-go-soft text-go-ink' : 'bg-card text-ink-2'}`}>
-        {reward.image && <img src={reward.image} alt="" width={20} height={20} loading="lazy" className="h-5 w-5 object-contain" />}
+        {rewardImg && <img src={rewardImg} alt="" width={20} height={20} loading="lazy" className="h-5 w-5 object-contain" />}
         {words}
       </span>
     );
@@ -220,16 +222,35 @@ export function EventInfographicSheet({
               </div>
             )}
             <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              {list.map((b, i) => (
-                <li key={i} className={`flex items-center gap-2 rounded-xl border p-2 text-xs ${b.paid ? 'border-amber-400/50 bg-shiny-soft/25' : 'border-line bg-paper-2/40'}`}>
-                  {b.image ? (
-                    <img src={b.image} alt="" width={24} height={24} loading="lazy" className="h-6 w-6 shrink-0 object-contain" />
-                  ) : (
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-go-soft text-xs font-bold text-go-ink">★</span>
-                  )}
-                  <span className="min-w-0 flex-1 font-medium leading-snug">{bonusTx(b.text)}</span>
-                </li>
-              ))}
+              {list.map((b, i) => {
+                const iconSrc = resolveBonusIcon(b.image, b.text);
+                const fallbackSrc = fallbackBonusIcon(b.text);
+                return (
+                  <li key={i} className={`flex items-center gap-2 rounded-xl border p-2 text-xs ${b.paid ? 'border-amber-400/50 bg-shiny-soft/25' : 'border-line bg-paper-2/40'}`}>
+                    {iconSrc ? (
+                      <img
+                        src={iconSrc}
+                        alt=""
+                        width={24}
+                        height={24}
+                        loading="lazy"
+                        className="h-6 w-6 shrink-0 object-contain"
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (fallbackSrc && img.getAttribute('src') !== fallbackSrc) {
+                            img.src = fallbackSrc;
+                          } else {
+                            img.style.display = 'none';
+                          }
+                        }}
+                      />
+                    ) : (
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-go-soft text-xs font-bold text-go-ink">★</span>
+                    )}
+                    <span className="min-w-0 flex-1 font-medium leading-snug">{bonusTx(b.text)}</span>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))}

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LEAGUES, cpOf, cpmAt, gblSeasonFr, ivSearch, levelSteps, levelsForCp, powerUpCost, rankOf, rankTable, type Ivs, type PowerUpKind, type PvpData, type PvpPokemon, type RankInfo, type Variant } from '@mydexpogo/shared';
 import { Sprite } from '../components/Sprite.js';
+import { useEasterEgg } from '../components/EasterEggs.js';
 import { BannerSlot } from '../components/BannerSlot.js';
 import { cupName, cupsOf } from '../components/GameTools.js';
 import { LeagueIcon } from '../components/PvpTops.js';
@@ -385,9 +386,27 @@ function PvpDetail({ pkey }: { pkey: string }) {
       s: String(patch.sta ?? iv.sta),
     });
 
+  const findEgg = useEasterEgg();
+  const bidoofHit = useRef('');
   useEffect(() => {
     if (me) rememberPvp(me.key);
   }, [me]);
+  // Secret medal "Le vrai Dieu": 0/0/0 (Nundo) on any Pokémon, or 15/15/15 on Bidoof (#399)!
+  useEffect(() => {
+    if (!me || !hasIvParams) return;
+    const mode =
+      iv.atk === 0 && iv.def === 0 && iv.sta === 0 ? 'nundo'
+      : me.dex === 399 && iv.atk === 15 && iv.def === 15 && iv.sta === 15 ? 'hundo'
+      : '';
+    if (!mode) {
+      bidoofHit.current = '';
+      return;
+    }
+    const sig = `${me.key}:${mode}`;
+    if (bidoofHit.current === sig) return;
+    bidoofHit.current = sig;
+    void findEgg('bidoof', mode);
+  }, [me, hasIvParams, iv.atk, iv.def, iv.sta, findEgg]);
   if (ds.isPending) return <Spinner />;
   if (!pvp || !me || !ds.data) {
     return (

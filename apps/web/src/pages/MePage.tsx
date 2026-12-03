@@ -193,13 +193,14 @@ export function MePage() {
                     {[...TEAMS, ...unlockedTeams].map((tm) => {
                       const p = TEAM_META[tm].preview;
                       const active = team === tm;
+                      const isSecretTheme = unlockedTeams.includes(tm as never);
                       return (
                         <button
                           key={tm}
                           type="button"
                           aria-pressed={active}
                           onClick={() => setTeam(tm)}
-                          className={`card flex flex-col overflow-hidden p-0 text-left transition active:scale-[0.98] ${active ? 'ring-2 ring-go' : 'hover:brightness-[0.98]'}`}
+                          className={`card flex flex-col overflow-hidden p-0 text-left transition active:scale-[0.98] ${active ? 'ring-2 ring-go' : isSecretTheme ? 'ring-1 ring-amber-400/60 hover:brightness-[0.98]' : 'hover:brightness-[0.98]'}`}
                         >
                           <div className="flex h-10 w-full flex-col justify-between p-1.5" style={{ background: dark ? p.darkPaper : p.paper }}>
                             <div className="h-3 w-full rounded-sm" style={{ background: `linear-gradient(135deg, ${p.top}, ${p.bottom})` }} />
@@ -208,7 +209,8 @@ export function MePage() {
                               <span className="h-2 w-4 rounded-full opacity-35" style={{ background: dark ? '#fff' : '#000' }} />
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold">
+                          <div className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold">
+                            {isSecretTheme && <span className="shrink-0 text-[11px]" aria-hidden="true">✨</span>}
                             <span className="min-w-0 flex-1 truncate">{t.team_names[tm]}</span>
                             {active && <span className="text-go-ink" aria-hidden="true">✓</span>}
                           </div>

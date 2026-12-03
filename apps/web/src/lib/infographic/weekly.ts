@@ -5,7 +5,26 @@ import type { DatasetIndex } from '../dataset.js';
 import { DAILY_DISCOVERIES, type GameEvent } from '../live.js';
 import { fileSlug } from '../pdf.js';
 import type { EventExportLabels } from '../eventInfographicExport.js';
-import { FONT, canvasToPdf, drawPokeballWatermark, drawSpriteOrFallback, fitText, loadSprites, roundRect, wrapWords } from './canvas.js';
+import { FONT, type PosterPalette, canvasToPdf, drawBentoPanel, drawGroundShadow, drawPosterBackdrop, drawSpriteOrFallback, fitText, loadSprites, roundRect, wrapWords } from './canvas.js';
+
+const WEEKLY_PALETTE: PosterPalette = {
+  light: false,
+  bgTop: '#091736',
+  bgBottom: '#050c20',
+  heroStart: '#0f2857',
+  heroEnd: '#1d4ed8',
+  accent: '#38bdf8',
+  accentSoft: 'rgba(56,189,248,0.22)',
+  ink: '#f8fafc',
+  inkMuted: 'rgba(186,230,253,0.78)',
+  cardBg: 'rgba(255,255,255,0.055)',
+  cardBorder: 'rgba(125,211,252,0.22)',
+  pillBg: 'rgba(56,189,248,0.20)',
+  pillText: '#e0f2fe',
+  emblemBg: '#1e3a8a',
+  emblemFg: '#ffffff',
+  badgeIcon: '📅',
+};
 
 export interface WeeklyExportDay {
   wdShort: string;
@@ -125,38 +144,42 @@ async function buildWeeklyCanvas(
   const ctx = canvas.getContext('2d')!;
 
   try {
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#091736');
-    bg.addColorStop(0.55, '#12285a');
-    bg.addColorStop(1, '#08132d');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-    drawPokeballWatermark(ctx, W - 90, 95, 130, 'rgba(255,255,255,0.06)');
+    drawPosterBackdrop(ctx, W, H, WEEKLY_PALETTE);
 
     // Header
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.42)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 3;
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 42px ${FONT}`;
-    ctx.fillText(`📅  ${t.weekly_title}`, PAD, PAD + 44);
+    ctx.font = `900 44px ${FONT}`;
+    ctx.fillText(`📅  ${t.weekly_title.toUpperCase()}`, PAD, PAD + 44);
+    ctx.restore();
     ctx.fillStyle = '#bae6fd';
-    ctx.font = `700 24px ${FONT}`;
-    ctx.fillText(data.seasonName ? `${data.rangeLabel}  ·  ${data.seasonName}` : data.rangeLabel, PAD, PAD + 80);
+    ctx.font = `700 22px ${FONT}`;
+    ctx.fillText(data.seasonName ? `${data.rangeLabel}  ·  ${data.seasonName}` : data.rangeLabel, PAD, PAD + 78);
 
     // Optional Daily Discoveries strip (Mon–Sun recurring bonuses)
     let gridY = PAD + HEADER_H;
     if (dailyStripH) {
-      ctx.fillStyle = 'rgba(186,230,253,0.75)';
-      ctx.font = `800 13px ${FONT}`;
+      ctx.fillStyle = 'rgba(186,230,253,0.78)';
+      ctx.font = `900 13px ${FONT}`;
       ctx.fillText(t.weekly_daily_title.toUpperCase(), PAD, gridY + 13);
       const dy = gridY + 22;
       const dh = dailyStripH - 22;
       DAILY_DISCOVERIES.forEach((dd, i) => {
         const x = PAD + i * (colW + colGap);
-        roundRect(ctx, x, dy, colW, dh, 14);
-        ctx.fillStyle = dd ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.02)';
-        ctx.fill();
-        ctx.strokeStyle = dd ? 'rgba(125,211,252,0.28)' : 'rgba(255,255,255,0.07)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
+        drawBentoPanel(
+          ctx,
+          x,
+          dy,
+          colW,
+          dh,
+          WEEKLY_PALETTE,
+          14,
+          dd ? 'rgba(125,211,252,0.28)' : 'rgba(255,255,255,0.07)',
+          dd ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.02)',
+        );
         if (!dd) return;
         const copy = lang === 'fr' ? dd.fr : dd.en;
         ctx.fillStyle = '#ffffff';
@@ -173,12 +196,17 @@ async function buildWeeklyCanvas(
     // 7 day columns
     data.days.forEach((d, i) => {
       const x = PAD + i * (colW + colGap);
-      roundRect(ctx, x, gridY, colW, colBodyH, 18);
-      ctx.fillStyle = d.isToday ? 'rgba(255,255,255,0.11)' : 'rgba(255,255,255,0.05)';
-      ctx.fill();
-      ctx.strokeStyle = d.isToday ? 'rgba(251,191,36,0.85)' : 'rgba(255,255,255,0.12)';
-      ctx.lineWidth = d.isToday ? 2.5 : 1;
-      ctx.stroke();
+      drawBentoPanel(
+        ctx,
+        x,
+        gridY,
+        colW,
+        colBodyH,
+        WEEKLY_PALETTE,
+        18,
+        d.isToday ? 'rgba(251,191,36,0.88)' : 'rgba(255,255,255,0.12)',
+        d.isToday ? 'rgba(255,255,255,0.11)' : 'rgba(255,255,255,0.05)',
+      );
 
       // Day header
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
@@ -216,7 +244,10 @@ async function buildWeeklyCanvas(
         ctx.stroke();
 
         const bossImg = r.ev.extraData?.raidbattles?.bosses?.[0]?.image ?? r.sprite;
-        if (bossImg) drawSpriteOrFallback(ctx, sprites.get(bossImg), x + 14, cy + 16, 48);
+        if (bossImg) {
+          drawGroundShadow(ctx, x + 38, cy + 64, 18, 5);
+          drawSpriteOrFallback(ctx, sprites.get(bossImg), x + 14, cy + 16, 48);
+        }
         const tx = bossImg ? x + 66 : x + 16;
         ctx.fillStyle = 'rgba(255,255,255,0.78)';
         ctx.font = `800 12px ${FONT}`;

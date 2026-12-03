@@ -213,7 +213,7 @@ const GUIDES: Record<Lang, Record<TourPageId, PageTourDef>> = {
           icon: '🎨',
           title: 'Page au démarrage & Thèmes',
           where: 'Sections « Page au démarrage » et « Thème »',
-          text: 'Choisis l’onglet qui s’ouvre quand tu lances l’appli et applique un thème complet (Sagesse, Bravoure, Intuition, Team Rocket, Sakura, Forêt, Nuit OLED…).',
+          text: 'Choisis l’onglet qui s’ouvre quand tu lances l’appli et applique un thème complet (Sagesse, Bravoure, Intuition, Sakura, Forêt, Nuit OLED…).',
         },
         {
           icon: '🔔',
@@ -407,7 +407,7 @@ const GUIDES: Record<Lang, Record<TourPageId, PageTourDef>> = {
           icon: '🎨',
           title: 'Startup page & full themes',
           where: '“Startup page” and “Theme” sections',
-          text: 'Choose which tab opens on launch and pick a complete colour theme (Mystic, Valor, Instinct, Team Rocket, Sakura, Forest, OLED Night…).',
+          text: 'Choose which tab opens on launch and pick a complete colour theme (Mystic, Valor, Instinct, Sakura, Forest, OLED Night…).',
         },
         {
           icon: '🔔',

@@ -17,6 +17,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api.js';
 import { Badge, Button, Progress, Sheet } from './ui.js';
+import { effectForMedal, playEffect } from './EasterEggs.js';
 import { useMe } from '../lib/auth.js';
 import { singleTagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { useLang, useT } from '../lib/i18n.js';
@@ -93,6 +94,17 @@ const MEDAL_GLYPHS: Record<MedalId, string> = {
   halloween: '🎃',
   anniversary: '🎂',
   shedinja_team: '🪲',
+  ditto: '🟣',
+  inkay: '🙃',
+  jigglypuff: '🎤',
+  eevee_names: '🌈',
+  electrode: '💥',
+  bidoof: '👑',
+  giratina: '🌌',
+  snorlax: '🪈',
+  gholdengo: '🪙',
+  jirachi: '🌠',
+  mimikyu: '👁️',
 };
 
 export interface SecretMedalsData {
@@ -214,8 +226,9 @@ export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; t
       <Sheet open={open} onClose={() => setOpen(false)} title={heading}>
         {open && (
           <div className="space-y-4">
-            {/* Selected medal detail card */}
-            <div className="rounded-card border border-line bg-paper-2/50 p-3">
+            {/* Selected medal detail card — stays pinned while scrolling through the medal grids */}
+            <div className="sticky top-0 z-10 bg-card pb-2">
+              <div className="rounded-card border border-line bg-paper-2/50 p-3 shadow-sm">
               <div className="flex items-center gap-3">
                 <MedalEmblem medal={selected} size={56} />
                 <div className="min-w-0 flex-1">
@@ -229,15 +242,31 @@ export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; t
                 </div>
               </div>
               {isSecret(selected) && (selected.unique || selected.collection) ? (
-                <div className="mt-3 space-y-1 text-xs font-semibold text-ink-2">
-                  {selected.collection && (
-                    <p className="tnum">{t.medals_collection(selected.collection.done, selected.collection.total, selected.collection.shinyDone, selected.collection.shinyTotal)}</p>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-ink-2">
+                  <div className="space-y-1">
+                    {selected.collection && (
+                      <p className="tnum">{t.medals_collection(selected.collection.done, selected.collection.total, selected.collection.shinyDone, selected.collection.shinyTotal)}</p>
+                    )}
+                    {selected.collection && selected.tier === 4 && <p>{t.medals_collection_legend}</p>}
+                    <p className="text-ink-3">
+                      {selected.unique ? `${t.medals_unique} · ` : ''}
+                      {selected.unlockedAt ? t.medals_unlocked_on(new Date(selected.unlockedAt).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })) : ''}
+                    </p>
+                  </div>
+                  {selected.tier > 0 && effectForMedal(selected.id) && (
+                    <Button
+                      tone="quiet"
+                      className="min-h-8 shrink-0 px-3 text-xs"
+                      onClick={() => {
+                        const fx = effectForMedal(selected.id);
+                        if (!fx) return;
+                        setOpen(false);
+                        window.setTimeout(() => playEffect(fx), 120);
+                      }}
+                    >
+                      ▶ {t.medals_replay}
+                    </Button>
                   )}
-                  {selected.collection && selected.tier === 4 && <p>{t.medals_collection_legend}</p>}
-                  <p className="text-ink-3">
-                    {selected.unique ? `${t.medals_unique} · ` : ''}
-                    {selected.unlockedAt ? t.medals_unlocked_on(new Date(selected.unlockedAt).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })) : ''}
-                  </p>
                 </div>
               ) : (
               <>
@@ -270,6 +299,7 @@ export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; t
               </div>
               </>
               )}
+              </div>
             </div>
 
             <MedalGrid title={t.medals_pokedex} medals={data.pokedex} selectedId={selected.id} onSelect={setFocused} />

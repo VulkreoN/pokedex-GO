@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { bonusFr, eventTitle, type EventDetailMon, type EventTemplateKind, type HuntSource, type RaidDifficultyTier, type RichGameEvent, type ToolPokemon } from '@mydexpogo/shared';
 import { api } from '../lib/api.js';
+import { fallbackBonusIcon, resolveBonusIcon } from '../lib/bonusIcons.js';
 import { useDataset } from '../lib/dataset.js';
 import { resolveHeroMon } from '../lib/eventInfographicExport.js';
 import { useLang, useT } from '../lib/i18n.js';
@@ -334,21 +335,40 @@ export function EventFeed({ now }: { now: number }) {
               )}
               {e.bonuses.length > 0 && (
                 <ul className="space-y-1 text-xs text-ink-2">
-                  {e.bonuses.slice(0, 2).map((b, i) => (
-                    <li key={i} className="flex items-center gap-1.5">
-                      {b.image ? (
-                        <img src={b.image} alt="" width={16} height={16} loading="lazy" className="h-4 w-4 shrink-0 object-contain" />
-                      ) : (
-                        <span className="text-go" aria-hidden="true">•</span>
-                      )}
-                      <span className="min-w-0 flex-1 truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
-                      {i === 1 && e.bonuses.length > 2 && (
-                        <span className="tnum shrink-0 rounded-full bg-paper-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
-                          +{e.bonuses.length - 2}
-                        </span>
-                      )}
-                    </li>
-                  ))}
+                  {e.bonuses.slice(0, 2).map((b, i) => {
+                    const iconSrc = resolveBonusIcon(b.image, b.text);
+                    const fallbackSrc = fallbackBonusIcon(b.text);
+                    return (
+                      <li key={i} className="flex items-center gap-1.5">
+                        {iconSrc ? (
+                          <img
+                            src={iconSrc}
+                            alt=""
+                            width={16}
+                            height={16}
+                            loading="lazy"
+                            className="h-4 w-4 shrink-0 object-contain"
+                            onError={(ev) => {
+                              const img = ev.currentTarget;
+                              if (fallbackSrc && img.getAttribute('src') !== fallbackSrc) {
+                                img.src = fallbackSrc;
+                              } else {
+                                img.style.display = 'none';
+                              }
+                            }}
+                          />
+                        ) : (
+                          <span className="text-go" aria-hidden="true">•</span>
+                        )}
+                        <span className="min-w-0 flex-1 truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
+                        {i === 1 && e.bonuses.length > 2 && (
+                          <span className="tnum shrink-0 rounded-full bg-paper-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
+                            +{e.bonuses.length - 2}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>

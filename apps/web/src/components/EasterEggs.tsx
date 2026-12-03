@@ -1,6 +1,7 @@
 /**
  * Easter eggs: found here and there in the app (MissingNo. in the search, Arceus three times, the truck in About...),
- * each one a secret medal on the account, some a secret theme on top. Also celebrates any secret medal just won.
+ * each one a secret medal on the account, some a secret theme on top. Also celebrates any secret medal just won,
+ * and allows replaying any unlocked secret medal's animation on demand.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SECRET_THEMES, type SecretEggId, type SecretMedalId } from '@mydexpogo/shared';
@@ -8,19 +9,48 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
 import { imageUrl, useDataset } from '../lib/dataset.js';
-import { useT } from '../lib/i18n.js';
+import { localized, useLang, useT } from '../lib/i18n.js';
 import { useMembership } from '../lib/lists.js';
 import { onEgg } from '../lib/eggBus.js';
+import { playEggSound, stopEggSound } from '../lib/eggAudio.js';
 import { setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { useToast } from './toast.js';
 import type { SecretMedalsData } from './Medals.js';
 
-type Effect = 'glitch' | 'gold' | 'mew' | 'magikarp' | 'confetti' | 'gengar' | 'pokeball' | 'kecleon' | 'rotom' | 'mirror' | 'slowpoke' | 'snow' | 'ghosts' | 'shedinja';
+export type Effect =
+  | 'glitch'
+  | 'gold'
+  | 'mew'
+  | 'magikarp'
+  | 'confetti'
+  | 'gengar'
+  | 'pokeball'
+  | 'kecleon'
+  | 'rotom'
+  | 'mirror'
+  | 'slowpoke'
+  | 'snow'
+  | 'ghosts'
+  | 'shedinja'
+  | 'ditto'
+  | 'inkay'
+  | 'jigglypuff'
+  | 'eevee'
+  | 'electrode'
+  | 'bidoof'
+  | 'giratina'
+  | 'snorlax'
+  | 'gholdengo'
+  | 'jirachi'
+  | 'mimikyu'
+  | 'rocket';
 
-const listeners = new Set<(e: Effect) => void>();
-/** Plays an effect over the whole app. */
-export function playEffect(e: Effect) {
-  listeners.forEach((l) => l(e));
+const listeners = new Set<(e: Effect, detail?: string) => void>();
+/** Plays an effect over the whole app (optional `detail` selects a variant, e.g. an Eevee nickname). */
+export function playEffect(e: Effect, detail?: string) {
+  stopEggSound();
+  playEggSound(e);
+  listeners.forEach((l) => l(e, detail));
 }
 
 const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
@@ -40,9 +70,60 @@ const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
   halloween: 'ghosts',
   anniversary: 'confetti',
   shedinja_team: 'shedinja',
+  ditto: 'ditto',
+  inkay: 'inkay',
+  jigglypuff: 'jigglypuff',
+  eevee_names: 'eevee',
+  team_rocket: 'rocket',
+  electrode: 'electrode',
+  bidoof: 'bidoof',
+  giratina: 'giratina',
+  snorlax: 'snorlax',
+  gholdengo: 'gholdengo',
+  jirachi: 'jirachi',
+  mimikyu: 'mimikyu',
 };
-/** How long each effect plays (ms); 3.2 s otherwise. */
-const EFFECT_MS: Partial<Record<Effect, number>> = { pokeball: 5200, slowpoke: 7200, snow: 6000, ghosts: 5200 };
+
+/** Returns the replayable visual effect associated with a medal id, if any. */
+export function effectForMedal(id: string): Effect | null {
+  return EFFECT_OF[id as SecretEggId] ?? null;
+}
+
+/** How long each effect plays (ms); 3.5 s otherwise. */
+const EFFECT_MS: Partial<Record<Effect, number>> = {
+  pokeball: 5200,
+  slowpoke: 6800,
+  snow: 5600,
+  ghosts: 5200,
+  shedinja: 4000,
+  ditto: 4000,
+  inkay: 4100,
+  jigglypuff: 7700,
+  eevee: 4400,
+  mew: 3800,
+  electrode: 3800,
+  bidoof: 4400,
+  giratina: 4400,
+  snorlax: 7000,
+  gholdengo: 4000,
+  jirachi: 4400,
+  mimikyu: 4000,
+  rocket: 3600,
+};
+
+/** Pokémon GO Eevee nickname trick -> target Eeveelution dex & type-tinted evolution aura. */
+export const EEVEE_NICKNAMES: Record<string, { dex: number; color: string; glow: string }> = {
+  rainer: { dex: 134, color: '#38bdf8', glow: 'rgba(56,189,248,0.85)' }, // Vaporeon
+  sparky: { dex: 135, color: '#facc15', glow: 'rgba(250,204,21,0.88)' }, // Jolteon
+  pyro: { dex: 136, color: '#fb923c', glow: 'rgba(251,146,60,0.88)' }, // Flareon
+  sakura: { dex: 196, color: '#e879f9', glow: 'rgba(232,121,249,0.85)' }, // Espeon
+  tamao: { dex: 197, color: '#818cf8', glow: 'rgba(129,140,248,0.85)' }, // Umbreon
+  linnea: { dex: 470, color: '#4ade80', glow: 'rgba(74,222,128,0.85)' }, // Leafeon
+  rea: { dex: 471, color: '#67e8f9', glow: 'rgba(103,232,249,0.88)' }, // Glaceon
+  kira: { dex: 700, color: '#f472b6', glow: 'rgba(244,114,182,0.88)' }, // Sylveon
+};
+export const EEVEE_RING_WORDS = new Set(['eevolution', 'eevolutions', 'eeveelution', 'eeveelutions', 'evolition', 'evolitions']);
+const EEVEE_LIST = Object.values(EEVEE_NICKNAMES);
 
 const THEME_OF = Object.fromEntries(Object.entries(SECRET_THEMES).map(([theme, egg]) => [egg, theme])) as Partial<Record<SecretEggId, SecretTeam>>;
 
@@ -52,19 +133,27 @@ const EGG_LINE_MS = 4500;
 /** Finds an egg: its effect, its theme (unlocked and put on), and its medal for a signed-in player. */
 export function useEasterEgg() {
   const t = useT();
+  const { lang } = useLang();
+  const dataset = useDataset();
   const toast = useToast();
   const me = useMe();
   const qc = useQueryClient();
   return useCallback(
-    async (id: SecretEggId) => {
+    async (id: SecretEggId, detail?: string) => {
       const effect = EFFECT_OF[id];
-      if (effect) playEffect(effect);
+      if (effect) playEffect(effect, detail);
       const theme = THEME_OF[id];
       if (theme) {
         unlockTeam(theme);
         setTeam(theme);
       }
-      const line = t.egg_found[id];
+      const eeveeEvo = id === 'eevee_names' && detail ? EEVEE_NICKNAMES[detail] : undefined;
+      const eeveeSp = eeveeEvo ? dataset.data?.speciesByDex.get(eeveeEvo.dex) : undefined;
+      const line = eeveeSp
+        ? lang === 'fr'
+          ? `Évoli évolue en ${localized(eeveeSp.name, lang)} ! ✨`
+          : `Eevee evolved into ${localized(eeveeSp.name, lang)}! ✨`
+        : t.egg_found[id];
       // The egg's line first, long enough to be read; the medal comes after it.
       if (line) toast(line, { duration: EGG_LINE_MS });
       if (!me.data) return;
@@ -75,7 +164,7 @@ export function useEasterEgg() {
         if (r.fresh.length) window.setTimeout(() => toast(t.medal_secret_won(r.fresh.map((m) => t.medal_names[m] ?? m).join(', ')), { duration: 3500 }), line ? EGG_LINE_MS + 200 : 0);
       } catch {}
     },
-    [t, toast, me.data, qc],
+    [t, lang, dataset.data, toast, me.data, qc],
   );
 }
 
@@ -103,17 +192,55 @@ export function EasterEggs() {
   const membership = useMembership(!!me.data);
   const dataset = useDataset();
   const find = useEasterEgg();
-  const [effect, setEffect] = useState<{ e: Effect; id: number; pick: number } | null>(null);
+  const [effect, setEffect] = useState<{ e: Effect; id: number; pick: number; detail?: string } | null>(null);
+  const [slowpokeSnoozing, setSlowpokeSnoozing] = useState(false);
 
   useEffect(() => {
-    const l = (e: Effect) => setEffect({ e, id: Date.now(), pick: Math.random() });
+    const l = (e: Effect, detail?: string) => setEffect({ e, id: Date.now(), pick: Math.random(), detail });
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
   useEffect(() => {
     if (!effect) return;
-    const timer = window.setTimeout(() => setEffect(null), EFFECT_MS[effect.e] ?? 3200);
+    const timer = window.setTimeout(() => setEffect(null), EFFECT_MS[effect.e] ?? 3500);
     return () => window.clearTimeout(timer);
+  }, [effect]);
+
+  // Inkay flips the entire app upside down around the center of the current viewport!
+  useEffect(() => {
+    if (effect?.e !== 'inkay') return;
+    const root = document.getElementById('root');
+    if (!root) return;
+    const pivotY = Math.round(window.scrollY + window.innerHeight / 2);
+    root.style.transformOrigin = `50% ${pivotY}px`;
+    root.classList.add('egg-world-flip');
+    const clean = () => {
+      root.classList.remove('egg-world-flip');
+      root.style.transformOrigin = '';
+    };
+    const timer = window.setTimeout(clean, 3700);
+    return () => {
+      window.clearTimeout(timer);
+      clean();
+    };
+  }, [effect]);
+
+  // Electrode Explosion & Snorlax heavy thud shake #root at the exact impact moment!
+  useEffect(() => {
+    if (effect?.e !== 'electrode' && effect?.e !== 'snorlax') return;
+    const root = document.getElementById('root');
+    if (!root) return;
+    const delayMs = effect.e === 'electrode' ? 1560 : 740;
+    let endTimer = 0;
+    const startTimer = window.setTimeout(() => {
+      root.classList.add('egg-screen-shake');
+      endTimer = window.setTimeout(() => root.classList.remove('egg-screen-shake'), 600);
+    }, delayMs);
+    return () => {
+      window.clearTimeout(startTimer);
+      window.clearTimeout(endTimer);
+      root.classList.remove('egg-screen-shake');
+    };
   }, [effect]);
 
   const medals = useQuery({
@@ -131,19 +258,16 @@ export function EasterEggs() {
     const fresh = (d.fresh ?? []).filter((id) => !celebrated.current.has(id));
     if (!fresh.length) return;
     fresh.forEach((id) => celebrated.current.add(id));
-    // After the message of what was just done (often the very action that won it): it must stay readable.
-    // Not cancelled by a newer reply: these are already marked celebrated.
     window.setTimeout(() => toast(t.medal_secret_won(fresh.map((m) => t.medal_names[m] ?? m).join(', ')), { duration: 3500 }), 2600);
   }, [medals.data, t, toast]);
 
   // Eggs told from outside a screen (a list named Team Rocket, a team of Magikarp, the theme changed ten times).
   useEffect(() => onEgg((id) => void find(id)), [find]);
 
-  // The page pulled down from its top again and again (finger or wheel): five times in 15 s, the Poké Ball opens.
+  // The page pulled down from its top again and again (finger or wheel): five times in 20 s, the Poké Ball opens.
   useEffect(() => {
     let startY: number | null = null;
     let lastWheel = 0;
-    // A pull is from a page already resting at its top: scrolling back up to it (and the swing past it) is no pull.
     let topSince: number | null = window.scrollY <= 0 ? Date.now() : null;
     const REST_MS = 800;
     const resting = () => topSince !== null && Date.now() - topSince >= REST_MS;
@@ -151,7 +275,6 @@ export function EasterEggs() {
       if (window.scrollY > 0) topSince = null;
       else if (topSince === null) topSince = Date.now();
     };
-    // Kept for the session: a browser that reloads on the pull anyway (older Android) does not lose the count.
     const readPulls = (): number[] => {
       try {
         return JSON.parse(sessionStorage.getItem('egg-pulls') ?? '[]') as number[];
@@ -173,9 +296,6 @@ export function EasterEggs() {
       if (startY !== null && e.changedTouches[0]!.clientY - startY > 90) pulled();
       startY = null;
     };
-    // Wheel or trackpad: one gesture (a stream of wheel events, a trackpad swipe and its momentum, a spin of the
-    // wheel) is one pull at most, once it went 150 px upward on a page resting at its top. A gesture ends after a
-    // 300 ms pause, so a swipe's momentum never counts twice. A gesture that started scrolling the page up never counts.
     let gestureUp = 0;
     let gestureDone = false;
     const PULL_PX = 150;
@@ -192,7 +312,6 @@ export function EasterEggs() {
         gestureDone = true;
         return;
       }
-      // Firefox counts in lines (or pages), the others in pixels.
       const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
       if (px >= 0) return;
       gestureUp += -px;
@@ -231,7 +350,6 @@ export function EasterEggs() {
     } catch {
       return;
     }
-    // Noted once it plays: the effect re-runs when the account loads, cancelling a timer not yet fired.
     const timer = window.setTimeout(() => {
       try {
         localStorage.setItem(`egg-${due}`, day);
@@ -241,37 +359,91 @@ export function EasterEggs() {
     return () => window.clearTimeout(timer);
   }, [find, createdAt]);
 
-  // Ten minutes without a touch on a visible page: Slowpoke yawns by (once a session).
+  // Unmissable Slowpoke: after 10 minutes idle (or returning to the tab after 10+ minutes away),
+  // Slowpoke curls up snoozing in the corner and waits patiently until the player comes back!
+  const wakeSlowpoke = useCallback(() => {
+    setSlowpokeSnoozing((waiting) => {
+      if (!waiting) return false;
+      try {
+        sessionStorage.setItem('egg-slowpoke', '1');
+      } catch {}
+      void find('slowpoke');
+      return false;
+    });
+  }, [find]);
+
   useEffect(() => {
     const IDLE_MS = 10 * 60_000;
     let timer = 0;
+    let lastActive = Date.now();
+    let isSnoozing = false;
+    let lastMovePos: { x: number; y: number } | null = null;
+
+    const alreadyDone = () => {
+      try {
+        return !!sessionStorage.getItem('egg-slowpoke');
+      } catch {
+        return false;
+      }
+    };
+
+    const startSnooze = () => {
+      if (isSnoozing || alreadyDone()) return;
+      isSnoozing = true;
+      lastMovePos = null;
+      setSlowpokeSnoozing(true);
+    };
+
     const arm = () => {
+      if (isSnoozing) {
+        isSnoozing = false;
+        wakeSlowpoke();
+        return;
+      }
+      lastActive = Date.now();
       window.clearTimeout(timer);
+      if (alreadyDone()) return;
       timer = window.setTimeout(() => {
-        if (document.visibilityState !== 'visible') return arm();
-        try {
-          if (sessionStorage.getItem('egg-slowpoke')) return;
-          sessionStorage.setItem('egg-slowpoke', '1');
-        } catch {}
-        void find('slowpoke');
+        if (document.visibilityState === 'visible') startSnooze();
       }, IDLE_MS);
     };
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isSnoozing) return;
+      if (!lastMovePos) {
+        lastMovePos = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      if (Math.hypot(e.clientX - lastMovePos.x, e.clientY - lastMovePos.y) >= 36) {
+        isSnoozing = false;
+        wakeSlowpoke();
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!isSnoozing && !alreadyDone() && Date.now() - lastActive >= IDLE_MS) {
+        startSnooze();
+      }
+    };
+
     const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
     for (const ev of events) window.addEventListener(ev, arm, { passive: true });
+    window.addEventListener('mousemove', onMouseMove, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
     arm();
     return () => {
       window.clearTimeout(timer);
       for (const ev of events) window.removeEventListener(ev, arm);
+      window.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [find]);
+  }, [wakeSlowpoke]);
 
-  if (!effect) return null;
-  // What the Poké Ball lets out: any Pokémon, form, costume, regional, Mega… with a picture.
   const pokeballMon = (pick: number) => {
     const idx = dataset.data;
     const all = idx?.ds.variants.filter((v) => v.img) ?? [];
     const v = all[Math.floor(pick * all.length)];
-    // One time in twenty, shiny (when it has a shiny picture).
     const shiny = (pick * 997) % 1 < 0.05 && v?.hasShiny;
     return idx && v ? imageUrl(idx, v, !!shiny) : null;
   };
@@ -280,108 +452,761 @@ export function EasterEggs() {
     const v = idx?.ds.variants.find((x) => x.dex === dex && x.kind === 'base') ?? idx?.ds.variants.find((x) => x.dex === dex);
     return idx && v ? imageUrl(idx, v) : null;
   };
+  const variantSprite = (key: string, fallbackDex: number) => {
+    const idx = dataset.data;
+    const v = idx?.variantByKey.get(key);
+    return idx && v ? imageUrl(idx, v) : sprite(fallbackDex);
+  };
+
+  if (!effect && !slowpokeSnoozing) return null;
+
   return (
-    <div key={effect.id} className="pointer-events-none fixed inset-0 z-[100] overflow-hidden" aria-hidden="true">
-      {effect.e === 'gold' && (
-        <>
-          <div className="egg-gold absolute inset-0" />
-          <div className="absolute inset-0 flex items-center justify-center">
-            {sprite(493) && <img src={sprite(493)!} alt="" className="egg-alpha h-72 w-72 object-contain drop-shadow-[0_0_30px_rgba(255,215,90,0.9)]" />}
-          </div>
-        </>
-      )}
-      {effect.e === 'rotom' && (
-        <div className="absolute inset-0">
-          {sprite(479) ? <img src={sprite(479)!} alt="" className="egg-zip absolute h-28 w-28 object-contain" /> : <span className="egg-zip absolute text-6xl">⚡</span>}
-        </div>
-      )}
-      {effect.e === 'mirror' && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          {sprite(122) && <img src={sprite(122)!} alt="" className="egg-mirror h-40 w-40 object-contain" />}
-        </div>
-      )}
-      {effect.e === 'slowpoke' && (
-        <div className="absolute inset-x-0 bottom-24">
-          {sprite(79) ? <img src={sprite(79)!} alt="" className="egg-slow h-32 w-32 object-contain" /> : <span className="egg-slow text-6xl">🥱</span>}
-        </div>
-      )}
-      {effect.e === 'shedinja' && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          {sprite(292) && <img src={sprite(292)!} alt="" className="egg-rise h-40 w-40 object-contain" />}
-        </div>
-      )}
-      {effect.e === 'snow' && (
-        <>
-          {Array.from({ length: 48 }, (_, i) => (
-            <span key={i} className="egg-snow absolute top-0 h-2 w-2 rounded-full bg-white shadow" style={{ left: `${(i * 29) % 100}%`, animationDelay: `${(i % 12) * 0.25}s`, ['--fall' as string]: `${3.5 + (i % 5) * 0.4}s` }} />
-          ))}
-          <div className="absolute inset-x-0 top-1/4">
-            {sprite(225) && <img src={sprite(225)!} alt="" className="egg-splash h-28 w-28 object-contain" />}
-          </div>
-        </>
-      )}
-      {effect.e === 'ghosts' && (
-        <>
-          <div className="egg-dark absolute inset-0 bg-[#2a0f3d]/60" />
-          {[12, 38, 64, 86].map((left, i) => (
-            <span key={left} className="absolute bottom-10" style={{ left: `${left}%` }}>
-              {sprite(92) && <img src={sprite(92)!} alt="" className="egg-float h-24 w-24 object-contain" style={{ animationDelay: `${i * 0.35}s` }} />}
-            </span>
-          ))}
-        </>
-      )}
-      {effect.e === 'glitch' && <div className="egg-glitch absolute inset-0 bg-[repeating-linear-gradient(0deg,rgb(0_0_0/0.12)_0_2px,transparent_2px_5px)] mix-blend-difference" />}
-      {effect.e === 'gengar' && (
-        <>
-          <div className="egg-dark absolute inset-0 bg-black/75" />
-          <div className="absolute inset-x-0 top-1/3 flex justify-center">
-            {sprite(94) ? <img src={sprite(94)!} alt="" className="egg-splash h-40 w-40" /> : <span className="egg-splash text-7xl">👻</span>}
-          </div>
-        </>
-      )}
-      {effect.e === 'kecleon' && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          {sprite(352) ? <img src={sprite(352)!} alt="" className="egg-hue h-40 w-40" /> : <span className="egg-hue text-7xl">🦎</span>}
-        </div>
-      )}
-      {effect.e === 'pokeball' && (
-        <div className="absolute inset-x-0 top-1/3 flex justify-center">
-          <span className="egg-ball relative block">
-            <svg width="112" height="112" viewBox="0 0 24 24" className="egg-ball-wobble block drop-shadow-lg" aria-hidden="true">
-              <circle cx="12" cy="12" r="11" fill="#fff" stroke="#233842" strokeWidth="1.2" />
-              <path d="M1 12a11 11 0 0 1 22 0z" fill="#c82c36" stroke="#233842" strokeWidth="1.2" />
-              <circle cx="12" cy="12" r="3.2" fill="#fff" stroke="#233842" strokeWidth="1.2" />
-            </svg>
+    <>
+      {/* Unmissable snoozing Slowpoke waiting quietly in the corner until the player comes back */}
+      {slowpokeSnoozing && !effect && (
+        <button
+          type="button"
+          onClick={wakeSlowpoke}
+          aria-label="Slowpoke"
+          className="fixed bottom-20 right-4 z-[95] flex flex-col items-center rounded-full p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky"
+        >
+          <span className="pointer-events-none relative mb-0.5 block h-8 w-16" aria-hidden="true">
+            <span className="egg-zzz absolute bottom-0 left-5 text-sm font-black text-pink-400 drop-shadow">Z</span>
+            <span className="egg-zzz absolute bottom-0 left-8 text-xs font-black text-pink-300 drop-shadow" style={{ animationDelay: '0.8s' }}>z</span>
+            <span className="egg-zzz absolute bottom-0 left-11 text-[10px] font-black text-pink-200 drop-shadow" style={{ animationDelay: '1.6s' }}>z</span>
           </span>
-          <span className="egg-flash absolute top-1/2 h-40 w-40 -translate-y-1/2 rounded-full bg-white" />
-          {pokeballMon(effect.pick) && <img src={pokeballMon(effect.pick)!} alt="" className="egg-out absolute h-36 w-36 object-contain" />}
-        </div>
-      )}
-      {(effect.e === 'mew' || effect.e === 'magikarp') && (
-        <div className="absolute inset-x-0 bottom-24 flex justify-center">
-          {sprite(effect.e === 'mew' ? 151 : 129) ? (
-            <img src={sprite(effect.e === 'mew' ? 151 : 129)!} alt="" className={`h-32 w-32 ${effect.e === 'mew' ? 'egg-rise' : 'egg-splash'}`} />
+          {sprite(79) ? (
+            <img src={sprite(79)!} alt="" className="egg-snooze-bob h-20 w-20 object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)]" />
           ) : (
-            <span className={`text-6xl ${effect.e === 'mew' ? 'egg-rise' : 'egg-splash'}`}>{effect.e === 'mew' ? '🩷' : '🐟'}</span>
+            <span className="egg-snooze-bob text-5xl">🥱</span>
+          )}
+        </button>
+      )}
+
+      {effect && (
+        <div key={effect.id} className="pointer-events-none fixed inset-0 z-[100] overflow-hidden" aria-hidden="true">
+          {/* Arceus: rotating golden god-rays, expanding halo ring, celestial descent */}
+          {effect.e === 'gold' && (
+            <>
+              <div className="egg-gold absolute inset-0" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="egg-rays absolute h-[140vmax] w-[140vmax] rounded-full" />
+                <div className="egg-halo-ring absolute h-48 w-48 rounded-full border-4 border-amber-200/80 shadow-[0_0_40px_rgba(251,191,36,0.85)]" />
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                  <span
+                    key={i}
+                    className="egg-sparkle-pop absolute text-2xl text-amber-100 drop-shadow-[0_0_10px_rgba(251,191,36,0.95)]"
+                    style={{
+                      left: `${18 + ((i * 19) % 66)}%`,
+                      top: `${22 + ((i * 23) % 52)}%`,
+                      animationDelay: `${0.15 + i * 0.18}s`,
+                    }}
+                  >
+                    ✦
+                  </span>
+                ))}
+                {sprite(493) && (
+                  <img
+                    src={sprite(493)!}
+                    alt=""
+                    className="egg-alpha relative h-72 w-72 object-contain drop-shadow-[0_0_36px_rgba(255,215,90,0.95)]"
+                  />
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Rotom: electric flash + crackling SVG lightning bolts + 3-layer plasma zip */}
+          {effect.e === 'rotom' && (
+            <div className="absolute inset-0">
+              <div className="egg-rotom-flash absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(56,189,248,0.45),rgba(249,115,22,0.22)_50%,transparent_80%)]" />
+              <svg className="egg-bolt absolute left-[12%] top-[14%] h-40 w-40 text-cyan-300 drop-shadow-[0_0_12px_rgba(56,189,248,0.95)]" viewBox="0 0 64 64" fill="none">
+                <path d="M36 4L14 34h16l-6 26 26-34H34L36 4Z" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" fill="rgba(255,255,255,0.45)" />
+              </svg>
+              <svg className="egg-bolt absolute right-[10%] top-[52%] h-36 w-36 text-orange-400 drop-shadow-[0_0_12px_rgba(249,115,22,0.95)]" style={{ animationDelay: '0.35s' }} viewBox="0 0 64 64" fill="none">
+                <path d="M38 6L16 32h14l-8 26 28-32H34L38 6Z" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" fill="rgba(255,237,213,0.4)" />
+              </svg>
+              {[0.14, 0.07, 0].map((delay, idxTrail) => {
+                const isMain = idxTrail === 2;
+                return sprite(479) ? (
+                  <img
+                    key={delay}
+                    src={sprite(479)!}
+                    alt=""
+                    style={{ animationDelay: `${delay}s` }}
+                    className={`egg-rotom-zip absolute left-0 top-0 h-28 w-28 object-contain ${
+                      isMain
+                        ? 'drop-shadow-[0_0_18px_rgba(255,140,40,0.95)]'
+                        : idxTrail === 1
+                          ? 'opacity-45 brightness-150 saturate-200 drop-shadow-[0_0_16px_rgba(56,189,248,0.9)]'
+                          : 'opacity-25 brightness-150 hue-rotate-180'
+                    }`}
+                  />
+                ) : isMain ? (
+                  <span key={delay} className="egg-rotom-zip absolute left-0 top-0 text-6xl">⚡</span>
+                ) : null;
+              })}
+            </div>
+          )}
+
+          {/* Mr. Mime: invisible shimmering glass wall + mirrored reflection + expanding glass-tap ripples */}
+          {effect.e === 'mirror' && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="egg-wall relative h-[64vh] w-2 rounded-full bg-gradient-to-b from-transparent via-cyan-200/80 to-transparent shadow-[0_0_24px_rgba(125,211,252,0.8)]" />
+              <span
+                className="egg-ripple absolute h-20 w-20 rounded-full border-2 border-cyan-200/85"
+                style={{ animationDelay: '0.85s' }}
+              />
+              <span
+                className="egg-ripple absolute h-20 w-20 rounded-full border-2 border-pink-200/80"
+                style={{ animationDelay: '1.75s' }}
+              />
+              {sprite(122) && (
+                <>
+                  <img src={sprite(122)!} alt="" className="egg-mime-l absolute mr-36 h-36 w-36 object-contain drop-shadow-lg" />
+                  <img src={sprite(122)!} alt="" className="egg-mime-r absolute ml-36 h-36 w-36 object-contain drop-shadow-lg" />
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Slowpoke: iconic 1-second delayed "?" + expanding pink psychic yawn wave + waddling walk */}
+          {effect.e === 'slowpoke' && (
+            <div className="absolute inset-x-0 bottom-24">
+              <div className="egg-slow-stroll relative inline-flex items-end">
+                <span className="egg-qmark absolute -top-9 left-1/2 -translate-x-1/2 rounded-full bg-pink-500 px-3 py-0.5 text-2xl font-black text-white shadow-lg">
+                  ?
+                </span>
+                <span className="egg-yawn-wave absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-pink-300/75 bg-pink-400/15" />
+                {sprite(79) ? (
+                  <img src={sprite(79)!} alt="" className="relative h-32 w-32 object-contain drop-shadow-lg" />
+                ) : (
+                  <span className="relative text-6xl">🥱</span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Shedinja: hushed twilight veil, glowing golden halo lighting up above head, rising soul wisps */}
+          {effect.e === 'shedinja' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[#0d1024]/70" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <span
+                    key={i}
+                    className="egg-wisp absolute h-4 w-4 rounded-full bg-cyan-200/75 blur-[2px]"
+                    style={{
+                      left: `${34 + i * 6.5}%`,
+                      top: `${54 + (i % 3) * 8}%`,
+                      animationDelay: `${0.3 + i * 0.28}s`,
+                      ['--dx' as string]: `${(i % 2 === 0 ? 1 : -1) * (16 + i * 4)}px`,
+                    }}
+                  />
+                ))}
+                <div className="egg-shedinja relative flex flex-col items-center">
+                  <span className="egg-halo-glow mb-1 block h-4 w-20 rounded-full border-4 border-amber-200 shadow-[0_0_24px_rgba(253,224,71,0.95)]" />
+                  {sprite(292) && (
+                    <img src={sprite(292)!} alt="" className="h-44 w-44 object-contain drop-shadow-[0_0_22px_rgba(253,224,71,0.45)]" />
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Delibird & Snow */}
+          {effect.e === 'snow' && (
+            <>
+              {Array.from({ length: 48 }, (_, i) => (
+                <span
+                  key={i}
+                  className="egg-snow absolute top-0 rounded-full bg-white shadow"
+                  style={{
+                    left: `${(i * 29) % 100}%`,
+                    width: `${4 + (i % 4) * 2}px`,
+                    height: `${4 + (i % 4) * 2}px`,
+                    animationDelay: `${(i % 12) * 0.25}s`,
+                    ['--fall' as string]: `${3.2 + (i % 5) * 0.45}s`,
+                  }}
+                />
+              ))}
+              <div className="absolute inset-x-0 top-1/4">
+                {sprite(225) && <img src={sprite(225)!} alt="" className="egg-delibird h-32 w-32 object-contain drop-shadow-lg" />}
+              </div>
+            </>
+          )}
+
+          {/* Halloween Gastly swarm */}
+          {effect.e === 'ghosts' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[#220a33]/65" />
+              {[12, 34, 58, 82].map((left, i) => (
+                <span key={left} className="absolute bottom-10" style={{ left: `${left}%` }}>
+                  {sprite(92) && (
+                    <img
+                      src={sprite(92)!}
+                      alt=""
+                      className="egg-float h-28 w-28 object-contain drop-shadow-[0_0_18px_rgba(168,85,247,0.75)]"
+                      style={{ animationDelay: `${i * 0.35}s` }}
+                    />
+                  )}
+                </span>
+              ))}
+            </>
+          )}
+
+          {/* MissingNo. glitch scanlines + chromatic bars + authentic Red/Blue pixel-art glitch sprite */}
+          {effect.e === 'glitch' && (
+            <div className="egg-glitch absolute inset-0">
+              <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,rgb(0_0_0/0.16)_0_2px,transparent_2px_5px)] mix-blend-difference" />
+              <div className="egg-glitch-band absolute inset-x-0 h-8 bg-cyan-400/25 mix-blend-screen" />
+              <div className="egg-glitch-band absolute inset-x-0 h-5 bg-fuchsia-500/25 mix-blend-screen" style={{ animationDelay: '0.45s' }} />
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <div className="egg-missingno relative flex flex-col items-center">
+                  <img
+                    src="/icons/missingno.png"
+                    alt=""
+                    style={{ imageRendering: 'pixelated' }}
+                    className="h-56 w-auto drop-shadow-[-6px_0_0_rgba(34,211,238,0.85)] [filter:drop-shadow(-6px_0_0_rgba(34,211,238,0.8))_drop-shadow(6px_0_0_rgba(232,121,249,0.8))]"
+                  />
+                  <span className="mt-3 border-2 border-zinc-900 bg-[#e0f8d0] px-3 py-0.5 font-mono text-sm font-black tracking-widest text-[#081820] shadow-[3px_3px_0_#081820]">
+                    MISSINGNO. Lv.80
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Gengar: deep purple blackout -> glowing crimson eyes & jagged grin in the dark -> spectral lunge! */}
+          {effect.e === 'gengar' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[#120420]/85" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <svg className="egg-gengar-eyes absolute h-44 w-56 drop-shadow-[0_0_16px_rgba(239,68,68,0.95)]" viewBox="0 0 200 140" fill="none">
+                  {/* Menacing slanted crimson eyes */}
+                  <path d="M26 36 L82 54 C74 70 46 72 26 36 Z" fill="#ef4444" />
+                  <path d="M174 36 L118 54 C126 70 154 72 174 36 Z" fill="#ef4444" />
+                  <circle cx="58" cy="54" r="3.5" fill="#180520" />
+                  <circle cx="142" cy="54" r="3.5" fill="#180520" />
+                  {/* Wide mischievous white grin */}
+                  <path d="M36 86 Q100 128 164 86 Q100 104 36 86 Z" fill="#f8fafc" stroke="#180520" strokeWidth="2.5" />
+                  <path d="M62 94 L62 108 M84 98 L84 114 M100 100 L100 116 M116 98 L116 114 M138 94 L138 108" stroke="#180520" strokeWidth="2.5" />
+                </svg>
+                {sprite(94) ? (
+                  <img
+                    src={sprite(94)!}
+                    alt=""
+                    className="egg-gengar-lunge relative h-48 w-48 object-contain drop-shadow-[0_0_32px_rgba(168,85,247,0.95)]"
+                  />
+                ) : (
+                  <span className="egg-gengar-lunge relative text-7xl">👻</span>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Kecleon: optical camouflage scan reveal & re-cloak */}
+          {effect.e === 'kecleon' && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="relative flex h-48 w-48 items-center justify-center">
+                {sprite(352) ? (
+                  <img
+                    src={sprite(352)!}
+                    alt=""
+                    className="egg-kecleon-cloak h-44 w-44 object-contain drop-shadow-[0_0_20px_rgba(244,63,94,0.65)]"
+                  />
+                ) : (
+                  <span className="egg-kecleon-cloak text-7xl">🦎</span>
+                )}
+                <span className="egg-scan-bar absolute inset-x-0 h-1.5 rounded-full bg-gradient-to-r from-transparent via-rose-400 to-transparent shadow-[0_0_16px_rgba(244,63,94,0.95)]" />
+              </div>
+            </div>
+          )}
+
+          {/* Poké Ball wobble & pop-out */}
+          {effect.e === 'pokeball' && (
+            <div className="absolute inset-x-0 top-1/3 flex justify-center">
+              <span className="egg-ball relative block">
+                <svg width="112" height="112" viewBox="0 0 24 24" className="egg-ball-wobble block drop-shadow-lg" aria-hidden="true">
+                  <circle cx="12" cy="12" r="11" fill="#fff" stroke="#233842" strokeWidth="1.2" />
+                  <path d="M1 12a11 11 0 0 1 22 0z" fill="#c82c36" stroke="#233842" strokeWidth="1.2" />
+                  <circle cx="12" cy="12" r="3.2" fill="#fff" stroke="#233842" strokeWidth="1.2" />
+                </svg>
+              </span>
+              <span className="egg-flash absolute top-1/2 h-40 w-40 -translate-y-1/2 rounded-full bg-white" />
+              {pokeballMon(effect.pick) && <img src={pokeballMon(effect.pick)!} alt="" className="egg-out absolute h-36 w-36 object-contain drop-shadow-lg" />}
+            </div>
+          )}
+
+          {/* Mew: iridescent pink psychic bubble floating playfully + trailing stars */}
+          {effect.e === 'mew' && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="egg-mew-arc relative flex h-44 w-44 items-center justify-center rounded-full border-2 border-pink-200/80 bg-[radial-gradient(circle_at_30%_28%,rgba(255,255,255,0.65),rgba(244,114,182,0.22)_52%,rgba(192,132,252,0.30)_100%)] shadow-[0_0_36px_rgba(244,114,182,0.65)]">
+                {sprite(151) ? (
+                  <img src={sprite(151)!} alt="" className="h-32 w-32 object-contain drop-shadow-[0_0_16px_rgba(244,114,182,0.75)]" />
+                ) : (
+                  <span className="text-6xl">🩷</span>
+                )}
+                <span className="egg-sparkle-pop absolute -right-4 top-2 text-2xl text-pink-200" style={{ animationDelay: '0.4s' }}>✦</span>
+                <span className="egg-sparkle-pop absolute -left-5 bottom-4 text-xl text-amber-200" style={{ animationDelay: '1.1s' }}>✦</span>
+                <span className="egg-sparkle-pop absolute right-4 -bottom-4 text-lg text-pink-300" style={{ animationDelay: '1.8s' }}>✦</span>
+              </div>
+            </div>
+          )}
+
+          {/* Magikarp: 3-hop squash-and-stretch Splash + blue water droplets on each landing */}
+          {effect.e === 'magikarp' && (
+            <div className="absolute inset-x-0 bottom-20 flex justify-center">
+              <div className="relative flex items-end justify-center">
+                {[
+                  { left: '-28vw', delay: '0.24s' },
+                  { left: '0vw', delay: '1.05s' },
+                  { left: '30vw', delay: '1.9s' },
+                ].map((spot, si) =>
+                  [-34, -12, 14, 34].map((dx, di) => (
+                    <span
+                      key={`${si}-${di}`}
+                      className="egg-drop absolute bottom-2 h-3 w-2 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]"
+                      style={{
+                        left: `calc(50% + ${spot.left})`,
+                        animationDelay: spot.delay,
+                        ['--dx' as string]: `${dx}px`,
+                        ['--dy' as string]: `${-54 - (di % 2) * 28}px`,
+                      }}
+                    />
+                  )),
+                )}
+                {sprite(129) ? (
+                  <img src={sprite(129)!} alt="" className="egg-karp-hop h-32 w-32 object-contain drop-shadow-lg" />
+                ) : (
+                  <span className="egg-karp-hop text-6xl">🐟</span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Ditto ("Oh ?"): Pokémon GO purple transformation veil (disguised Pokémon if known -> flash -> smiling Ditto) */}
+          {effect.e === 'ditto' && (() => {
+            const disguiseDex = effect.detail ? Number(effect.detail) : 0;
+            const disguiseSrc = disguiseDex && disguiseDex !== 132 ? sprite(disguiseDex) : null;
+            return (
+              <>
+                <div className="egg-dark absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(192,132,252,0.75),rgba(88,28,135,0.88)_65%,rgba(30,10,50,0.92)_100%)]" />
+                <div className="egg-ditto-flash absolute inset-0 bg-white" />
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  {disguiseSrc && (
+                    <img src={disguiseSrc} alt="" className="egg-evo-before absolute h-40 w-40 object-contain" />
+                  )}
+                  <span className={`egg-ditto-oh absolute select-none text-7xl font-black tracking-tight text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.45)] sm:text-8xl ${disguiseSrc ? 'top-[18%]' : ''}`}>
+                    Oh ?
+                  </span>
+                  <div className="egg-ditto-pop relative flex flex-col items-center">
+                    {sprite(132) ? (
+                      <img src={sprite(132)!} alt="" className="h-44 w-44 object-contain drop-shadow-[0_0_28px_rgba(232,121,249,0.95)]" />
+                    ) : (
+                      <span className="text-7xl">🟣</span>
+                    )}
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+
+          {/* Inkay ("La tête en bas"): app flips 180°, Malamar emerges in psychic aura */}
+          {effect.e === 'inkay' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(168,85,247,0.35),rgba(15,23,42,0.58)_70%)]" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                {sprite(687) ? (
+                  <img
+                    src={sprite(687)!}
+                    alt=""
+                    className="egg-malamar h-48 w-48 object-contain drop-shadow-[0_0_32px_rgba(232,121,249,0.9)]"
+                  />
+                ) : (
+                  <span className="egg-malamar text-7xl">🦑</span>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Jigglypuff ("Micro-feutre"): real anime lullaby + floating music notes + animated SVG black-marker scribbles + puffy Jigglypuff */}
+          {effect.e === 'jigglypuff' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[#3b1c4a]/45" style={{ ['--egg-dur' as string]: '7.4s' }} />
+              {[
+                { ch: '♪', left: '14%', delay: '0.15s', dx: '22px' },
+                { ch: '♫', left: '34%', delay: '0.85s', dx: '-18px' },
+                { ch: '♪', left: '62%', delay: '1.45s', dx: '26px' },
+                { ch: '♫', left: '80%', delay: '2.2s', dx: '-24px' },
+                { ch: '♪', left: '24%', delay: '3.05s', dx: '20px' },
+                { ch: '♫', left: '52%', delay: '3.85s', dx: '-20px' },
+                { ch: '♪', left: '74%', delay: '4.6s', dx: '18px' },
+              ].map((n, ni) => (
+                <span
+                  key={ni}
+                  className="egg-note absolute bottom-1/3 text-4xl font-black text-pink-200 drop-shadow-[0_2px_10px_rgba(244,114,182,0.9)]"
+                  style={{ left: n.left, animationDelay: n.delay, ['--dx' as string]: n.dx }}
+                >
+                  {n.ch}
+                </span>
+              ))}
+              {/* Iconic anime black-marker scribbles drawn across the screen */}
+              <svg className="absolute inset-0 h-full w-full" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" fill="none">
+                {/* Cheek spiral */}
+                <path
+                  className="egg-scribble"
+                  d="M115 170 C115 154 137 154 137 170 C137 188 106 188 106 168 C106 144 148 144 148 172 C148 198 96 198 96 166"
+                  stroke="#18181b"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                />
+                {/* Curly anime mustache */}
+                <path
+                  className="egg-scribble"
+                  style={{ animationDelay: '0.3s' }}
+                  d="M200 225 C182 206 156 212 146 226 C138 236 122 232 126 218 M200 225 C218 206 244 212 254 226 C262 236 278 232 274 218"
+                  stroke="#18181b"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                />
+                {/* Cheek glasses loop */}
+                <path
+                  className="egg-scribble"
+                  style={{ animationDelay: '0.55s' }}
+                  d="M260 155 C282 148 298 164 290 182 C282 198 256 194 254 176 C252 162 264 152 278 156"
+                  stroke="#18181b"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <div className="absolute inset-x-0 bottom-20 flex justify-center">
+                {sprite(39) ? (
+                  <img src={sprite(39)!} alt="" className="egg-puff h-36 w-36 object-contain drop-shadow-[0_0_20px_rgba(244,114,182,0.85)]" />
+                ) : (
+                  <span className="egg-puff text-7xl">🎤</span>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Eevee Brothers: rainbow orbit ring (`ring`) OR targeted evolution sequence for a specific Eevee nickname */}
+          {effect.e === 'eevee' && (() => {
+            if (effect.detail === 'ring') {
+              return (
+                <>
+                  <div className="egg-dark absolute inset-0 bg-[#0b132b]/55" />
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="egg-eevee-orbit relative flex h-72 w-72 items-center justify-center sm:h-80 sm:w-80">
+                      {EEVEE_LIST.map((evo, i) => {
+                        const angle = (i / EEVEE_LIST.length) * Math.PI * 2 - Math.PI / 2;
+                        const r = 122;
+                        const x = Math.cos(angle) * r;
+                        const y = Math.sin(angle) * r;
+                        const src = sprite(evo.dex);
+                        return (
+                          <span
+                            key={evo.dex}
+                            className="absolute flex h-16 w-16 items-center justify-center rounded-full"
+                            style={{
+                              transform: `translate(${x}px, ${y}px)`,
+                              boxShadow: `0 0 22px ${evo.color}`,
+                              background: `${evo.color}28`,
+                            }}
+                          >
+                            {src && <img src={src} alt="" className="egg-eevee-counter h-16 w-16 object-contain" />}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    {sprite(133) && (
+                      <img
+                        src={sprite(133)!}
+                        alt=""
+                        className="egg-alpha absolute h-32 w-32 object-contain drop-shadow-[0_0_24px_rgba(251,191,36,0.9)]"
+                      />
+                    )}
+                  </div>
+                </>
+              );
+            }
+            const target = (effect.detail ? EEVEE_NICKNAMES[effect.detail] : undefined) ?? EEVEE_LIST[Math.floor(effect.pick * EEVEE_LIST.length)]!;
+            return (
+              <>
+                <div
+                  className="egg-dark absolute inset-0"
+                  style={{ background: `radial-gradient(circle at 50% 48%, ${target.color}48, rgba(9,16,38,0.82) 68%)` }}
+                />
+                <div className="absolute inset-0 flex items-center justify-center">
+                  {/* Type-tinted shockwave ring & white evolution flash */}
+                  <span
+                    className="egg-evo-ring absolute h-40 w-40 rounded-full border-4"
+                    style={{ borderColor: target.color, boxShadow: `0 0 36px ${target.glow}` }}
+                  />
+                  <span
+                    className="egg-evo-flash absolute h-56 w-56 rounded-full"
+                    style={{ background: `radial-gradient(circle, #ffffff 30%, ${target.color} 72%, transparent 100%)` }}
+                  />
+                  {/* Sparkle burst around the evolved Eeveelution */}
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+                    const angle = (i / 8) * Math.PI * 2;
+                    const dist = 104 + (i % 2) * 28;
+                    return (
+                      <span
+                        key={i}
+                        className="egg-sparkle-pop absolute text-2xl"
+                        style={{
+                          color: i % 2 === 0 ? '#ffffff' : target.color,
+                          marginLeft: `${Math.round(Math.cos(angle) * dist)}px`,
+                          marginTop: `${Math.round(Math.sin(angle) * dist)}px`,
+                          animationDelay: `${1.85 + (i % 4) * 0.14}s`,
+                          textShadow: `0 0 12px ${target.glow}`,
+                        }}
+                      >
+                        ✦
+                      </span>
+                    );
+                  })}
+                  {/* Stage 1: Eevee glowing before evolution */}
+                  {sprite(133) && (
+                    <img
+                      src={sprite(133)!}
+                      alt=""
+                      className="egg-evo-before absolute h-40 w-40 object-contain"
+                    />
+                  )}
+                  {/* Stage 2: Target Eeveelution emerging in its type aura */}
+                  {sprite(target.dex) && (
+                    <img
+                      src={sprite(target.dex)!}
+                      alt=""
+                      className="egg-evo-after absolute h-52 w-52 object-contain"
+                      style={{ ['--evo-glow' as string]: target.glow }}
+                    />
+                  )}
+                </div>
+              </>
+            );
+          })()}
+
+          {/* Electrode ("Destruction !"): swells crimson & shakes -> blinding flash -> shockwave + cartoon smoke clouds! */}
+          {effect.e === 'electrode' && (
+            <>
+              <div className="egg-boom-flash absolute inset-0 bg-white" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="egg-evo-ring absolute h-40 w-40 rounded-full border-4 border-orange-400 shadow-[0_0_40px_rgba(249,115,22,0.95)]" />
+                {[
+                  { dx: '-90px', dy: '-70px', sz: 'h-24 w-24' },
+                  { dx: '92px', dy: '-60px', sz: 'h-28 w-28' },
+                  { dx: '-108px', dy: '44px', sz: 'h-28 w-28' },
+                  { dx: '100px', dy: '56px', sz: 'h-24 w-24' },
+                  { dx: '0px', dy: '-96px', sz: 'h-32 w-32' },
+                  { dx: '0px', dy: '20px', sz: 'h-36 w-36' },
+                ].map((p, pi) => (
+                  <span
+                    key={pi}
+                    className={`egg-smoke absolute rounded-full bg-zinc-700/85 blur-[4px] ${p.sz}`}
+                    style={{ ['--dx' as string]: p.dx, ['--dy' as string]: p.dy }}
+                  />
+                ))}
+                {sprite(effect.detail === '100' ? 100 : 101) ? (
+                  <img src={sprite(effect.detail === '100' ? 100 : 101)!} alt="" className="egg-boom-charge relative h-44 w-44 object-contain" />
+                ) : (
+                  <span className="egg-boom-charge relative text-7xl">💥</span>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Bidoof ("Le vrai Dieu"): dramatic heavenly beam + crowned Bidoof + NUNDO / GOD banner! */}
+          {effect.e === 'bidoof' && (
+            <>
+              <div className="egg-gold absolute inset-0" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="egg-bidoof-beam absolute inset-y-0 w-56 bg-[linear-gradient(90deg,transparent,rgba(254,240,138,0.55)_35%,rgba(255,255,255,0.85)_50%,rgba(254,240,138,0.55)_65%,transparent)]" />
+                <div className="egg-rays absolute h-[130vmax] w-[130vmax] rounded-full" />
+                <div className="egg-bidoof-descend relative flex flex-col items-center">
+                  <span className="mb-1 text-5xl drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]">👑</span>
+                  {sprite(399) ? (
+                    <img src={sprite(399)!} alt="" className="h-48 w-48 object-contain drop-shadow-[0_0_36px_rgba(250,204,21,0.95)]" />
+                  ) : (
+                    <span className="text-7xl">🦫</span>
+                  )}
+                  <span className="mt-2 rounded-full border-2 border-amber-200 bg-amber-950/90 px-4 py-1 text-lg font-black tracking-wider text-amber-200 shadow-xl">
+                    {effect.detail === 'hundo' ? '100% · DIEU KEUNOTOR' : '0% · NUNDO'}
+                  </span>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Giratina ("Monde Distorsion"): dimensional crimson/violet rift tears open + Giratina Origin emerges! */}
+          {effect.e === 'giratina' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(159,18,57,0.55),rgba(12,4,22,0.92)_70%)]" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <svg className="egg-rift absolute h-[76vh] w-64 drop-shadow-[0_0_32px_rgba(225,29,72,0.95)]" viewBox="0 0 120 320" fill="none">
+                  <path d="M60 4 L78 72 L106 132 L86 196 L100 256 L60 316 L20 256 L34 196 L14 132 L42 72 Z" fill="#090312" stroke="#e11d48" strokeWidth="5" />
+                  <path d="M60 22 L70 86 L86 146 L72 204 L80 256 L60 298 L40 256 L48 204 L34 146 L50 86 Z" fill="#1d0626" stroke="#fbbf24" strokeWidth="2.5" opacity="0.85" />
+                </svg>
+                {variantSprite('487.fORIGIN', 487) ? (
+                  <img
+                    src={variantSprite('487.fORIGIN', 487)!}
+                    alt=""
+                    className="egg-giratina relative h-64 w-64 object-contain drop-shadow-[0_0_36px_rgba(225,29,72,0.95)]"
+                  />
+                ) : (
+                  <span className="egg-giratina relative text-7xl">🌌</span>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Snorlax ("Pokéflûte"): heavy drop thud -> snooze -> real Poké Flute notes -> startled wake-up! */}
+          {effect.e === 'snorlax' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-indigo-950/35" style={{ ['--egg-dur' as string]: '6.8s' }} />
+              {[
+                { ch: '♪', left: '20%', delay: '0.6s', dx: '26px' },
+                { ch: '♫', left: '44%', delay: '1.35s', dx: '-18px' },
+                { ch: '♪', left: '68%', delay: '2.1s', dx: '22px' },
+                { ch: '♫', left: '28%', delay: '2.95s', dx: '-22px' },
+                { ch: '♪', left: '56%', delay: '3.75s', dx: '20px' },
+                { ch: '♫', left: '74%', delay: '4.45s', dx: '-16px' },
+              ].map((n, ni) => (
+                <span
+                  key={ni}
+                  className="egg-note absolute bottom-1/3 text-4xl font-black text-amber-300 drop-shadow-[0_2px_12px_rgba(251,191,36,0.95)]"
+                  style={{ left: n.left, animationDelay: n.delay, ['--dx' as string]: n.dx }}
+                >
+                  {n.ch}
+                </span>
+              ))}
+              <div className="absolute inset-x-0 bottom-16 flex justify-center">
+                {sprite(143) ? (
+                  <img src={sprite(143)!} alt="" className="egg-snorlax-drop h-56 w-56 object-contain drop-shadow-[0_14px_24px_rgba(0,0,0,0.55)]" />
+                ) : (
+                  <span className="egg-snorlax-drop text-8xl">💤</span>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Gholdengo ("999 Pièces !"): spinning gold coins shower + Gholdengo surfs across screen! */}
+          {effect.e === 'gholdengo' && (
+            <>
+              {Array.from({ length: 34 }, (_, i) => (
+                <span
+                  key={i}
+                  className="egg-coin absolute top-0 flex h-6 w-6 items-center justify-center rounded-full border-2 border-amber-200 bg-amber-400 text-[11px] font-black text-amber-950 shadow-[0_0_10px_rgba(251,191,36,0.85)]"
+                  style={{
+                    left: `${(i * 31) % 96}%`,
+                    animationDelay: `${(i % 10) * 0.14}s`,
+                    ['--fall' as string]: `${2.0 + (i % 5) * 0.3}s`,
+                    ['--dx' as string]: `${((i % 5) - 2) * 14}px`,
+                  }}
+                >
+                  ¢
+                </span>
+              ))}
+              <div className="absolute inset-x-0 top-1/3">
+                {sprite(1000) ? (
+                  <img src={sprite(1000)!} alt="" className="egg-surf h-40 w-40 object-contain drop-shadow-[0_0_24px_rgba(251,191,36,0.95)]" />
+                ) : (
+                  <span className="egg-surf text-7xl">🪙</span>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Jirachi ("Fais un vœu"): starry night veil + diagonal shooting star comet + Jirachi awakens! */}
+          {effect.e === 'jirachi' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(30,58,138,0.68),rgba(9,13,34,0.88)_75%)]" />
+              {/* Diagonal shooting star comet */}
+              <div className="egg-comet absolute left-0 top-[14%] flex items-center">
+                <span className="h-1.5 w-48 rounded-full bg-gradient-to-r from-transparent via-amber-200 to-white shadow-[0_0_18px_rgba(253,224,71,0.95)]" />
+                <span className="-ml-2 text-3xl text-amber-100 drop-shadow-[0_0_14px_rgba(253,224,71,1)]">✦</span>
+              </div>
+              <div className="absolute inset-0 flex items-center justify-center">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <span
+                    key={i}
+                    className="egg-sparkle-pop absolute text-2xl text-amber-200"
+                    style={{
+                      left: `${22 + ((i * 15) % 58)}%`,
+                      top: `${26 + ((i * 19) % 44)}%`,
+                      animationDelay: `${0.9 + i * 0.22}s`,
+                    }}
+                  >
+                    ✦
+                  </span>
+                ))}
+                {sprite(385) ? (
+                  <img src={sprite(385)!} alt="" className="egg-jirachi relative h-44 w-44 object-contain drop-shadow-[0_0_32px_rgba(253,224,71,0.95)]" />
+                ) : (
+                  <span className="egg-jirachi relative text-7xl">🌠</span>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Mimikyu ("Sous le déguisement"): pitch black + eerie glowing eyes + shadow claws -> cute Mimikyu! */}
+          {effect.e === 'mimikyu' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[#0b0612]/90" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                {/* Eerie eyes + shadowy claws rising from below */}
+                <svg className="egg-claws absolute h-64 w-64 drop-shadow-[0_0_24px_rgba(168,85,247,0.85)]" viewBox="0 0 200 200" fill="none">
+                  <ellipse cx="78" cy="76" rx="7" ry="11" fill="#fde047" />
+                  <ellipse cx="122" cy="76" rx="7" ry="11" fill="#fde047" />
+                  <path d="M36 196 C40 144 62 122 72 108 C76 132 66 154 62 196 Z" fill="#1e0b2e" stroke="#a855f7" strokeWidth="2.5" />
+                  <path d="M164 196 C160 144 138 122 128 108 C124 132 134 154 138 196 Z" fill="#1e0b2e" stroke="#a855f7" strokeWidth="2.5" />
+                </svg>
+                {sprite(778) ? (
+                  <img src={sprite(778)!} alt="" className="egg-mimikyu-peek relative h-40 w-40 object-contain drop-shadow-[0_0_22px_rgba(192,132,252,0.8)]" />
+                ) : (
+                  <span className="egg-mimikyu-peek relative text-7xl">👻</span>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Team GO Rocket: crimson R emblem flash + Meowth pop! */}
+          {effect.e === 'rocket' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(220,38,38,0.45),rgba(14,11,19,0.86)_70%)]" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="egg-ditto-oh absolute select-none text-[11rem] font-black leading-none text-red-600 drop-shadow-[0_0_36px_rgba(220,38,38,0.95)]">
+                  R
+                </span>
+                {sprite(52) && (
+                  <img src={sprite(52)!} alt="" className="egg-ditto-pop relative h-40 w-40 object-contain drop-shadow-[0_0_26px_rgba(239,68,68,0.9)]" />
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Celebration Confetti */}
+          {effect.e === 'confetti' && (
+            <>
+              {Array.from({ length: 42 }, (_, i) => (
+                <span
+                  key={i}
+                  className="egg-confetti absolute top-0 h-3 w-2 rounded-sm"
+                  style={{
+                    left: `${(i * 37) % 100}%`,
+                    background: ['#e9b20f', '#c82c36', '#1d69bd', '#1f7d47', '#a855f7', '#38bdf8'][i % 6],
+                    animationDelay: `${(i % 10) * 0.11}s`,
+                    ['--fall' as string]: `${2.1 + (i % 5) * 0.32}s`,
+                    ['--dx' as string]: `${((i % 7) - 3) * 18}px`,
+                  }}
+                />
+              ))}
+            </>
           )}
         </div>
       )}
-      {effect.e === 'confetti' && (
-        <>
-          {Array.from({ length: 36 }, (_, i) => (
-            <span
-              key={i}
-              className="egg-confetti absolute top-0 h-3 w-2 rounded-sm"
-              style={{
-                left: `${(i * 37) % 100}%`,
-                background: ['#e9b20f', '#c82c36', '#1d69bd', '#1f7d47', '#a855f7'][i % 5],
-                animationDelay: `${(i % 9) * 0.12}s`,
-                ['--fall' as string]: `${2.2 + (i % 5) * 0.3}s`,
-              }}
-            />
-          ))}
-        </>
-      )}
-    </div>
+    </>
   );
 }

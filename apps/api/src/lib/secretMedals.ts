@@ -20,7 +20,7 @@ import {
   type SecretMedal,
   type SecretMedalId,
 } from '@mydexpogo/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gt, sql } from 'drizzle-orm';
 import { dataService } from '../data/service.js';
 import { db, schema } from '../db/index.js';
 import { env } from '../env.js';
@@ -75,7 +75,7 @@ export async function noteListUpdate(userId: string, caught: { variantKey: strin
     .where(
       and(
         sql`${schema.auditLog.action} in ('release.event', 'override.set')`,
-        sql`${schema.auditLog.createdAt} > ${new Date(now.getTime() - FIRST_WINDOW_MS)}`,
+        gt(schema.auditLog.createdAt, new Date(now.getTime() - FIRST_WINDOW_MS)),
         sql`${schema.auditLog.undoneAt} is null`,
       ),
     );

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { bonusFr, type EventDetailMon, type RichGameEvent } from '@mydexpogo/shared';
 import { EventDetailModal } from '../../components/EventInfographic.js';
 import { useEventsWithPages } from '../../components/events/shared.js';
+import { fallbackBonusIcon, resolveBonusIcon } from '../../lib/bonusIcons.js';
 import { useDataset } from '../../lib/dataset.js';
 import { Link } from 'react-router';
 import { Sparkle, Sprite } from '../../components/Sprite.js';
@@ -168,16 +169,35 @@ export function MaxBattles({ now: nowMs }: { now: number }) {
               )}
               {bonuses.length > 0 && (
                 <ul className="mt-2 space-y-0.5 text-xs text-ink-2">
-                  {bonuses.map((b, i) => (
-                    <li key={i} className="flex items-center gap-1.5">
-                      {b.image ? (
-                        <img src={b.image} alt="" width={14} height={14} loading="lazy" className="h-3.5 w-3.5 shrink-0 object-contain" />
-                      ) : (
-                        <span className="text-go" aria-hidden="true">•</span>
-                      )}
-                      <span className="min-w-0 flex-1 truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
-                    </li>
-                  ))}
+                  {bonuses.map((b, i) => {
+                    const iconSrc = resolveBonusIcon(b.image, b.text);
+                    const fallbackSrc = fallbackBonusIcon(b.text);
+                    return (
+                      <li key={i} className="flex items-center gap-1.5">
+                        {iconSrc ? (
+                          <img
+                            src={iconSrc}
+                            alt=""
+                            width={14}
+                            height={14}
+                            loading="lazy"
+                            className="h-3.5 w-3.5 shrink-0 object-contain"
+                            onError={(ev) => {
+                              const img = ev.currentTarget;
+                              if (fallbackSrc && img.getAttribute('src') !== fallbackSrc) {
+                                img.src = fallbackSrc;
+                              } else {
+                                img.style.display = 'none';
+                              }
+                            }}
+                          />
+                        ) : (
+                          <span className="text-go" aria-hidden="true">•</span>
+                        )}
+                        <span className="min-w-0 flex-1 truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               <button type="button" onClick={() => setOpenEvent(e)} className="mt-2 inline-block text-xs font-semibold text-sky hover:underline">

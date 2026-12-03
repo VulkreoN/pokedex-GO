@@ -9,7 +9,7 @@ import { tierFor } from './medals.js';
 import type { Dataset, MembershipEntry, Species, Variant } from './types.js';
 
 /** Easter eggs a player finds in the app (each one a one-of-a-kind medal). */
-export const SECRET_EGGS = ['missingno', 'arceus', 'mew_truck', 'magikarp', 'pokemon_day', 'prof_oak', 'gengar', 'team_rocket', 'magikarp_team', 'pokeball', 'kecleon', 'rotom', 'mirror', 'slowpoke', 'christmas', 'halloween', 'anniversary', 'shedinja_team'] as const;
+export const SECRET_EGGS = ['missingno', 'arceus', 'mew_truck', 'magikarp', 'pokemon_day', 'prof_oak', 'gengar', 'team_rocket', 'magikarp_team', 'pokeball', 'kecleon', 'rotom', 'mirror', 'slowpoke', 'christmas', 'halloween', 'anniversary', 'shedinja_team', 'ditto', 'inkay', 'jigglypuff', 'eevee_names', 'electrode', 'bidoof', 'giratina', 'snorlax', 'gholdengo', 'jirachi', 'mimikyu'] as const;
 export type SecretEggId = (typeof SECRET_EGGS)[number];
 /** Counted by the server, from what the player did. */
 export const SECRET_COUNTED = ['polyglot', 'corrector', 'whistleblower', 'network', 'loyal', 'first_on_it', 'soulmate', 'retro', 'pioneer', 'night_owl', ...SECRET_EGGS] as const;
@@ -53,10 +53,21 @@ export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
   halloween: [1, 1, 1, 1, 1], // the app opened on 31 October
   anniversary: [1, 1, 1, 1, 1], // the app opened on the account's birthday (a year or more)
   shedinja_team: [1, 1, 1, 1, 1], // a PvP team with Shedinja
+  ditto: [1, 1, 1, 1, 1], // any Pokémon's cry played five times ("Oh?")
+  inkay: [1, 1, 1, 1, 1], // Inkay tapped five times (the whole app flips upside down)
+  jigglypuff: [1, 1, 1, 1, 1], // Jigglypuff's cry played three times (marker scribbles)
+  eevee_names: [1, 1, 1, 1, 1], // one of the Eevee nickname tricks searched in the Pokédex
+  electrode: [1, 1, 1, 1, 1], // Electrode / Voltorb tapped five times (Explosion!)
+  bidoof: [1, 1, 1, 1, 1], // 0/0/0 Nundo or 15/15/15 Bidoof in the PvP IV ranker
+  giratina: [1, 1, 1, 1, 1], // "distorsion" searched or Giratina tapped five times (unlocks Giratina theme)
+  snorlax: [1, 1, 1, 1, 1], // "pokeflute" searched or Snorlax tapped five times
+  gholdengo: [1, 1, 1, 1, 1], // "999" searched in the Pokédex (999 Gimmighoul Coins!)
+  jirachi: [1, 1, 1, 1, 1], // "voeu" / "wish" searched or Jirachi opened at a mirror hour
+  mimikyu: [1, 1, 1, 1, 1], // Mimikyu tapped five times (peeking under the disguise)
 };
 
 /** Secret themes and the egg that unlocks each. */
-export const SECRET_THEMES = { arceus: 'arceus', gameboy: 'mew_truck' } as const satisfies Record<string, SecretEggId>;
+export const SECRET_THEMES = { arceus: 'arceus', gameboy: 'mew_truck', rocket: 'team_rocket', giratina: 'giratina' } as const satisfies Record<string, SecretEggId>;
 
 export function isSecretEggId(id: string): id is SecretEggId {
   return (SECRET_EGGS as readonly string[]).includes(id);
