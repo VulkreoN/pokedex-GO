@@ -5,13 +5,13 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SECRET_THEMES, type SecretEggId, type SecretMedalId } from '@mydexpogo/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
 import { imageUrl, useDataset } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useMembership } from '../lib/lists.js';
-import { onEgg } from '../lib/eggBus.js';
+import { markCryQuizUnlocked, onEgg, onOpenCryQuiz } from '../lib/eggBus.js';
 import { playEggSound, stopEggSound } from '../lib/eggAudio.js';
 import { setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { useToast } from './toast.js';
@@ -43,7 +43,10 @@ export type Effect =
   | 'gholdengo'
   | 'jirachi'
   | 'mimikyu'
-  | 'rocket';
+  | 'rocket'
+  | 'cry_quiz';
+
+const CryQuizSheet = lazy(() => import('./CryQuizSheet.js').then((m) => ({ default: m.CryQuizSheet })));
 
 const listeners = new Set<(e: Effect, detail?: string) => void>();
 /** Plays an effect over the whole app (optional `detail` selects a variant, e.g. an Eevee nickname). */
@@ -82,6 +85,7 @@ const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
   gholdengo: 'gholdengo',
   jirachi: 'jirachi',
   mimikyu: 'mimikyu',
+  cry_quiz: 'cry_quiz',
 };
 
 /** Returns the replayable visual effect associated with a medal id, if any. */
@@ -109,6 +113,7 @@ const EFFECT_MS: Partial<Record<Effect, number>> = {
   jirachi: 4400,
   mimikyu: 4000,
   rocket: 3600,
+  cry_quiz: 3200,
 };
 
 /** Pokémon GO Eevee nickname trick -> target Eeveelution dex & type-tinted evolution aura. */
@@ -255,11 +260,16 @@ export function EasterEggs() {
     if (!d) return;
     // Themes won on another device come along.
     for (const [theme, egg] of Object.entries(SECRET_THEMES)) if (d.medals.some((m) => m.id === egg)) unlockTeam(theme as SecretTeam);
+    if (d.medals.some((m) => m.id === 'cry_quiz')) markCryQuizUnlocked();
     const fresh = (d.fresh ?? []).filter((id) => !celebrated.current.has(id));
     if (!fresh.length) return;
     fresh.forEach((id) => celebrated.current.add(id));
     window.setTimeout(() => toast(t.medal_secret_won(fresh.map((m) => t.medal_names[m] ?? m).join(', ')), { duration: 3500 }), 2600);
   }, [medals.data, t, toast]);
+
+  // Secret Cry Quiz arena open state (lazy-loaded on demand so zero bundle overhead until opened).
+  const [cryQuizOpen, setCryQuizOpen] = useState(false);
+  useEffect(() => onOpenCryQuiz(() => setCryQuizOpen(true)), []);
 
   // Eggs told from outside a screen (a list named Team Rocket, a team of Magikarp, the theme changed ten times).
   useEffect(() => onEgg((id) => void find(id)), [find]);
@@ -458,10 +468,15 @@ export function EasterEggs() {
     return idx && v ? imageUrl(idx, v) : sprite(fallbackDex);
   };
 
-  if (!effect && !slowpokeSnoozing) return null;
+  if (!effect && !slowpokeSnoozing && !cryQuizOpen) return null;
 
   return (
     <>
+      {cryQuizOpen && (
+        <Suspense fallback={null}>
+          <CryQuizSheet open={cryQuizOpen} onClose={() => setCryQuizOpen(false)} />
+        </Suspense>
+      )}
       {/* Unmissable snoozing Slowpoke waiting quietly in the corner until the player comes back */}
       {slowpokeSnoozing && !effect && (
         <button
@@ -1183,6 +1198,43 @@ export function EasterEggs() {
                 {sprite(52) && (
                   <img src={sprite(52)!} alt="" className="egg-ditto-pop relative h-40 w-40 object-contain drop-shadow-[0_0_26px_rgba(239,68,68,0.9)]" />
                 )}
+              </div>
+            </>
+          )}
+
+          {/* Secret Cry Quiz ("Oreille absolue"): sonic rings + Kricketune & Chatot + musical notes */}
+          {effect.e === 'cry_quiz' && (
+            <>
+              <div className="egg-dark absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(56,189,248,0.34),rgba(15,23,42,0.82)_70%)]" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                {[0, 0.35, 0.7].map((delay) => (
+                  <span
+                    key={delay}
+                    className="egg-ripple absolute h-32 w-32 rounded-full border-2 border-sky-300/80 shadow-[0_0_24px_rgba(56,189,248,0.65)]"
+                    style={{ animationDelay: `${delay}s` }}
+                  />
+                ))}
+                {['♪', '♫', '🎧', '♩', '♪', '♫'].map((n, i) => (
+                  <span
+                    key={i}
+                    className="egg-note absolute text-2xl font-black text-amber-300 drop-shadow-[0_0_12px_rgba(251,191,36,0.9)]"
+                    style={{
+                      left: `${24 + i * 10}%`,
+                      top: `${42 + (i % 2 ? -10 : 10)}%`,
+                      animationDelay: `${i * 0.16}s`,
+                    }}
+                  >
+                    {n}
+                  </span>
+                ))}
+                <div className="egg-ditto-pop relative flex items-center gap-4">
+                  {sprite(402) && (
+                    <img src={sprite(402)!} alt="" className="h-32 w-32 object-contain drop-shadow-[0_0_22px_rgba(56,189,248,0.85)]" />
+                  )}
+                  {sprite(441) && (
+                    <img src={sprite(441)!} alt="" className="h-28 w-28 object-contain drop-shadow-[0_0_22px_rgba(251,191,36,0.85)]" />
+                  )}
+                </div>
               </div>
             </>
           )}

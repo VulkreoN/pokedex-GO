@@ -20,6 +20,17 @@ describe('bonus icon resolution', () => {
     expect(fallbackBonusIcon('2× chances de recevoir des Bonbons L lors de la capture')).toBe('/icons/candy-xl-icon.png');
     expect(fallbackBonusIcon('Rare Candy ×3')).toBe('/icons/rare-candy-icon.png');
     expect(fallbackBonusIcon('Super Bonbon ×3')).toBe('/icons/rare-candy-icon.png');
+    expect(fallbackBonusIcon('Up to 9 free Raid Passes per day')).toBe('/icons/raid-pass-icon.png');
+    expect(fallbackBonusIcon('Jusqu’à 9 Passes de Raid gratuits par jour')).toBe('/icons/raid-pass-icon.png');
+    expect(fallbackBonusIcon('2× Incense duration')).toBe('/icons/incense-icon.png');
+    expect(fallbackBonusIcon('Durée de l’Encens ×2')).toBe('/icons/incense-icon.png');
+    expect(fallbackBonusIcon('Up to 6 Special Trades')).toBe('/icons/trade-icon.png');
+    expect(fallbackBonusIcon('Jusqu’à 6 échanges spéciaux')).toBe('/icons/trade-icon.png');
+    expect(fallbackBonusIcon('1/2 Stardust cost for trades')).toBe('/icons/stardust-icon.png');
+    expect(fallbackBonusIcon('Earn additional hearts for your buddy')).toBe('/icons/buddy-heart-icon.png');
+    expect(fallbackBonusIcon('Gagnez des cœurs supplémentaires avec votre copain')).toBe('/icons/buddy-heart-icon.png');
+    expect(fallbackBonusIcon('Increased Shiny Chance')).toBe('/icons/shiny-icon.png');
+    expect(fallbackBonusIcon('Chances de chromatique accrues')).toBe('/icons/shiny-icon.png');
     expect(fallbackBonusIcon('1/2 Hatch Distance')).toBe('/icons/egg-icon.png');
   });
 

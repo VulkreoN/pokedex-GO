@@ -1,5 +1,5 @@
 import { FixGuideSheet } from '../components/events/FixGuide.js';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { Lang } from '@mydexpogo/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,7 +20,7 @@ import { errorMessage, fmtCode } from '../lib/errors.js';
 import { useAdminStats, useDataStatus } from '../lib/admin.js';
 import { setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
 import { TEAMS, TEAM_META, setTeam, useTeam, useUnlockedTeams } from '../lib/team.js';
-import { noteThemeChange } from '../lib/eggBus.js';
+import { emitEgg, isCryQuizUnlocked, markCryQuizUnlocked, noteThemeChange, onOpenCryQuiz, openCryQuiz } from '../lib/eggBus.js';
 import { START_PAGES, setStartPage, useStartPage, type StartPage } from '../lib/startPage.js';
 import { resetAllTours, useTourState } from '../lib/tour.js';
 
@@ -344,24 +344,99 @@ function AdminCard() {
   );
 }
 
-/** Sounds and vibrations on ticks, saved on this device. */
+/** Sounds and vibrations on ticks, saved on this device (+ secret 5-tap entry to the Cry Quiz arena). */
 function FeedbackSettings() {
   const t = useT();
   const sounds = useFeedbackPref('sounds');
   const haptics = useFeedbackPref('haptics');
-  const row = (label: string, hint: string, on: boolean, k: 'sounds' | 'haptics') => (
-    <button type="button" aria-pressed={on} onClick={() => setFeedbackPref(k, !on)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left">
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold">{label}</span>
-        <span className="block text-xs text-ink-3">{hint}</span>
-      </span>
-      <SwitchThumb on={on} />
-    </button>
-  );
+  const [quizUnlocked, setQuizUnlocked] = useState(isCryQuizUnlocked);
+  const [wiggle, setWiggle] = useState(0);
+  const tapsRef = useRef<number[]>([]);
+
+  useEffect(() => onOpenCryQuiz(() => setQuizUnlocked(true)), []);
+
+  const tapSoundsSecret = (): boolean => {
+    const now = Date.now();
+    tapsRef.current = [...tapsRef.current.filter((ts) => now - ts < 4000), now];
+    if (tapsRef.current.length === 3 || tapsRef.current.length === 4) {
+      setWiggle((n) => n + 1);
+    }
+    if (tapsRef.current.length >= 5) {
+      tapsRef.current = [];
+      setFeedbackPref('sounds', true);
+      markCryQuizUnlocked();
+      setQuizUnlocked(true);
+      emitEgg('cry_quiz');
+      return true;
+    }
+    return false;
+  };
+
   return (
     <section aria-label={t.feedback_title} className="card divide-y divide-line overflow-hidden">
-      {row(t.feedback_sounds, t.feedback_sounds_hint, sounds, 'sounds')}
-      {'vibrate' in navigator && row(t.feedback_haptics, t.feedback_haptics_hint, haptics, 'haptics')}
+      <div className="flex w-full items-center gap-2.5 px-3 py-2.5">
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => { tapSoundsSecret(); }}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper-2/80 text-ink-2 transition hover:text-ink active:scale-95"
+        >
+          <svg
+            key={wiggle}
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={wiggle > 0 ? 'cry-wiggle' : ''}
+          >
+            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+            <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+            <path d="M19 5a10 10 0 0 1 0 14" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-pressed={sounds}
+          onClick={() => {
+            if (!tapSoundsSecret()) setFeedbackPref('sounds', !sounds);
+          }}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{t.feedback_sounds}</span>
+            <span className="block text-xs text-ink-3">{t.feedback_sounds_hint}</span>
+          </span>
+          <SwitchThumb on={sounds} />
+        </button>
+      </div>
+      {'vibrate' in navigator && (
+        <button type="button" aria-pressed={haptics} onClick={() => setFeedbackPref('haptics', !haptics)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{t.feedback_haptics}</span>
+            <span className="block text-xs text-ink-3">{t.feedback_haptics_hint}</span>
+          </span>
+          <SwitchThumb on={haptics} />
+        </button>
+      )}
+      {quizUnlocked && (
+        <button
+          type="button"
+          onClick={() => openCryQuiz()}
+          className="pop flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition hover:bg-paper-2/50 active:scale-[0.99]"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-go-soft text-base" aria-hidden="true">🎧</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{t.cry_quiz_title}</span>
+            <span className="block text-xs text-ink-3">{t.cry_quiz_shortcut_hint}</span>
+          </span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-3" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+        </button>
+      )}
     </section>
   );
 }

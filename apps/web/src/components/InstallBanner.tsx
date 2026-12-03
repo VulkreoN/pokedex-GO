@@ -6,6 +6,7 @@ import { useMe } from '../lib/auth.js';
 import { isIos, isStandalone } from '../lib/social.js';
 import { useT } from '../lib/i18n.js';
 import { Button, IconButton } from './ui.js';
+import { AppIcon } from './AppIcon.js';
 
 type InstallPrompt = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> };
 
@@ -70,7 +71,7 @@ export function InstallBanner({ dismissible = true }: { dismissible?: boolean })
   };
   return (
     <aside className="card my-2 flex items-start gap-3 p-3" aria-label={t.install_title}>
-      <img src="/icons/icon-192.png" alt="" width={40} height={40} className="h-10 w-10 shrink-0 rounded-xl" />
+      <AppIcon size={40} className="h-10 w-10 shrink-0 rounded-xl" />
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{t.install_title}</p>
         {deferred ? (

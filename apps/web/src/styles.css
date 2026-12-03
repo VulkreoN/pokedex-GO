@@ -1050,3 +1050,16 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
 .odo { display: inline-flex; overflow: hidden; line-height: 1; height: 1em; vertical-align: -0.12em; }
 .odo-col { display: flex; flex-direction: column; transition: transform 0.7s cubic-bezier(0.2, 1, 0.3, 1); }
 .odo-col > span { height: 1em; }
+
+/* Secret Cry Quiz equalizer bars & subtle unlock-hint wiggle. */
+@keyframes cry-eq {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+.cry-eq-bar { transform-origin: bottom; animation: cry-eq 0.52s ease-in-out infinite; }
+@keyframes cry-wiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-14deg) scale(1.12); }
+  75% { transform: rotate(14deg) scale(1.12); }
+}
+.cry-wiggle { animation: cry-wiggle 0.32s ease-in-out; }

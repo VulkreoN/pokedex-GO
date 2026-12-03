@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { TopBar } from '../components/ui.js';
+import { AppIcon } from '../components/AppIcon.js';
 import { relativeTime, useDataStatus } from '../lib/admin.js';
 import { useDataset } from '../lib/dataset.js';
 import { Changelog } from '../components/WhatsNew.js';
@@ -146,7 +147,7 @@ export function AboutPage() {
       <TopBar title={t.about_title} back />
       <main className="mx-auto max-w-6xl space-y-4 px-3 pb-24 sm:px-5">
         <section className="sky-header rounded-card p-5">
-          <img src="/icons/icon.svg" alt="" width={56} height={56} className="rounded-2xl shadow-card" />
+          <AppIcon size={56} className="rounded-2xl shadow-card" />
           <h2 className="mt-3 text-[26px] font-bold leading-tight">MyDexPoGo</h2>
           <p className="muted mt-1 text-sm">{t.about_pitch}</p>
           <p className="mt-3 text-sm">

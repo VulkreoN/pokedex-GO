@@ -235,10 +235,122 @@ describe('plain titles under a section (Clone Special Raid Day)', () => {
 });
 
 describe('hours of a group of raid bosses', () => {
-  it('reads a range and its exception', () => {
+  it('reads a range, its exception, and double rotating GO Tour habitat windows', () => {
     expect(readHours('Clone Pokémon appear in raids on December 19, 2026 from approximately 6:00 a.m. to 9:00 p.m. local time, except during 2:00 p.m. to 5:00 p.m.')).toEqual({ from: '06:00', to: '21:00', except: { from: '14:00', to: '17:00' } });
     expect(readHours('Armored Mewtwo appears in five-star raids from 2:00 p.m. to 5:00 p.m. local time.')).toEqual({ from: '14:00', to: '17:00' });
+    expect(readHours('10:00 a.m. – 11:00 a.m. and 2:00 p.m. – 3:00 p.m. local time')).toEqual({ from: '10:00', to: '11:00', extra: [{ from: '14:00', to: '15:00' }] });
+    expect(readHours('10 - 11 am | 2 - 3 pm')).toEqual({ from: '10:00', to: '11:00', extra: [{ from: '14:00', to: '15:00' }] });
+    expect(readHours('11 - 12 pm | 3 - 4 pm')).toEqual({ from: '11:00', to: '12:00', extra: [{ from: '15:00', to: '16:00' }] });
     expect(readHours('No hours here.')).toBeNull();
+  });
+});
+
+describe('GO Tour / GO Fest mega-event parsing (Alola Global)', () => {
+  it('parses rotating habitats with double hours, free & ticketed Incense, day-split raids, free vs paid research, limited evolutions, and shiny egg debuts', () => {
+    const html = `<div class="event-description">
+      <p>Pokémon GO Tour: Alola – Global arrives February 27 and 28, 2027.</p>
+      <h2 id="pokémon-debut">Pokémon Debut</h2>
+      <p>Type: Null and Silvally make their Pokémon GO debut!</p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm772.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Type: Null</div></li>
+        <li class="pkmn-list-item"><img src="https://cdn/pm773.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Silvally</div></li>
+      </ul>
+      <h2 id="shiny">Shiny</h2>
+      <p>Shiny Comfey will be released for the first time in Pokémon GO.</p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm764.s.icon.png" /><div class="pkmn-name">Comfey</div></li>
+      </ul>
+      <h2 id="habitats" class="event-section-header habitats">Habitats</h2>
+      <h3 id="masterful-training-ground">Masterful Training Ground</h3>
+      <p>10:00 a.m. – 11:00 a.m. and 2:00 p.m. – 3:00 p.m. local time</p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm89.fALOLA.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Alolan Muk</div></li>
+      </ul>
+      <h3 id="abundant-rocky-reef">Abundant Rocky Reef</h3>
+      <p>11:00 a.m. – 12:00 p.m. and 3:00 p.m. – 4:00 p.m. local time</p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm779.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Bruxish</div></li>
+      </ul>
+      <h3 id="all-habitats">All habitats</h3>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm722.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Rowlet</div></li>
+      </ul>
+      <h2 id="incense" class="event-section-header incense">Incense</h2>
+      <p>The following Pokémon will be attracted to Incense during the event.</p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm785.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Tapu Koko</div></li>
+      </ul>
+      <p><strong>Ticket-holding Trainers will encounter the following Pokémon via Incense.</strong></p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm201.fUNOWN_A.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Unown A</div></li>
+        <li class="pkmn-list-item"><img src="https://cdn/pm201.fUNOWN_L.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Unown L</div></li>
+      </ul>
+      <h2 id="raids" class="event-section-header raids">Raids</h2>
+      <h3 id="five-star-raids">Five-Star Raids</h3>
+      <p>Appearing throughout the event.</p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm788.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Tapu Fini</div></li>
+      </ul>
+      <p><strong>Saturday only</strong></p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm792.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Lunala</div></li>
+      </ul>
+      <p><strong>Sunday only</strong></p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm791.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Solgaleo</div></li>
+      </ul>
+      <h2 id="eggs" class="event-section-header eggs">Eggs</h2>
+      <h3 id="10-km-eggs">10 km Eggs</h3>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm764.icon.png" /><span class="shiny-icon"></span><div class="pkmn-name">Comfey</div></li>
+      </ul>
+      <h2 id="special-research">Free Special Research</h2>
+      <p>Complete free Special Research to encounter Type: Null.</p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm772.icon.png" /><div class="pkmn-name">Type: Null</div></li>
+      </ul>
+      <h2 id="event-ticket">Event Ticket</h2>
+      <p>For US$15.00, enjoy exclusive bonuses and branching Sun or Moon research.</p>
+      <ul><li>Branching Research: Sun or Moon?</li><li>Up to 9 free Raid Passes per day</li></ul>
+      <div class="bonus-item"><div class="bonus-text">Increased Shiny Chance</div></div>
+      <div class="bonus-item"><div class="bonus-text">2× Incense duration</div></div>
+      <h2 id="masterwork-research">Shiny Poipole Masterwork Research</h2>
+      <p>Ticket-holding Trainers unlock Masterwork Research leading to Shiny Poipole.</p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn/pm803.s.icon.png" /><div class="pkmn-name">Poipole</div></li>
+      </ul>
+      <h2 id="limited-evolutions">Limited Evolutions</h2>
+      <p>Evolve these Pokémon during the event for their Alolan forms:</p>
+      <ul><li>Evolve Pikachu into Alolan Raichu</li><li>Evolve Exeggcute into Alolan Exeggutor</li><li>Evolve Cubone into Alolan Marowak</li></ul>
+      <h2 id="adventure-effect">Necrozma Adventure Effect</h2>
+      <p>Necrozma Adventure Effect will last for twice as long during event hours.</p>
+    </div><footer></footer>`;
+
+    const ev = parseEventHtml(html, baseEvent({ name: 'Pokémon GO Tour: Alola – Global' }));
+    expect(ev.spawnGroups.map((g) => [g.label, g.hours])).toEqual([
+      ['Masterful Training Ground', { from: '10:00', to: '11:00', extra: [{ from: '14:00', to: '15:00' }] }],
+      ['Abundant Rocky Reef', { from: '11:00', to: '12:00', extra: [{ from: '15:00', to: '16:00' }] }],
+      ['All habitats', undefined],
+    ]);
+    expect(ev.incenseGroups).toHaveLength(2);
+    expect(ev.incenseGroups?.[0]).toMatchObject({ label: 'Incense', mons: [{ name: 'Tapu Koko' }] });
+    expect(ev.incenseGroups?.[0]?.paid).toBeUndefined();
+    expect(ev.incenseGroups?.[1]).toMatchObject({ label: 'Ticket-holding Trainers', paid: true });
+    expect(ev.incenseGroups?.[1]?.mons.map((m) => m.name)).toEqual(['Unown A', 'Unown L']);
+    expect(ev.raidGroups.map((g) => [g.label, g.mons.map((m) => m.name)])).toEqual([
+      ['Five-Star Raids', ['Tapu Fini']],
+      ['Five-Star Raids · Saturday only', ['Lunala']],
+      ['Five-Star Raids · Sunday only', ['Solgaleo']],
+    ]);
+    // Comfey in 10 km Eggs gets flagged newShiny automatically!
+    expect(ev.eggGroups[0]?.mons[0]).toMatchObject({ name: 'Comfey', newShiny: true });
+    // Free Special Research stayed out of paid ticket, while Masterwork merged cleanly into ticket + highlights!
+    expect(ev.ticket?.price).toBe('US$15.00');
+    expect(ev.ticket?.rewards).toContain('Branching Research: Sun or Moon?');
+    expect(ev.ticket?.rewards.some((r) => /Poipole/.test(r))).toBe(true);
+    expect(ev.ticket?.rewards.some((r) => /Type: Null/.test(r))).toBe(false);
+    expect(ev.research.map((m) => m.name)).toEqual(['Type: Null', 'Poipole']);
+    expect(ev.highlights.map((h) => h.kind)).toEqual(['debut', 'info', 'shiny', 'evolution', 'info']);
   });
 });
 

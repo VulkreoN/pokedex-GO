@@ -82,10 +82,9 @@ const GMAX_CRY_DEXES = new Set([
  */
 export function variantCryId(
   species: Pick<Species, 'dex' | 'name'>,
-  variant: Pick<Variant, 'kind' | 'form'>,
+  variant: Pick<Variant, 'kind' | 'form'> & { label?: Variant['label'] },
 ): string | null {
   const form = variant.form?.toUpperCase() ?? '';
-  if (!form) return null;
   const base = showdownId(species.name.en);
 
   if (variant.kind === 'mega') {
@@ -94,19 +93,22 @@ export function variantCryId(
     if (form === 'MEGA_X') return `${base}-megax`;
     if (form === 'MEGA_Y') return `${base}-megay`;
     if (form === 'MEGA_Z') return `${base}-megaz`;
-    if (form === 'MEGA' || form.startsWith('MEGA_')) return `${base}-mega`;
-    return null;
+    return `${base}-mega`;
   }
 
   if (variant.kind === 'gmax') {
     if (form === 'ETERNAMAX') return `${base}-eternamax`;
-    if (form === 'GIGANTAMAX' || form.includes('GIGANTAMAX')) {
-      if (species.dex === 892 && form.includes('RAPID')) return '/sounds/gmax/892-rapid.mp3';
-      return GMAX_CRY_DEXES.has(species.dex) ? `/sounds/gmax/${species.dex}.mp3` : null;
+    if (species.dex === 892) {
+      const hint = `${form} ${variant.label?.en ?? ''} ${variant.label?.fr ?? ''}`.toLowerCase();
+      if (/rapid|mille\s*poings/.test(hint)) return '/sounds/gmax/892-rapid.mp3';
+      if (/single|poing\s*final/.test(hint)) return '/sounds/gmax/892.mp3';
+      if (form === 'BREAD_DOUGH_MODE_2') return '/sounds/gmax/892-rapid.mp3';
+      return '/sounds/gmax/892.mp3';
     }
-    return null;
+    return GMAX_CRY_DEXES.has(species.dex) ? `/sounds/gmax/${species.dex}.mp3` : null;
   }
 
+  if (!form) return null;
   const suffix = FORM_CRY_SUFFIX[`${species.dex}:${form}`];
   return suffix ? `${base}-${suffix}` : null;
 }

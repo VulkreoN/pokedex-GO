@@ -541,3 +541,20 @@ export const userMedalMarks = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.kind, t.ref] })],
 );
+
+/** Best score per player and mode ('qcm' | 'expert') in the secret Pokémon Cry Quiz. */
+export const cryQuizScores = pgTable(
+  'cry_quiz_scores',
+  {
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    mode: text('mode', { enum: ['qcm', 'expert'] }).notNull(),
+    bestScore: integer('best_score').notNull().default(0),
+    gamesPlayed: integer('games_played').notNull().default(1),
+    achievedAt: timestamp('achieved_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.mode] }),
+    index('cry_quiz_scores_mode_best_idx').on(t.mode, t.bestScore, t.achievedAt),
+  ],
+);

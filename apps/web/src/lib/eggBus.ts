@@ -48,3 +48,31 @@ export function noteThemeChange() {
     emitEgg('kecleon');
   }
 }
+
+const CRY_QUIZ_KEY = 'cry-quiz-unlocked';
+const cryQuizListeners = new Set<() => void>();
+
+/** Opens the secret Cry Quiz arena from anywhere in the app. */
+export function openCryQuiz() {
+  markCryQuizUnlocked();
+  cryQuizListeners.forEach((l) => l());
+}
+
+export function onOpenCryQuiz(l: () => void): () => void {
+  cryQuizListeners.add(l);
+  return () => void cryQuizListeners.delete(l);
+}
+
+export function isCryQuizUnlocked(): boolean {
+  try {
+    return localStorage.getItem(CRY_QUIZ_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markCryQuizUnlocked() {
+  try {
+    localStorage.setItem(CRY_QUIZ_KEY, '1');
+  } catch {}
+}

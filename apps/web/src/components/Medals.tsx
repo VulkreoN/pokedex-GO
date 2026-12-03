@@ -18,6 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api.js';
 import { Badge, Button, Progress, Sheet } from './ui.js';
 import { effectForMedal, playEffect } from './EasterEggs.js';
+import { openCryQuiz } from '../lib/eggBus.js';
 import { useMe } from '../lib/auth.js';
 import { singleTagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { useLang, useT } from '../lib/i18n.js';
@@ -105,6 +106,7 @@ const MEDAL_GLYPHS: Record<MedalId, string> = {
   gholdengo: '🪙',
   jirachi: '🌠',
   mimikyu: '👁️',
+  cry_quiz: '🎧',
 };
 
 export interface SecretMedalsData {
@@ -253,20 +255,34 @@ export function MedalsCard({ data, title, secret }: { data: MedalsSummaryData; t
                       {selected.unlockedAt ? t.medals_unlocked_on(new Date(selected.unlockedAt).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })) : ''}
                     </p>
                   </div>
-                  {selected.tier > 0 && effectForMedal(selected.id) && (
-                    <Button
-                      tone="quiet"
-                      className="min-h-8 shrink-0 px-3 text-xs"
-                      onClick={() => {
-                        const fx = effectForMedal(selected.id);
-                        if (!fx) return;
-                        setOpen(false);
-                        window.setTimeout(() => playEffect(fx), 120);
-                      }}
-                    >
-                      ▶ {t.medals_replay}
-                    </Button>
-                  )}
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {selected.tier > 0 && selected.id === 'cry_quiz' && (
+                      <Button
+                        tone="primary"
+                        className="min-h-8 shrink-0 px-3 text-xs"
+                        onClick={() => {
+                          setOpen(false);
+                          window.setTimeout(() => openCryQuiz(), 120);
+                        }}
+                      >
+                        🎧 {t.cry_quiz_open_btn}
+                      </Button>
+                    )}
+                    {selected.tier > 0 && effectForMedal(selected.id) && (
+                      <Button
+                        tone="quiet"
+                        className="min-h-8 shrink-0 px-3 text-xs"
+                        onClick={() => {
+                          const fx = effectForMedal(selected.id);
+                          if (!fx) return;
+                          setOpen(false);
+                          window.setTimeout(() => playEffect(fx), 120);
+                        }}
+                      >
+                        ▶ {t.medals_replay}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ) : (
               <>

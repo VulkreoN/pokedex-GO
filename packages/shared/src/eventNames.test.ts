@@ -65,6 +65,18 @@ describe('event names in French', () => {
     );
     expect(eventLabelFr('Tier 1 – Rank 10', 'fr')).toBe('Palier 1 · Rang 10');
     expect(eventLabelFr('Five-Star Raids*', 'fr')).toBe('Raids 5★');
+    expect(eventLabelFr('Five-Star Raids · Saturday only', 'fr')).toBe('Raids 5★ · Samedi uniquement');
+    expect(eventLabelFr('Five-Star Raids · Sunday only', 'fr')).toBe('Raids 5★ · Dimanche uniquement');
+    expect(eventLabelFr('All habitats', 'fr')).toBe('Tous les habitats');
+    expect(eventLabelFr('Ticket-holding Trainers', 'fr')).toBe('Détenteurs de billet');
+    expect(eventLabelFr('Limited Evolutions', 'fr')).toBe('Évolutions spéciales');
+    expect(bonusFr('2× Incense duration', species, 'fr')).toBe('Durée de l’Encens ×2');
+    expect(bonusFr('1/2 Stardust cost for trades', species, 'fr')).toBe('−50 % de Poussières Étoile sur les échanges');
+    expect(bonusFr('Up to 6 Special Trades', species, 'fr')).toBe('Jusqu’à 6 échanges spéciaux');
+    expect(bonusFr('Earn additional hearts for your buddy', species, 'fr')).toBe('Cœurs supplémentaires avec ton copain');
+    expect(bonusFr('Up to 9 free Raid Passes/day', species, 'fr')).toBe('Jusqu’à 9 passes de Raid gratuits/jour');
+    expect(bonusFr('Increased Shiny Chance', species, 'fr')).toBe('Chances de chromatique accrues');
+    expect(bonusFr('Branching Research: Sun or Moon?', species, 'fr')).toBe('Étude à embranchements : Soleil ou Lune?');
     expect(eventLabelFr('1-Star Raids', 'fr')).toBe('Raids 1★');
     expect(eventLabelFr('3-Star Raids', 'fr')).toBe('Raids 3★');
     expect(eventLabelFr('5-Star Raids', 'fr')).toBe('Raids 5★');

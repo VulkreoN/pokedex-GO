@@ -543,7 +543,7 @@ export function announcedBosses(e: GameEvent): (LivePokemon & { tierLabel?: stri
   return (e.raidGroups ?? []).flatMap((g) => g.mons.map((m) => ({ ...m, tierLabel: g.label, ...(g.hours ? { hours: g.hours } : {}) })));
 }
 
-/** "6h–21h, sauf 14h–17h" / "6–9 p.m."-style hours of a group of bosses, short. */
+/** "6h–21h, sauf 14h–17h" / "10h–11h · 14h–15h" / "6–9 p.m."-style hours of a group of bosses or habitats, short. */
 export function formatHours(h: EventHours, lang: 'fr' | 'en'): string {
   const fmt = (t: string) => {
     const [hh, mm] = t.split(':').map(Number) as [number, number];
@@ -552,7 +552,9 @@ export function formatHours(h: EventHours, lang: 'fr' | 'en'): string {
     return `${h12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${hh < 12 ? 'a.m.' : 'p.m.'}`;
   };
   const range = (a: string, b: string) => `${fmt(a)}–${fmt(b)}`;
-  return h.except ? `${range(h.from, h.to)}, ${lang === 'fr' ? 'sauf' : 'except'} ${range(h.except.from, h.except.to)}` : range(h.from, h.to);
+  if (h.except) return `${range(h.from, h.to)}, ${lang === 'fr' ? 'sauf' : 'except'} ${range(h.except.from, h.except.to)}`;
+  if (h.extra?.length) return [range(h.from, h.to), ...h.extra.map((w) => range(w.from, w.to))].join(' · ');
+  return range(h.from, h.to);
 }
 
 /**
@@ -564,11 +566,16 @@ function groupWindow(e: GameEvent, hours: EventHours | undefined, now: number): 
   const day = e.start?.slice(0, 10);
   if (!day) return { on: false, end: null };
   const at = (hm: string) => new Date(`${day}T${hm}:00`).getTime();
-  const inside = now >= at(hours.from) && now < at(hours.to);
-  const ex = hours.except;
-  if (!inside || (ex && now >= at(ex.from) && now < at(ex.to))) return { on: false, end: null };
-  const until = ex && now < at(ex.from) ? ex.from : hours.to;
-  return { on: true, end: `${day}T${until}:00` };
+  const windows = [{ from: hours.from, to: hours.to }, ...(hours.extra ?? [])];
+  for (const w of windows) {
+    const inside = now >= at(w.from) && now < at(w.to);
+    if (!inside) continue;
+    const ex = hours.except;
+    if (ex && now >= at(ex.from) && now < at(ex.to)) return { on: false, end: null };
+    const until = ex && now < at(ex.from) ? ex.from : w.to;
+    return { on: true, end: `${day}T${until}:00` };
+  }
+  return { on: false, end: null };
 }
 
 /**

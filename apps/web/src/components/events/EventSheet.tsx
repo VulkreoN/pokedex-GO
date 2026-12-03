@@ -435,14 +435,40 @@ export function EventInfographicSheet({
           </section>
         )}
 
-        {/* Wild spawns (including dated sub-groups like Additional Spawns Dec 4-7 or Day 1 / Day 2) */}
+        {/* Wild spawns & rotating GO Tour habitats (including dated sub-groups, Day 1 / Day 2, or double hours) */}
         {event.spawnGroups.length > 0 && (
           <section className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_spawns}</h3>
             {event.spawnGroups.map((g, i) => (
-              <div key={i} className="rounded-xl border border-line p-2.5">
-                {g.label !== 'Spawns' && (
-                  <p className="mb-1.5 text-xs font-bold text-ink-2">{labelTx(g.label)}</p>
+              <div key={i} className={`rounded-xl border p-2.5 ${g.paid ? 'border-fuchsia-400/45 bg-fuchsia-500/10' : 'border-line'}`}>
+                {(g.label !== 'Spawns' || g.hours || g.paid) && (
+                  <p className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-2">
+                    {g.label !== 'Spawns' && <span>{labelTx(g.label)}</span>}
+                    {g.hours && <span className="font-normal text-ink-3">· {formatHours(g.hours, lang)}</span>}
+                    {g.paid && <Badge tone="shiny">🎟️ {t.events_ticket_only}</Badge>}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-1.5">{g.mons.map((m) => renderMonTile(m, 'wild'))}</div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Incense encounters (GO Tour / GO Fest Unown & Legendary Incense spawns, free & ticket-only) */}
+        {!!event.incenseGroups?.length && (
+          <section className="space-y-2.5">
+            <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-3">
+              <img src="/icons/incense-icon.png" alt="" width={16} height={16} className="h-4 w-4 object-contain" />
+              {t.events_incense}
+            </h3>
+            {event.incenseGroups.map((g, i) => (
+              <div key={i} className={`rounded-xl border p-2.5 ${g.paid ? 'border-fuchsia-400/45 bg-fuchsia-500/10' : 'border-line'}`}>
+                {(g.label !== 'Incense' || g.hours || g.paid) && (
+                  <p className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-2">
+                    {g.label !== 'Incense' && <span>{labelTx(g.label)}</span>}
+                    {g.hours && <span className="font-normal text-ink-3">· {formatHours(g.hours, lang)}</span>}
+                    {g.paid && <Badge tone="shiny">🎟️ {t.events_ticket_only}</Badge>}
+                  </p>
                 )}
                 <div className="flex flex-wrap gap-1.5">{g.mons.map((m) => renderMonTile(m, 'wild'))}</div>
               </div>

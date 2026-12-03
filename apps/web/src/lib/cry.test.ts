@@ -51,6 +51,9 @@ describe('Pokémon form & Mega cries', () => {
     expect(variantCryId(sp(818, 'Inteleon'), { kind: 'gmax', form: 'GIGANTAMAX' })).toBe('/sounds/gmax/818.mp3');
     expect(variantCryId(sp(892, 'Urshifu'), { kind: 'gmax', form: 'GIGANTAMAX' })).toBe('/sounds/gmax/892.mp3');
     expect(variantCryId(sp(892, 'Urshifu'), { kind: 'gmax', form: 'GIGANTAMAX_RAPID_STRIKE' })).toBe('/sounds/gmax/892-rapid.mp3');
+    // Production manager-reclassified Urshifu Gmax forms (BREAD_DOUGH_MODE / BREAD_DOUGH_MODE_2 with FR style labels)
+    expect(variantCryId(sp(892, 'Urshifu'), { kind: 'gmax', form: 'BREAD_DOUGH_MODE', label: { en: 'Rapid Strike Style', fr: 'Style Mille Poings' } })).toBe('/sounds/gmax/892-rapid.mp3');
+    expect(variantCryId(sp(892, 'Urshifu'), { kind: 'gmax', form: 'BREAD_DOUGH_MODE_2', label: { en: 'Single Strike Style', fr: 'Style Poing Final' } })).toBe('/sounds/gmax/892.mp3');
     expect(variantCryId(sp(890, 'Eternatus'), { kind: 'gmax', form: 'ETERNAMAX' })).toBe('eternatus-eternamax');
   });
 

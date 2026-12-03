@@ -68,10 +68,91 @@ export function syncThemeColor(team: Team = getTeam()) {
   meta.setAttribute('content', dark ? m.darkBar : m.lightBar);
 }
 
+export const TEAM_ICON: Record<Team, { bg: string; top: string; bottom: string; sparkle: string }> = {
+  none: { bg: '#14232b', top: '#e8b43a', bottom: '#f1f5f2', sparkle: '#e8b43a' },
+  mystic: { bg: '#0f1d36', top: '#3b82f6', bottom: '#eff6ff', sparkle: '#93c5fd' },
+  valor: { bg: '#2b1116', top: '#ef4444', bottom: '#fef2f2', sparkle: '#fca5a5' },
+  instinct: { bg: '#241c0d', top: '#f59e0b', bottom: '#fffbeb', sparkle: '#fde047' },
+  sakura: { bg: '#2b1323', top: '#ec4899', bottom: '#fdf2f8', sparkle: '#f9a8d4' },
+  forest: { bg: '#0f241a', top: '#22c55e', bottom: '#f0fdf4', sparkle: '#86efac' },
+  oled: { bg: '#05070b', top: '#3b82f6', bottom: '#e2e8f0', sparkle: '#60a5fa' },
+  arceus: { bg: '#171224', top: '#f5d261', bottom: '#fffdf5', sparkle: '#fef08a' },
+  gameboy: { bg: '#0f380f', top: '#8bac0f', bottom: '#9bbc0f', sparkle: '#9bbc0f' },
+  rocket: { bg: '#110c16', top: '#dc2626', bottom: '#e5e7eb', sparkle: '#ef4444' },
+  giratina: { bg: '#12061c', top: '#e11d48', bottom: '#e9d5ff', sparkle: '#f59e0b' },
+};
+
+/** Generates the themed SVG app icon for the active team/secret theme. */
+export function teamIconSvg(team: Team, rounded = true): string {
+  const c = TEAM_ICON[team] ?? TEAM_ICON.none;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128"${rounded ? ' rx="28"' : ''} fill="${c.bg}"/><circle cx="64" cy="64" r="36" fill="${c.bottom}"/><path d="M28 64a36 36 0 0 1 72 0z" fill="${c.top}"/><rect x="26" y="60" width="76" height="8" fill="${c.bg}"/><circle cx="64" cy="64" r="11" fill="${c.bg}"/><circle cx="64" cy="64" r="6" fill="${c.bottom}"/><path d="M96 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="${c.sparkle}"/></svg>`;
+}
+
+/** Syncs the browser tab favicon and iOS pre-install apple-touch-icon to the active theme. */
+export function syncAppIcon(team: Team = getTeam()) {
+  if (typeof document === 'undefined') return;
+  try {
+    const svg = teamIconSvg(team, true);
+    const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (iconLink) iconLink.href = svgUrl;
+
+    // Also refresh apple-touch-icon as a 180x180 square PNG so adding to iOS Home Screen matches the active theme!
+    const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (appleLink && typeof HTMLCanvasElement !== 'undefined') {
+      const c = TEAM_ICON[team] ?? TEAM_ICON.none;
+      const canvas = document.createElement('canvas');
+      canvas.width = 180;
+      canvas.height = 180;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const s = 180 / 128;
+        ctx.scale(s, s);
+        ctx.fillStyle = c.bg;
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.beginPath();
+        ctx.arc(64, 64, 36, 0, Math.PI * 2);
+        ctx.fillStyle = c.bottom;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(64, 64, 36, Math.PI, 0);
+        ctx.closePath();
+        ctx.fillStyle = c.top;
+        ctx.fill();
+        ctx.fillStyle = c.bg;
+        ctx.fillRect(26, 60, 76, 8);
+        ctx.beginPath();
+        ctx.arc(64, 64, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(64, 64, 6, 0, Math.PI * 2);
+        ctx.fillStyle = c.bottom;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(96, 22);
+        ctx.lineTo(99, 29);
+        ctx.lineTo(106, 32);
+        ctx.lineTo(99, 35);
+        ctx.lineTo(96, 42);
+        ctx.lineTo(93, 35);
+        ctx.lineTo(86, 32);
+        ctx.lineTo(93, 29);
+        ctx.closePath();
+        ctx.fillStyle = c.sparkle;
+        ctx.fill();
+        appleLink.href = canvas.toDataURL('image/png');
+      }
+    }
+  } catch {
+    // Non-DOM / test environments without canvas.
+  }
+}
+
 export function applyTeam(team: Team = getTeam()) {
   if (team === 'none') delete document.documentElement.dataset.team;
   else document.documentElement.dataset.team = team;
   syncThemeColor(team);
+  syncAppIcon(team);
 }
 
 export function setTeam(team: Team) {

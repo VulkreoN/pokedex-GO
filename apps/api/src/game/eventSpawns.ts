@@ -114,7 +114,7 @@ async function pageOf(link: string): Promise<PageMons> {
       const parsed = {
         at: Date.now(),
         featured: sectionMons(html, 'featured-pokémon'),
-        spawns: sectionMons(html, 'spawns'),
+        spawns: sectionMons(html, /^(?:spawns|wild-encounters|habitats|incense)$/),
         raids: sectionMons(html, 'raids'),
         eggs: sectionMons(html, /egg|hatch/),
         research: sectionMons(html, /field-research/),

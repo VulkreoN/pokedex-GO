@@ -178,6 +178,7 @@ export function EventFeed({ now }: { now: number }) {
       }
     }
     for (const g of e.spawnGroups) for (const m of g.mons) check(m, 'wild');
+    for (const g of e.incenseGroups ?? []) for (const m of g.mons) check(m, 'wild');
     for (const g of e.raidGroups) for (const m of g.mons) check(m, raidSourceOf(g.label, m.name));
     for (const g of e.eggGroups) for (const m of g.mons) check(m, 'egg');
     for (const m of e.research) check(m, 'research');
@@ -205,7 +206,7 @@ export function EventFeed({ now }: { now: number }) {
     if (!normSearch) return true;
     const title = eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID });
     const locText = `${e.location ?? ''} ${formatLocationBadge(e.location, lang) ?? ''}`;
-    const mons = [...e.featured, ...e.spawnGroups.flatMap((g) => g.mons), ...e.raidGroups.flatMap((g) => g.mons), ...e.research]
+    const mons = [...e.featured, ...e.spawnGroups.flatMap((g) => g.mons), ...(e.incenseGroups ?? []).flatMap((g) => g.mons), ...e.raidGroups.flatMap((g) => g.mons), ...e.research]
       .map((m) => `${m.name} ${liveName(m.name, m.image, idx, lang)}`)
       .join(' ');
     const hay = `${title} ${e.name} ${locText} ${mons}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -255,6 +256,7 @@ export function EventFeed({ now }: { now: number }) {
     }));
     for (const h of e.highlights) if (h.mons) pushPreview(h.mons);
     for (const g of e.spawnGroups) pushPreview(g.mons);
+    for (const g of e.incenseGroups ?? []) pushPreview(g.mons);
     for (const g of e.raidGroups) pushPreview(g.mons);
     pushPreview(e.research);
 

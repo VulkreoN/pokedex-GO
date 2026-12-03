@@ -41,6 +41,7 @@ export function releasesFromEvents(events: RichGameEvent[], index: HuntIndex, va
     const mons: EventDetailMon[] = [
       ...e.featured,
       ...e.spawnGroups.flatMap((g) => g.mons),
+      ...(e.incenseGroups ?? []).flatMap((g) => g.mons),
       ...e.raidGroups.flatMap((g) => g.mons),
       ...e.eggGroups.flatMap((g) => g.mons),
       ...e.research,

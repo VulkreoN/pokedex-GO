@@ -255,6 +255,7 @@ export function WeeklySchedule({
         };
         for (const m of rich?.featured ?? []) addImg(m.image);
         for (const g of rich?.spawnGroups ?? []) for (const m of g.mons) addImg(m.image);
+        for (const g of rich?.incenseGroups ?? []) for (const m of g.mons) addImg(m.image);
         for (const g of rich?.raidGroups ?? []) for (const m of g.mons) addImg(m.image);
         addImg(sprite);
         multi.push({

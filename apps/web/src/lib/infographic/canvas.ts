@@ -239,7 +239,7 @@ export function drawBentoPanel(
   ctx.restore();
 }
 
-export type EmblemKind = 'wild' | 'raid' | 'egg' | 'research' | 'rocket' | 'pass' | 'move' | 'mega' | 'bonus';
+export type EmblemKind = 'wild' | 'incense' | 'raid' | 'egg' | 'research' | 'rocket' | 'pass' | 'move' | 'mega' | 'bonus';
 
 /** Crisp rounded-square vector emblem tile (like Paradis Tropical's left section badges). */
 export function drawSectionEmblem(

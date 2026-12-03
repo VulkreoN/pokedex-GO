@@ -78,6 +78,8 @@ describe('a Raid Day whose page was renamed (Clone Special Raid Day)', () => {
   it('writes the hours short', () => {
     expect(formatHours({ from: '06:00', to: '21:00', except: { from: '14:00', to: '17:00' } }, 'fr')).toBe('6h–21h, sauf 14h–17h');
     expect(formatHours({ from: '14:00', to: '17:30' }, 'en')).toBe('2 p.m.–5:30 p.m.');
+    expect(formatHours({ from: '10:00', to: '11:00', extra: [{ from: '14:00', to: '15:00' }] }, 'fr')).toBe('10h–11h · 14h–15h');
+    expect(formatHours({ from: '10:00', to: '11:00', extra: [{ from: '14:00', to: '15:00' }] }, 'en')).toBe('10 a.m.–11 a.m. · 2 p.m.–3 p.m.');
   });
 
   it('does not double while the feed has the new page and the server still the old one', () => {

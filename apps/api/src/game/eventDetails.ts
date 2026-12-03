@@ -176,21 +176,53 @@ function readParagraphs(body: string): string[] {
 }
 
 /**
- * Extracts a concise sub-group label from the prose immediately preceding a `<ul class="pkmn-list-flex">`
- * (e.g. Community Day Saturday vs Sunday blocks, hourly habitats, "last 10 minutes of each hour", or rare bonus spawns).
+ * Extracts a concise sub-group label (plus optional rotating hours & ticket-only flag) from the prose immediately
+ * preceding a `<ul class="pkmn-list-flex">` (e.g. Community Day Saturday vs Sunday blocks, GO Tour rotating hourly
+ * habitats, "Saturday only" / "Sunday only" raid splits, "last 10 minutes of each hour", or rare/ticketed spawns).
  */
-function labelFromPreamble(preambleHtml: string, activeDay: string | null): { label: string | null; nextDay: string | null } {
-  const candidates: string[] = [];
-  for (const m of preambleHtml.matchAll(/<(?:h4|strong|p)[^>]*>([\s\S]*?)<\/(?:h4|strong|p)>/gi)) {
-    const txt = stripTags(m[1]!);
-    if (txt) candidates.push(txt);
+function labelFromPreamble(
+  preambleHtml: string,
+  activeDay: string | null,
+): { label: string | null; nextDay: string | null; hours?: EventHours; paid?: boolean } {
+  const candidates: { tag: string; txt: string }[] = [];
+  for (const m of preambleHtml.matchAll(/<(h4|strong|p)[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const txt = stripTags(m[2]!);
+    if (txt) candidates.push({ tag: m[1]!.toLowerCase(), txt });
   }
-  // Check most recent heading/strong/paragraph first.
+  const fullText = candidates.map((c) => c.txt).join(' ');
+  const paid = /\b(?:ticket[-\s]?hold(?:ing|ers?)|event\s+ticket|paid\s+ticket)\b/i.test(fullText) || undefined;
+  const multiHours = readHours(fullText);
+
+  // Explicit <h4> sub-heading (e.g. GO Tour habitat "Masterful Training Ground" followed by its hours paragraph).
   for (let i = candidates.length - 1; i >= 0; i--) {
-    const txt = candidates[i]!;
+    const { tag, txt } = candidates[i]!;
+    if (tag === 'h4' && txt.length <= 60 && !/shiny|background/i.test(txt)) {
+      return {
+        label: txt.replace(/[:.]+$/, '').trim(),
+        nextDay: activeDay,
+        ...(multiHours ? { hours: multiHours } : {}),
+        ...(paid ? { paid: true } : {}),
+      };
+    }
+  }
+
+  // Check most recent strong/paragraph first.
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const { txt } = candidates[i]!;
     // "During the last 10 minutes of each hour..."
     if (/last\s+\d+\s+minutes\s+of\s+each\s+hour/i.test(txt)) {
-      return { label: 'Last 10 minutes of each hour', nextDay: activeDay };
+      return { label: 'Last 10 minutes of each hour', nextDay: activeDay, ...(paid ? { paid: true } : {}) };
+    }
+    // "Saturday only" / "Sunday only" (e.g. GO Tour day-specific Legendary Raids)
+    const dayOnly = /\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+only\b|\bonly\s+(?:on\s+)?(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i.exec(txt);
+    if (dayOnly) {
+      const d = dayOnly[1] ?? dayOnly[2]!;
+      return {
+        label: `${d[0]!.toUpperCase()}${d.slice(1).toLowerCase()} only`,
+        nextDay: activeDay,
+        ...(multiHours ? { hours: multiHours } : {}),
+        ...(paid ? { paid: true } : {}),
+      };
     }
     // "The following Pokémon will be featured on Saturday, December 12, 2026, from 2:00 p.m. to 5:00 p.m. local time."
     const dayMatch = /\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+([A-Z][a-z]+\s+\d{1,2})(?:,?\s+\d{4})?/i.exec(txt);
@@ -198,23 +230,53 @@ function labelFromPreamble(preambleHtml: string, activeDay: string | null): { la
     if (dayMatch) {
       const dayLabel = `${dayMatch[1]}, ${dayMatch[2]}`;
       const label = timeMatch ? `${dayLabel} · ${timeMatch[1]} – ${timeMatch[2]}` : dayLabel;
-      return { label, nextDay: dayLabel };
+      return { label, nextDay: dayLabel, ...(paid ? { paid: true } : {}) };
     }
     // Pure time-window habitat ("10:00 a.m. to 11:00 a.m." / "2:00 p.m. – 3:00 p.m.")
     if (timeMatch && txt.length <= 90) {
+      // If an earlier short heading in the same preamble names the habitat, keep that name and attach the hours!
+      const earlierHeading = candidates.slice(0, i).reverse().find(
+        (c) => c.txt.length <= 60 && !/\.\s+\w/.test(c.txt) && !/shiny|background|outside of these times/i.test(c.txt),
+      );
+      if (earlierHeading) {
+        return {
+          label: earlierHeading.txt.replace(/[:.]+$/, '').trim(),
+          nextDay: activeDay,
+          ...(multiHours ? { hours: multiHours } : {}),
+          ...(paid ? { paid: true } : {}),
+        };
+      }
       const label = `${timeMatch[1]} – ${timeMatch[2]}`;
-      return { label: activeDay ? `${activeDay} · ${label}` : label, nextDay: activeDay };
+      return {
+        label: activeDay ? `${activeDay} · ${label}` : label,
+        nextDay: activeDay,
+        ...(multiHours?.extra?.length ? { hours: multiHours } : {}),
+        ...(paid ? { paid: true } : {}),
+      };
     }
     // Rare / bonus follow-up ("You might even encounter Piplup!", "If you're lucky, you might encounter...")
     if (/\b(?:might even encounter|if you['’]re lucky|rare(?:ly)?|bonus spawns?)\b/i.test(txt)) {
-      return { label: activeDay ? `${activeDay} · Rare spawns` : 'Rare spawns', nextDay: activeDay };
+      return { label: activeDay ? `${activeDay} · Rare spawns` : 'Rare spawns', nextDay: activeDay, ...(paid ? { paid: true } : {}) };
     }
-    // Short explicit heading (e.g. "Day 1", "Hour 1: Jungle", "Volcano Habitat")
-    if (txt.length <= 60 && !/\.\s+\w/.test(txt) && !/shiny|background|outside of these times/i.test(txt)) {
-      return { label: txt.replace(/[:.]+$/, '').trim(), nextDay: activeDay };
+    // Ticket-holding Trainers incense / spawn block
+    if (/\bticket[-\s]?hold(?:ing|ers?)\b/i.test(txt)) {
+      return { label: 'Ticket-holding Trainers', nextDay: activeDay, paid: true, ...(multiHours ? { hours: multiHours } : {}) };
+    }
+    // Short explicit heading (e.g. "Day 1", "Hour 1: Jungle", "Volcano Habitat", "All habitats")
+    if (
+      txt.length <= 60 &&
+      !/\.\s+\w/.test(txt) &&
+      !/shiny|background|outside of these times|^the following\b|^appearing\s+(?:throughout|during)\b|^you (?:can|will)\b/i.test(txt)
+    ) {
+      return {
+        label: txt.replace(/[:.]+$/, '').trim(),
+        nextDay: activeDay,
+        ...(multiHours ? { hours: multiHours } : {}),
+        ...(paid ? { paid: true } : {}),
+      };
     }
   }
-  return { label: null, nextDay: activeDay };
+  return { label: null, nextDay: activeDay, ...(multiHours ? { hours: multiHours } : {}), ...(paid ? { paid: true } : {}) };
 }
 
 /**
@@ -231,21 +293,46 @@ function to24h(t: string): string | null {
   return `${String(h).padStart(2, '0')}:${m[2] ?? '00'}`;
 }
 
-/** The hours a paragraph gives ("from 6:00 a.m. to 9:00 p.m. local time, except during 2:00 p.m. to 5:00 p.m."). */
+/**
+ * The hours a paragraph gives:
+ * - Single range with optional exception ("from 6:00 a.m. to 9:00 p.m. local time, except during 2:00 p.m. to 5:00 p.m.")
+ * - Rotating GO Tour habitats ("10:00 a.m. to 11:00 a.m. and 2:00 p.m. to 3:00 p.m.", or shorthand "10 - 11 am | 2 - 3 pm")
+ */
 export function readHours(text: string): EventHours | null {
-  const time = String.raw`\d{1,2}(?::\d{2})?\s*[ap]\.?\s*m\.?`;
-  const range = new RegExp(`(${time})\\s*(?:to|–|-)\\s*(${time})`, 'gi');
+  const timeReq = String.raw`(?:1[0-2]|0?[1-9])(?::\d{2})?\s*[ap]\.?\s*m\.?`;
+  const timeStart = String.raw`(?:1[0-2]|0?[1-9])(?::\d{2})?(?:\s*[ap]\.?\s*m\.?)?`;
+  const range = new RegExp(`(?<!\\d)(${timeStart})\\s*(?:to|–|-)\\s*(${timeReq})`, 'gi');
+  const parsePair = (rawFrom: string, rawTo: string): { from: string; to: string } | null => {
+    const to = to24h(rawTo);
+    if (!to) return null;
+    let from = to24h(rawFrom);
+    if (!from) {
+      const mer = /([ap])\.?\s*m\.?$/i.exec(rawTo.trim())?.[1]?.toLowerCase();
+      if (!mer) return null;
+      from = to24h(`${rawFrom.trim()} ${mer}m`);
+      // Handle "11 - 12 pm" (11 a.m. to 12 p.m.) cleanly when inheriting "pm" would invert start > end.
+      if (from && from >= to && mer === 'p') from = to24h(`${rawFrom.trim()} am`);
+    }
+    return from ? { from, to } : null;
+  };
   const all = [...text.matchAll(range)];
   if (!all.length) return null;
-  const first = all[0]!;
-  const from = to24h(first[1]!);
-  const to = to24h(first[2]!);
-  if (!from || !to) return null;
+  const first = parsePair(all[0]![1]!, all[0]![2]!);
+  if (!first) return null;
   const exceptAt = text.search(/\bexcept\b/i);
-  const ex = exceptAt >= 0 ? all.find((m) => (m.index ?? 0) > exceptAt) : undefined;
-  const exFrom = ex ? to24h(ex[1]!) : null;
-  const exTo = ex ? to24h(ex[2]!) : null;
-  return { from, to, ...(exFrom && exTo ? { except: { from: exFrom, to: exTo } } : {}) };
+  if (exceptAt >= 0) {
+    const exMatch = all.find((m) => (m.index ?? 0) > exceptAt);
+    const ex = exMatch ? parsePair(exMatch[1]!, exMatch[2]!) : null;
+    return { from: first.from, to: first.to, ...(ex ? { except: ex } : {}) };
+  }
+  const extra: { from: string; to: string }[] = [];
+  for (const m of all.slice(1)) {
+    const p = parsePair(m[1]!, m[2]!);
+    if (p && !(p.from === first.from && p.to === first.to) && !extra.some((e) => e.from === p.from && e.to === p.to)) {
+      extra.push(p);
+    }
+  }
+  return { from: first.from, to: first.to, ...(extra.length ? { extra } : {}) };
 }
 
 /**
@@ -274,7 +361,12 @@ function readMonSubGroups(content: string, fallbackLabel: string): EventMonGroup
   const ulMatches = [...content.matchAll(/<ul[^>]*class="[^"]*pkmn-list-flex[^"]*"[^>]*>[\s\S]*?<\/ul>/gi)];
   if (ulMatches.length < 2) {
     const mons = readMons(content);
-    return mons.length ? [{ label: fallbackLabel, mons }] : [];
+    if (!mons.length) return [];
+    const preamble = content.split(/<ul/i)[0] ?? '';
+    const preambleText = stripTags(preamble);
+    const hours = readHours(preambleText);
+    const paid = /\b(?:ticket[-\s]?hold(?:ing|ers?)|event\s+ticket|paid\s+ticket)\b/i.test(preambleText) || undefined;
+    return [{ label: fallbackLabel, mons, ...(hours ? { hours } : {}), ...(paid ? { paid: true } : {}) }];
   }
   const out: EventMonGroup[] = [];
   let cursor = 0;
@@ -285,14 +377,14 @@ function readMonSubGroups(content: string, fallbackLabel: string): EventMonGroup
     cursor = startIdx + um[0].length;
     const mons = readMons(um[0]);
     if (!mons.length) continue;
-    const { label, nextDay } = labelFromPreamble(preamble, activeDay);
+    const { label, nextDay, hours, paid } = labelFromPreamble(preamble, activeDay);
     activeDay = nextDay;
     const finalLabel = label ?? fallbackLabel;
     const prev = out[out.length - 1];
-    if (prev && prev.label === finalLabel) {
+    if (prev && prev.label === finalLabel && !!prev.paid === !!paid) {
       for (const m of mons) if (!prev.mons.some((x) => x.image === m.image)) prev.mons.push(m);
     } else {
-      out.push({ label: finalLabel, mons });
+      out.push({ label: finalLabel, mons, ...(hours ? { hours } : {}), ...(paid ? { paid: true } : {}) });
     }
   }
   return out;
@@ -381,6 +473,7 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
   const highlights: EventHighlight[] = [];
   const featured: EventDetailMon[] = [];
   const spawnGroups: EventMonGroup[] = [];
+  const incenseGroups: EventMonGroup[] = [];
   const raidGroups: EventMonGroup[] = [];
   const eggGroups: EventMonGroup[] = [];
   const research: EventDetailMon[] = [];
@@ -405,7 +498,7 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
     if (level === 2) {
       const isSection = /class="[^"]*event-section-header/.test(hm[0].slice(0, hm[0].indexOf('>') + 1));
       if (isSection) section = id;
-      parentH2 = !isSection && ['raids', 'spawns', 'eggs', 'moves'].includes(section) ? section : id;
+      parentH2 = !isSection && ['raids', 'spawns', 'habitats', 'incense', 'eggs', 'moves'].includes(section) ? section : id;
     }
 
     // 1. Graphic
@@ -424,11 +517,21 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
       continue;
     }
 
-    // 4. Event ticket / Paid Timed Research / Paid Special Research
-    if (id === 'event-ticket' || id === 'paid-timed-research' || /special-research/.test(id)) {
+    // 4. Paid Event Ticket / Paid Timed Research / Masterwork Research / Paid Special Research
+    const isSpecialResearch = /special-research/.test(id);
+    const isPaidSpecialResearch =
+      isSpecialResearch && (/US\$\d|ticket[-\s]?hold(?:ing|ers?)|paid|purchase/i.test(content) || /paid/.test(id));
+    const isMasterwork = /masterwork-research/.test(id);
+    if (id === 'event-ticket' || id === 'paid-timed-research' || isMasterwork || (/ticket/.test(id) && !/free/.test(id)) || isPaidSpecialResearch) {
       const price = /US\$\d+(?:\.\d+)?/.exec(content)?.[0];
       const rewards = readBullets(content);
       const tBonuses = readBonuses(content, undefined, true);
+      const mons = readMons(content);
+      if (isMasterwork && !rewards.length) {
+        const p = readParagraphs(content)[0];
+        if (p) rewards.push(p);
+      }
+      for (const m of mons) if (!research.some((x) => x.image === m.image)) research.push(m);
       if (price || rewards.length || tBonuses.length) {
         if (!ticket) {
           ticket = { title, ...(price ? { price } : {}), rewards, bonuses: tBonuses };
@@ -438,6 +541,19 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
           for (const b of tBonuses) if (!ticket.bonuses.some((x) => x.text === b.text)) ticket.bonuses.push(b);
         }
       }
+      if (isMasterwork && mons.length) {
+        const text = readParagraphs(content)[0] ?? '';
+        highlights.push({ kind: /shiny/i.test(`${title} ${text}`) ? 'shiny' : 'info', title, text, mons });
+      }
+      continue;
+    }
+
+    // 4b. Free Special Research / Branching Research (e.g. Type: Null Special Research, Sun or Moon path)
+    if (isSpecialResearch || /branching-research/.test(id)) {
+      const mons = readMons(content);
+      for (const m of mons) if (!research.some((x) => x.image === m.image)) research.push(m);
+      const text = readParagraphs(content)[0] ?? '';
+      if (text || mons.length) highlights.push({ kind: 'info', title, text, ...(mons.length ? { mons } : {}) });
       continue;
     }
 
@@ -485,15 +601,20 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
       if (text) highlights.push({ kind: 'move', title, text });
       continue;
     }
-    if (id.includes('evolution-requirement')) {
+    if (/evolution/.test(id) && !id.includes('mega-evolution')) {
       const mons = readMons(content);
-      const text = readParagraphs(content)[0] ?? '';
-      if (text) highlights.push({ kind: 'evolution', title, text, ...(mons.length ? { mons } : {}) });
+      const paras = readParagraphs(content);
+      const bullets = readBullets(content);
+      const text = [paras[0], ...bullets.slice(0, 4)].filter(Boolean).join(' · ');
+      if (text || mons.length) highlights.push({ kind: 'evolution', title, text, ...(mons.length ? { mons } : {}) });
       continue;
     }
-    if (id === 'global-challenge') {
-      const text = readParagraphs(content)[0] ?? '';
-      if (text) highlights.push({ kind: 'info', title, text });
+    if (id === 'global-challenge' || id.includes('adventure-effect')) {
+      const mons = readMons(content);
+      const paras = readParagraphs(content);
+      const bullets = readBullets(content);
+      const text = [paras[0], ...bullets.slice(0, 2)].filter(Boolean).join(' · ');
+      if (text || mons.length) highlights.push({ kind: 'info', title, text, ...(mons.length ? { mons } : {}) });
       continue;
     }
 
@@ -503,19 +624,33 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
       continue;
     }
 
-    // 8. Spawns (including dated h3 sub-groups, Day 1 / Day 2, Saturday / Sunday, or hourly sub-lists)
-    if (parentH2 === 'spawns' || id === 'spawns' || id === 'wild-encounters') {
-      spawnGroups.push(...readMonSubGroups(content, level === 3 ? title : 'Spawns'));
+    // 8a. Incense encounters (checked before Spawns so <h3 id="incense"> under Spawns routes here cleanly!)
+    if (parentH2 === 'incense' || id === 'incense' || /\bincense\b/.test(id.replace(/-/g, ' '))) {
+      const sectionPaid = /\bticket[-\s]?hold(?:ing|ers?)\b/i.test(title);
+      const groups = readMonSubGroups(content, level === 3 ? title : 'Incense');
+      incenseGroups.push(...groups.map((g) => (sectionPaid ? { ...g, paid: true } : g)));
       continue;
     }
 
-    // 9. Raids (preserving 1★, 3★, 5★, Mega, Shadow sub-groups!)
+    // 8b. Spawns & Rotating Habitats (dated h3 sub-groups, Day 1 / Day 2, Saturday / Sunday, or rotating GO Tour habitats)
+    if (parentH2 === 'spawns' || parentH2 === 'habitats' || id === 'spawns' || id === 'wild-encounters' || id === 'habitats' || /habitat/.test(id)) {
+      spawnGroups.push(...readMonSubGroups(content, level === 3 || /habitat/.test(id) ? title : 'Spawns'));
+      continue;
+    }
+
+    // 9. Raids (preserving 1★, 3★, 5★, Mega, Shadow sub-groups + Saturday/Sunday day splits!)
     if (parentH2 === 'raids' || id === 'raids') {
       // Each block of bosses may have its own hours (clones all day but 2–5 p.m., Armored Mewtwo 2–5 p.m.).
       const hours = readHours(readParagraphs(content.split(/<ul/i)[0] ?? '').join(' '));
       const tiers = readTitledGroups(content);
-      const groups = tiers.length ? tiers : (() => { const mons = readMons(content); return mons.length ? [{ label: title, mons }] : []; })();
-      raidGroups.push(...groups.map((g) => (hours ? { ...g, hours } : g)));
+      const groups = tiers.length
+        ? tiers
+        : readMonSubGroups(content, title).map((g) =>
+            g.label !== title && /star|mega|shadow|primal/i.test(title) && !/star|mega|shadow|primal|raid/i.test(g.label)
+              ? { ...g, label: `${title} · ${g.label}` }
+              : g,
+          );
+      raidGroups.push(...groups.map((g) => (hours && !g.hours ? { ...g, hours } : g)));
       continue;
     }
 
@@ -618,13 +753,15 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
     });
   }
 
-  // Flag newShiny across featured / spawns / raids / highlights when present in newShinies.
+  // Flag newShiny across featured / spawns / incense / raids / eggs / highlights when present in newShinies.
   if (newShinies.length) {
     const newNames = new Set(newShinies.map((m) => m.name.toLowerCase()));
     const mark = (m: EventDetailMon) => (newNames.has(m.name.toLowerCase()) ? { ...m, canBeShiny: true, newShiny: true } : m);
     for (let i = 0; i < featured.length; i++) featured[i] = mark(featured[i]!);
     for (const g of spawnGroups) g.mons = g.mons.map(mark);
+    for (const g of incenseGroups) g.mons = g.mons.map(mark);
     for (const g of raidGroups) g.mons = g.mons.map(mark);
+    for (const g of eggGroups) g.mons = g.mons.map(mark);
     for (const h of highlights) if (h.mons) h.mons = h.mons.map(mark);
   }
 
@@ -644,6 +781,7 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
     highlights,
     featured,
     spawnGroups,
+    ...(incenseGroups.length ? { incenseGroups } : {}),
     raidGroups,
     eggGroups,
     research,

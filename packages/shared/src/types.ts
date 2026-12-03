@@ -553,15 +553,19 @@ export interface EventMonGroup {
   mons: EventDetailMon[];
   /**
    * Local hours of this group on the event's day, when its page gives its own ("6:00 a.m. to 9:00 p.m., except
-   * during 2:00 p.m. to 5:00 p.m."): 24-hour "HH:MM".
+   * during 2:00 p.m. to 5:00 p.m.", or rotating GO Tour habitats "10:00–11:00" & "14:00–15:00"): 24-hour "HH:MM".
    */
   hours?: EventHours;
+  /** True when restricted to ticket holders (e.g. GO Tour ticketed Incense Unown). */
+  paid?: boolean;
 }
 
 export interface EventHours {
   from: string;
   to: string;
   except?: { from: string; to: string };
+  /** Additional rotating windows on the same day (e.g. GO Tour habitats "10:00–11:00" & "14:00–15:00"). */
+  extra?: { from: string; to: string }[];
 }
 
 /** One reward of a research task or page: its words ("Razz Berry ×5", "Lucario") and picture; `mon` for an encounter. */
@@ -624,6 +628,8 @@ export interface RichGameEvent {
   highlights: EventHighlight[];
   featured: EventDetailMon[];
   spawnGroups: EventMonGroup[];
+  /** Incense-attracted Pokémon groups (e.g. GO Tour / GO Fest Unown & Legendary Incense spawns). */
+  incenseGroups?: EventMonGroup[];
   raidGroups: EventMonGroup[];
   eggGroups: EventMonGroup[];
   research: EventDetailMon[];

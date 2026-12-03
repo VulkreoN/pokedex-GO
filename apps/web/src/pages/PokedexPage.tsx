@@ -575,10 +575,15 @@ export function PokedexPage() {
                 onClick={() => void findEgg('missingno')}
                 className="card mb-3 flex w-full items-center gap-3 p-3 text-left"
               >
-                <span className="egg-glitch grid h-14 w-14 shrink-0 grid-cols-4 overflow-hidden rounded-md" aria-hidden="true">
-                  {Array.from({ length: 16 }, (_, i) => (
-                    <span key={i} style={{ background: ['#233842', '#e9f4ea', '#7c35b8', '#c82c36', '#1d69bd'][(i * 7 + (i >> 2)) % 5] }} />
-                  ))}
+                <span className="egg-glitch flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-950/60 p-1" aria-hidden="true">
+                  <img
+                    src="/icons/missingno.png"
+                    alt=""
+                    width={24}
+                    height={56}
+                    className="h-full w-auto object-contain"
+                    style={{ imageRendering: 'pixelated' }}
+                  />
                 </span>
                 <span className="min-w-0">
                   <span className="block font-mono font-bold">{t.egg_missingno_name}</span>

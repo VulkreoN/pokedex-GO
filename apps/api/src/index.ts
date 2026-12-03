@@ -31,6 +31,7 @@ import { onSourceDown, onSourceUp } from './lib/health.js';
 import { discordAlert } from './lib/discord.js';
 import { startRaidAlerts } from './notify/raidAlerts.js';
 import { fixRoutes } from './routes/fixes.js';
+import { cryQuizRoutes } from './routes/cryQuiz.js';
 import { startHouseFixes } from './lib/houseFixes.js';
 import { startEventReleases } from './game/eventReleases.js';
 import { buildSpeciesSpriteLookup } from './routes/game.js';
@@ -62,6 +63,7 @@ app.route('/admin', adminRoutes);
 app.route('/announcements', announcementRoutes);
 app.route('/reports', reportRoutes);
 app.route('/fixes', fixRoutes);
+app.route('/cry-quiz', cryQuizRoutes);
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((err, c) => {

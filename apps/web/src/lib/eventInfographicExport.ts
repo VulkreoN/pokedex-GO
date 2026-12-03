@@ -267,6 +267,8 @@ export interface EventExportLabels {
   events_bonuses_free: string;
   events_bonuses_ticket: string;
   events_spawns: string;
+  events_incense: string;
+  events_ticket_only: string;
   events_raids: string;
   events_eggs: string;
   events_research: string;
@@ -661,20 +663,38 @@ interface BentoMonGroupCard {
   stars?: number;
   label: string;
   hoursLabel?: string;
+  paid?: boolean;
   mons: EventDetailMon[];
 }
 
 /**
- * Packs groups proportionally onto horizontal rows so small groups (e.g. Raids 1★ + Raids 3★ + Raids 5★)
- * share a single clean bento row instead of leaving 80%-empty full-width strips!
+ * Packs groups proportionally onto horizontal rows:
+ * - Small groups (e.g. Raids 1★ + 3★ + 5★) share a row so they don't leave empty strips.
+ * - Multi-habitat / GO Tour sections (2+ groups of 5..12 Pokémon like 4 rotating habitats or 3 Egg pools)
+ *   pack cleanly into a compact 2-column bento grid instead of stacking into an ultra-tall strip!
  */
 function packBentoRows(cards: BentoMonGroupCard[]): BentoMonGroupCard[][] {
+  const mediumCount = cards.filter((c) => c.mons.length >= 5 && c.mons.length <= 12).length;
   const rows: BentoMonGroupCard[][] = [];
   let cur: BentoMonGroupCard[] = [];
   let curSlots = 0;
   for (const card of cards) {
+    const isMedium = card.mons.length >= 5 && card.mons.length <= 12;
+    if (mediumCount >= 2 && isMedium) {
+      if (cur.length === 1 && cur[0]!.mons.length >= 5 && cur[0]!.mons.length <= 12) {
+        cur.push(card);
+        rows.push(cur);
+        cur = [];
+        curSlots = 0;
+      } else {
+        if (cur.length) rows.push(cur);
+        cur = [card];
+        curSlots = 6;
+      }
+      continue;
+    }
     const needed = Math.min(6, Math.max(1, card.mons.length)) + 1; // +1 for left emblem badge
-    if (cur.length > 0 && (curSlots + needed > 9 || cur.length >= 3 || card.mons.length >= 5)) {
+    if (cur.length > 0 && (curSlots + needed > 9 || cur.length >= 3 || card.mons.length >= 5 || cur[0]!.mons.length >= 5)) {
       rows.push(cur);
       cur = [card];
       curSlots = needed;
@@ -1364,6 +1384,7 @@ async function buildEventInfographicCanvas(
     ...(spotlightPvp?.targetImage ? [{ image: spotlightPvp.targetImage, name: spotlightPvp.targetName, key: spotlightPvp.targetKey }] : []),
     ...event.highlights.flatMap((h) => h.mons ?? []),
     ...event.spawnGroups.flatMap((g) => g.mons),
+    ...(event.incenseGroups ?? []).flatMap((g) => g.mons),
     ...event.raidGroups.flatMap((g) => g.mons),
     ...event.eggGroups.flatMap((g) => g.mons),
     ...event.research,
@@ -1375,6 +1396,7 @@ async function buildEventInfographicCanvas(
   const EMBLEM_ICON_URLS: Partial<Record<EmblemKind, string>> = {
     raid: '/icons/raid-boss.png',
     wild: '/icons/wild-grass.png',
+    incense: '/icons/incense-icon.png',
     mega: '/icons/mega-icon.png',
     egg: '/icons/egg-icon.png',
     rocket: '/icons/team-rocket.png',
@@ -1687,7 +1709,7 @@ async function buildEventInfographicCanvas(
     const noteH = noteLines.length ? 10 + noteLines.length * 21 : 0;
 
     const cards: BentoMonGroupCard[] = nonEmpty.map((g) => {
-      const showLabel = g.label && g.label !== 'Spawns' && g.label !== heading;
+      const showLabel = g.label && g.label !== 'Spawns' && g.label !== 'Incense' && g.label !== heading;
       const isMegaGroup = emblem === 'raid' && /\b(?:mega|méga|primal|primo)\b/i.test(g.label);
       const rawLabel = showLabel ? eventLabelFr(g.label, lang, idx?.speciesByDex, moveNames, { eventId: event.eventID }) : '';
       // Shorten verbose date-time ranges inside narrow bento card headers ("4 décembre à 10h00 – 7 décembre à 20h00 heure locale" -> "4 déc. 10h – 7 déc. 20h")
@@ -1698,42 +1720,51 @@ async function buildEventInfographicCanvas(
         )
         .replace(/\s+à\s+(\d{1,2})h00\b/g, ' $1h')
         .replace(/\s+à\s+(\d{1,2}h\d{2})\b/g, ' $1');
+      const paidTag = g.paid ? `🎟️ ${t.events_ticket_only.toUpperCase()}` : '';
+      const hoursText = g.hours ? formatHours(g.hours, lang) : '';
+      const combinedPill = [paidTag, hoursText].filter(Boolean).join(' · ') || undefined;
       return {
         emblem: isMegaGroup ? 'mega' : emblem,
         stars: emblem === 'raid' && !isMegaGroup ? parseRaidStars(g.label) : undefined,
         label: compactLabel,
-        hoursLabel: g.hours ? formatHours(g.hours, lang) : undefined,
+        hoursLabel: combinedPill,
+        paid: g.paid,
         mons: g.mons,
       };
     });
 
     const packedRows = packBentoRows(cards);
     const rowGap = 14;
-    const MON_ROW_H = 158;
 
     const preparedRows = packedRows.map((row) => {
+      const isPairedMedium = row.length === 2 && row.every((c) => c.mons.length >= 5 && c.mons.length <= 12);
       const totalWeight = row.reduce((sum, c) => sum + Math.min(6, c.mons.length) + 1.15, 0);
       const colGap = 14;
       const availW = CW - colGap * (row.length - 1);
       const specs = row.map((c) => {
-        const w = row.length === 1 ? CW : Math.floor((availW * (Math.min(6, c.mons.length) + 1.15)) / totalWeight);
-        const emblemZone = 80;
-        const innerW = w - emblemZone - 20;
-        const cols = Math.max(1, Math.min(c.mons.length, Math.floor(innerW / 122)));
+        const w = row.length === 1 ? CW : isPairedMedium ? Math.floor(availW / 2) : Math.floor((availW * (Math.min(6, c.mons.length) + 1.15)) / totalWeight);
+        // Paired GO Tour habitat / Egg cards put a crisp 24px icon inside the header so the sprites get full 3–4 col width!
+        const compactGrid = isPairedMedium;
+        const monRowH = compactGrid ? 142 : 158;
+        const emblemZone = compactGrid ? 0 : 80;
+        const innerW = w - emblemZone - (compactGrid ? 28 : 20);
+        const maxCols = compactGrid ? Math.min(4, Math.floor(innerW / 108)) : Math.floor(innerW / 122);
+        const cols = compactGrid && c.mons.length === 9 ? 3 : Math.max(1, Math.min(c.mons.length, maxCols));
         const monRows = Math.ceil(c.mons.length / cols);
-        const hasHeader = !!(c.label || c.hoursLabel);
+        const hasHeader = !!(c.label || c.hoursLabel || compactGrid);
         // Check whether title + hours pill fit comfortably on 1 full-width header line, or should stack cleanly on 2 lines (never truncated!)
         let stackedHeader = false;
+        const headerAvailW = w - (compactGrid ? 62 : 32);
         if (c.label && c.hoursLabel) {
           mctx.font = `800 14.5px ${FONT}`;
           const lw = mctx.measureText(c.label).width;
           mctx.font = `800 12px ${FONT}`;
           const hw = mctx.measureText(c.hoursLabel).width + 20;
-          stackedHeader = lw + hw + 14 > w - 32;
+          stackedHeader = lw + hw + 14 > headerAvailW;
         }
-        const headerH = !hasHeader ? 14 : stackedHeader ? 64 : 40;
-        const h = Math.max(166, headerH + monRows * MON_ROW_H + 10);
-        return { card: c, w, cols, monRows, hasHeader, stackedHeader, headerH, h };
+        const headerH = !hasHeader ? 14 : stackedHeader ? 64 : 42;
+        const h = Math.max(166, headerH + monRows * monRowH + 10);
+        return { card: c, w, cols, monRows, monRowH, compactGrid, hasHeader, stackedHeader, headerH, h };
       });
       // Adjust last card width to eliminate any rounding drift
       if (specs.length > 1) {
@@ -1760,28 +1791,53 @@ async function buildEventInfographicCanvas(
         for (const row of preparedRows) {
           let x = PAD;
           for (const sp of row.specs) {
-            drawBentoPanel(ctx, x, y, sp.w, row.rowH, pal, 22);
+            drawBentoPanel(
+              ctx,
+              x,
+              y,
+              sp.w,
+              row.rowH,
+              pal,
+              22,
+              sp.card.paid ? 'rgba(232,121,249,0.52)' : undefined,
+              sp.card.paid ? 'rgba(192,38,211,0.12)' : undefined,
+            );
 
-            const contentX = x + 86;
-            const contentW = sp.w - 98;
-            const headerFullW = sp.w - 32;
+            const contentX = sp.compactGrid ? x + 14 : x + 86;
+            const contentW = sp.compactGrid ? sp.w - 28 : sp.w - 98;
+            const headerStartX = sp.compactGrid ? x + 48 : x + 16;
+            const headerFullW = sp.w - (sp.compactGrid ? 64 : 32);
+
+            if (sp.compactGrid) {
+              drawSectionEmblem(
+                ctx,
+                sp.card.emblem,
+                x + 14,
+                y + 10,
+                26,
+                pal.emblemBg,
+                pal.emblemFg,
+                sp.card.stars,
+                emblemIcon(sp.card.emblem),
+              );
+            }
 
             if (sp.hasHeader) {
               if (sp.stackedHeader) {
                 // Narrow card: full-width label on line 1, full-width hours pill on line 2 — zero truncation!
                 ctx.fillStyle = pal.ink;
                 ctx.font = `800 14.5px ${FONT}`;
-                ctx.fillText(fitText(ctx, sp.card.label, headerFullW), x + 16, y + 26);
+                ctx.fillText(fitText(ctx, sp.card.label, headerFullW), headerStartX, y + 26);
 
                 ctx.save();
                 ctx.font = `800 11.5px ${FONT}`;
-                const hw = Math.min(headerFullW, ctx.measureText(sp.card.hoursLabel!).width + 18);
-                roundRect(ctx, x + 16, y + 34, hw, 22, 11);
-                ctx.fillStyle = pal.pillBg;
+                const hw = Math.min(sp.w - 32, ctx.measureText(sp.card.hoursLabel!).width + 18);
+                roundRect(ctx, x + 16, y + 36, hw, 22, 11);
+                ctx.fillStyle = sp.card.paid ? 'rgba(232,121,249,0.28)' : pal.pillBg;
                 ctx.fill();
-                ctx.fillStyle = pal.pillText;
+                ctx.fillStyle = sp.card.paid ? '#fae8ff' : pal.pillText;
                 ctx.textAlign = 'center';
-                ctx.fillText(fitText(ctx, sp.card.hoursLabel!, hw - 10), x + 16 + hw / 2, y + 49);
+                ctx.fillText(fitText(ctx, sp.card.hoursLabel!, hw - 10), x + 16 + hw / 2, y + 51);
                 ctx.restore();
               } else {
                 let hoursW = 0;
@@ -1791,9 +1847,9 @@ async function buildEventInfographicCanvas(
                   hoursW = Math.min(headerFullW * 0.65, ctx.measureText(sp.card.hoursLabel).width + 20);
                   const hx = x + sp.w - 16 - hoursW;
                   roundRect(ctx, hx, y + 12, hoursW, 22, 11);
-                  ctx.fillStyle = pal.pillBg;
+                  ctx.fillStyle = sp.card.paid ? 'rgba(232,121,249,0.28)' : pal.pillBg;
                   ctx.fill();
-                  ctx.fillStyle = pal.pillText;
+                  ctx.fillStyle = sp.card.paid ? '#fae8ff' : pal.pillText;
                   ctx.textAlign = 'center';
                   ctx.fillText(fitText(ctx, sp.card.hoursLabel, hoursW - 10), hx + hoursW / 2, y + 27);
                   ctx.restore();
@@ -1801,7 +1857,7 @@ async function buildEventInfographicCanvas(
                 if (sp.card.label) {
                   ctx.fillStyle = pal.ink;
                   ctx.font = `800 14.5px ${FONT}`;
-                  ctx.fillText(fitText(ctx, sp.card.label, headerFullW - (hoursW ? hoursW + 10 : 0)), x + 16, y + 28);
+                  ctx.fillText(fitText(ctx, sp.card.label, headerFullW - (hoursW ? hoursW + 10 : 0)), headerStartX, y + 28);
                 }
               }
             }
@@ -1809,31 +1865,35 @@ async function buildEventInfographicCanvas(
             // Left crisp vector/official emblem badge centered vertically in the body area below the header
             const bodyTopY = y + (sp.hasHeader ? sp.headerH : 0);
             const bodyH = row.rowH - (sp.hasHeader ? sp.headerH : 0);
-            const emblemSz = 58;
-            const emblemY = bodyTopY + (bodyH - emblemSz) / 2;
-            drawSectionEmblem(
-              ctx,
-              sp.card.emblem,
-              x + 15,
-              emblemY,
-              emblemSz,
-              pal.emblemBg,
-              pal.emblemFg,
-              sp.card.stars,
-              emblemIcon(sp.card.emblem),
-            );
+            if (!sp.compactGrid) {
+              const emblemSz = 58;
+              const emblemY = bodyTopY + (bodyH - emblemSz) / 2;
+              drawSectionEmblem(
+                ctx,
+                sp.card.emblem,
+                x + 15,
+                emblemY,
+                emblemSz,
+                pal.emblemBg,
+                pal.emblemFg,
+                sp.card.stars,
+                emblemIcon(sp.card.emblem),
+              );
+            }
 
             const monStartY = sp.hasHeader
-              ? y + sp.headerH + Math.max(0, (bodyH - sp.monRows * MON_ROW_H) / 2)
-              : y + Math.max(10, (row.rowH - sp.monRows * MON_ROW_H) / 2);
+              ? y + sp.headerH + Math.max(0, (bodyH - sp.monRows * sp.monRowH) / 2)
+              : y + Math.max(10, (row.rowH - sp.monRows * sp.monRowH) / 2);
 
             const slotW = contentW / sp.cols;
-            const spriteSz = Math.min(108, Math.max(82, Math.floor(slotW - 14)));
+            const spriteSz = sp.compactGrid
+              ? Math.min(92, Math.max(76, Math.floor(slotW - 14)))
+              : Math.min(108, Math.max(82, Math.floor(slotW - 14)));
             sp.card.mons.forEach((m, mi) => {
               const col = mi % sp.cols;
               const r = Math.floor(mi / sp.cols);
               const cx = contentX + col * slotW + slotW / 2;
-              const my = monStartY + r * MON_ROW_H;
+              const my = monStartY + r * sp.monRowH;
               drawFloatingMon(ctx, m, sprites, idx, lang, t, cx, my, slotW, spriteSz, pal);
             });
 
@@ -1846,6 +1906,7 @@ async function buildEventInfographicCanvas(
   };
 
   if (event.spawnGroups.length > 0) addPackedMonGroups(t.events_spawns, 'wild', event.spawnGroups);
+  if (event.incenseGroups?.length) addPackedMonGroups(t.events_incense, 'incense', event.incenseGroups);
   if (event.raidGroups.length > 0) addPackedMonGroups(t.events_raids, 'raid', event.raidGroups);
   if (event.eggGroups.length > 0) addPackedMonGroups(t.events_eggs, 'egg', event.eggGroups);
   if (event.research.length > 0 || event.researchNote) {

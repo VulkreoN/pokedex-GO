@@ -22,6 +22,32 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-03-v1-8-1',
+    version: '1.8.1',
+    date: '2026-12-03',
+    banner: false,
+    fr: [
+      'Prêt pour les Circuit Pokémon GO & GO Fest : les habitats rotatifs (avec leurs doubles créneaux horaires, ex. 10h–11h · 14h–15h), les apparitions à l’Encens (gratuites et réservées aux détenteurs de billet), les Raids séparés par jour (Samedi / Dimanche uniquement), les Études Magistrales, les évolutions limitées et les Effets Aventure sont désormais reconnus automatiquement dans les fiches, les chasses et les affiches.',
+      'Grille 2×2 compacte et nouvelles icônes officielles : les grands événements multi-habitats ou multi-Œufs s’organisent côte à côte sur deux colonnes dans les affiches PNG/PDF, et les bonus Encens, Échanges, Cœurs de copain, Passes de Raid et Chances Shiny gagnent chacun leur icône officielle.',
+      'Icône d’appli accordée au thème : l’icône Poké Ball dans l’appli, la favicon de l’onglet et l’icône d’ajout sur l’écran d’accueil iOS s’adaptent automatiquement aux couleurs de ton thème (équipes et thèmes secrets).',
+      'Un nouveau secret sonore s’est glissé quelque part dans l’appli… les dresseurs à l’oreille affûtée pourraient bien y trouver une petite surprise compétitive à partager avec leurs amis.',
+    ],
+    en: [
+      'Ready for Pokémon GO Tour & GO Fest: rotating habitats (with double hourly windows like 10 a.m.–11 a.m. · 2 p.m.–3 p.m.), Incense spawns (both free and ticket-only), day-split Raids (Saturday / Sunday only), Masterwork Research, limited evolutions, and Adventure Effects are now automatically parsed across sheets, hunts, and exported posters.',
+      'Compact 2×2 habitat grid & new official icons: large multi-habitat and multi-Egg events pack cleanly side by side in PNG/PDF posters, and Incense, Trades, Buddy Hearts, Raid Passes, and Increased Shiny Chance bonuses all display official icons.',
+      'Theme-matched app icon: the in-app Poké Ball icon, browser tab favicon, and iOS Home Screen icon automatically adopt your active team or secret theme’s colors.',
+      'A new sound-themed secret has slipped somewhere into the app… trainers with sharp ears might stumble upon a competitive surprise to challenge their friends.',
+    ],
+    fixes: {
+      fr: [
+        'Cris de Shifours Gigamax : les deux formes Gigamax de Shifours (Style Mille Poings et Style Poing Final) affichent bien chacune leur cri dédié.',
+      ],
+      en: [
+        'Gigantamax Urshifu cries: both Rapid Strike Style and Single Strike Style Gigantamax Urshifu now show their dedicated cry button.',
+      ],
+    },
+  },
+  {
     id: '2026-12-03-v1-8',
     version: '1.8',
     date: '2026-12-03',

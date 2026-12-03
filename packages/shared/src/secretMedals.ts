@@ -9,7 +9,7 @@ import { tierFor } from './medals.js';
 import type { Dataset, MembershipEntry, Species, Variant } from './types.js';
 
 /** Easter eggs a player finds in the app (each one a one-of-a-kind medal). */
-export const SECRET_EGGS = ['missingno', 'arceus', 'mew_truck', 'magikarp', 'pokemon_day', 'prof_oak', 'gengar', 'team_rocket', 'magikarp_team', 'pokeball', 'kecleon', 'rotom', 'mirror', 'slowpoke', 'christmas', 'halloween', 'anniversary', 'shedinja_team', 'ditto', 'inkay', 'jigglypuff', 'eevee_names', 'electrode', 'bidoof', 'giratina', 'snorlax', 'gholdengo', 'jirachi', 'mimikyu'] as const;
+export const SECRET_EGGS = ['missingno', 'arceus', 'mew_truck', 'magikarp', 'pokemon_day', 'prof_oak', 'gengar', 'team_rocket', 'magikarp_team', 'pokeball', 'kecleon', 'rotom', 'mirror', 'slowpoke', 'christmas', 'halloween', 'anniversary', 'shedinja_team', 'ditto', 'inkay', 'jigglypuff', 'eevee_names', 'electrode', 'bidoof', 'giratina', 'snorlax', 'gholdengo', 'jirachi', 'mimikyu', 'cry_quiz'] as const;
 export type SecretEggId = (typeof SECRET_EGGS)[number];
 /** Counted by the server, from what the player did. */
 export const SECRET_COUNTED = ['polyglot', 'corrector', 'whistleblower', 'network', 'loyal', 'first_on_it', 'soulmate', 'retro', 'pioneer', 'night_owl', ...SECRET_EGGS] as const;
@@ -64,6 +64,7 @@ export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
   gholdengo: [1, 1, 1, 1, 1], // "999" searched in the Pokédex (999 Gimmighoul Coins!)
   jirachi: [1, 1, 1, 1, 1], // "voeu" / "wish" searched or Jirachi opened at a mirror hour
   mimikyu: [1, 1, 1, 1, 1], // Mimikyu tapped five times (peeking under the disguise)
+  cry_quiz: [1, 1, 1, 1, 1], // Sounds setting tapped five times (unlocks the secret Cry Quiz arena)
 };
 
 /** Secret themes and the egg that unlocks each. */
