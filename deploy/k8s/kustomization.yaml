@@ -25,6 +25,6 @@ configMapGenerator:
       - VAPID_SUBJECT=https://dex.example.com
 images:
   - name: ghcr.io/vulkreon/pokedex-go-api
-    newTag: 8491efddbd04785df504aec2146c3027cdd9ba0f
+    newTag: cb2dbb4f6886cf3fea7dfe172f4c4b443b398811
   - name: ghcr.io/vulkreon/pokedex-go-web
-    newTag: 8491efddbd04785df504aec2146c3027cdd9ba0f
+    newTag: cb2dbb4f6886cf3fea7dfe172f4c4b443b398811
