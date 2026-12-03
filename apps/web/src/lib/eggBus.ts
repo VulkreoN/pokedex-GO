@@ -38,6 +38,17 @@ export function noteBellTap() {
   }
 }
 
+let pokeballTaps: number[] = [];
+/** The Pokédex tab's Poké Ball tapped while already on /dex: seven times within four seconds, it shakes open. */
+export function notePokeballTap() {
+  const now = Date.now();
+  pokeballTaps = [...pokeballTaps.filter((t) => now - t < 4000), now];
+  if (pokeballTaps.length >= 7) {
+    pokeballTaps = [];
+    emitEgg('pokeball');
+  }
+}
+
 let themeChanges: number[] = [];
 /** The look changed by hand (light / dark, a team colour): ten times within a minute, Kecleon. */
 export function noteThemeChange() {

@@ -5,7 +5,7 @@ import { useFriendRequests } from '../lib/lists.js';
 import { useNotifications } from '../lib/social.js';
 import { useLang, useT } from '../lib/i18n.js';
 import { useTheme } from '../lib/theme.js';
-import { noteBellTap, noteThemeChange } from '../lib/eggBus.js';
+import { noteBellTap, notePokeballTap, noteThemeChange } from '../lib/eggBus.js';
 import { copyText } from '../lib/api.js';
 import { feedback } from '../lib/feedback.js';
 
@@ -153,6 +153,10 @@ export function BottomNav() {
   const me = useMe();
   const requests = useFriendRequests(!!me.data);
   const { pathname } = useLocation();
+  const [ballShake, setBallShake] = useState(0);
+  useEffect(() => {
+    if (pathname !== '/dex' && ballShake !== 0) setBallShake(0);
+  }, [pathname, ballShake]);
   if (pathname === '/login' || pathname === '/welcome') return null;
   const incomingFriends = (requests.data ?? []).filter((r) => r.to.id === me.data?.id).length;
   const items = [
@@ -178,12 +182,33 @@ export function BottomNav() {
             key={it.to}
             to={it.to}
             end={false}
+            onClick={
+              it.to === '/dex' && pathname === '/dex'
+                ? () => {
+                    setBallShake((n) => n + 1);
+                    notePokeballTap();
+                  }
+                : undefined
+            }
             className={({ isActive }) => `relative z-10 flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition-colors ${isActive ? 'text-go-ink' : 'text-ink-3'}`}
           >
             {({ isActive }) => (
               <>
                 <span className="relative">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={isActive ? 2.4 : 1.8} strokeLinecap="round" strokeLinejoin="round">{it.icon}</svg>
+                  <svg
+                    key={it.to === '/dex' ? `dex-${ballShake}` : undefined}
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={isActive ? 2.4 : 1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={it.to === '/dex' && ballShake > 0 ? 'egg-shake' : undefined}
+                  >
+                    {it.icon}
+                  </svg>
                   {it.badge > 0 && (
                     <span className="tnum absolute -right-2 -top-1 min-w-4 rounded-full bg-berry px-1 text-center text-[11px] font-bold leading-4 text-on-berry">
                       {it.badge > 9 ? '9+' : it.badge}

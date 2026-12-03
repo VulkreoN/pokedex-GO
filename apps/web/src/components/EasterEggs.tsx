@@ -307,26 +307,25 @@ export function EasterEggs() {
       startY = null;
     };
     let gestureUp = 0;
-    let gestureDone = false;
-    const PULL_PX = 150;
+    let lastCountedAt = 0;
+    const PULL_PX = 80;
+    const WHEEL_COOLDOWN_MS = 350;
     const GESTURE_GAP_MS = 300;
     const onWheel = (e: WheelEvent) => {
       const now = Date.now();
-      if (now - lastWheel > GESTURE_GAP_MS) {
-        gestureUp = 0;
-        gestureDone = false;
-      }
+      if (now - lastWheel > GESTURE_GAP_MS) gestureUp = 0;
       lastWheel = now;
-      if (gestureDone) return;
       if (window.scrollY > 0 || !resting()) {
-        gestureDone = true;
+        gestureUp = 0;
         return;
       }
       const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
       if (px >= 0) return;
+      if (now - lastCountedAt < WHEEL_COOLDOWN_MS) return;
       gestureUp += -px;
       if (gestureUp >= PULL_PX) {
-        gestureDone = true;
+        gestureUp = 0;
+        lastCountedAt = now;
         pulled();
       }
     };
