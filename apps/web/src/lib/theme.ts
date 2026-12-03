@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { syncThemeColor } from './team.js';
+import { syncAppIcon, syncThemeColor } from './team.js';
 
 export type Theme = 'auto' | 'light' | 'dark';
 
@@ -21,6 +21,7 @@ export function applyTheme(theme: Theme) {
   const dark = isDark(theme);
   document.documentElement.classList.toggle('dark', dark);
   syncThemeColor();
+  syncAppIcon();
   try {
     if (theme === 'auto') localStorage.removeItem('theme');
     else localStorage.setItem('theme', theme);

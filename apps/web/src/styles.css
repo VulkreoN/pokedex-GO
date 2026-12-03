@@ -408,6 +408,384 @@ input, textarea { caret-color: var(--go); }
   box-shadow: var(--shadow);
 }
 
+/* 4. MISSINGNO. — Dual-world glitch secret theme:
+ *    Light = Cinnabar VRAM Glitch (TOKIYA Standard + Kabutops Fossil glitch cameo, cyan-teal + magenta split).
+ *    Dark  = Lavender Town Ghost  (TOKIYA Spectre + Ptéra Fossil glitch cameo, obsidian violet + ember orange). */
+[data-team='missingno'] {
+  --paper: #ebf3f2; --paper-2: #d8eae7; --card: #f8fcfb; --line: #6da59e;
+  --ink: #0e161a; --ink-2: #314b52; --ink-3: #47666e;
+  --sky-top: #141722; --sky-bottom: #0f766e;
+  --go: #0d9488; --go-soft: #ccfbf1; --go-ink: #115e59; --sky: #a21caf;
+  --radius-card: 3px;
+  --shadow: 3px 3px 0 rgb(217 70 239 / 0.30), -2px -2px 0 rgb(20 184 166 / 0.36);
+  --glitch-a: rgb(20 184 166 / 0.78);
+  --glitch-b: rgb(217 70 239 / 0.75);
+  --glitch-a-soft: rgb(20 184 166 / 0.22);
+  --glitch-b-soft: rgb(217 70 239 / 0.20);
+}
+.dark[data-team='missingno'] {
+  --paper: #090710; --paper-2: #161026; --card: #120d1f; --line: #503274;
+  --ink: #f8f4ff; --ink-2: #d2c2eb; --ink-3: #a089c4;
+  --sky-top: #140b22; --sky-bottom: #7c2d12;
+  --go: #ea580c; --go-soft: #311740; --go-ink: #fdba74; --sky: #c084fc;
+  --radius-card: 3px;
+  --shadow: 3px 3px 0 rgb(249 115 22 / 0.38), -2px -2px 0 rgb(168 85 247 / 0.44);
+  --glitch-a: rgb(168 85 247 / 0.85);
+  --glitch-b: rgb(249 115 22 / 0.85);
+  --glitch-a-soft: rgb(168 85 247 / 0.26);
+  --glitch-b-soft: rgb(249 115 22 / 0.24);
+}
+[data-team='missingno'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(0deg, rgb(20 184 166 / 0.055) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(217 70 239 / 0.028) 0 1px, transparent 1px 6px),
+    radial-gradient(circle at 88% 10%, rgb(45 212 191 / 0.16), transparent 42%),
+    radial-gradient(circle at 10% 86%, rgb(217 70 239 / 0.12), transparent 40%);
+}
+.dark[data-team='missingno'] body::after {
+  background-image:
+    repeating-linear-gradient(0deg, rgb(168 85 247 / 0.065) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(249 115 22 / 0.03) 0 1px, transparent 1px 6px),
+    radial-gradient(ellipse at 14% 12%, rgb(168 85 247 / 0.20), transparent 45%),
+    radial-gradient(ellipse at 86% 84%, rgb(249 115 22 / 0.17), transparent 44%);
+}
+/* Secondary VRAM glitch cameo (Light = Kabutops Fossil, Dark = Ptéra Fossil) + periodic full-screen CRT tear line */
+@keyframes missingno-fossil-cameo {
+  0%, 91%, 100% { opacity: 0; transform: translate3d(0, 0, 0) skewX(0); clip-path: inset(0 0 0 0); }
+  92.5% { opacity: 0.22; transform: translate3d(8px, -4px, 0) skewX(-5deg); clip-path: inset(8% 0 42% 0); }
+  94% { opacity: 0.26; transform: translate3d(-6px, 2px, 0) skewX(4deg); clip-path: inset(0 0 0 0); }
+  95.8% { opacity: 0.18; transform: translate3d(5px, 0, 0) skewX(-3deg); clip-path: inset(38% 0 12% 0); }
+  97.2% { opacity: 0; transform: translate3d(-10px, 0, 0); }
+}
+@keyframes missingno-scan-tear {
+  0%, 91%, 100% { opacity: 0; transform: translate3d(0, -16px, 0); }
+  92% { opacity: 0.65; transform: translate3d(-4px, 8vh, 0); }
+  95% { opacity: 0.55; transform: translate3d(4px, 52vh, 0); }
+  98% { opacity: 0.45; transform: translate3d(-3px, 98vh, 0); }
+  99% { opacity: 0; transform: translate3d(0, 104vh, 0); }
+}
+[data-team='missingno'] #root::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background-image: url('/icons/team-missingno-kabutops.png');
+  background-repeat: no-repeat;
+  background-position: left -16px bottom 76px;
+  background-size: min(46vw, 240px) auto;
+  filter: drop-shadow(-4px 0 0 var(--glitch-a)) drop-shadow(4px 0 0 var(--glitch-b));
+  animation: missingno-fossil-cameo 9.5s steps(1) infinite;
+}
+.dark[data-team='missingno'] #root::before {
+  background-image: url('/icons/team-missingno-ptera.png');
+  background-size: min(50vw, 260px) auto;
+}
+[data-team='missingno'] #root::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 4px;
+  z-index: 35;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--glitch-a) 18%, rgb(255 255 255 / 0.7) 50%, var(--glitch-b) 82%, transparent 100%);
+  box-shadow: 0 3px 0 var(--glitch-b-soft), 0 -2px 0 var(--glitch-a-soft);
+  animation: missingno-scan-tear 6.5s steps(10) infinite;
+}
+[data-team='missingno'] .sky-header {
+  background-image:
+    linear-gradient(90deg, var(--glitch-a) 0 18px, transparent 18px 26px, var(--glitch-b) 26px 38px, transparent 38px 100%),
+    linear-gradient(90deg, transparent 0 64%, var(--glitch-b) 64% calc(64% + 14px), transparent calc(64% + 14px) calc(64% + 20px), var(--glitch-a) calc(64% + 20px) calc(64% + 44px), transparent calc(64% + 44px)),
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.055) 0 2px, transparent 2px 5px),
+    linear-gradient(120deg, #0d1018 0%, #1a2130 46%, #0f766e 86%, #581c87 100%);
+  background-size: 100% 3px, 100% 3px, 100% 100%, 100% 100%;
+  background-position: 0 100%, 0 calc(100% - 3px), 0 0, 0 0;
+  background-repeat: no-repeat;
+  box-shadow: 0 2px 0 rgb(45 212 191 / 0.9), 0 4px 0 rgb(232 121 249 / 0.55), 0 12px 28px -10px rgb(13 148 136 / 0.5);
+}
+.dark[data-team='missingno'] .sky-header {
+  background-image:
+    linear-gradient(90deg, var(--glitch-a) 0 18px, transparent 18px 26px, var(--glitch-b) 26px 38px, transparent 38px 100%),
+    linear-gradient(90deg, transparent 0 64%, var(--glitch-b) 64% calc(64% + 14px), transparent calc(64% + 14px) calc(64% + 20px), var(--glitch-a) calc(64% + 20px) calc(64% + 44px), transparent calc(64% + 44px)),
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.045) 0 2px, transparent 2px 5px),
+    linear-gradient(120deg, #090612 0%, #2a1148 48%, #7c2d12 88%, #c2410c 100%);
+  background-size: 100% 3px, 100% 3px, 100% 100%, 100% 100%;
+  background-position: 0 100%, 0 calc(100% - 3px), 0 0, 0 0;
+  background-repeat: no-repeat;
+  box-shadow: 0 2px 0 rgb(168 85 247 / 0.9), 0 4px 0 rgb(249 115 22 / 0.6), 0 12px 28px -10px rgb(168 85 247 / 0.55);
+}
+@keyframes missingno-title-twitch {
+  0%, 91%, 100% { transform: translate3d(0, 0, 0); clip-path: inset(0 0 0 0); text-shadow: -2px 0 var(--glitch-a), 2px 0 var(--glitch-b); }
+  92.5% { transform: translate3d(-4px, 0, 0) skewX(-8deg); clip-path: inset(0 0 38% 0); text-shadow: -5px 0 var(--glitch-a), 5px 0 var(--glitch-b); }
+  94% { transform: translate3d(4px, 0, 0) skewX(6deg); clip-path: inset(28% 0 0 0); text-shadow: 4px 0 var(--glitch-a), -4px 0 var(--glitch-b); }
+  96% { transform: translate3d(-2px, 1px, 0) skewX(-3deg); clip-path: inset(0 0 0 0); text-shadow: -3px 0 var(--glitch-a), 3px 0 var(--glitch-b); }
+}
+@keyframes missingno-card-jitter {
+  0%, 100% { transform: translate(-1px, -1px); }
+  33% { transform: translate(-3px, -1px) skewX(-1.5deg); }
+  66% { transform: translate(1px, -2px) skewX(1.5deg); }
+}
+@keyframes missingno-bar-scroll {
+  from { background-position: 0 0; }
+  to { background-position: 16px 0; }
+}
+[data-team='missingno'] .sky-header h1 {
+  text-shadow: -2px 0 var(--glitch-a), 2px 0 var(--glitch-b);
+  animation: missingno-title-twitch 4.8s steps(1) infinite;
+}
+[data-team='missingno'] .sky-header .icon-btn:hover {
+  filter: drop-shadow(-1.5px 0 0 var(--glitch-a)) drop-shadow(1.5px 0 0 var(--glitch-b));
+}
+[data-team='missingno'] .card {
+  border-width: 1.5px;
+  box-shadow: var(--shadow);
+  background-image:
+    linear-gradient(90deg, var(--glitch-a) 0 10px, transparent 10px 13px, var(--glitch-b) 13px 18px),
+    linear-gradient(90deg, var(--glitch-b) 0 6px, transparent 6px 9px, var(--glitch-a) 9px 13px);
+  background-size: 18px 3px, 13px 3px;
+  background-position: right 0 top 0, right 5px top 3px;
+  background-repeat: no-repeat;
+  transition: transform 0.12s steps(2), box-shadow 0.12s steps(2);
+}
+@media (hover: hover) {
+  [data-team='missingno'] a.card:hover,
+  [data-team='missingno'] button.card:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--glitch-b), -3px -3px 0 var(--glitch-a);
+    animation: missingno-card-jitter 0.22s steps(2);
+  }
+  [data-team='missingno'] .card:hover img {
+    filter: drop-shadow(-2px 0 0 var(--glitch-a)) drop-shadow(2px 0 0 var(--glitch-b));
+  }
+}
+[data-team='missingno'] .chip {
+  border-radius: 3px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
+}
+[data-team='missingno'] .chip-active {
+  box-shadow: 2px 2px 0 var(--glitch-b), -2px -1px 0 var(--glitch-a);
+}
+[data-team='missingno'] button.bg-go,
+[data-team='missingno'] a.bg-go {
+  border-radius: 3px;
+  box-shadow: 3px 3px 0 var(--glitch-b), -2px -2px 0 var(--glitch-a);
+  background-image: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.10) 0 4px, transparent 4px 8px);
+}
+[data-team='missingno'] input:not([type='checkbox']),
+[data-team='missingno'] select,
+[data-team='missingno'] textarea {
+  border-radius: 3px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
+}
+[data-team='missingno'] input:not([type='checkbox']):focus-visible,
+[data-team='missingno'] select:focus-visible,
+[data-team='missingno'] textarea:focus-visible {
+  box-shadow: 2px 2px 0 var(--glitch-b), -2px -2px 0 var(--glitch-a);
+}
+[data-team='missingno'] dialog {
+  border-radius: 4px;
+  box-shadow: 4px 4px 0 var(--glitch-b), -3px -3px 0 var(--glitch-a), 0 24px 48px rgb(0 0 0 / 0.45);
+}
+[data-team='missingno'] nav.fixed {
+  border-top: 2px solid var(--glitch-a);
+  box-shadow: 0 -2px 0 var(--glitch-b), 0 -10px 22px -10px rgb(0 0 0 / 0.4);
+}
+[data-team='missingno'] nav.fixed .rubber-pill {
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 var(--glitch-b-soft), -2px -1px 0 var(--glitch-a-soft);
+}
+[data-team='missingno'] nav.fixed a[aria-current='page'] svg {
+  filter: drop-shadow(-1.5px 0 0 var(--glitch-a)) drop-shadow(1.5px 0 0 var(--glitch-b));
+}
+[data-team='missingno'] .track,
+[data-team='missingno'] [role='progressbar'] {
+  border-radius: 2px;
+}
+[data-team='missingno'] .track > *,
+[data-team='missingno'] [role='progressbar'] > * {
+  border-radius: 2px;
+  background-image: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.24) 0 4px, transparent 4px 8px);
+  background-size: 16px 16px;
+  animation: missingno-bar-scroll 1.6s linear infinite;
+}
+[data-team='missingno'] h1,
+[data-team='missingno'] h2,
+[data-team='missingno'] h3,
+[data-team='missingno'] .tnum {
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
+  letter-spacing: -0.02em;
+}
+[data-team='missingno'] h2 {
+  text-shadow: -1.5px 0 var(--glitch-a-soft), 1.5px 0 var(--glitch-b-soft);
+}
+
+/* 5. DEOXYS — Dual-world 4-Form cosmic DNA secret theme:
+ *    Light = Shiny Deoxys (Solar Gold + Cosmic Emerald + Amethyst Chest Crystal, Shiny official artworks).
+ *    Dark  = Normal Deoxys (Martian Coral-Orange + Aurora Cyan + Amethyst Chest Crystal, Normal official artworks).
+ *    Auto-shifts across its 4 Formes per section (Normal / Attack / Defense / Speed) or manual Meteorite override! */
+[data-team='deoxys'] {
+  --paper: #faf6e6; --paper-2: #efe6c6; --card: #fffdf5; --line: #d6c072;
+  --ink: #13211b; --ink-2: #2d4c40; --ink-3: #496b5e;
+  --sky-top: #064e3b; --sky-bottom: #b45309;
+  --go: #047857; --go-soft: #d1fae5; --go-ink: #065f46; --sky: #b45309;
+  --dna-a: #eab308;
+  --dna-b: #10b981;
+  --dna-core: #9333ea;
+  --radius-card: 14px;
+  --shadow: 0 8px 24px -12px rgb(6 95 70 / 0.25), 0 0 0 1px rgb(234 179 8 / 0.28) inset;
+}
+.dark[data-team='deoxys'] {
+  --paper: #070d16; --paper-2: #101b2c; --card: #0d1624; --line: #234157;
+  --ink: #f2f8fc; --ink-2: #b9d5e6; --ink-3: #7ea3ba;
+  --sky-top: #0b2236; --sky-bottom: #b8421b;
+  --go: #ea580c; --go-soft: #2c191a; --go-ink: #fdba74; --sky: #38bdf8;
+  --dna-a: #ea580c;
+  --dna-b: #38bdf8;
+  --dna-core: #a855f7;
+  --radius-card: 14px;
+  --shadow: 0 10px 28px -12px rgb(234 88 12 / 0.28), 0 0 0 1px rgb(56 189 248 / 0.22) inset;
+}
+[data-team='deoxys'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse at 16% 10%, rgb(16 185 129 / 0.16), transparent 46%),
+    radial-gradient(ellipse at 86% 18%, rgb(234 179 8 / 0.17), transparent 44%),
+    radial-gradient(ellipse at 72% 88%, rgb(147 51 234 / 0.08), transparent 46%);
+}
+.dark[data-team='deoxys'] body::after {
+  background-image:
+    radial-gradient(ellipse at 14% 12%, rgb(56 189 248 / 0.17), transparent 46%),
+    radial-gradient(ellipse at 86% 16%, rgb(234 88 12 / 0.18), transparent 44%),
+    radial-gradient(ellipse at 64% 88%, rgb(168 85 247 / 0.13), transparent 46%);
+}
+[data-team='deoxys'] .sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='64' viewBox='0 0 180 64'%3E%3Cpath d='M0 20 Q45 4 90 20 T180 20' fill='none' stroke='%23fde047' stroke-width='1.8' stroke-opacity='0.26'/%3E%3Cpath d='M0 44 Q45 60 90 44 T180 44' fill='none' stroke='%236ee7b7' stroke-width='1.8' stroke-opacity='0.28'/%3E%3Cline x1='45' y1='13' x2='45' y2='51' stroke='%23e9d5ff' stroke-width='1.2' stroke-opacity='0.22' stroke-dasharray='3 3'/%3E%3Cline x1='135' y1='13' x2='135' y2='51' stroke='%23e9d5ff' stroke-width='1.2' stroke-opacity='0.22' stroke-dasharray='3 3'/%3E%3C/svg%3E"),
+    linear-gradient(122deg, #053b2c 0%, #047857 42%, #b45309 84%, #d99b06 100%);
+  background-size: 180px 64px, 100% 100%;
+  background-repeat: repeat-x, no-repeat;
+  background-position: 0 50%, 0 0;
+  box-shadow: 0 2px 0 rgb(234 179 8 / 0.85), 0 4px 0 rgb(16 185 129 / 0.45), 0 12px 28px -12px rgb(6 95 70 / 0.45);
+}
+.dark[data-team='deoxys'] .sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='64' viewBox='0 0 180 64'%3E%3Cpath d='M0 20 Q45 4 90 20 T180 20' fill='none' stroke='%23fb923c' stroke-width='1.8' stroke-opacity='0.26'/%3E%3Cpath d='M0 44 Q45 60 90 44 T180 44' fill='none' stroke='%2338bdf8' stroke-width='1.8' stroke-opacity='0.28'/%3E%3Cline x1='45' y1='13' x2='45' y2='51' stroke='%23c084fc' stroke-width='1.2' stroke-opacity='0.25' stroke-dasharray='3 3'/%3E%3Cline x1='135' y1='13' x2='135' y2='51' stroke='%23c084fc' stroke-width='1.2' stroke-opacity='0.25' stroke-dasharray='3 3'/%3E%3C/svg%3E"),
+    linear-gradient(122deg, #07111e 0%, #0e4f63 44%, #9a3412 86%, #ea580c 100%);
+  background-size: 180px 64px, 100% 100%;
+  background-repeat: repeat-x, no-repeat;
+  background-position: 0 50%, 0 0;
+  box-shadow: 0 2px 0 rgb(56 189 248 / 0.8), 0 4px 0 rgb(234 88 12 / 0.52), 0 12px 30px -10px rgb(14 79 99 / 0.55);
+}
+[data-team='deoxys'] .card {
+  box-shadow: var(--shadow);
+  background-image: linear-gradient(90deg, var(--dna-b) 0%, var(--dna-core) 50%, var(--dna-a) 100%);
+  background-size: 100% 2px;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  transition: transform 0.16s ease-out, box-shadow 0.16s ease-out;
+}
+@media (hover: hover) {
+  [data-team='deoxys'] a.card:hover,
+  [data-team='deoxys'] button.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px -10px color-mix(in srgb, var(--dna-a) 42%, transparent), 0 0 0 1px color-mix(in srgb, var(--dna-b) 55%, transparent);
+  }
+  [data-team='deoxys'] .card:hover img {
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--dna-core) 45%, transparent));
+  }
+}
+[data-team='deoxys'] nav.fixed {
+  border-top: 2px solid color-mix(in srgb, var(--dna-b) 70%, transparent);
+  box-shadow: 0 -2px 0 color-mix(in srgb, var(--dna-a) 45%, transparent), 0 -10px 24px -10px rgb(0 0 0 / 0.35);
+}
+[data-team='deoxys'] nav.fixed .rubber-pill {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dna-core) 45%, transparent), 0 4px 14px -6px color-mix(in srgb, var(--dna-a) 55%, transparent);
+}
+[data-team='deoxys'] nav.fixed a[aria-current='page'] svg {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--dna-core) 65%, transparent));
+}
+[data-team='deoxys'] .track > *,
+[data-team='deoxys'] [role='progressbar'] > * {
+  background-image: linear-gradient(90deg, var(--dna-b) 0%, var(--dna-core) 52%, var(--dna-a) 100%);
+}
+[data-team='deoxys'] button.bg-go,
+[data-team='deoxys'] a.bg-go {
+  background-image: linear-gradient(135deg, var(--go) 0%, color-mix(in srgb, var(--dna-a) 35%, var(--go)) 100%);
+  box-shadow: 0 4px 16px -6px color-mix(in srgb, var(--dna-a) 55%, transparent), 0 0 0 1px color-mix(in srgb, var(--dna-b) 35%, transparent) inset;
+}
+
+/* DEOXYS 4-FORM STRUCTURAL MORPHING:
+ * - Normal  (/dex, /me): balanced cosmic DNA curves
+ * - Attack  (/pvp):      razor-sharp 4px geometry, blazing plasma accent boost
+ * - Defense (/lists):    fortified 2px crystalline armor borders, dome-shield 20px corners
+ * - Speed   (/game):     aerodynamic asymmetric corners + slanted supersonic speedlines */
+[data-team='deoxys'][data-deoxys-form='attack'] {
+  --radius-card: 4px;
+  --shadow: 0 8px 24px -10px rgb(217 119 6 / 0.36), 0 0 0 1px rgb(234 179 8 / 0.45) inset;
+}
+.dark[data-team='deoxys'][data-deoxys-form='attack'] {
+  --shadow: 0 10px 28px -10px rgb(239 68 68 / 0.42), 0 0 0 1px rgb(234 88 12 / 0.45) inset;
+}
+[data-team='deoxys'][data-deoxys-form='attack'] .chip,
+[data-team='deoxys'][data-deoxys-form='attack'] button.bg-go,
+[data-team='deoxys'][data-deoxys-form='attack'] a.bg-go {
+  border-radius: 4px;
+}
+[data-team='deoxys'][data-deoxys-form='attack'] .card {
+  background-image: linear-gradient(90deg, var(--dna-a) 0%, #ef4444 50%, var(--dna-core) 100%);
+  background-size: 100% 3px;
+}
+
+[data-team='deoxys'][data-deoxys-form='defense'] {
+  --radius-card: 20px;
+  --shadow: 0 10px 28px -12px rgb(4 120 87 / 0.30), 0 0 0 2px rgb(16 185 129 / 0.32) inset;
+}
+.dark[data-team='deoxys'][data-deoxys-form='defense'] {
+  --shadow: 0 10px 28px -12px rgb(56 189 248 / 0.32), 0 0 0 2px rgb(56 189 248 / 0.28) inset;
+}
+[data-team='deoxys'][data-deoxys-form='defense'] .card {
+  border-width: 2px;
+  background-image: linear-gradient(90deg, var(--dna-b) 0%, var(--dna-core) 50%, var(--dna-b) 100%);
+  background-size: 100% 3px;
+}
+
+@keyframes deoxys-speed-bar {
+  from { background-position: 0 0; }
+  to { background-position: 28px 0; }
+}
+[data-team='deoxys'][data-deoxys-form='speed'] .card {
+  border-radius: 18px 4px 18px 4px;
+  background-image:
+    linear-gradient(125deg, transparent 0 72%, color-mix(in srgb, var(--dna-b) 14%, transparent) 72% 82%, transparent 82% 88%, color-mix(in srgb, var(--dna-a) 16%, transparent) 88% 94%, transparent 94%),
+    linear-gradient(90deg, var(--dna-b) 0%, var(--dna-a) 100%);
+  background-size: 100% 100%, 100% 2px;
+  background-position: 0 0, 0 0;
+}
+[data-team='deoxys'][data-deoxys-form='speed'] .chip {
+  border-radius: 999px 4px 999px 4px;
+}
+[data-team='deoxys'][data-deoxys-form='speed'] .track > *,
+[data-team='deoxys'][data-deoxys-form='speed'] [role='progressbar'] > * {
+  background-image:
+    repeating-linear-gradient(-55deg, rgb(255 255 255 / 0.28) 0 6px, transparent 6px 14px),
+    linear-gradient(90deg, var(--dna-b) 0%, var(--dna-core) 50%, var(--dna-a) 100%);
+  background-size: 28px 100%, 100% 100%;
+  animation: deoxys-speed-bar 0.9s linear infinite;
+}
+
 /* Subtle fixed emblem watermarks in the background for every Team & Secret theme. */
 #root { position: relative; z-index: 1; }
 [data-team] body::before {
@@ -485,6 +863,225 @@ input, textarea { caret-color: var(--go); }
   opacity: 0.16;
   filter: brightness(1.18) drop-shadow(0 0 18px rgb(225 29 72 / 0.35));
 }
+/* MissingNo.: Light = official TOKIYA Standard Glitch; Dark = official TOKIYA Lavender Town Spectre! */
+@keyframes missingno-wm-glitch {
+  0%, 88%, 100% { transform: translate3d(0, 0, 0); clip-path: inset(0 0 0 0); }
+  89.5% { transform: translate3d(-10px, 0, 0) skewX(-5deg); clip-path: inset(12% 0 36% 0); }
+  91% { transform: translate3d(8px, -3px, 0) skewX(5deg); clip-path: inset(0 0 0 0); }
+  93% { transform: translate3d(-6px, 2px, 0) skewX(-3deg); clip-path: inset(44% 0 8% 0); }
+  95% { transform: translate3d(4px, 0, 0); clip-path: inset(0 0 0 0); }
+}
+@keyframes missingno-spectre-drift {
+  0%, 100% { transform: translate3d(0, 0, 0); clip-path: inset(0 0 0 0); }
+  46% { transform: translate3d(-7px, -11px, 0); clip-path: inset(0 0 0 0); }
+  49% { transform: translate3d(6px, -9px, 0) skewX(-6deg); clip-path: inset(16% 0 28% 0); }
+  51% { transform: translate3d(-10px, -12px, 0) skewX(4deg); clip-path: inset(0 0 0 0); }
+  53% { transform: translate3d(-7px, -11px, 0); clip-path: inset(0 0 0 0); }
+}
+[data-team='missingno'] body::before {
+  background-image: url('/icons/team-missingno.png');
+  background-position: right -16px bottom 68px;
+  background-size: min(56vw, 310px) auto;
+  opacity: 0.19;
+  filter: drop-shadow(-4px 0 0 rgb(20 184 166 / 0.45)) drop-shadow(4px 0 0 rgb(217 70 239 / 0.42));
+  animation: missingno-wm-glitch 5.5s steps(1) infinite;
+}
+.dark[data-team='missingno'] body::before {
+  background-image: url('/icons/team-missingno-spectre.png');
+  background-position: right -14px bottom 66px;
+  background-size: min(56vw, 300px) auto;
+  opacity: 0.25;
+  filter: drop-shadow(-5px 0 14px rgb(168 85 247 / 0.55)) drop-shadow(5px 0 12px rgb(249 115 22 / 0.48));
+  animation: missingno-spectre-drift 6.2s ease-in-out infinite;
+}
+
+@keyframes egg-missingno-roam-a {
+  0%   { opacity: 0; transform: translate3d(-8vw, 0, 0) scale(0.82) skewX(-10deg); clip-path: inset(0 0 65% 0); }
+  10%  { opacity: 0.96; transform: translate3d(0, 0, 0) scale(1.04) skewX(5deg); clip-path: inset(0 0 0 0); }
+  22%  { opacity: 0.55; transform: translate3d(34vw, 3vh, 0) scale(0.95) skewX(-9deg); clip-path: inset(22% 0 24% 0); }
+  30%  { opacity: 0.96; transform: translate3d(38vw, 6vh, 0) scale(1.08) scaleX(-1); clip-path: inset(0 0 0 0); }
+  48%  { opacity: 0.92; transform: translate3d(4vw, 48vh, 0) scale(1.02) skewX(7deg); clip-path: inset(0 0 0 0); }
+  56%  { opacity: 0.45; transform: translate3d(12vw, 44vh, 0) scale(1.1) skewX(-12deg); clip-path: inset(44% 0 8% 0); }
+  66%  { opacity: 0.95; transform: translate3d(52vw, 20vh, 0) scale(0.96) scaleX(-1); clip-path: inset(0 0 0 0); }
+  84%  { opacity: 0.88; transform: translate3d(6vw, 4vh, 0) scale(1.05) skewX(6deg); clip-path: inset(12% 0 18% 0); }
+  100% { opacity: 0; transform: translate3d(-12vw, -4vh, 0) scale(0.85) skewX(-14deg); clip-path: inset(60% 0 0 0); }
+}
+@keyframes egg-missingno-roam-b {
+  0%   { opacity: 0; transform: translate3d(8vw, -4vh, 0) scale(0.84) skewX(10deg); clip-path: inset(60% 0 0 0); }
+  12%  { opacity: 0.96; transform: translate3d(0, 0, 0) scale(1.05) skewX(-6deg); clip-path: inset(0 0 0 0); }
+  26%  { opacity: 0.92; transform: translate3d(-6vw, 42vh, 0) scale(1.08) scaleX(-1); clip-path: inset(0 0 0 0); }
+  36%  { opacity: 0.48; transform: translate3d(-14vw, 38vh, 0) scale(0.94) skewX(11deg); clip-path: inset(16% 0 34% 0); }
+  48%  { opacity: 0.96; transform: translate3d(-54vw, 18vh, 0) scale(1.02) skewX(-5deg); clip-path: inset(0 0 0 0); }
+  64%  { opacity: 0.52; transform: translate3d(-48vw, 22vh, 0) scale(1.12) skewX(9deg); clip-path: inset(38% 0 12% 0); }
+  74%  { opacity: 0.94; transform: translate3d(-30vw, -2vh, 0) scale(0.98) scaleX(-1); clip-path: inset(0 0 0 0); }
+  88%  { opacity: 0.86; transform: translate3d(4vw, 8vh, 0) skewX(-8deg); clip-path: inset(8% 0 22% 0); }
+  100% { opacity: 0; transform: translate3d(12vw, -6vh, 0) scale(0.82); clip-path: inset(0 0 65% 0); }
+}
+@keyframes egg-missingno-roam-c {
+  0%   { opacity: 0; transform: translate3d(-8vw, 6vh, 0) scale(0.84) skewX(-8deg); clip-path: inset(0 0 65% 0); }
+  11%  { opacity: 0.96; transform: translate3d(0, 0, 0) scale(1.04) skewX(6deg); clip-path: inset(0 0 0 0); }
+  25%  { opacity: 0.92; transform: translate3d(8vw, -44vh, 0) scale(1.06) scaleX(-1); clip-path: inset(0 0 0 0); }
+  35%  { opacity: 0.5; transform: translate3d(16vw, -40vh, 0) scale(0.95) skewX(-12deg); clip-path: inset(34% 0 16% 0); }
+  49%  { opacity: 0.96; transform: translate3d(52vw, -4vh, 0) scale(1.04) skewX(5deg); clip-path: inset(0 0 0 0); }
+  63%  { opacity: 0.48; transform: translate3d(46vw, -10vh, 0) scale(1.1) skewX(-9deg); clip-path: inset(12% 0 42% 0); }
+  73%  { opacity: 0.95; transform: translate3d(32vw, -50vh, 0) scale(0.98) scaleX(-1); clip-path: inset(0 0 0 0); }
+  88%  { opacity: 0.85; transform: translate3d(2vw, -6vh, 0) skewX(7deg); clip-path: inset(14% 0 18% 0); }
+  100% { opacity: 0; transform: translate3d(-10vw, 8vh, 0) scale(0.86); clip-path: inset(60% 0 0 0); }
+}
+@keyframes egg-missingno-roam-d {
+  0%   { opacity: 0; transform: translate3d(10vw, 6vh, 0) scale(0.82) skewX(9deg); clip-path: inset(60% 0 0 0); }
+  12%  { opacity: 0.96; transform: translate3d(0, 0, 0) scale(1.04) skewX(-5deg); clip-path: inset(0 0 0 0); }
+  26%  { opacity: 0.94; transform: translate3d(-50vw, -48vh, 0) scale(1.06) scaleX(-1); clip-path: inset(0 0 0 0); }
+  37%  { opacity: 0.46; transform: translate3d(-44vw, -42vh, 0) scale(0.96) skewX(12deg); clip-path: inset(28% 0 22% 0); }
+  50%  { opacity: 0.95; transform: translate3d(-6vw, -28vh, 0) scale(1.08) skewX(-6deg); clip-path: inset(0 0 0 0); }
+  65%  { opacity: 0.52; transform: translate3d(-12vw, -22vh, 0) scale(0.94) skewX(10deg); clip-path: inset(40% 0 12% 0); }
+  75%  { opacity: 0.95; transform: translate3d(-40vw, 2vh, 0) scale(1.02) scaleX(-1); clip-path: inset(0 0 0 0); }
+  89%  { opacity: 0.86; transform: translate3d(-4vw, -4vh, 0) skewX(-7deg); clip-path: inset(10% 0 24% 0); }
+  100% { opacity: 0; transform: translate3d(12vw, 8vh, 0) scale(0.84); clip-path: inset(0 0 65% 0); }
+}
+.egg-missingno-roam-a { animation: egg-missingno-roam-a 3.1s steps(2) both; }
+.egg-missingno-roam-b { animation: egg-missingno-roam-b 3.1s steps(2) both; }
+.egg-missingno-roam-c { animation: egg-missingno-roam-c 3.1s steps(2) both; }
+.egg-missingno-roam-d { animation: egg-missingno-roam-d 3.1s steps(2) both; }
+@keyframes egg-missingno-hex {
+  0%, 100% { opacity: 0; transform: translate3d(-8px, 0, 0); }
+  14%, 44% { opacity: 0.92; transform: translate3d(4px, 0, 0); }
+  52% { opacity: 0.25; transform: translate3d(-10px, 2px, 0) skewX(-12deg); }
+  64%, 84% { opacity: 0.88; transform: translate3d(2px, -2px, 0); }
+}
+.egg-missingno-hex { animation: egg-missingno-hex 2.5s steps(2) both; }
+
+/* Deoxys: 8 official artworks! Light = Shiny (Gold/Emerald), Dark = Normal (Coral/Cyan), morphing across all 4 Formes! */
+@keyframes deoxys-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+@keyframes deoxys-attack-pulse {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-4px, -6px, 0) scale(1.03); }
+}
+@keyframes deoxys-speed-glide {
+  0%, 100% { transform: translate3d(0, 0, 0) skewX(0deg); }
+  50% { transform: translate3d(-12px, -5px, 0) skewX(-3deg); }
+}
+[data-team='deoxys'] body::before {
+  background-image: url('/icons/team-deoxys-normal-shiny.png');
+  background-position: right -16px bottom 64px;
+  background-size: min(58vw, 320px) auto;
+  opacity: 0.17;
+  filter: drop-shadow(0 0 14px rgb(234 179 8 / 0.35)) drop-shadow(0 0 10px rgb(16 185 129 / 0.3));
+  animation: deoxys-float 7s ease-in-out infinite;
+}
+.dark[data-team='deoxys'] body::before {
+  background-image: url('/icons/team-deoxys-normal.png');
+  opacity: 0.21;
+  filter: drop-shadow(0 0 18px rgb(234 88 12 / 0.42)) drop-shadow(0 0 12px rgb(56 189 248 / 0.36));
+}
+[data-team='deoxys'][data-deoxys-form='attack'] body::before {
+  background-image: url('/icons/team-deoxys-attack-shiny.png');
+  animation: deoxys-attack-pulse 4.5s ease-in-out infinite;
+}
+.dark[data-team='deoxys'][data-deoxys-form='attack'] body::before {
+  background-image: url('/icons/team-deoxys-attack.png');
+}
+[data-team='deoxys'][data-deoxys-form='defense'] body::before {
+  background-image: url('/icons/team-deoxys-defense-shiny.png');
+  animation: deoxys-float 8.8s ease-in-out infinite;
+}
+.dark[data-team='deoxys'][data-deoxys-form='defense'] body::before {
+  background-image: url('/icons/team-deoxys-defense.png');
+}
+[data-team='deoxys'][data-deoxys-form='speed'] body::before {
+  background-image: url('/icons/team-deoxys-speed-shiny.png');
+  animation: deoxys-speed-glide 3.8s ease-in-out infinite;
+}
+.dark[data-team='deoxys'][data-deoxys-form='speed'] body::before {
+  background-image: url('/icons/team-deoxys-speed.png');
+}
+
+/* Deoxys Birth Island triangle, FNAF 2 Foxy-style jumpscare & 4-Form cosmic DNA cutscene animations */
+@keyframes egg-deoxys-tri {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+.egg-deoxys-tri { animation: egg-deoxys-tri 2.2s ease-in-out infinite; }
+@keyframes egg-deoxys-tri-hot {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.04); }
+  25% { transform: translate3d(-2px, 1px, 0) scale(1.08); }
+  50% { transform: translate3d(2px, -1px, 0) scale(1.05); }
+  75% { transform: translate3d(-1px, -2px, 0) scale(1.09); }
+}
+.egg-deoxys-tri-hot { animation: egg-deoxys-tri-hot 0.22s linear infinite; }
+@keyframes egg-deoxys-strobe {
+  0% { opacity: 0; background: #000; }
+  4% { opacity: 0.96; background: #000; }
+  12% { opacity: 0.96; background: #000; }
+  16% { opacity: 0.95; background: radial-gradient(circle, #dc2626 0%, #090308 72%); }
+  22% { opacity: 0.92; background: #05050a; }
+  28% { opacity: 0.96; background: radial-gradient(circle, #fef08a 0%, #991b1b 52%, #000 88%); }
+  36% { opacity: 0.92; background: #070312; }
+  44% { opacity: 0.96; background: radial-gradient(circle, #dc2626 0%, #3b0764 56%, #000 92%); }
+  54% { opacity: 0.90; background: #000; }
+  62% { opacity: 0.94; background: radial-gradient(circle, #f97316 0%, #7f1d1d 55%, #000 90%); }
+  78% { opacity: 0.88; background: #000; }
+  100% { opacity: 0; background: #000; }
+}
+.egg-deoxys-strobe { animation: egg-deoxys-strobe 1.48s steps(2) both; }
+@keyframes egg-deoxys-jumpscare {
+  0%   { opacity: 0; transform: translate3d(0, 14vh, 0) scale(0.10) rotate(0deg); }
+  9%   { opacity: 0.85; transform: translate3d(0, 6vh, 0) scale(0.24) rotate(-6deg); }
+  17%  { opacity: 1; transform: translate3d(-14px, -2vh, 0) scale(2.45) rotate(11deg); }
+  23%  { opacity: 1; transform: translate3d(24px, -18px, 0) scale(2.88) rotate(-14deg); }
+  29%  { opacity: 1; transform: translate3d(-28px, 14px, 0) scale(2.62) rotate(13deg); }
+  36%  { opacity: 1; transform: translate3d(22px, -14px, 0) scale(3.02) rotate(-12deg); }
+  43%  { opacity: 1; transform: translate3d(-24px, 16px, 0) scale(2.74) rotate(15deg); }
+  51%  { opacity: 1; transform: translate3d(26px, -20px, 0) scale(3.08) rotate(-13deg); }
+  59%  { opacity: 1; transform: translate3d(-20px, 12px, 0) scale(2.80) rotate(10deg); }
+  68%  { opacity: 1; transform: translate3d(18px, -10px, 0) scale(2.96) rotate(-11deg); }
+  78%  { opacity: 1; transform: translate3d(-16px, 8px, 0) scale(2.68) rotate(8deg); }
+  88%  { opacity: 0.9; transform: translate3d(10px, -12px, 0) scale(3.25) rotate(-5deg); }
+  100% { opacity: 0; transform: translate3d(0, -18px, 0) scale(3.6) rotate(0deg); }
+}
+.egg-deoxys-jumpscare { animation: egg-deoxys-jumpscare 1.42s cubic-bezier(0.08, 0.92, 0.2, 1) both; }
+@keyframes egg-jumpscare-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  10% { transform: translate3d(-12px, 8px, 0) rotate(-1.2deg); }
+  20% { transform: translate3d(14px, -10px, 0) rotate(1.4deg); }
+  30% { transform: translate3d(-14px, -8px, 0) rotate(-1.1deg); }
+  40% { transform: translate3d(12px, 10px, 0) rotate(1.2deg); }
+  50% { transform: translate3d(-10px, 6px, 0) rotate(-0.9deg); }
+  60% { transform: translate3d(12px, -8px, 0) rotate(1deg); }
+  70% { transform: translate3d(-8px, -6px, 0) rotate(-0.7deg); }
+  80% { transform: translate3d(8px, 6px, 0) rotate(0.6deg); }
+  90% { transform: translate3d(-5px, -4px, 0); }
+}
+.egg-jumpscare-shake { animation: egg-jumpscare-shake 0.28s linear infinite; }
+@keyframes egg-deoxys-reveal-bg {
+  0%, 24% { opacity: 0; }
+  32%, 84% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.egg-deoxys-reveal-bg { animation: egg-deoxys-reveal-bg 5.4s ease-in-out both; }
+@keyframes egg-deoxys-helix {
+  0% { opacity: 0; transform: translateX(-8%) scaleY(0.8); }
+  18%, 78% { opacity: 0.65; transform: translateX(4%) scaleY(1.04); }
+  100% { opacity: 0; transform: translateX(12%) scaleY(0.92); }
+}
+.egg-deoxys-helix { animation: egg-deoxys-helix 4.0s ease-in-out both; }
+@keyframes egg-deoxys-hero {
+  0% { opacity: 0; transform: scale(0.3) translateY(24px); }
+  18% { opacity: 1; transform: scale(1.08) translateY(-4px); }
+  28%, 82% { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(1.14) translateY(-18px); }
+}
+.egg-deoxys-hero { animation: egg-deoxys-hero 3.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes egg-deoxys-orbit {
+  0% { opacity: 0; transform: scale(0.35) translateY(18px); }
+  22% { opacity: 1; transform: scale(1.06) translateY(-4px); }
+  78% { opacity: 1; transform: scale(1) translateY(-8px); }
+  100% { opacity: 0; transform: scale(0.92) translateY(-20px); }
+}
+.egg-deoxys-orbit { animation: egg-deoxys-orbit 3.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* Easter eggs — GPU-composited animations (transform / opacity / clip-path / stroke-dashoffset). */
 @keyframes egg-glitch {

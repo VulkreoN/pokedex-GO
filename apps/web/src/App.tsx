@@ -17,7 +17,7 @@ import { useRealtime } from './lib/social.js';
 import { reportError } from './lib/errorReport.js';
 import { PokedexPage } from './pages/PokedexPage.js';
 import { SpeciesPage } from './pages/SpeciesPage.js';
-import { applyTeam } from './lib/team.js';
+import { applyTeam, syncDeoxysForm } from './lib/team.js';
 import { getStartPage } from './lib/startPage.js';
 import { useHouseFixes } from './lib/houseFixes.js';
 
@@ -221,5 +221,6 @@ export function App() {
 function PageFade({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   useEffect(prefetchPages, []);
+  useEffect(() => { syncDeoxysForm(pathname); }, [pathname]);
   return <div key={pathname} className="page-enter">{children}</div>;
 }

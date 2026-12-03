@@ -30,6 +30,7 @@ import { CryButton } from '../components/CryButton.js';
 import { hasPerFormCriesOnly } from '../lib/cry.js';
 import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
 import { GimmighoulCoinClicker } from '../components/HiddenCoin.js';
+import { openBirthIsland } from '../lib/eggBus.js';
 import { feedback } from '../lib/feedback.js';
 export { showdownId } from '../lib/cry.js';
 
@@ -67,10 +68,11 @@ export function SpeciesPage() {
       else if (dex === 493) void findEgg('arceus');
       else if (dex === 292) void findEgg('shedinja_team');
       else if (dex === 94 && (document.documentElement.classList.contains('dark') || new Date().getHours() < 4)) void findEgg('gengar');
+      else if (dex === 386) openBirthIsland();
     },
     4000,
   );
-  const hasTitleEgg = dex === 686 || dex === 100 || dex === 101 || dex === 487 || dex === 143 || dex === 778 || dex === 79 || dex === 493 || dex === 94 || dex === 292;
+  const hasTitleEgg = dex === 686 || dex === 100 || dex === 101 || dex === 487 || dex === 143 || dex === 778 || dex === 79 || dex === 493 || dex === 94 || dex === 292 || dex === 386;
   const tapDittoCry = useTapCount(5, () => void findEgg('ditto', String(dex)), 6000);
   const tapJigglyCry = useTapCount(3, () => void findEgg('jigglypuff'), 5000);
   // Jirachi awakens if opened on a mirror hour (11:11, 22:22, 00:00…).
@@ -464,6 +466,20 @@ export function SpeciesPage() {
             <span />
           )}
           {dex === 999 && <GimmighoulCoinClicker />}
+          {dex === 386 && (
+            <button
+              type="button"
+              onClick={openBirthIsland}
+              aria-label={t.deoxys_triangle_label}
+              title={t.deoxys_triangle_label}
+              className="group relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-slate-950/90 shadow-[0_0_14px_rgba(239,68,68,0.3)] transition hover:scale-110 hover:border-red-400 hover:shadow-[0_0_22px_rgba(239,68,68,0.6)] active:scale-95"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" className="egg-deoxys-tri transition-transform duration-300 group-hover:-translate-y-0.5">
+                <polygon points="12,3 22,20 2,20" fill="#18181f" stroke="#ef4444" strokeWidth="1.8" strokeLinejoin="round" />
+                <polygon points="12,8 17.5,17.5 6.5,17.5" fill="#7f1d1d" opacity="0.9" />
+              </svg>
+            </button>
+          )}
         </div>
       </main>
 

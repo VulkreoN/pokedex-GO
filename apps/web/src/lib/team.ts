@@ -4,13 +4,20 @@ import { noteThemeChange } from './eggBus.js';
 
 export type Team = 'none' | 'mystic' | 'valor' | 'instinct' | 'sakura' | 'forest' | 'oled' | SecretTeam;
 export const TEAMS: Team[] = ['none', 'mystic', 'valor', 'instinct', 'sakura', 'forest', 'oled'];
-/** Hidden until an easter egg unlocks them (Arceus, Mew's truck, Team Rocket, Giratina's Distortion World). */
-export type SecretTeam = 'arceus' | 'gameboy' | 'rocket' | 'giratina';
-export const SECRET_TEAMS: SecretTeam[] = ['arceus', 'gameboy', 'rocket', 'giratina'];
+/** Hidden until an easter egg unlocks them (Arceus, Mew's truck, Team Rocket, Giratina's Distortion World, MissingNo., Deoxys). */
+export type SecretTeam = 'arceus' | 'gameboy' | 'rocket' | 'giratina' | 'missingno' | 'deoxys';
+export const SECRET_TEAMS: SecretTeam[] = ['arceus', 'gameboy', 'rocket', 'giratina', 'missingno', 'deoxys'];
 const ALL_TEAMS: Team[] = [...TEAMS, ...SECRET_TEAMS];
 
 /** Preview swatches (header top/bottom, paper, accent) and browser status-bar theme-color per mode. */
-export const TEAM_META: Record<Team, { lightBar: string; darkBar: string; preview: { top: string; bottom: string; paper: string; accent: string; darkPaper: string; darkAccent: string } }> = {
+export const TEAM_META: Record<
+  Team,
+  {
+    lightBar: string;
+    darkBar: string;
+    preview: { top: string; bottom: string; darkTop?: string; darkBottom?: string; paper: string; accent: string; darkPaper: string; darkAccent: string };
+  }
+> = {
   none: { lightBar: '#127688', darkBar: '#1f6d7c', preview: { top: '#127688', bottom: '#246ec4', paper: '#e9f4ea', accent: '#1f7d47', darkPaper: '#1f2e3a', darkAccent: '#21854d' } },
   mystic: { lightBar: '#1d63c4', darkBar: '#1b4f9c', preview: { top: '#1d63c4', bottom: '#163d8f', paper: '#eaf1fb', accent: '#1c5ec2', darkPaper: '#131d2c', darkAccent: '#2a74dc' } },
   valor: { lightBar: '#cc2f3b', darkBar: '#a82435', preview: { top: '#cc2f3b', bottom: '#991b2e', paper: '#fbf0ef', accent: '#be2634', darkPaper: '#1f171b', darkAccent: '#d43848' } },
@@ -22,6 +29,16 @@ export const TEAM_META: Record<Team, { lightBar: string; darkBar: string; previe
   arceus: { lightBar: '#d4a62a', darkBar: '#1b1629', preview: { top: '#f5d261', bottom: '#a67610', paper: '#fdfbf4', accent: '#b8830d', darkPaper: '#0d0c14', darkAccent: '#eab308' } },
   gameboy: { lightBar: '#306230', darkBar: '#061a0e', preview: { top: '#306230', bottom: '#0f380f', paper: '#9bbc0f', accent: '#0f380f', darkPaper: '#061a0e', darkAccent: '#65b849' } },
   giratina: { lightBar: '#2a0b24', darkBar: '#16061b', preview: { top: '#2b0a26', bottom: '#be123c', paper: '#f5eef7', accent: '#be123c', darkPaper: '#090512', darkAccent: '#e11d48' } },
+  missingno: {
+    lightBar: '#1a1c26',
+    darkBar: '#150d22',
+    preview: { top: '#1a1c26', bottom: '#0f766e', darkTop: '#2a1345', darkBottom: '#c2410c', paper: '#eef4f3', accent: '#0d9488', darkPaper: '#0b0912', darkAccent: '#f97316' },
+  },
+  deoxys: {
+    lightBar: '#065f46',
+    darkBar: '#0d2638',
+    preview: { top: '#065f46', bottom: '#eab308', darkTop: '#0e4f63', darkBottom: '#ea580c', paper: '#faf7eb', accent: '#059669', darkPaper: '#070c14', darkAccent: '#ea580c' },
+  },
 };
 
 const UNLOCKED_KEY = 'unlocked-teams';
@@ -80,19 +97,38 @@ export const TEAM_ICON: Record<Team, { bg: string; top: string; bottom: string; 
   gameboy: { bg: '#0f380f', top: '#8bac0f', bottom: '#9bbc0f', sparkle: '#9bbc0f' },
   rocket: { bg: '#110c16', top: '#dc2626', bottom: '#e5e7eb', sparkle: '#ef4444' },
   giratina: { bg: '#12061c', top: '#e11d48', bottom: '#e9d5ff', sparkle: '#f59e0b' },
+  missingno: { bg: '#0b0d12', top: '#2dd4bf', bottom: '#e6f2f0', sparkle: '#e879f9' },
+  deoxys: { bg: '#07241c', top: '#eab308', bottom: '#d1fae5', sparkle: '#c084fc' },
 };
 
+/** Returns the icon palette for a team, adapting Deoxys between Shiny (Light) and Normal (Dark). */
+export function teamIconPalette(team: Team, dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
+  if (team === 'deoxys' && dark) {
+    return { bg: '#08101c', top: '#ea580c', bottom: '#bae6fd', sparkle: '#38bdf8' };
+  }
+  return TEAM_ICON[team] ?? TEAM_ICON.none;
+}
+
 /** Generates the themed SVG app icon for the active team/secret theme. */
-export function teamIconSvg(team: Team, rounded = true): string {
-  const c = TEAM_ICON[team] ?? TEAM_ICON.none;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128"${rounded ? ' rx="28"' : ''} fill="${c.bg}"/><circle cx="64" cy="64" r="36" fill="${c.bottom}"/><path d="M28 64a36 36 0 0 1 72 0z" fill="${c.top}"/><rect x="26" y="60" width="76" height="8" fill="${c.bg}"/><circle cx="64" cy="64" r="11" fill="${c.bg}"/><circle cx="64" cy="64" r="6" fill="${c.bottom}"/><path d="M96 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="${c.sparkle}"/></svg>`;
+export function teamIconSvg(team: Team, rounded = true, dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark')): string {
+  const c = teamIconPalette(team, dark);
+  const glitch =
+    team === 'missingno'
+      ? '<rect x="16" y="42" width="22" height="5" fill="#2dd4bf" opacity="0.85"/><rect x="86" y="79" width="24" height="5" fill="#e879f9" opacity="0.85"/><rect x="74" y="46" width="14" height="4" fill="#e879f9" opacity="0.7"/>'
+      : '';
+  const deoxysCore =
+    team === 'deoxys'
+      ? `<circle cx="64" cy="64" r="6" fill="#9333ea"/><circle cx="62" cy="62" r="2.2" fill="#f5d0fe"/><polygon points="28,18 39,36 17,36" fill="${dark ? '#ea580c' : '#eab308'}" stroke="${dark ? '#38bdf8' : '#10b981'}" stroke-width="2"/>`
+      : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128"${rounded ? ' rx="28"' : ''} fill="${c.bg}"/><circle cx="64" cy="64" r="36" fill="${c.bottom}"/><path d="M28 64a36 36 0 0 1 72 0z" fill="${c.top}"/><rect x="26" y="60" width="76" height="8" fill="${c.bg}"/><circle cx="64" cy="64" r="11" fill="${c.bg}"/><circle cx="64" cy="64" r="6" fill="${c.bottom}"/><path d="M96 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="${c.sparkle}"/>${glitch}${deoxysCore}</svg>`;
 }
 
 /** Syncs the browser tab favicon and iOS pre-install apple-touch-icon to the active theme. */
 export function syncAppIcon(team: Team = getTeam()) {
   if (typeof document === 'undefined') return;
   try {
-    const svg = teamIconSvg(team, true);
+    const dark = document.documentElement.classList.contains('dark');
+    const svg = teamIconSvg(team, true, dark);
     const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (iconLink) iconLink.href = svgUrl;
@@ -100,7 +136,7 @@ export function syncAppIcon(team: Team = getTeam()) {
     // Also refresh apple-touch-icon as a 180x180 square PNG so adding to iOS Home Screen matches the active theme!
     const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     if (appleLink && typeof HTMLCanvasElement !== 'undefined') {
-      const c = TEAM_ICON[team] ?? TEAM_ICON.none;
+      const c = teamIconPalette(team, dark);
       const canvas = document.createElement('canvas');
       canvas.width = 180;
       canvas.height = 180;
@@ -140,6 +176,34 @@ export function syncAppIcon(team: Team = getTeam()) {
         ctx.closePath();
         ctx.fillStyle = c.sparkle;
         ctx.fill();
+        if (team === 'missingno') {
+          ctx.fillStyle = 'rgba(45, 212, 191, 0.85)';
+          ctx.fillRect(16, 42, 22, 5);
+          ctx.fillStyle = 'rgba(232, 121, 249, 0.85)';
+          ctx.fillRect(86, 79, 24, 5);
+          ctx.fillStyle = 'rgba(232, 121, 249, 0.7)';
+          ctx.fillRect(74, 46, 14, 4);
+        }
+        if (team === 'deoxys') {
+          ctx.beginPath();
+          ctx.arc(64, 64, 6, 0, Math.PI * 2);
+          ctx.fillStyle = '#9333ea';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(62, 62, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#f5d0fe';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(28, 18);
+          ctx.lineTo(39, 36);
+          ctx.lineTo(17, 36);
+          ctx.closePath();
+          ctx.fillStyle = dark ? '#ea580c' : '#eab308';
+          ctx.fill();
+          ctx.strokeStyle = dark ? '#38bdf8' : '#10b981';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
         appleLink.href = canvas.toDataURL('image/png');
       }
     }
@@ -148,9 +212,60 @@ export function syncAppIcon(team: Team = getTeam()) {
   }
 }
 
+export type DeoxysForm = 'normal' | 'attack' | 'defense' | 'speed';
+export type DeoxysFormPref = 'auto' | DeoxysForm;
+export const DEOXYS_FORM_PREFS: readonly DeoxysFormPref[] = ['auto', 'normal', 'attack', 'defense', 'speed'];
+const DEOXYS_FORM_KEY = 'deoxys-form';
+
+export function getDeoxysFormPref(): DeoxysFormPref {
+  try {
+    const v = localStorage.getItem(DEOXYS_FORM_KEY) as DeoxysFormPref | null;
+    if (v && (DEOXYS_FORM_PREFS as readonly string[]).includes(v)) return v;
+  } catch {}
+  return 'auto';
+}
+
+/** Auto-resonates Deoxys's form with the active section of the app: PvP -> Attack, Lists -> Defense, Live/Friends -> Speed, Dex/Me -> Normal. */
+export function resolveDeoxysForm(pathname = typeof location !== 'undefined' ? location.pathname : '/', pref: DeoxysFormPref = getDeoxysFormPref()): DeoxysForm {
+  if (pref !== 'auto') return pref;
+  if (pathname.startsWith('/pvp')) return 'attack';
+  if (pathname.startsWith('/lists') || pathname.startsWith('/s/')) return 'defense';
+  if (pathname.startsWith('/game') || pathname.startsWith('/friends')) return 'speed';
+  return 'normal';
+}
+
+export function syncDeoxysForm(pathname?: string, team: Team = getTeam()) {
+  if (typeof document === 'undefined') return;
+  if (team !== 'deoxys') {
+    delete document.documentElement.dataset.deoxysForm;
+    return;
+  }
+  document.documentElement.dataset.deoxysForm = resolveDeoxysForm(pathname);
+}
+
+export function setDeoxysFormPref(pref: DeoxysFormPref) {
+  try {
+    if (pref === 'auto') localStorage.removeItem(DEOXYS_FORM_KEY);
+    else localStorage.setItem(DEOXYS_FORM_KEY, pref);
+  } catch {}
+  syncDeoxysForm();
+  listeners.forEach((l) => l());
+}
+
+export const useDeoxysFormPref = () =>
+  useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    getDeoxysFormPref,
+    () => 'auto' as DeoxysFormPref,
+  );
+
 export function applyTeam(team: Team = getTeam()) {
   if (team === 'none') delete document.documentElement.dataset.team;
   else document.documentElement.dataset.team = team;
+  syncDeoxysForm(undefined, team);
   syncThemeColor(team);
   syncAppIcon(team);
 }

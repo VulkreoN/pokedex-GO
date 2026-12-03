@@ -11,7 +11,7 @@ import { useMe } from '../lib/auth.js';
 import { imageUrl, useDataset } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useMembership } from '../lib/lists.js';
-import { markCryQuizUnlocked, markGholdengoDone, onEgg, onOpenCryQuiz } from '../lib/eggBus.js';
+import { markCryQuizUnlocked, markGholdengoDone, onEgg, onOpenBirthIsland, onOpenCryQuiz } from '../lib/eggBus.js';
 import { playEggSound, stopEggSound } from '../lib/eggAudio.js';
 import { setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { useToast } from './toast.js';
@@ -44,9 +44,11 @@ export type Effect =
   | 'jirachi'
   | 'mimikyu'
   | 'rocket'
-  | 'cry_quiz';
+  | 'cry_quiz'
+  | 'deoxys';
 
 const CryQuizSheet = lazy(() => import('./CryQuizSheet.js').then((m) => ({ default: m.CryQuizSheet })));
+const BirthIslandSheet = lazy(() => import('./BirthIslandSheet.js').then((m) => ({ default: m.BirthIslandSheet })));
 
 const listeners = new Set<(e: Effect, detail?: string) => void>();
 /** Plays an effect over the whole app (optional `detail` selects a variant, e.g. an Eevee nickname). */
@@ -86,6 +88,7 @@ const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
   jirachi: 'jirachi',
   mimikyu: 'mimikyu',
   cry_quiz: 'cry_quiz',
+  deoxys: 'deoxys',
 };
 
 /** Returns the replayable visual effect associated with a medal id, if any. */
@@ -114,6 +117,7 @@ const EFFECT_MS: Partial<Record<Effect, number>> = {
   mimikyu: 4000,
   rocket: 3600,
   cry_quiz: 3200,
+  deoxys: 5400,
 };
 
 /** Pokémon GO Eevee nickname trick -> target Eeveelution dex & type-tinted evolution aura. */
@@ -230,21 +234,24 @@ export function EasterEggs() {
     };
   }, [effect]);
 
-  // Electrode Explosion & Snorlax heavy thud shake #root at the exact impact moment!
+  // Electrode Explosion, Snorlax thud & Deoxys FNAF-2 jumpscare shake #root at impact!
   useEffect(() => {
-    if (effect?.e !== 'electrode' && effect?.e !== 'snorlax') return;
+    if (effect?.e !== 'electrode' && effect?.e !== 'snorlax' && effect?.e !== 'deoxys') return;
     const root = document.getElementById('root');
     if (!root) return;
-    const delayMs = effect.e === 'electrode' ? 1560 : 740;
+    const isDeoxys = effect.e === 'deoxys';
+    const cls = isDeoxys ? 'egg-jumpscare-shake' : 'egg-screen-shake';
+    const delayMs = effect.e === 'electrode' ? 1560 : effect.e === 'snorlax' ? 740 : 180;
+    const durMs = isDeoxys ? 1150 : 600;
     let endTimer = 0;
     const startTimer = window.setTimeout(() => {
-      root.classList.add('egg-screen-shake');
-      endTimer = window.setTimeout(() => root.classList.remove('egg-screen-shake'), 600);
+      root.classList.add(cls);
+      endTimer = window.setTimeout(() => root.classList.remove(cls), durMs);
     }, delayMs);
     return () => {
       window.clearTimeout(startTimer);
       window.clearTimeout(endTimer);
-      root.classList.remove('egg-screen-shake');
+      root.classList.remove(cls);
     };
   }, [effect]);
 
@@ -268,9 +275,11 @@ export function EasterEggs() {
     window.setTimeout(() => toast(t.medal_secret_won(fresh.map((m) => t.medal_names[m] ?? m).join(', ')), { duration: 3500 }), 2600);
   }, [medals.data, t, toast]);
 
-  // Secret Cry Quiz arena open state (lazy-loaded on demand so zero bundle overhead until opened).
+  // Secret Cry Quiz arena & Birth Island puzzle open states (lazy-loaded on demand).
   const [cryQuizOpen, setCryQuizOpen] = useState(false);
   useEffect(() => onOpenCryQuiz(() => setCryQuizOpen(true)), []);
+  const [birthIslandOpen, setBirthIslandOpen] = useState(false);
+  useEffect(() => onOpenBirthIsland(() => setBirthIslandOpen(true)), []);
 
   // Eggs told from outside a screen (a list named Team Rocket, a team of Magikarp, the theme changed ten times).
   useEffect(() => onEgg((id) => void find(id)), [find]);
@@ -468,13 +477,18 @@ export function EasterEggs() {
     return idx && v ? imageUrl(idx, v) : sprite(fallbackDex);
   };
 
-  if (!effect && !slowpokeSnoozing && !cryQuizOpen) return null;
+  if (!effect && !slowpokeSnoozing && !cryQuizOpen && !birthIslandOpen) return null;
 
   return (
     <>
       {cryQuizOpen && (
         <Suspense fallback={null}>
           <CryQuizSheet open={cryQuizOpen} onClose={() => setCryQuizOpen(false)} />
+        </Suspense>
+      )}
+      {birthIslandOpen && (
+        <Suspense fallback={null}>
+          <BirthIslandSheet open={birthIslandOpen} onClose={() => setBirthIslandOpen(false)} />
         </Suspense>
       )}
       {/* Unmissable snoozing Slowpoke waiting quietly in the corner until the player comes back */}
@@ -670,22 +684,81 @@ export function EasterEggs() {
             </>
           )}
 
-          {/* MissingNo. glitch scanlines + chromatic bars + authentic Red/Blue pixel-art glitch sprite */}
+          {/* MissingNo. glitch scanlines + 4 TOKIYA artworks scattered visibly across the screen + pixel-art L-block */}
           {effect.e === 'glitch' && (
             <div className="egg-glitch absolute inset-0">
-              <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,rgb(0_0_0/0.16)_0_2px,transparent_2px_5px)] mix-blend-difference" />
-              <div className="egg-glitch-band absolute inset-x-0 h-8 bg-cyan-400/25 mix-blend-screen" />
-              <div className="egg-glitch-band absolute inset-x-0 h-5 bg-fuchsia-500/25 mix-blend-screen" style={{ animationDelay: '0.45s' }} />
+              <div className="absolute inset-0 bg-[#090712]/55" />
+              <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,rgb(0_0_0/0.22)_0_2px,transparent_2px_5px)] mix-blend-difference" />
+              <div className="egg-glitch-band absolute inset-x-0 h-8 bg-teal-400/30 mix-blend-screen" />
+              <div className="egg-glitch-band absolute inset-x-0 h-5 bg-fuchsia-500/30 mix-blend-screen" style={{ animationDelay: '0.35s' }} />
+              <div className="egg-glitch-band absolute inset-x-0 h-3 bg-orange-400/35 mix-blend-screen" style={{ animationDelay: '0.72s' }} />
+
+              {/* All 4 official TOKIYA artworks actively roaming & glitch-teleporting around the viewport */}
+              {[
+                {
+                  src: '/icons/team-missingno.png',
+                  anim: 'egg-missingno-roam-a',
+                  pos: 'left-[2%] top-[6%] sm:left-[7%] sm:top-[8%] h-32 w-32 sm:h-48 sm:w-48 md:h-56 md:w-56',
+                  glow: '[filter:drop-shadow(-6px_0_0_rgba(45,212,191,0.85))_drop-shadow(6px_0_0_rgba(232,121,249,0.85))]',
+                  delay: '0.04s',
+                },
+                {
+                  src: '/icons/team-missingno-spectre.png',
+                  anim: 'egg-missingno-roam-b',
+                  pos: 'right-[2%] top-[8%] sm:right-[7%] sm:top-[9%] h-32 w-32 sm:h-48 sm:w-48 md:h-56 md:w-56',
+                  glow: '[filter:drop-shadow(-6px_0_0_rgba(168,85,247,0.85))_drop-shadow(6px_0_0_rgba(249,115,22,0.85))]',
+                  delay: '0.16s',
+                },
+                {
+                  src: '/icons/team-missingno-kabutops.png',
+                  anim: 'egg-missingno-roam-c',
+                  pos: 'left-[2%] bottom-[10%] sm:left-[8%] sm:bottom-[9%] h-32 w-32 sm:h-48 sm:w-48 md:h-56 md:w-56',
+                  glow: '[filter:drop-shadow(-6px_0_0_rgba(45,212,191,0.85))_drop-shadow(6px_0_0_rgba(232,121,249,0.85))]',
+                  delay: '0.28s',
+                },
+                {
+                  src: '/icons/team-missingno-ptera.png',
+                  anim: 'egg-missingno-roam-d',
+                  pos: 'right-[2%] bottom-[8%] sm:right-[7%] sm:bottom-[8%] h-36 w-36 sm:h-52 sm:w-52 md:h-60 md:w-60',
+                  glow: '[filter:drop-shadow(-6px_0_0_rgba(168,85,247,0.85))_drop-shadow(6px_0_0_rgba(249,115,22,0.85))]',
+                  delay: '0.40s',
+                },
+              ].map((f) => (
+                <img
+                  key={f.src}
+                  src={f.src}
+                  alt=""
+                  style={{ animationDelay: f.delay }}
+                  className={`${f.anim} pointer-events-none absolute object-contain ${f.pos} ${f.glow}`}
+                />
+              ))}
+
+              {/* Scattered corrupt VRAM hex fragments & RGB pixel bars */}
+              {[
+                { text: '0x8F · ERR_000', pos: 'left-[4%] top-[33%] sm:left-[12%] sm:top-[36%] inline-block', tone: 'bg-teal-300 text-zinc-950 shadow-[2px_2px_0_#e879f9]', delay: '0.18s' },
+                { text: 'ITEM#6 ×128', pos: 'right-[4%] top-[36%] sm:right-[11%] sm:top-[40%] inline-block', tone: 'bg-fuchsia-400 text-zinc-950 shadow-[2px_2px_0_#2dd4bf]', delay: '0.42s' },
+                { text: 'VRAM_CORRUPT', pos: 'left-[8%] bottom-[34%] sm:left-[14%] hidden sm:inline-block', tone: 'bg-purple-400 text-zinc-950 shadow-[2px_2px_0_#f97316]', delay: '0.62s' },
+                { text: 'BIRD / NORMAL', pos: 'right-[6%] bottom-[35%] sm:right-[13%] hidden sm:inline-block', tone: 'bg-orange-400 text-zinc-950 shadow-[2px_2px_0_#a855f7]', delay: '0.30s' },
+              ].map((tag) => (
+                <span
+                  key={tag.text}
+                  style={{ animationDelay: tag.delay }}
+                  className={`egg-missingno-hex pointer-events-none absolute border border-zinc-950 px-1.5 py-0.5 font-mono text-[10px] font-black tracking-wider sm:px-2 sm:text-xs ${tag.pos} ${tag.tone}`}
+                >
+                  {tag.text}
+                </span>
+              ))}
+
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <div className="egg-missingno relative flex flex-col items-center">
                   <img
                     src="/icons/missingno.png"
                     alt=""
                     style={{ imageRendering: 'pixelated' }}
-                    className="h-56 w-auto drop-shadow-[-6px_0_0_rgba(34,211,238,0.85)] [filter:drop-shadow(-6px_0_0_rgba(34,211,238,0.8))_drop-shadow(6px_0_0_rgba(232,121,249,0.8))]"
+                    className="relative h-44 w-auto sm:h-56 [filter:drop-shadow(-6px_0_0_rgba(45,212,191,0.85))_drop-shadow(6px_0_0_rgba(232,121,249,0.85))]"
                   />
-                  <span className="mt-3 border-2 border-zinc-900 bg-[#e0f8d0] px-3 py-0.5 font-mono text-sm font-black tracking-widest text-[#081820] shadow-[3px_3px_0_#081820]">
-                    MISSINGNO. Lv.80
+                  <span className="relative mt-3 border-2 border-zinc-900 bg-[#ccfbf1] px-3 py-0.5 font-mono text-sm font-black tracking-widest text-[#0b0d12] shadow-[3px_3px_0_#e879f9,-2px_-2px_0_#2dd4bf]">
+                    MISSINGNO. #000 · Lv.80 · ×128
                   </span>
                 </div>
               </div>
@@ -1238,6 +1311,97 @@ export function EasterEggs() {
               </div>
             </>
           )}
+
+          {/* Deoxys ("Île Aurore"): FNAF 2 Foxy-style full-face lunge jumpscare -> cosmic DNA helix + all 4 Formes! */}
+          {effect.e === 'deoxys' && (() => {
+            const isDarkNow = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+            const suf = isDarkNow ? '' : '-shiny';
+            const strandA = isDarkNow ? '#ea580c' : '#eab308';
+            const strandB = isDarkNow ? '#38bdf8' : '#10b981';
+            const glowA = isDarkNow ? 'rgba(234,88,12,0.85)' : 'rgba(234,179,8,0.85)';
+            const glowB = isDarkNow ? 'rgba(56,189,248,0.85)' : 'rgba(16,185,129,0.85)';
+            return (
+              <>
+                {/* Act 1 (0–1.45s): Pitch-black hallway + horror strobe + Deoxys Attack lunging straight at your face like Foxy in FNAF 2! */}
+                <div className="egg-deoxys-strobe absolute inset-0" />
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+                  <img
+                    src={`/icons/team-deoxys-attack${suf}.png`}
+                    alt=""
+                    style={{ filter: `drop-shadow(0 0 36px #ef4444) drop-shadow(0 0 18px ${glowA})` }}
+                    className="egg-deoxys-jumpscare h-[56vmin] w-[56vmin] object-contain"
+                  />
+                </div>
+
+                {/* Act 2 (1.35–5.4s): Cosmic Aurora Borealis + DNA Double-Helix + all 4 Deoxys Formes in Birth Island constellation! */}
+                <div
+                  className="egg-deoxys-reveal-bg absolute inset-0"
+                  style={{
+                    background: isDarkNow
+                      ? 'radial-gradient(ellipse at 50% 44%, rgba(14,79,99,0.74), rgba(154,52,18,0.44) 48%, rgba(5,8,16,0.92) 82%)'
+                      : 'radial-gradient(ellipse at 50% 44%, rgba(16,185,129,0.60), rgba(234,179,8,0.36) 48%, rgba(6,36,28,0.88) 82%)',
+                  }}
+                />
+                <svg
+                  className="egg-deoxys-helix pointer-events-none absolute inset-0 h-full w-full opacity-55"
+                  style={{ animationDelay: '1.35s' }}
+                  viewBox="0 0 800 600"
+                  preserveAspectRatio="none"
+                >
+                  <path d="M-40,260 Q100,120 240,260 T520,260 T840,260" fill="none" stroke={strandA} strokeWidth="6" strokeLinecap="round" />
+                  <path d="M-40,340 Q100,480 240,340 T520,340 T840,340" fill="none" stroke={strandB} strokeWidth="6" strokeLinecap="round" />
+                  {[80, 160, 240, 320, 400, 480, 560, 640, 720].map((x) => (
+                    <line key={x} x1={x} y1="220" x2={x} y2="380" stroke="#c084fc" strokeWidth="2.5" strokeDasharray="6 6" opacity="0.55" />
+                  ))}
+                </svg>
+
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <span
+                    className="egg-halo-ring absolute h-40 w-40 rounded-full border-4 border-purple-300/90"
+                    style={{ animationDelay: '1.35s', boxShadow: `0 0 42px ${glowA}, 0 0 72px ${glowB}` }}
+                  />
+                </div>
+
+                {/* Triangle Constellation of Attaque, Défense & Vitesse orbiting Center Normale */}
+                <img
+                  src={`/icons/team-deoxys-attack${suf}.png`}
+                  alt=""
+                  style={{ animationDelay: '1.48s', filter: `drop-shadow(0 0 22px ${glowA})` }}
+                  className="egg-deoxys-orbit pointer-events-none absolute left-[4%] top-[8%] h-28 w-28 object-contain sm:left-[12%] sm:top-[10%] sm:h-44 sm:w-44"
+                />
+                <img
+                  src={`/icons/team-deoxys-defense${suf}.png`}
+                  alt=""
+                  style={{ animationDelay: '1.62s', filter: `drop-shadow(0 0 22px ${glowB})` }}
+                  className="egg-deoxys-orbit pointer-events-none absolute right-[4%] top-[8%] h-28 w-28 object-contain sm:right-[12%] sm:top-[10%] sm:h-44 sm:w-44"
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-[7%] flex justify-center">
+                  <img
+                    src={`/icons/team-deoxys-speed${suf}.png`}
+                    alt=""
+                    style={{ animationDelay: '1.76s', filter: `drop-shadow(0 0 24px ${glowA})` }}
+                    className="egg-deoxys-orbit h-28 w-28 object-contain sm:h-44 sm:w-44"
+                  />
+                </div>
+
+                {/* Centerpiece: Deoxys Normal Forme + Chest Crystal Core */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center pb-8">
+                  <img
+                    src={`/icons/team-deoxys-normal${suf}.png`}
+                    alt=""
+                    style={{ animationDelay: '1.38s', filter: `drop-shadow(0 0 28px rgba(168,85,247,0.95)) drop-shadow(0 0 18px ${glowB})` }}
+                    className="egg-deoxys-hero h-44 w-44 object-contain sm:h-56 sm:w-56"
+                  />
+                  <span
+                    className="egg-deoxys-hero mt-1 rounded-full border border-purple-300/70 bg-slate-950/85 px-3.5 py-1 font-mono text-xs font-black tracking-widest text-white shadow-[0_0_20px_rgba(168,85,247,0.75)]"
+                    style={{ animationDelay: '1.52s' }}
+                  >
+                    ▲ DEOXYS #386 · DNA ▲
+                  </span>
+                </div>
+              </>
+            );
+          })()}
 
           {/* Celebration Confetti */}
           {effect.e === 'confetti' && (

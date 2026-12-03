@@ -25,6 +25,7 @@ import { selection, useSelection } from '../lib/selection.js';
 import { PageTourButton } from '../components/PageTour.js';
 import { EEVEE_NICKNAMES, EEVEE_RING_WORDS, useEasterEgg } from '../components/EasterEggs.js';
 import { HiddenCoin } from '../components/HiddenCoin.js';
+import { openBirthIsland } from '../lib/eggBus.js';
 import { useProgressive } from '../lib/progressive.js';
 
 /** Appeared in the last 45 days. */
@@ -595,6 +596,23 @@ export function PokedexPage() {
                 <span className="min-w-0">
                   <span className="block font-mono font-bold">{t.egg_missingno_name}</span>
                   <span className="block font-mono text-xs text-ink-3">{t.egg_missingno_hint}</span>
+                </span>
+              </button>
+            ) : eggWord === 'ileaurore' || eggWord === 'birthisland' || eggWord === 'ticketaurora' || eggWord === 'auroraticket' || eggWord === 'triangle' ? (
+              <button
+                type="button"
+                onClick={openBirthIsland}
+                className="card mb-3 flex w-full items-center gap-3 border-red-500/40 p-3 text-left"
+              >
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-slate-950/90 shadow-[0_0_18px_rgba(239,68,68,0.35)]" aria-hidden="true">
+                  <svg width="32" height="32" viewBox="0 0 36 36" className="egg-deoxys-tri">
+                    <polygon points="18,4 33,30 3,30" fill="#18181f" stroke="#ef4444" strokeWidth="2.2" strokeLinejoin="round" />
+                    <polygon points="18,12 26,26 10,26" fill="#991b1b" opacity="0.9" />
+                  </svg>
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-bold">{t.deoxys_island_title}</span>
+                  <span className="block text-xs text-ink-3">{t.deoxys_island_sub}</span>
                 </span>
               </button>
             ) : (

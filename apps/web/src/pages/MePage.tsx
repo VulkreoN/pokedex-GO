@@ -19,7 +19,7 @@ import { applyTheme, getTheme, useTheme, type Theme } from '../lib/theme.js';
 import { errorMessage, fmtCode } from '../lib/errors.js';
 import { useAdminStats, useDataStatus } from '../lib/admin.js';
 import { setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
-import { TEAMS, TEAM_META, setTeam, useTeam, useUnlockedTeams } from '../lib/team.js';
+import { DEOXYS_FORM_PREFS, TEAMS, TEAM_META, setDeoxysFormPref, setTeam, useDeoxysFormPref, useTeam, useUnlockedTeams } from '../lib/team.js';
 import { emitEgg, isCryQuizUnlocked, markCryQuizUnlocked, noteThemeChange, onOpenCryQuiz, openCryQuiz } from '../lib/eggBus.js';
 import { START_PAGES, setStartPage, useStartPage, type StartPage } from '../lib/startPage.js';
 import { resetAllTours, useTourState } from '../lib/tour.js';
@@ -57,6 +57,7 @@ export function MePage() {
   const { dark } = useTheme();
   const team = useTeam();
   const unlockedTeams = useUnlockedTeams();
+  const deoxysForm = useDeoxysFormPref();
   const startPage = useStartPage();
   const startPageLabels: Record<StartPage, string> = {
     '/dex': t.nav_dex,
@@ -203,7 +204,7 @@ export function MePage() {
                           className={`card flex flex-col overflow-hidden p-0 text-left transition active:scale-[0.98] ${active ? 'ring-2 ring-go' : isSecretTheme ? 'ring-1 ring-amber-400/60 hover:brightness-[0.98]' : 'hover:brightness-[0.98]'}`}
                         >
                           <div className="flex h-10 w-full flex-col justify-between p-1.5" style={{ background: dark ? p.darkPaper : p.paper }}>
-                            <div className="h-3 w-full rounded-sm" style={{ background: `linear-gradient(135deg, ${p.top}, ${p.bottom})` }} />
+                            <div className="h-3 w-full rounded-sm" style={{ background: `linear-gradient(135deg, ${dark ? (p.darkTop ?? p.top) : p.top}, ${dark ? (p.darkBottom ?? p.bottom) : p.bottom})` }} />
                             <div className="flex items-center gap-1">
                               <span className="h-2.5 w-8 rounded-full" style={{ background: dark ? p.darkAccent : p.accent }} />
                               <span className="h-2 w-4 rounded-full opacity-35" style={{ background: dark ? '#fff' : '#000' }} />
@@ -218,6 +219,33 @@ export function MePage() {
                       );
                     })}
                   </div>
+                  {team === 'deoxys' && (
+                    <div className="card mt-3 p-3">
+                      <p className="text-xs font-bold">{t.deoxys_form_title}</p>
+                      <p className="mb-2 text-[11px] text-ink-3">{t.deoxys_form_hint}</p>
+                      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t.deoxys_form_title}>
+                        {DEOXYS_FORM_PREFS.map((f) => (
+                          <Chip
+                            key={f}
+                            active={deoxysForm === f}
+                            onClick={() => setDeoxysFormPref(f)}
+                            className="min-h-8 px-2.5 text-xs"
+                          >
+                            {f !== 'auto' ? (
+                              <img
+                                src={`/icons/team-deoxys-${f}${dark ? '' : '-shiny'}.png`}
+                                alt=""
+                                className="h-4 w-4 object-contain"
+                              />
+                            ) : (
+                              <span aria-hidden="true">☄️</span>
+                            )}
+                            {t.deoxys_forms[f]}
+                          </Chip>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </section>
 
                 {/* Unified Help & Guided Tours card */}

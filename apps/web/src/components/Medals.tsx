@@ -18,7 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api.js';
 import { Badge, Button, Progress, Sheet } from './ui.js';
 import { effectForMedal, playEffect } from './EasterEggs.js';
-import { openCryQuiz } from '../lib/eggBus.js';
+import { openBirthIsland, openCryQuiz } from '../lib/eggBus.js';
 import { useMe } from '../lib/auth.js';
 import { singleTagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { useLang, useT } from '../lib/i18n.js';
@@ -107,6 +107,7 @@ const MEDAL_GLYPHS: Record<MedalId, string> = {
   jirachi: '🌠',
   mimikyu: '👁️',
   cry_quiz: '🎧',
+  deoxys: '🔺',
 };
 
 export interface SecretMedalsData {
@@ -341,6 +342,18 @@ export function MedalsCard({
                         }}
                       >
                         🎧 {t.cry_quiz_open_btn}
+                      </Button>
+                    )}
+                    {selected.tier > 0 && selected.id === 'deoxys' && (
+                      <Button
+                        tone="primary"
+                        className="min-h-8 shrink-0 px-3 text-xs"
+                        onClick={() => {
+                          setOpen(false);
+                          window.setTimeout(() => openBirthIsland(), 120);
+                        }}
+                      >
+                        🔺 {t.deoxys_puzzle_open_btn}
                       </Button>
                     )}
                     {selected.tier > 0 && effectForMedal(selected.id) && (

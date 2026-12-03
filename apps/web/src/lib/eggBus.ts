@@ -91,6 +91,17 @@ export function noteThemeChange() {
 const CRY_QUIZ_KEY = 'cry-quiz-unlocked';
 const CRY_HEARD_KEY = 'cry-heard-dexes';
 const cryQuizListeners = new Set<() => void>();
+const birthIslandListeners = new Set<() => void>();
+
+/** Opens the secret Birth Island Deoxys triangle puzzle from anywhere in the app. */
+export function openBirthIsland() {
+  birthIslandListeners.forEach((l) => l());
+}
+
+export function onOpenBirthIsland(l: () => void): () => void {
+  birthIslandListeners.add(l);
+  return () => void birthIslandListeners.delete(l);
+}
 
 /** Records a Pokémon cry played in the Pokédex: after 10 distinct species, unlocks the secret Cry Quiz. */
 export function noteCryHeard(dex: number) {
