@@ -225,11 +225,11 @@ export function getDeoxysFormPref(): DeoxysFormPref {
   return 'auto';
 }
 
-/** Auto-resonates Deoxys's form with the active section of the app: PvP -> Attack, Lists -> Defense, Live/Friends -> Speed, Dex/Me -> Normal. */
+/** Auto-resonates Deoxys's form with the active section of the app: PvP -> Defense, Lists -> Attack, Live/Friends -> Speed, Dex/Me -> Normal. */
 export function resolveDeoxysForm(pathname = typeof location !== 'undefined' ? location.pathname : '/', pref: DeoxysFormPref = getDeoxysFormPref()): DeoxysForm {
   if (pref !== 'auto') return pref;
-  if (pathname.startsWith('/pvp')) return 'attack';
-  if (pathname.startsWith('/lists') || pathname.startsWith('/s/')) return 'defense';
+  if (pathname.startsWith('/pvp')) return 'defense';
+  if (pathname.startsWith('/lists') || pathname.startsWith('/s/')) return 'attack';
   if (pathname.startsWith('/game') || pathname.startsWith('/friends')) return 'speed';
   return 'normal';
 }

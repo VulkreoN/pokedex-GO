@@ -36,8 +36,8 @@
           var df = localStorage.getItem('deoxys-form') || 'auto';
           var p = location.pathname;
           var rf = df === 'normal' || df === 'attack' || df === 'defense' || df === 'speed' ? df
-            : p.indexOf('/pvp') === 0 ? 'attack'
-            : (p.indexOf('/lists') === 0 || p.indexOf('/s/') === 0) ? 'defense'
+            : p.indexOf('/pvp') === 0 ? 'defense'
+            : (p.indexOf('/lists') === 0 || p.indexOf('/s/') === 0) ? 'attack'
             : (p.indexOf('/game') === 0 || p.indexOf('/friends') === 0) ? 'speed'
             : 'normal';
           document.documentElement.dataset.deoxysForm = rf;

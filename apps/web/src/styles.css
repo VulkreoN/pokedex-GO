@@ -613,9 +613,18 @@ input, textarea { caret-color: var(--go); }
 [data-team='missingno'] .track > *,
 [data-team='missingno'] [role='progressbar'] > * {
   border-radius: 2px;
-  background-image: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.24) 0 4px, transparent 4px 8px);
+  background-image: linear-gradient(
+    -45deg,
+    rgb(255 255 255 / 0.24) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgb(255 255 255 / 0.24) 50%,
+    rgb(255 255 255 / 0.24) 75%,
+    transparent 75%,
+    transparent
+  );
   background-size: 16px 16px;
-  animation: missingno-bar-scroll 1.6s linear infinite;
+  animation: missingno-bar-scroll 1.2s linear infinite;
 }
 [data-team='missingno'] h1,
 [data-team='missingno'] h2,
@@ -763,8 +772,8 @@ input, textarea { caret-color: var(--go); }
 }
 
 @keyframes deoxys-speed-bar {
-  from { background-position: 0 0; }
-  to { background-position: 28px 0; }
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 16px 0, 0 0; }
 }
 [data-team='deoxys'][data-deoxys-form='speed'] .card {
   border-radius: 18px 4px 18px 4px;
@@ -780,10 +789,20 @@ input, textarea { caret-color: var(--go); }
 [data-team='deoxys'][data-deoxys-form='speed'] .track > *,
 [data-team='deoxys'][data-deoxys-form='speed'] [role='progressbar'] > * {
   background-image:
-    repeating-linear-gradient(-55deg, rgb(255 255 255 / 0.28) 0 6px, transparent 6px 14px),
+    linear-gradient(
+      -45deg,
+      rgb(255 255 255 / 0.28) 25%,
+      transparent 25%,
+      transparent 50%,
+      rgb(255 255 255 / 0.28) 50%,
+      rgb(255 255 255 / 0.28) 75%,
+      transparent 75%,
+      transparent
+    ),
     linear-gradient(90deg, var(--dna-b) 0%, var(--dna-core) 50%, var(--dna-a) 100%);
-  background-size: 28px 100%, 100% 100%;
-  animation: deoxys-speed-bar 0.9s linear infinite;
+  background-size: 16px 16px, 100% 100%;
+  background-repeat: repeat, no-repeat;
+  animation: deoxys-speed-bar 0.7s linear infinite;
 }
 
 /* Subtle fixed emblem watermarks in the background for every Team & Secret theme. */

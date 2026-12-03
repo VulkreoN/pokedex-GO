@@ -70,10 +70,10 @@ describe('Deoxys 4-form theme resonance', () => {
   it('auto-selects form based on active route', () => {
     expect(resolveDeoxysForm('/dex', 'auto')).toBe('normal');
     expect(resolveDeoxysForm('/me', 'auto')).toBe('normal');
-    expect(resolveDeoxysForm('/pvp', 'auto')).toBe('attack');
-    expect(resolveDeoxysForm('/pvp/386', 'auto')).toBe('attack');
-    expect(resolveDeoxysForm('/lists', 'auto')).toBe('defense');
-    expect(resolveDeoxysForm('/s/abc', 'auto')).toBe('defense');
+    expect(resolveDeoxysForm('/pvp', 'auto')).toBe('defense');
+    expect(resolveDeoxysForm('/pvp/386', 'auto')).toBe('defense');
+    expect(resolveDeoxysForm('/lists', 'auto')).toBe('attack');
+    expect(resolveDeoxysForm('/s/abc', 'auto')).toBe('attack');
     expect(resolveDeoxysForm('/game', 'auto')).toBe('speed');
     expect(resolveDeoxysForm('/friends', 'auto')).toBe('speed');
   });
