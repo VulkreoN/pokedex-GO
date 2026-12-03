@@ -29,12 +29,12 @@ export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
   corrector: [1, 2, 4, 7, 10], // manual corrections of the data
   whistleblower: [1, 3, 6, 12, 20], // reports that led to a fix
   network: [3, 5, 10, 15, 25], // friends
-  loyal: [7, 30, 100, 200, 365], // longest run of days in a row
-  first_on_it: [1, 10, 25, 50, 100], // Pokémon caught within 24 h of their release
+  loyal: [3, 7, 30, 90, 180], // longest run of days in a row
+  first_on_it: [1, 5, 15, 30, 50], // Pokémon caught within 24 h of their release
   soulmate: [1, 2, 3, 5, 10], // friends with "I have it" marks both ways
   retro: [1, 10, 25, 50, 100], // past events opened
   pioneer: [1, 1, 1, 1, 1], // among the first 50 accounts
-  night_owl: [1, 1, 1, 1, 1], // a list updated between 3 and 5 a.m.
+  night_owl: [1, 1, 1, 1, 1], // a list updated between 1 and 5 a.m.
   missingno: [1, 1, 1, 1, 1], // MissingNo. found in the Pokédex search
   arceus: [1, 1, 1, 1, 1], // Arceus searched three times: the golden theme
   mew_truck: [1, 1, 1, 1, 1], // the truck in About pushed: Mew, and the Game Boy theme
@@ -61,7 +61,7 @@ export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
   bidoof: [1, 1, 1, 1, 1], // 0/0/0 Nundo or 15/15/15 Bidoof in the PvP IV ranker
   giratina: [1, 1, 1, 1, 1], // "distorsion" searched or Giratina tapped five times (unlocks Giratina theme)
   snorlax: [1, 1, 1, 1, 1], // "pokeflute" searched or Snorlax tapped five times
-  gholdengo: [1, 1, 1, 1, 1], // "999" searched in the Pokédex (999 Gimmighoul Coins!)
+  gholdengo: [1, 1, 1, 1, 1], // 999 Gimmighoul Coins collected (4 hidden +200 coins + clicker on #999)!
   jirachi: [1, 1, 1, 1, 1], // "voeu" / "wish" searched or Jirachi opened at a mirror hour
   mimikyu: [1, 1, 1, 1, 1], // Mimikyu tapped five times (peeking under the disguise)
   cry_quiz: [1, 1, 1, 1, 1], // Sounds setting tapped five times (unlocks the secret Cry Quiz arena)

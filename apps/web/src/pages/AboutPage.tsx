@@ -6,6 +6,7 @@ import { useDataset } from '../lib/dataset.js';
 import { Changelog } from '../components/WhatsNew.js';
 import { useLang, useT } from '../lib/i18n.js';
 import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
+import { HiddenCoin } from '../components/HiddenCoin.js';
 import { useState } from 'react';
 
 const DISCORD_SERVER_ID = '1574498006265233528';
@@ -217,7 +218,9 @@ export function AboutPage() {
         </section>
 
         <p className="px-1 text-xs leading-relaxed text-ink-3">{t.about_legal}</p>
-        <div className="relative flex items-end justify-end px-1 pt-2">
+        <div className="relative flex items-end justify-between px-1 pt-2">
+          <HiddenCoin spot="about" />
+          <div className="ml-auto flex items-end">
           {truckPushed && (
             <span className="pointer-events-none mr-1 text-base animate-pulse" aria-hidden="true">
               ✨
@@ -304,6 +307,7 @@ export function AboutPage() {
               <rect x="25" y="15" width="1" height="1" fill="#cbd5e1" />
             </svg>
           </button>
+          </div>
         </div>
       </main>
     </>

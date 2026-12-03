@@ -29,6 +29,7 @@ import { EvolutionCard, useEventSpawns } from '../components/GameTools.js';
 import { CryButton } from '../components/CryButton.js';
 import { hasPerFormCriesOnly } from '../lib/cry.js';
 import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
+import { GimmighoulCoinClicker } from '../components/HiddenCoin.js';
 import { feedback } from '../lib/feedback.js';
 export { showdownId } from '../lib/cry.js';
 
@@ -62,10 +63,14 @@ export function SpeciesPage() {
       else if (dex === 487) void findEgg('giratina');
       else if (dex === 143) void findEgg('snorlax');
       else if (dex === 778) void findEgg('mimikyu');
+      else if (dex === 79) void findEgg('slowpoke');
+      else if (dex === 493) void findEgg('arceus');
+      else if (dex === 292) void findEgg('shedinja_team');
+      else if (dex === 94 && (document.documentElement.classList.contains('dark') || new Date().getHours() < 4)) void findEgg('gengar');
     },
     4000,
   );
-  const hasTitleEgg = dex === 686 || dex === 100 || dex === 101 || dex === 487 || dex === 143 || dex === 778;
+  const hasTitleEgg = dex === 686 || dex === 100 || dex === 101 || dex === 487 || dex === 143 || dex === 778 || dex === 79 || dex === 493 || dex === 94 || dex === 292;
   const tapDittoCry = useTapCount(5, () => void findEgg('ditto', String(dex)), 6000);
   const tapJigglyCry = useTapCount(3, () => void findEgg('jigglypuff'), 5000);
   // Jirachi awakens if opened on a mirror hour (11:11, 22:22, 00:00…).
@@ -452,9 +457,14 @@ export function SpeciesPage() {
             </ul>
           </details>
         )}
-        {me.data && (
-          <button type="button" onClick={() => setReporting(true)} className="mt-4 text-sm font-semibold text-ink-3 underline hover:text-ink-2">{t.report_button}</button>
-        )}
+        <div className="mt-4 flex items-center justify-between gap-2">
+          {me.data ? (
+            <button type="button" onClick={() => setReporting(true)} className="text-sm font-semibold text-ink-3 underline hover:text-ink-2">{t.report_button}</button>
+          ) : (
+            <span />
+          )}
+          {dex === 999 && <GimmighoulCoinClicker />}
+        </div>
       </main>
 
       <AddToListSheet

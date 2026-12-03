@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { playPokemonCry } from '../lib/cry.js';
 import { stopEggSound } from '../lib/eggAudio.js';
+import { noteCryHeard } from '../lib/eggBus.js';
 import { useFeedbackPref } from '../lib/feedback.js';
 import { useT } from '../lib/i18n.js';
 
@@ -30,6 +31,7 @@ export function CryButton({
   const play = () => {
     stopEggSound();
     playPokemonCry({ dex, english, cryId, onState: setPlaying });
+    noteCryHeard(dex);
     onPlay?.();
   };
 

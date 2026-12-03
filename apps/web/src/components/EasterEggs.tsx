@@ -11,7 +11,7 @@ import { useMe } from '../lib/auth.js';
 import { imageUrl, useDataset } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useMembership } from '../lib/lists.js';
-import { markCryQuizUnlocked, onEgg, onOpenCryQuiz } from '../lib/eggBus.js';
+import { markCryQuizUnlocked, markGholdengoDone, onEgg, onOpenCryQuiz } from '../lib/eggBus.js';
 import { playEggSound, stopEggSound } from '../lib/eggAudio.js';
 import { setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { useToast } from './toast.js';
@@ -261,6 +261,7 @@ export function EasterEggs() {
     // Themes won on another device come along.
     for (const [theme, egg] of Object.entries(SECRET_THEMES)) if (d.medals.some((m) => m.id === egg)) unlockTeam(theme as SecretTeam);
     if (d.medals.some((m) => m.id === 'cry_quiz')) markCryQuizUnlocked();
+    if (d.medals.some((m) => m.id === 'gholdengo')) markGholdengoDone();
     const fresh = (d.fresh ?? []).filter((id) => !celebrated.current.has(id));
     if (!fresh.length) return;
     fresh.forEach((id) => celebrated.current.add(id));
@@ -382,7 +383,7 @@ export function EasterEggs() {
   }, [find]);
 
   useEffect(() => {
-    const IDLE_MS = 10 * 60_000;
+    const IDLE_MS = 3 * 60_000;
     let timer = 0;
     let lastActive = Date.now();
     let isSnoozing = false;

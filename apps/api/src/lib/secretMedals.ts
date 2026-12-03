@@ -61,13 +61,13 @@ export function visitDue(lastSeenAt: Date | null): boolean {
 }
 
 /**
- * A player updated a list: at night (3–5 a.m.) for Night Owl, and the Pokémon newly caught that came out less than
+ * A player updated a list: at night (1–5 a.m.) for Night Owl, and the Pokémon newly caught that came out less than
  * 24 hours ago (a started event, or a manager marking it out) for First on It.
  */
 export async function noteListUpdate(userId: string, caught: { variantKey: string; shiny: boolean }[]): Promise<void> {
   const now = new Date();
   const { hour } = local(now);
-  if (hour >= 3 && hour < 5) await mark(userId, 'night', ['1']);
+  if (hour >= 1 && hour < 5) await mark(userId, 'night', ['1']);
   if (!caught.length) return;
   const rows = await db
     .select({ action: schema.auditLog.action, targetId: schema.auditLog.targetId, data: schema.auditLog.data })

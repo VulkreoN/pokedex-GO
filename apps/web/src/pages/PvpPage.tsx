@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LEAGUES, cpOf, cpmAt, gblSeasonFr, ivSearch, levelSteps, levelsForCp, powerUpCost, rankOf, rankTable, type Ivs, type PowerUpKind, type PvpData, type PvpPokemon, type RankInfo, type Variant } from '@mydexpogo/shared';
 import { Sprite } from '../components/Sprite.js';
 import { useEasterEgg } from '../components/EasterEggs.js';
+import { HiddenCoin } from '../components/HiddenCoin.js';
 import { BannerSlot } from '../components/BannerSlot.js';
 import { cupName, cupsOf } from '../components/GameTools.js';
 import { LeagueIcon } from '../components/PvpTops.js';
@@ -245,6 +246,9 @@ function PvpSearch() {
               );
             })}
         </ul>
+        <div className="mt-4 flex justify-end">
+          <HiddenCoin spot="pvp" />
+        </div>
       </main>
     </>
   );
@@ -388,9 +392,20 @@ function PvpDetail({ pkey }: { pkey: string }) {
 
   const findEgg = useEasterEgg();
   const bidoofHit = useRef('');
+  const shedinjaHit = useRef(false);
   useEffect(() => {
     if (me) rememberPvp(me.key);
   }, [me]);
+  // Secret medal "Un seul PV": opening Shedinja (#292) in the PvP IV ranker!
+  useEffect(() => {
+    if (me?.dex !== 292) {
+      shedinjaHit.current = false;
+      return;
+    }
+    if (shedinjaHit.current) return;
+    shedinjaHit.current = true;
+    void findEgg('shedinja_team');
+  }, [me?.dex, findEgg]);
   // Secret medal "Le vrai Dieu": 0/0/0 (Nundo) or 15/15/15 (Hundo) on Bidoof (#399) only!
   useEffect(() => {
     if (!me || me.dex !== 399 || !hasIvParams) return;

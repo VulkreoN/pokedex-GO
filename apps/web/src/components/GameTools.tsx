@@ -5,6 +5,7 @@ import { ETERNATUS_DEX, buildHuntMatcher, cupNameFr, entryMatchesLive, inferHunt
 import { Sprite } from './Sprite.js';
 import { TYPE_COLORS, TypeBadge } from './TypeBadge.js';
 import { Badge, Button, Chip, Empty, Sheet, Spinner } from './ui.js';
+import { useEasterEgg, useTapCount } from './EasterEggs.js';
 import { useMe } from '../lib/auth.js';
 import { entryVariant, normalize, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { typeName, useLang, useT } from '../lib/i18n.js';
@@ -405,6 +406,8 @@ export function RocketTab() {
   const [target, setTarget] = useState<ToolPokemon | null>(null);
   const [query, setQuery] = useState('');
   const [onlyHunts, setOnlyHunts] = useState(() => params.get('onlyHunts') === '1');
+  const findEgg = useEasterEgg();
+  const tapGiovanni = useTapCount(5, () => void findEgg('team_rocket'), 4000);
   if (rockets.isPending) return <Spinner />;
   if (rockets.isError) return <Empty>{t.live_error}<br /><Button tone="ghost" className="mt-3" onClick={() => void rockets.refetch()}>{t.retry}</Button></Empty>;
 
@@ -442,7 +445,13 @@ export function RocketTab() {
     return (
       <li key={r.name} className={`card p-2.5 ${wanted ? 'ring-2 ring-go/60' : ''}`}>
         <div className="mb-1 flex flex-wrap items-center gap-1.5">
-          <p className="text-sm font-bold">{rocketName(r.name, lang, (ty) => typeName(ty, lang))}</p>
+          {/giovanni/i.test(r.name) ? (
+            <button type="button" onClick={tapGiovanni} className="text-left text-sm font-bold focus-visible:outline-none">
+              {rocketName(r.name, lang, (ty) => typeName(ty, lang))}
+            </button>
+          ) : (
+            <p className="text-sm font-bold">{rocketName(r.name, lang, (ty) => typeName(ty, lang))}</p>
+          )}
           {gType && <TypeBadge type={gType} small />}
           {wanted && <Badge tone="grass">{t.game_wanted_badge}</Badge>}
           {weak.length > 0 && (

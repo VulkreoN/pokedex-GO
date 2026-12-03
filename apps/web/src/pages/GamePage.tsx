@@ -1,4 +1,5 @@
 import { BannerSlot } from '../components/BannerSlot.js';
+import { HiddenCoin } from '../components/HiddenCoin.js';
 import { PageTourButton } from '../components/PageTour.js';
 import { useSearchParams } from 'react-router';
 import { Chip, TopBar } from '../components/ui.js';
@@ -79,7 +80,12 @@ export function GamePage() {
         {tab === 'research' && <Research />}
         {tab === 'eggs' && <Eggs />}
         {tab === 'tools' && <Tools />}
-        {tab !== 'tools' && <p className="mt-8 text-center text-xs text-ink-3">{t.live_source}</p>}
+        {tab !== 'tools' && (
+          <div className="mt-8 flex items-center justify-center gap-1.5 text-xs text-ink-3">
+            <p>{t.live_source}</p>
+            <HiddenCoin spot="game" />
+          </div>
+        )}
       </main>
     </>
   );

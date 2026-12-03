@@ -24,6 +24,7 @@ import { useList, useMembership, useRemoveEntries, useUpsertEntries } from '../l
 import { selection, useSelection } from '../lib/selection.js';
 import { PageTourButton } from '../components/PageTour.js';
 import { EEVEE_NICKNAMES, EEVEE_RING_WORDS, useEasterEgg } from '../components/EasterEggs.js';
+import { HiddenCoin } from '../components/HiddenCoin.js';
 import { useProgressive } from '../lib/progressive.js';
 
 /** Appeared in the last 45 days. */
@@ -69,11 +70,11 @@ export function PokedexPage() {
     arceusCalls.current++;
     if (arceusCalls.current === 3) void findEgg('arceus');
   }, [eggWord, findEgg]);
-  // Gengar, searched in the first minutes after midnight.
+  // Gengar, searched during the witching hours (00:00–04:00 local time).
   useEffect(() => {
     if (eggWord !== 'ectoplasma' && eggWord !== 'gengar') return;
     const now = new Date();
-    if (now.getHours() === 0 && now.getMinutes() < 15) void findEgg('gengar');
+    if (now.getHours() >= 0 && now.getHours() < 4) void findEgg('gengar');
   }, [eggWord, findEgg]);
   // Eevee nickname tricks (targeted evolution) & "eevolution" / "eeveelution" / "evolition" (8-Eeveelution rainbow ring).
   const lastEeveeWord = useRef('');
@@ -91,27 +92,32 @@ export function PokedexPage() {
     }, 650);
     return () => window.clearTimeout(timer);
   }, [eggWord, findEgg]);
-  // Word & number search secrets: Distortion World (Giratina), Poké Flute (Snorlax), Wish (Jirachi), 999 Coins (Gholdengo).
+  // Word search secrets: Distortion World (Giratina), Poké Flute (Snorlax), Wish (Jirachi),
+  // Prof. Oak (bike/Prof. Oak), Team Rocket (Rocket/Giovanni/Jessie/James), Slowpoke (yawn), Electrode (boom/explosion).
   const lastKeywordEgg = useRef('');
   useEffect(() => {
-    const trimmed = query.trim();
     const match =
       eggWord === 'distorsion' || eggWord === 'distortion' ? 'giratina'
       : eggWord === 'pokeflute' || eggWord === 'flute' ? 'snorlax'
       : eggWord === 'voeu' || eggWord === 'voeux' || eggWord === 'wish' ? 'jirachi'
-      : trimmed === '999' ? 'gholdengo'
+      : eggWord === 'velo' || eggWord === 'bicyclette' || eggWord === 'bike' || eggWord === 'bicycle' || eggWord === 'profchen' || eggWord === 'professeurchen' || eggWord === 'profoak' || eggWord === 'professoroak' ? 'prof_oak'
+      : eggWord === 'teamrocket' || eggWord === 'giovanni' || eggWord === 'jessie' || eggWord === 'james' ? 'team_rocket'
+      : eggWord === 'bailler' || eggWord === 'baillement' || eggWord === 'yawn' ? 'slowpoke'
+      : eggWord === 'boom' || eggWord === 'boum' || eggWord === 'kaboom' || eggWord === 'kaboum' || eggWord === 'destruction' || eggWord === 'explosion' || eggWord === 'selfdestruct' ? 'electrode'
       : null;
     if (!match) {
       lastKeywordEgg.current = '';
       return;
     }
     if (lastKeywordEgg.current === match) return;
+    // Slightly longer pause for "boum" so typing "Boumata" (#776) never triggers by mistake.
+    const delay = eggWord === 'boum' ? 950 : 550;
     const timer = window.setTimeout(() => {
       lastKeywordEgg.current = match;
       void findEgg(match);
-    }, 550);
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [eggWord, query, findEgg]);
+  }, [eggWord, findEgg]);
   const [kinds, setKinds] = useState<Set<VariantKind>>(restore?.kinds ?? ALL_KINDS);
   const [onlyDatamined, setOnlyDatamined] = useState(restore?.onlyDatamined ?? false);
   /** The other way round: only what is in the game. */
@@ -548,6 +554,7 @@ export function PokedexPage() {
           <>
             <p className="tnum flex items-center gap-2 py-2 text-xs font-semibold text-ink-3">
               {resultCount}
+              {!multi && <HiddenCoin spot="dex" className="ml-auto" />}
               {multi && cards.length > 0 && (
                 <>
                   <button
