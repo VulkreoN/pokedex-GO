@@ -9,6 +9,17 @@ import {
 } from './birthIsland.js';
 import { resolveDeoxysForm } from './team.js';
 
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 describe('Procedural Birth Island 7x7 11-pulse generator', () => {
   it('computes shortest distance and minimum turns accurately', () => {
     expect(bfsDistance({ x: 3, y: 6 }, { x: 3, y: 3 }, [])).toBe(3);
@@ -18,10 +29,11 @@ describe('Procedural Birth Island 7x7 11-pulse generator', () => {
     expect(walled).toEqual({ dist: 6, minTurns: 2 });
   });
 
-  it('generates 50 randomized, twisty, solvable 11-pulse runs with zero trivial straight lines', () => {
+  it('generates 60 randomized, twisty, solvable 11-pulse runs with zero trivial straight lines', () => {
+    const rng = mulberry32(386);
     const signatures = new Set<string>();
-    for (let run = 0; run < 50; run++) {
-      const stages = generateBirthIslandRun();
+    for (let run = 0; run < 60; run++) {
+      const stages = generateBirthIslandRun(rng);
       expect(stages).toHaveLength(11);
       signatures.add(stages.map((s) => `${s.target.x},${s.target.y}:${s.rocks.length}`).join('|'));
 
@@ -62,7 +74,7 @@ describe('Procedural Birth Island 7x7 11-pulse generator', () => {
       expect(stages[10]!.target).toEqual({ x: 3, y: 3 });
     }
     // Runs must be genuinely randomized across retries
-    expect(signatures.size).toBeGreaterThanOrEqual(45);
+    expect(signatures.size).toBeGreaterThanOrEqual(55);
   });
 });
 

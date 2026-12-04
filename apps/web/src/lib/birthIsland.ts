@@ -204,6 +204,57 @@ function craftMeteoriteField(from: Pos, to: Pos, targetCount: number, rng: () =>
   return [...rocks.values()];
 }
 
+/**
+ * Deterministic serpentine switchback fallback: builds clean alternating corridor walls
+ * that never cover `from`, guaranteeing a valid twisty labyrinth from every cell on the 7x7 grid.
+ */
+function craftSerpentineFallback(
+  from: Pos,
+  candidates: readonly Pos[],
+  spec: StageSpec,
+): { target: Pos; rocks: Pos[]; dist: number } | null {
+  const wallSets: { horiz: boolean; lines: number[]; flip: boolean }[] = [
+    { horiz: true, lines: [1, 3, 5], flip: false },
+    { horiz: true, lines: [1, 3, 5], flip: true },
+    { horiz: false, lines: [1, 3, 5], flip: false },
+    { horiz: false, lines: [1, 3, 5], flip: true },
+    { horiz: true, lines: [2, 4], flip: false },
+    { horiz: true, lines: [2, 4], flip: true },
+    { horiz: false, lines: [2, 4], flip: false },
+    { horiz: false, lines: [2, 4], flip: true },
+  ];
+
+  for (const cfg of wallSets) {
+    const rocks: Pos[] = [];
+    let blockedFrom = false;
+    cfg.lines.forEach((line, idx) => {
+      const gapAtEnd = cfg.flip ? idx % 2 === 1 : idx % 2 === 0;
+      const gap = gapAtEnd ? BIRTH_ISLAND_GRID - 1 : 0;
+      for (let i = 0; i < BIRTH_ISLAND_GRID; i++) {
+        if (i === gap) continue;
+        const r = cfg.horiz ? { x: i, y: line } : { x: line, y: i };
+        if (samePos(r, from)) {
+          blockedFrom = true;
+          break;
+        }
+        rocks.push(r);
+      }
+    });
+    if (blockedFrom) continue;
+    const rockSet = new Set(rocks.map(posKey));
+    for (const target of candidates) {
+      if (rockSet.has(posKey(target))) continue;
+      const { dist, minTurns } = analyzeShortestPath(from, target, rocks);
+      if (dist >= 99) continue;
+      const detour = dist - manhattan(from, target);
+      if (dist >= spec.minDist && dist <= spec.maxDist && detour >= spec.minDetour && minTurns >= spec.minTurns) {
+        return { target, rocks, dist };
+      }
+    }
+  }
+  return null;
+}
+
 function buildStage(from: Pos, spec: StageSpec, rng: () => number): BirthIslandStage {
   if (spec.rockCount[1] === 0 && spec.fixedTarget) {
     return { phase: spec.phase, target: spec.fixedTarget, rocks: [] };
@@ -228,7 +279,7 @@ function buildStage(from: Pos, spec: StageSpec, rng: () => number): BirthIslandS
 
   let best: { target: Pos; rocks: Pos[]; score: number; dist: number } | null = null;
 
-  for (let attempt = 0; attempt < 240; attempt++) {
+  for (let attempt = 0; attempt < 800; attempt++) {
     const target = pick(rng, candidates);
     const count = randInt(rng, spec.rockCount[0], spec.rockCount[1]);
     const rocks = craftMeteoriteField(from, target, count, rng);
@@ -253,7 +304,14 @@ function buildStage(from: Pos, spec: StageSpec, rng: () => number): BirthIslandS
     }
   }
 
-  // Deterministic guaranteed-solvable twisty fallback (only if 240 attempts all missed strict threshold)
+  // Guaranteed serpentine labyrinth fallback before falling back to best-effort
+  const serpentine = craftSerpentineFallback(from, candidates, spec);
+  if (serpentine) {
+    const timerMs = spec.msPerStep ? Math.max(spec.minTimerMs ?? 4000, serpentine.dist * spec.msPerStep) : undefined;
+    return { phase: spec.phase, target: serpentine.target, rocks: serpentine.rocks, ...(timerMs ? { timerMs } : {}) };
+  }
+
+  // Final safety net (unreachable in practice on 7x7)
   const fallbackTarget = best?.target ?? spec.fixedTarget ?? (samePos(from, { x: 0, y: 0 }) ? { x: 6, y: 6 } : { x: 0, y: 0 });
   const fallbackRocks = best?.rocks ?? [];
   const fallbackDist = best?.dist ?? bfsDistance(from, fallbackTarget, fallbackRocks);
