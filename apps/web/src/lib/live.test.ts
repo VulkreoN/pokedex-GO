@@ -3,6 +3,7 @@ import {
   DAILY_DISCOVERIES,
   countdownOf,
   dedupeEventPlaceholders,
+  eventBucket,
   eventStatus,
   formatLocationBadge,
   isLocalEvent,
@@ -144,6 +145,37 @@ describe('isLocalEvent & DAILY_DISCOVERIES', () => {
     expect(formatLocationBadge('Pokémon Center locations around Japan', 'fr')).toBe('🇯🇵 Pokémon Centers au Japon');
     expect(formatLocationBadge('Participating science and space museums across Europe', 'fr')).toBe('🇪🇺 6 musées scientifiques en Europe');
     expect(formatLocationBadge(null, 'fr')).toBeNull();
+  });
+});
+
+describe('eventBucket', () => {
+  it('separates unique 1-day events, major tentpoles, multi-day events, recurring slots, and local events', () => {
+    // Unique 1-day / special weekend appointments
+    expect(eventBucket(ev('Gigantamax Inteleon Max Battle Day', '2026-12-05T14:00:00', '2026-12-05T17:00:00', { eventType: 'max-battles' }))).toBe('special_day');
+    expect(eventBucket(ev('December Community Day 2026', '2026-12-12T14:00:00', '2026-12-13T17:00:00', { eventType: 'community-day' }))).toBe('special_day');
+    expect(eventBucket(ev('Clone Special Raid Day', '2026-12-19T00:00:00', '2026-12-19T23:59:00', { eventType: 'raid-day' }))).toBe('special_day');
+    expect(eventBucket(ev('Chingling Hatch Day', '2026-12-26T11:00:00', '2026-12-26T17:00:00', { eventType: 'event' }))).toBe('special_day');
+
+    // Major tentpoles (GO Fest, GO Tour, Wild Area — Global), excluding "Road to ..." lead-up weeks
+    expect(eventBucket(ev('Pokémon GO Fest 2026: Global', '2026-06-27T10:00:00', '2026-06-28T18:00:00', { eventType: 'pokemon-go-fest' }))).toBe('major');
+    expect(eventBucket(ev('Pokémon GO Tour: Alola - Global 2027', '2027-02-27T10:00:00', '2027-02-28T18:00:00', { eventType: 'pokemon-go-tour' }))).toBe('major');
+    expect(eventBucket(ev('Pokémon GO Wild Area: Global', '2026-11-15T10:00:00', '2026-11-16T18:00:00', { eventType: 'go-wild-area' }))).toBe('major');
+    expect(eventBucket(ev('Road to Kalos', '2026-02-23T10:00:00', '2026-02-27T20:00:00', { eventType: 'event' }))).toBe('multi_day');
+
+    // Regular multi-day themed events
+    expect(eventBucket(ev('Tropical Paradise', '2026-12-01T10:00:00', '2026-12-07T20:00:00', { eventType: 'event' }))).toBe('multi_day');
+    expect(eventBucket(ev('Winter Holiday 2026', '2026-12-22T10:00:00', '2026-12-28T20:00:00', { eventType: 'event' }))).toBe('multi_day');
+
+    // Weekly recurring slots & ongoing passes / long partner research
+    expect(eventBucket(ev('Starly Spotlight Hour', '2026-12-10T18:00:00', '2026-12-10T19:00:00', { eventType: 'pokemon-spotlight-hour' }))).toBe('recurring');
+    expect(eventBucket(ev('Dynamax Deino during Max Monday', '2026-12-07T06:00:00', '2026-12-07T21:00:00', { eventType: 'max-mondays' }))).toBe('recurring');
+    expect(eventBucket(ev('Cresselia Raid Hour', '2026-12-09T18:00:00', '2026-12-09T19:00:00', { eventType: 'raid-hour' }))).toBe('recurring');
+    expect(eventBucket(ev('GO Pass: December', '2026-12-01T10:00:00', '2027-01-05T10:00:00', { eventType: 'go-pass' }))).toBe('recurring');
+    expect(eventBucket(ev('adidas × Pokémon Timed Research', '2026-09-25T10:00:00', '2027-01-15T20:00:00', { eventType: 'research' }))).toBe('recurring');
+
+    // Local / regional / in-person events
+    expect(eventBucket(ev('PokéPark KANTO', '2025-02-05T00:00:00', null, { eventType: 'local-event', location: 'Tokyo, Japan' }))).toBe('local');
+    expect(eventBucket(ev('Pokémon GO Tour: Alola - Los Angeles 2027', '2027-02-20T10:00:00', '2027-02-22T18:00:00', { eventType: 'pokemon-go-tour' }))).toBe('local');
   });
 });
 

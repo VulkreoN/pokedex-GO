@@ -43,6 +43,7 @@ export function WeeklySchedule({
   const todayDow = (new Date(now).getDay() + 6) % 7;
   const [mobileDay, setMobileDay] = useState(todayDow);
   const [showDaily, setShowDaily] = useState(() => readBoolPref(SHOW_DAILY_KEY, true));
+  const [localOpen, setLocalOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [exporting, setExporting] = useState<'image' | 'pdf' | 'copy' | 'share' | null>(null);
 
@@ -798,12 +799,35 @@ export function WeeklySchedule({
         <div className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5">
           {visibleLocal.length > 0 ? (
             <>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-200/85">
-                📍 {t.weekly_also_local} <span className="tnum opacity-75">({visibleLocal.length})</span>
-              </p>
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
-                {visibleLocal.map(renderAlsoCard)}
-              </div>
+              <button
+                type="button"
+                aria-expanded={localOpen}
+                onClick={() => setLocalOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-300/20 bg-white/[0.04] px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-wider text-amber-200/90 transition hover:bg-white/[0.08]"
+              >
+                <span>
+                  📍 {t.weekly_also_local} <span className="tnum opacity-75">({visibleLocal.length})</span>
+                </span>
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className={`shrink-0 opacity-80 transition-transform ${localOpen ? 'rotate-180' : ''}`}
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              {localOpen && (
+                <div className="grid grid-cols-1 gap-1.5 pt-1 sm:grid-cols-2 lg:grid-cols-4">
+                  {visibleLocal.map(renderAlsoCard)}
+                </div>
+              )}
             </>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/25 bg-amber-400/10 px-3 py-1.5 text-xs text-amber-100">

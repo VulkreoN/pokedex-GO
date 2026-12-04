@@ -727,6 +727,96 @@ export function isLocalEvent(
   return false;
 }
 
+/**
+ * Display tier of an event in the Game > Events feed:
+ * - `special_day`: unique 1-day / special weekend appointments (Community Day, Raid Day, Research Day, Hatch Day, Max Battle Day).
+ * - `major`: tentpole global events (GO Fest, GO Tour, Wild Area, World Championships…).
+ * - `multi_day`: regular themed multi-day events (2–14 days).
+ * - `recurring`: weekly recurring slots (Spotlight Hour, Raid Hour, Max Monday, GBL, Showcase) & ongoing passes / long partner research.
+ * - `local`: regional / venue-exclusive / in-person events.
+ */
+export type EventBucket = 'special_day' | 'major' | 'multi_day' | 'recurring' | 'local';
+
+const MAJOR_EVENT_TYPES = new Set([
+  'pokemon-go-fest',
+  'go-fest',
+  'pokemon-go-tour',
+  'go-tour',
+  'go-wild-area',
+  'wild-area',
+  'safari-zone',
+  'city-safari',
+]);
+
+const MAJOR_EVENT_RE =
+  /\b(?:go\s+fest|go\s+tour|wild\s+area|terres?\s+sauvages?|safari\s+zone|city\s+safari|world\s+championships?)\b/i;
+
+const RECURRING_EVENT_TYPES = new Set([
+  'pokemon-spotlight-hour',
+  'raid-hour',
+  'max-mondays',
+  'go-battle-league',
+  'pokestop-showcase',
+  'season',
+  'raid-battles',
+  'go-pass',
+]);
+
+const RECURRING_EVENT_RE =
+  /\b(?:spotlight\s+hour|raid\s+hour|max\s+monday|go\s+pass|heure\s+vedette|heure\s+de\s+raid|lundi\s+(?:dynamax|max)|pok[eé]stop\s+showcase|[eé]preuve\s+pok[eé]stop)\b/i;
+
+const SPECIAL_DAY_TYPES = new Set([
+  'community-day',
+  'raid-day',
+  'research-day',
+  'hatch-day',
+  'incense-day',
+  'battle-day',
+  'go-battle-day',
+  'max-battle-day',
+]);
+
+const SPECIAL_DAY_RE =
+  /\b(?:community\s+day|raid\s+day|research\s+day|hatch\s+day|incense\s+day|max\s+battle\s+day|max\s+battle\s+weekend|raid\s+weekend|battle\s+day|journ[eé]e\s+(?:communaut[eé]|de\s+raids|d['’][eé]tudes|d['’][eé]closion|combat\s+max))\b/i;
+
+/** Classifies an event into its visual priority tier for the Events feed. */
+export function eventBucket(
+  ev: Pick<GameEvent, 'eventType' | 'name' | 'heading' | 'start' | 'end'> & { summary?: string | null; location?: string | null },
+): EventBucket {
+  if (isLocalEvent(ev)) return 'local';
+
+  const title = `${ev.name} ${ev.heading ?? ''}`;
+  const startMs = ev.start ? new Date(ev.start).getTime() : NaN;
+  const endMs = ev.end ? new Date(ev.end).getTime() : NaN;
+  const durationMs = Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : null;
+
+  // Tentpoles (GO Fest, GO Tour, Wild Area…) — excluding "Road to ..." lead-up weeks.
+  if (!/\broad\s+to\b/i.test(ev.name) && (MAJOR_EVENT_TYPES.has(ev.eventType) || MAJOR_EVENT_RE.test(title))) {
+    return 'major';
+  }
+
+  // Weekly recurring slots & monthly passes / >21d passive partner research.
+  if (
+    RECURRING_EVENT_TYPES.has(ev.eventType) ||
+    RECURRING_EVENT_RE.test(title) ||
+    ((ev.eventType === 'timed-research' || ev.eventType === 'research') && durationMs !== null && durationMs > 21 * 86_400_000)
+  ) {
+    return 'recurring';
+  }
+
+  // Unique 1-day / special weekend appointments (CD, Raid Day, Research Day, Hatch Day, Max Battle Day / Weekend, <= 28h events).
+  if (
+    SPECIAL_DAY_TYPES.has(ev.eventType) ||
+    SPECIAL_DAY_RE.test(ev.name) ||
+    (ev.eventType === 'max-battles' && (durationMs === null || durationMs <= 54 * 3600_000)) ||
+    (durationMs !== null && durationMs > 0 && durationMs <= 28 * 3600_000)
+  ) {
+    return 'special_day';
+  }
+
+  return 'multi_day';
+}
+
 const LOCATION_FLAGS: [RegExp, string][] = [
   [/\b(?:japan|tokyo|osaka|sendai|kanagawa|fukuoka|inagi|yomiuriland)\b/i, '🇯🇵'],
   [/\b(?:philippines|manila|cebu|davao)\b/i, '🇵🇭'],
