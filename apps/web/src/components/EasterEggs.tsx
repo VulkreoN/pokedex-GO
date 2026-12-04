@@ -5,7 +5,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SECRET_THEMES, type SecretEggId, type SecretMedalId } from '@mydexpogo/shared';
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
 import { imageUrl, useDataset } from '../lib/dataset.js';
@@ -17,6 +17,7 @@ import { setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { useToast } from './toast.js';
 import type { SecretMedalsData } from './Medals.js';
 import { ShootingStars } from './ShootingStars.js';
+import { lazyRoute } from '../lib/chunkReload.js';
 
 export type Effect =
   | 'glitch'
@@ -48,8 +49,8 @@ export type Effect =
   | 'cry_quiz'
   | 'deoxys';
 
-const CryQuizSheet = lazy(() => import('./CryQuizSheet.js').then((m) => ({ default: m.CryQuizSheet })));
-const BirthIslandSheet = lazy(() => import('./BirthIslandSheet.js').then((m) => ({ default: m.BirthIslandSheet })));
+const CryQuizSheet = lazyRoute(() => import('./CryQuizSheet.js').then((m) => ({ default: m.CryQuizSheet })));
+const BirthIslandSheet = lazyRoute(() => import('./BirthIslandSheet.js').then((m) => ({ default: m.BirthIslandSheet })));
 
 const listeners = new Set<(e: Effect, detail?: string) => void>();
 /** Plays an effect over the whole app (optional `detail` selects a variant, e.g. an Eevee nickname). */

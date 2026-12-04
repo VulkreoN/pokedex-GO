@@ -1,5 +1,5 @@
 import { EasterEggs } from './components/EasterEggs.js';
-import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { persistOptions } from './lib/persist.js';
@@ -20,36 +20,9 @@ import { SpeciesPage } from './pages/SpeciesPage.js';
 import { applyTeam, syncDeoxysForm } from './lib/team.js';
 import { getStartPage } from './lib/startPage.js';
 import { useHouseFixes } from './lib/houseFixes.js';
+import { isChunkLoadError, isChunkReloading, lazyRoute, reloadFresh, reloadOnceForChunkError } from './lib/chunkReload.js';
 
-const CHUNK_RELOAD_KEY = 'chunk-reload-at';
-
-/** True when a lazy route failed to load because a newer deploy replaced its hashed JS bundle. */
-export function isChunkLoadError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? '');
-  return /is not a valid JavaScript MIME type|Importing a module script failed|Failed to fetch dynamically imported module|ChunkLoadError|Unable to preload CSS/i.test(msg);
-}
-
-/** Reloads the page at most once per 30 s so a stale tab seamlessly picks up the newly deployed bundle. */
-export function reloadOnceForChunkError(): boolean {
-  try {
-    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? '0');
-    if (Date.now() - last < 30_000) return false;
-    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
-  } catch {}
-  location.reload();
-  return true;
-}
-
-function lazyRoute<T extends { default: React.ComponentType }>(loader: () => Promise<T>) {
-  return lazy(() =>
-    loader().catch((err) => {
-      if (isChunkLoadError(err) && reloadOnceForChunkError()) {
-        return new Promise<T>(() => {});
-      }
-      throw err;
-    }),
-  );
-}
+export { isChunkLoadError, reloadOnceForChunkError };
 
 /** Secondary tabs and routes load on demand; core tabs prefetch once the app is idle. */
 const coreLoaders = {
@@ -115,23 +88,45 @@ function Home() {
   return <Navigate to={me.data ? getStartPage() : '/login'} replace />;
 }
 
-class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  state = { error: null as Error | null };
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null; reloading: boolean }> {
+  state = { error: null as Error | null, reloading: false };
   static getDerivedStateFromError(error: Error) {
-    return { error };
+    return { error, reloading: isChunkLoadError(error) && isChunkReloading() };
   }
   componentDidCatch(error: Error) {
-    if (isChunkLoadError(error) && reloadOnceForChunkError()) return;
+    if (isChunkLoadError(error)) {
+      if (reloadOnceForChunkError()) {
+        this.setState({ reloading: true });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    }
     reportError(error, 'render');
   }
   render() {
     if (!this.state.error) return this.props.children;
+    const chunkErr = isChunkLoadError(this.state.error);
+    if (chunkErr && (this.state.reloading || isChunkReloading())) return <Spinner />;
     const fr = detectLang() === 'fr';
     return (
       <main className="mx-auto max-w-sm px-6 py-20 text-center">
         <h1 className="text-lg font-bold">{fr ? 'Oups.' : 'Oops.'}</h1>
-        <p className="mt-2 text-sm text-ink-2">{this.state.error.message}</p>
-        <a href="/" className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-sky px-4 py-2 font-semibold text-white">{fr ? 'Recharger' : 'Reload'}</a>
+        <p className="mt-2 text-sm text-ink-2">
+          {chunkErr
+            ? (fr ? 'Une nouvelle version est disponible ou la connexion a été interrompue.' : 'A new version is available or the connection was interrupted.')
+            : this.state.error.message}
+        </p>
+        {chunkErr ? (
+          <button
+            type="button"
+            onClick={() => void reloadFresh(navigator.onLine !== false)}
+            className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-sky px-4 py-2 font-semibold text-white"
+          >
+            {fr ? 'Recharger' : 'Reload'}
+          </button>
+        ) : (
+          <a href="/" className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-sky px-4 py-2 font-semibold text-white">{fr ? 'Recharger' : 'Reload'}</a>
+        )}
       </main>
     );
   }

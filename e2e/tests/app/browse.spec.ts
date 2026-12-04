@@ -1078,25 +1078,37 @@ test('automatic Events tab renders multi-template infographics (Max Battle + Lon
   await expect(weekly).toBeVisible();
   await expect(weekly.getByRole('button', { name: /Journée Combat Gigamax : Lézargus/ }).first()).toBeVisible();
   await expect(weekly.getByRole('button', { name: /Rendez-vous hebdo/ })).toHaveAttribute('aria-pressed', 'true');
-  // Local event appears in both the calendar's local band and the event feed until hidden
+  // Local events start collapsed by default in both the calendar's local band and the event feed, expand on tap, and can be hidden
+  const weeklyLocalToggle = weekly.getByRole('button', { name: /Aussi en cours · Locaux & exclusifs/ });
+  const feedLocalToggle = page.getByRole('button', { name: /Événements locaux & régionaux/ });
+  await expect(weeklyLocalToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(feedLocalToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(weekly.getByRole('button', { name: /City Safari: Osaka/ })).toHaveCount(0);
+  await expect(page.locator('main ul button', { hasText: 'City Safari: Osaka' })).toHaveCount(0);
+  await weeklyLocalToggle.click();
+  await expect(weeklyLocalToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(weekly.getByRole('button', { name: /City Safari: Osaka/ })).toBeVisible();
+  await feedLocalToggle.click();
+  await expect(feedLocalToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('main ul button', { hasText: 'City Safari: Osaka' })).toBeVisible();
+  await feedLocalToggle.click();
+  await expect(feedLocalToggle).toHaveAttribute('aria-expanded', 'false');
   await weekly.getByRole('button', { name: /Masquer les locaux/ }).first().click();
   await expect(weekly.getByRole('button', { name: /City Safari: Osaka/ })).toHaveCount(0);
   await expect(page.locator('main ul button', { hasText: 'City Safari: Osaka' })).toHaveCount(0);
   await expect(weekly.getByText(/\d+ événements? loc(?:al|aux) masqués?/)).toBeVisible();
-  // Tapping the dedicated "Locaux" category chip unhides and filters specifically to local events
+  // Tapping the dedicated "Locaux" category chip unhides, auto-expands, and filters specifically to local events
   await page.getByRole('button', { name: /Locaux/ }).click();
   await expect(page.locator('main ul button', { hasText: 'City Safari: Osaka' })).toBeVisible();
   await expect(page.locator('main ul button', { hasText: 'Journée Combat Gigamax : Lézargus' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Tous', exact: true }).last().click();
 
-  // Gigantamax Max Battle Day card + full sheet
+  // Gigantamax Max Battle Day compact 1-day card + full sheet
   const gmaxCard = page.locator('main ul button', { hasText: 'Journée Combat Gigamax : Lézargus' });
   await expect(gmaxCard).toBeVisible();
-  await expect(gmaxCard.getByText('Limite de Particules Max portée à 1 600')).toBeVisible();
   await gmaxCard.click();
   const sheet = page.locator('dialog[open]');
+  await expect(sheet.getByText('Limite de Particules Max portée à 1 600')).toBeVisible();
   await expect(sheet.getByText('Jusqu’à 3 échanges spéciaux par jour')).toBeVisible();
   await expect(sheet.getByText('1 Champi Max')).toBeVisible();
   await expect(sheet.getByText('6 400 Particules Max')).toBeVisible();

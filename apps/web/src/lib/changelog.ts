@@ -22,6 +22,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04-v1-8-4',
+    version: '1.8.4',
+    date: '2026-12-04',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'Stabilité après mise à jour sur iOS / Safari : correction du crash qui pouvait survenir à l’ouverture d’un onglet (ex. Jeu) lorsqu’une nouvelle version venait d’être déployée ; l’appli recharge désormais proprement vers la dernière version.',
+      ],
+      en: [
+        'Post-update stability on iOS / Safari: fixed a crash that could occur when opening a tab (e.g. Game) right after a new deploy; the app now cleanly reloads onto the latest version.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04-v1-8-3',
     version: '1.8.3',
     date: '2026-12-04',

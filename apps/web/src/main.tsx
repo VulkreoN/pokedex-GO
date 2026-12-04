@@ -1,31 +1,19 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { App, reloadOnceForChunkError } from './App.js';
+import { App } from './App.js';
 import './styles.css';
 import { installErrorReporting } from './lib/errorReport.js';
 import { markSwUpdateAvailable } from './lib/swUpdate.js';
+import { reloadFresh } from './lib/chunkReload.js';
 
 installErrorReporting();
-window.addEventListener('vite:preloadError', (e) => {
-  e.preventDefault();
-  reloadOnceForChunkError();
-});
+// Note: Do NOT call e.preventDefault() on `vite:preloadError` — Vite's preload helper treats a prevented
+// event as handled and resolves the dynamic import to `undefined`, which crashes React.lazy on `e._result.default`.
+// Stale chunk errors are handled in `lazyRoute` and `ErrorBoundary` instead (keeping idle `prefetchPages()` silent).
 // An installed app on iPhone is woken up rather than started again, and only looks for a new version when started:
 // it also looks each time it comes back to the screen, and every half hour while open.
 const APP_COMMIT = (import.meta.env.VITE_APP_COMMIT as string | undefined) || '';
-
-const reloadFresh = async (resetStuckSw: boolean) => {
-  if (resetStuckSw) {
-    try {
-      const reg = await navigator.serviceWorker?.getRegistration();
-      if (reg) await reg.unregister();
-      const names = await window.caches?.keys();
-      await Promise.all((names ?? []).filter((n) => n.startsWith('workbox-precache')).map((n) => window.caches.delete(n)));
-    } catch {}
-  }
-  window.location.reload();
-};
 
 let lastVersionCheck = 0;
 const checkServerVersion = () => {
