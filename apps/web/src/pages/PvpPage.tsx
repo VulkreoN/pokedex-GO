@@ -46,10 +46,14 @@ function recentPvp(): string[] {
     return [];
   }
 }
-function rememberPvp(key: string) {
+function setRecentPvp(keys: string[]) {
   try {
-    localStorage.setItem('pvpRecent', JSON.stringify([key, ...recentPvp().filter((k) => k !== key)].slice(0, 8)));
+    if (keys.length === 0) localStorage.removeItem('pvpRecent');
+    else localStorage.setItem('pvpRecent', JSON.stringify(keys.slice(0, 8)));
   } catch {}
+}
+function rememberPvp(key: string) {
+  setRecentPvp([key, ...recentPvp().filter((k) => k !== key)]);
 }
 
 export function PvpPage() {
@@ -60,8 +64,10 @@ export function PvpPage() {
 function PvpSearch() {
   const t = useT();
   const { lang } = useLang();
+  const toast = useToast();
   const { ds, pvp, byKey } = usePvp();
   const [query, setQuery] = useState('');
+  const [recentKeys, setRecentKeys] = useState<string[]>(recentPvp);
   const rankings = usePvpRankings();
   const [league, setLeague] = useState<League>('great');
   const [season, setSeason] = useState<'current' | 'preview'>('current');
@@ -70,7 +76,7 @@ function PvpSearch() {
   const activeSeason = season === 'preview' && preview ? 'preview' : 'current';
   const picks = useMemo(() => {
     if (!pvp) return { recent: [], popular: [], top: [], hasMore: false, maxRank: 0 };
-    const recent = recentPvp().flatMap((k) => byKey.get(k) ?? []);
+    const recent = recentKeys.flatMap((k) => byKey.get(k) ?? []);
     const popular = POPULAR_DEX.flatMap((dex) => byKey.get(String(dex)) ?? pvp.pokemon.find((p) => p.dex === dex) ?? []).filter((p) => !recent.includes(p));
     const list = activeSeason === 'preview' && preview ? preview[league] : rankings.data?.[league];
     const allTop = (list ?? []).slice(0, 100).flatMap((r) => {
@@ -80,7 +86,21 @@ function PvpSearch() {
     const top = allTop.filter(({ r }) => r.rank <= topLimit);
     const maxRank = allTop[allTop.length - 1]?.r.rank ?? allTop.length;
     return { recent, popular, top, hasMore: allTop.length > top.length, maxRank };
-  }, [pvp, byKey, rankings.data, preview, activeSeason, league, topLimit]);
+  }, [pvp, byKey, recentKeys, rankings.data, preview, activeSeason, league, topLimit]);
+  const clearRecent = () => {
+    const prev = recentKeys;
+    setRecentPvp([]);
+    setRecentKeys([]);
+    toast(t.pvp_recent_cleared, {
+      action: {
+        label: t.undo,
+        onClick: () => {
+          setRecentPvp(prev);
+          setRecentKeys(prev);
+        },
+      },
+    });
+  };
   const tile = (p: PvpPokemon, r?: RankedPokemon) => {
     const v = ds.data && picture(ds.data, p);
     const delta = activeSeason === 'preview' ? r?.delta : undefined;
@@ -178,7 +198,19 @@ function PvpSearch() {
             {ds.data && <MyPokemon idx={ds.data} pvp={pvp} byKey={byKey} />}
             {picks.recent.length > 0 && (
               <section className="mb-5">
-                <h2 className="mb-2 text-base font-bold">{t.pvp_recent}</h2>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h2 className="text-base font-bold">{t.pvp_recent}</h2>
+                  <button
+                    type="button"
+                    onClick={clearRecent}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-3 transition hover:bg-paper-2 hover:text-berry focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
+                    </svg>
+                    {t.pvp_recent_clear}
+                  </button>
+                </div>
                 <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-7 lg:grid-cols-8">{picks.recent.map((p) => tile(p))}</ul>
               </section>
             )}

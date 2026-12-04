@@ -22,6 +22,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04-v1-8-5',
+    version: '1.8.5',
+    date: '2026-12-04',
+    banner: false,
+    fr: [
+      'Onglet PvP : bouton « Effacer » sur la section « Vus récemment » pour vider ton historique de Pokémon consultés en un clic (avec option « Annuler »).',
+    ],
+    en: [
+      'PvP tab: added a “Clear” button on the “Recently viewed” section to wipe your viewed Pokémon history in one tap (with an “Undo” option).',
+    ],
+  },
+  {
     id: '2026-12-04-v1-8-4',
     version: '1.8.4',
     date: '2026-12-04',
