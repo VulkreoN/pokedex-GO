@@ -90,7 +90,14 @@ const EXTRA_PRE_EVOS: Record<string, string[]> = {
 };
 
 /** Forms that cannot be evolved into from standard pre-evolutions (event-exclusive or internal placeholders). */
-const NO_PRE_EVO_KEYS = new Set(['666.fPOKEBALL', '666.fFANCY']);
+const NO_PRE_EVO_KEYS = new Set(['658.fASH', '666.fPOKEBALL', '666.fFANCY', '670.fETERNAL', '901.fBLOODMOON']);
+
+/** Mega Evolutions tied to a specific non-base form instead of a plain base variant. */
+const MEGA_BASE_FORMS: Record<string, string[]> = {
+  '670.fMEGA': ['670.fETERNAL'],
+  '678.fMEGA_FEMALE': ['678.fFEMALE'],
+  '801.fMEGA_ORIGINAL': ['801.fORIGINAL'],
+};
 
 /** Name hints that indicate a costumed / clone / armored encounter even when an image URL lacks a `.c`/`.f` suffix. */
 const COSTUME_NAME_RE = /\b(wearing|costume|clone|armored|libre|with a |hat|crown|scarf|visor|glasses|bow|cap|ribbon|jacket|shirt|holiday|festive|party|flower)\b/i;
@@ -294,6 +301,12 @@ function directPreEvolutions(index: HuntIndex, target: Variant): Variant[] {
   const tKey = neutralKey(target.key);
   if (target.kind === 'gmax') return [];
   if (target.kind === 'mega') {
+    const specific = MEGA_BASE_FORMS[tKey];
+    if (specific) {
+      return specific
+        .map((k) => index.variantByKey.get(k))
+        .filter((v): v is Variant => !!v && !v.noMega && v.kind !== 'mega' && v.kind !== 'gmax');
+    }
     // Only the plain Mega-capable base form (never noMega clones/armored or non-Mega regional forms).
     const base = (index.variantsByDex.get(target.dex) ?? []).find(
       (v) => v.kind === 'base' && !v.key.endsWith('.g2') && !v.noMega,

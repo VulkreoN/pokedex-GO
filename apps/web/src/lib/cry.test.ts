@@ -28,6 +28,8 @@ describe('Pokémon form & Mega cries', () => {
     expect(variantCryId(sp(641, 'Tornadus'), { kind: 'form', form: 'THERIAN' })).toBe('tornadus-therian');
     expect(variantCryId(sp(646, 'Kyurem'), { kind: 'form', form: 'BLACK' })).toBe('kyurem-black');
     expect(variantCryId(sp(646, 'Kyurem'), { kind: 'form', form: 'WHITE' })).toBe('kyurem-white');
+    expect(variantCryId(sp(670, 'Floette'), { kind: 'form', form: 'ETERNAL' })).toBe('floette-eternal');
+    expect(variantCryId(sp(670, 'Floette'), { kind: 'mega', form: 'MEGA' })).toBe('floette-mega');
     expect(variantCryId(sp(710, 'Pumpkaboo'), { kind: 'form', form: 'SUPER' })).toBe('pumpkaboo-super');
     expect(variantCryId(sp(718, 'Zygarde'), { kind: 'form', form: 'TEN_PERCENT' })).toBe('zygarde-10');
     expect(variantCryId(sp(718, 'Zygarde'), { kind: 'form', form: 'COMPLETE_TEN_PERCENT' })).toBe('zygarde-10');
@@ -67,6 +69,13 @@ describe('Pokémon form & Mega cries', () => {
   });
 
   it('moves the cry button under each form for multi-form species without a base variant when forms have distinct cries', () => {
+    expect(hasPerFormCriesOnly(sp(670, 'Floette'), [
+      { kind: 'form', form: 'RED' },
+      { kind: 'form', form: 'BLUE' },
+      { kind: 'form', form: 'ETERNAL' },
+      { kind: 'mega', form: 'MEGA' },
+    ])).toBe(true);
+
     expect(hasPerFormCriesOnly(sp(741, 'Oricorio'), [
       { kind: 'form', form: 'BAILE' },
       { kind: 'form', form: 'PAU' },

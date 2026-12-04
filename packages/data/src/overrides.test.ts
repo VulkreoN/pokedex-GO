@@ -69,6 +69,50 @@ describe('overrides.json data integrity', () => {
     expect((overrides.labels as Record<string, { en: string; fr?: string }>)['978.fMEGA_STRETCHY']?.fr).toContain('Raide');
   });
 
+  it('defines Eternal Flower Floette (#670) with noEvolve and marks the 5 regular flowers as noMega', () => {
+    expect((overrides.upcoming as { forms?: string[] }).forms).toContain('670.fETERNAL');
+    expect((overrides.upcoming.artwork as Record<string, number>)['670.fETERNAL']).toBe(10061);
+    expect((overrides.labels as Record<string, { en: string; fr?: string }>)['670.fETERNAL']).toEqual({
+      en: 'Eternal Flower',
+      fr: 'Éternelle',
+    });
+    expect((overrides as { noEvolve?: string[] }).noEvolve).toContain('670.fETERNAL');
+    expect((overrides as { noMega?: string[] }).noMega).toEqual(
+      expect.arrayContaining(['670.fBLUE', '670.fORANGE', '670.fRED', '670.fWHITE', '670.fYELLOW']),
+    );
+    expect((overrides.status as Record<string, string>)['771']).toBe('released');
+  });
+
+  it('defines Original Color Magearna & Mega Magearna Original Color (#801) and all Bloc 1/2 alternate forms', () => {
+    const forms = (overrides.upcoming as { forms?: string[] }).forms ?? [];
+    expect(forms).toEqual(
+      expect.arrayContaining([
+        '172.fSPIKY_EARED',
+        '658.fASH',
+        '670.fETERNAL',
+        '801.fORIGINAL',
+        '893.fDADA',
+        '898.fICE_RIDER',
+        '898.fSHADOW_RIDER',
+        '901.fBLOODMOON',
+        '902.fFEMALE',
+        '999.fCHEST',
+        '1017.fWELLSPRING',
+        '1017.fHEARTHFLAME',
+        '1017.fCORNERSTONE',
+      ]),
+    );
+    expect(overrides.upcoming.megas).toEqual(
+      expect.arrayContaining(['678.fMEGA', '678.fMEGA_FEMALE', '801.fMEGA', '801.fMEGA_ORIGINAL']),
+    );
+    expect((overrides.upcoming.artwork as Record<string, number>)['801.fORIGINAL']).toBe(10147);
+    expect((overrides.upcoming.artwork as Record<string, number>)['801.fMEGA_ORIGINAL']).toBe(10318);
+    expect((overrides.upcoming.artwork as Record<string, number>)['678.fMEGA_FEMALE']).toBe(10326);
+    expect(overrides.upcoming.noShinyArtwork).toContain('801.fMEGA_ORIGINAL');
+    expect((overrides.labels as Record<string, { en: string; fr?: string }>)['801.fORIGINAL']?.fr).toBe('Couleur du Passé');
+    expect((overrides.labels as Record<string, { en: string; fr?: string }>)['801.fMEGA_ORIGINAL']?.fr).toBe('Méga (Couleur du Passé)');
+  });
+
   it('provides French names for every late Gen 9 species (#1009-#1025)', () => {
     const names = overrides.speciesNames as Record<string, { en?: string; fr?: string }>;
     for (let dex = 1009; dex <= 1025; dex++) {

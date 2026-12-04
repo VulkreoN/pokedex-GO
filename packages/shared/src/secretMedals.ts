@@ -128,7 +128,7 @@ export function computeSecretCollections(
     const forms = new Map<string, Variant>();
     for (const v of ds.variants) {
       const sp = speciesByDex.get(v.dex);
-      if (!dexes.has(v.dex) || v.kind !== 'form' || v.datamined || !sp?.released) continue;
+      if (!dexes.has(v.dex) || v.kind !== 'form' || v.datamined || !sp?.released || neutralKey(v.key) === '670.fETERNAL') continue;
       forms.set(neutralKey(v.key), v);
     }
     const p: CollectionProgress = { done: 0, total: forms.size, shinyDone: 0, shinyTotal: 0 };

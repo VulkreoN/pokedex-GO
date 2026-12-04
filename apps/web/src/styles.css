@@ -478,7 +478,7 @@ input, textarea { caret-color: var(--go); }
   opacity: 0;
   background-image: url('/icons/team-missingno-kabutops.png');
   background-repeat: no-repeat;
-  background-position: left -16px bottom 76px;
+  background-position: left 20px bottom 76px;
   background-size: min(46vw, 240px) auto;
   filter: drop-shadow(-4px 0 0 var(--glitch-a)) drop-shadow(4px 0 0 var(--glitch-b));
   animation: missingno-fossil-cameo 9.5s steps(1) infinite;

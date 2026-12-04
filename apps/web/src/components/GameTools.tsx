@@ -1101,6 +1101,27 @@ export function EvolutionsTool() {
 
 const EVO_COLLAPSE_AFTER = 4;
 
+/** Form-specific Mega Evolution links shown inside EvolutionCard so exclusive lineages (e.g. Eternal Floette -> Mega Floette) stay crystal clear. */
+const FORM_MEGA_LINKS: Record<number, readonly { fromKey: string; toKey: string; noteKey: 'eternal' | 'form' }[]> = {
+  670: [{ fromKey: '670.fETERNAL', toKey: '670.fMEGA', noteKey: 'eternal' }],
+  678: [
+    { fromKey: '678', toKey: '678.fMEGA', noteKey: 'form' },
+    { fromKey: '678.fFEMALE', toKey: '678.fMEGA_FEMALE', noteKey: 'form' },
+  ],
+  801: [
+    { fromKey: '801', toKey: '801.fMEGA', noteKey: 'form' },
+    { fromKey: '801.fORIGINAL', toKey: '801.fMEGA_ORIGINAL', noteKey: 'form' },
+  ],
+};
+
+function variantTitle(idx: DatasetIndex, v: { dex: number; label: { en: string; fr?: string } | null }, lang: string): string {
+  const sp = idx.speciesByDex.get(v.dex);
+  const base = sp ? (lang === 'fr' ? (sp.name.fr ?? sp.name.en) : sp.name.en) : `#${v.dex}`;
+  if (!v.label) return base;
+  const lbl = lang === 'fr' ? (v.label.fr ?? v.label.en) : v.label.en;
+  return lbl && lbl !== base ? `${base} (${lbl})` : base;
+}
+
 /**
  * On a Pokémon's page: how it evolves and how it is evolved into, with what it takes (candy, and any particular
  * condition). Collapses smoothly behind a toggle when a species has more than 4 form evolutions (e.g. Flabébé, Vivillon).
@@ -1113,16 +1134,29 @@ export function EvolutionCard({ dex }: { dex: number }) {
   const notesOf = useEvoNotes();
   const [expanded, setExpanded] = useState(false);
   const links = useMemo(() => (tools.data ? evolutionLinks(tools.data).filter((l) => l.from.dex === dex || l.to.dex === dex) : []), [tools.data, dex]);
-  if (!tools.data || !dataset.data || !links.length) return null;
+  const megaLinks = useMemo(() => {
+    if (!dataset.data) return [];
+    const defs = FORM_MEGA_LINKS[dex] ?? [];
+    return defs
+      .map((d) => {
+        const from = dataset.data!.variantByKey.get(d.fromKey);
+        const to = dataset.data!.variantByKey.get(d.toKey);
+        return from && to ? { from, to, noteKey: d.noteKey } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => !!x);
+  }, [dataset.data, dex]);
+  if (!dataset.data || (!links.length && !megaLinks.length)) return null;
   const moon = links.some((l) => l.e.fullMoon) ? nextFullMoons(new Date(), 1)[0] : null;
   const collapsible = links.length > EVO_COLLAPSE_AFTER;
   const visible = collapsible && !expanded ? links.slice(0, EVO_COLLAPSE_AFTER) : links;
   return (
     <section aria-label={t.evo_card} className="card mb-4 p-3">
       <h2 className="mb-2 text-sm font-bold">{t.evo_card}</h2>
-      <ul className="space-y-2">
-        {visible.map(({ from, to, e }) => <EvoRow key={`${from.key}>${to.key}`} idx={dataset.data!} from={from} to={to} notes={notesOf(tools.data!, e)} gender={e.gender} />)}
-      </ul>
+      {visible.length > 0 && tools.data && (
+        <ul className="space-y-2">
+          {visible.map(({ from, to, e }) => <EvoRow key={`${from.key}>${to.key}`} idx={dataset.data!} from={from} to={to} notes={notesOf(tools.data!, e)} gender={e.gender} />)}
+        </ul>
+      )}
       {collapsible && (
         <button
           type="button"
@@ -1131,6 +1165,21 @@ export function EvolutionCard({ dex }: { dex: number }) {
         >
           {expanded ? t.show_less : t.evo_show_all_forms(links.length - EVO_COLLAPSE_AFTER)}
         </button>
+      )}
+      {megaLinks.length > 0 && (
+        <ul className={`space-y-2 ${visible.length > 0 ? 'mt-3 border-t border-line pt-3' : ''}`}>
+          {megaLinks.map(({ from, to, noteKey }) => (
+            <li key={`${from.key}>${to.key}`} className="flex items-center gap-2">
+              <span className="shrink-0"><Sprite idx={dataset.data!} variant={from} size={40} /></span>
+              <span className="text-ink-3" aria-hidden="true">→</span>
+              <span className="shrink-0"><Sprite idx={dataset.data!} variant={to} size={40} /></span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{variantTitle(dataset.data!, from, lang)} → {variantTitle(dataset.data!, to, lang)}</p>
+                <p className="text-xs text-ink-2">{noteKey === 'eternal' ? t.evo_mega_only_eternal : t.evo_mega_form}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
       {moon && <p className="mt-2 text-xs text-ink-2">🌕 {t.evo_next_moon(moon.toLocaleString(lang, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}</p>}
     </section>

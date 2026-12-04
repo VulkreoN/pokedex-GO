@@ -183,7 +183,9 @@ const ds: Dataset = {
     variant({ key: '666.fFANCY', dex: 666, kind: 'form', form: 'FANCY' }),
     variant({ key: '669.fYELLOW', dex: 669, kind: 'form', form: 'YELLOW' }),
     variant({ key: '669.fRED', dex: 669, kind: 'form', form: 'RED' }),
-    variant({ key: '670.fYELLOW', dex: 670, kind: 'form', form: 'YELLOW' }),
+    variant({ key: '670.fYELLOW', dex: 670, kind: 'form', form: 'YELLOW', noMega: true }),
+    variant({ key: '670.fETERNAL', dex: 670, kind: 'form', form: 'ETERNAL', noEvolve: true }),
+    variant({ key: '670.fMEGA', dex: 670, kind: 'mega', form: 'MEGA' }),
     variant({ key: '671.fYELLOW', dex: 671, kind: 'form', form: 'YELLOW' }),
     variant({ key: '710.fSUPER.cFALL_2022', dex: 710, kind: 'costume', form: 'SUPER', costume: 'FALL_2022' }),
     variant({ key: '711.fSUPER.cFALL_2022', dex: 711, kind: 'costume', form: 'SUPER', costume: 'FALL_2022' }),
@@ -356,6 +358,8 @@ describe('safePreEvolutions', () => {
     expect(safePreEvolutions(index, '413.fWORMADAM_SANDY')).toEqual(['412.fBURMY_SANDY']);
     expect(safePreEvolutions(index, '414')).toEqual(['412.fBURMY_PLANT', '412.fBURMY_SANDY', '412.fBURMY_TRASH']);
     expect(safePreEvolutions(index, '671.fYELLOW')).toEqual(['670.fYELLOW', '669.fYELLOW']);
+    expect(safePreEvolutions(index, '670.fETERNAL')).toEqual([]);
+    expect(safePreEvolutions(index, '670.fMEGA')).toEqual(['670.fETERNAL']);
     expect(safePreEvolutions(index, '1013.fMASTERPIECE')).toEqual(['1012.fARTISAN']);
     expect(safePreEvolutions(index, '1013.fUNREMARKABLE')).toEqual(['1012.fCOUNTERFEIT']);
     expect(safePreEvolutions(index, '711.fSUPER.cFALL_2022')).toEqual(['710.fSUPER.cFALL_2022']);

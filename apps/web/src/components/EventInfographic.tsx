@@ -127,13 +127,24 @@ interface FeedItem {
 
 const MAJOR_HERO_BG = 'linear-gradient(135deg, #1e1b4b 0%, #581c87 48%, #9a3412 100%)';
 
-function sortFeedItems(items: FeedItem[]): FeedItem[] {
+function sortFeedItems(items: FeedItem[], bucket?: EventBucket): FeedItem[] {
   const timeOf = (iso: string | null | undefined, fallback: number) => {
     if (!iso) return fallback;
     const ms = new Date(iso).getTime();
     return Number.isNaN(ms) ? fallback : ms;
   };
+  const isLongTimed = (e: RichGameEvent) => {
+    const s = e.start ? new Date(e.start).getTime() : NaN;
+    const end = e.end ? new Date(e.end).getTime() : NaN;
+    return Number.isFinite(s) && Number.isFinite(end) && end - s > 72 * 3600_000;
+  };
   return [...items].sort((a, b) => {
+    // Inside "Événements ponctuels", urgent short appointments (CD, Raid/Max/Hatch Days) always precede multi-week Timed Research.
+    if (bucket === 'special_day') {
+      const aLong = isLongTimed(a.e);
+      const bLong = isLongTimed(b.e);
+      if (aLong !== bLong) return aLong ? 1 : -1;
+    }
     if (a.status !== b.status) return a.status === 'current' ? -1 : 1;
     if (a.status === 'current') {
       return timeOf(a.e.end, Number.POSITIVE_INFINITY) - timeOf(b.e.end, Number.POSITIVE_INFINITY);
@@ -142,7 +153,12 @@ function sortFeedItems(items: FeedItem[]): FeedItem[] {
   });
 }
 
-function formatCompactDate(start: string | null, end: string | null, lang: string): { day: string; month: string; hours: string | null } | null {
+function formatCompactDate(
+  start: string | null,
+  end: string | null,
+  lang: string,
+  untilLabel: string,
+): { top?: string; day: string; month: string; hours: string | null } | null {
   if (!start) return null;
   const s = new Date(start);
   if (Number.isNaN(s.getTime())) return null;
@@ -156,6 +172,16 @@ function formatCompactDate(start: string | null, end: string | null, lang: strin
     return new Intl.DateTimeFormat(lang, { hour: 'numeric', ...(mm ? { minute: '2-digit' } : {}) }).format(d);
   };
   const sameDay = !e || s.toDateString() === e.toDateString();
+  const durationMs = e ? Math.max(0, e.getTime() - s.getTime()) : 0;
+  // Multi-week or cross-month one-off events (e.g. Timed Research): show clear "Until 31 Dec" pillar.
+  if (e && (durationMs > 72 * 3600_000 || s.getMonth() !== e.getMonth())) {
+    return {
+      top: untilLabel,
+      day: String(e.getDate()),
+      month: monthFmt.format(e).replace(/\.$/, ''),
+      hours: null,
+    };
+  }
   const isAllDay = !!e && s.getHours() === 0 && s.getMinutes() === 0 && e.getHours() === 23 && e.getMinutes() >= 59;
   const day = sameDay ? String(s.getDate()) : `${s.getDate()}–${e.getDate()}`;
   const month = monthFmt.format(s).replace(/\.$/, '');
@@ -304,11 +330,11 @@ export function EventFeed({ now }: { now: number }) {
       matchesSearch(x.e),
   );
 
-  const specialDays = sortFeedItems(visible.filter((x) => x.bucket === 'special_day'));
-  const majors = sortFeedItems(visible.filter((x) => x.bucket === 'major'));
-  const multiDays = sortFeedItems(visible.filter((x) => x.bucket === 'multi_day'));
-  const recurring = sortFeedItems(visible.filter((x) => x.bucket === 'recurring'));
-  const locals = sortFeedItems(visible.filter((x) => x.bucket === 'local'));
+  const specialDays = sortFeedItems(visible.filter((x) => x.bucket === 'special_day'), 'special_day');
+  const majors = sortFeedItems(visible.filter((x) => x.bucket === 'major'), 'major');
+  const multiDays = sortFeedItems(visible.filter((x) => x.bucket === 'multi_day'), 'multi_day');
+  const recurring = sortFeedItems(visible.filter((x) => x.bucket === 'recurring'), 'recurring');
+  const locals = sortFeedItems(visible.filter((x) => x.bucket === 'local'), 'local');
 
   const hasActiveFilter = statusFilter !== 'all' || catFilter !== 'all' || onlyHunts || !!normSearch;
   const recurringLimit = showAllRecurring || hasActiveFilter ? recurring.length : 6;
@@ -356,11 +382,19 @@ export function EventFeed({ now }: { now: number }) {
     const theme = TEMPLATE_THEMES[e.template];
     const cd = countdownOf(e, lang, now);
     const title = eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID });
-    const dateBadge = formatCompactDate(e.start, e.end, lang);
+    const dateBadge = formatCompactDate(e.start, e.end, lang, t.events_until_short);
     const previewMons = previewMonsOf(e, 4);
     const hasDebut = e.highlights.some((h) => h.kind === 'debut');
     const hasNewShiny = e.newShinies.length > 0;
     const isLive = status === 'current';
+    const isTimedResearch = e.eventType === 'timed-research' || e.eventType === 'research' || /\btimed\s+research\b/i.test(e.name);
+    const isHatchDay = e.eventType === 'hatch-day' || /\bhatch\s+day\b/i.test(e.name);
+    const kindIcon = isTimedResearch ? '📋' : isHatchDay ? '🥚' : theme.icon;
+    const kindLabel = isTimedResearch
+      ? t.events_timed_research_badge
+      : isHatchDay
+        ? t.events_hatch_day_badge
+        : (t.events_templates[e.template] ?? e.heading);
 
     return (
       <li key={e.eventID}>
@@ -387,6 +421,11 @@ export function EventFeed({ now }: { now: number }) {
             <div className="relative flex flex-col items-center">
               {dateBadge ? (
                 <>
+                  {dateBadge.top && (
+                    <span className="mb-0.5 text-[9px] font-bold uppercase tracking-wide text-white/80">
+                      {dateBadge.top}
+                    </span>
+                  )}
                   <span className="tnum text-lg font-black leading-none">{dateBadge.day}</span>
                   <span className="mt-0.5 text-[11px] font-extrabold uppercase tracking-wide text-amber-300">
                     {dateBadge.month}
@@ -398,7 +437,7 @@ export function EventFeed({ now }: { now: number }) {
                   )}
                 </>
               ) : (
-                <span className="text-lg" aria-hidden="true">{theme.icon}</span>
+                <span className="text-lg" aria-hidden="true">{kindIcon}</span>
               )}
             </div>
           </div>
@@ -421,8 +460,8 @@ export function EventFeed({ now }: { now: number }) {
 
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-[11px] font-semibold text-ink-2">
-                <span aria-hidden="true">{theme.icon}</span>
-                {t.events_templates[e.template] ?? e.heading}
+                <span aria-hidden="true">{kindIcon}</span>
+                {kindLabel}
               </span>
               {hunts > 0 && (
                 <span className="tnum rounded-full bg-go px-2 py-0.5 text-[11px] font-bold text-white">
@@ -821,10 +860,10 @@ export function EventFeed({ now }: { now: number }) {
         </section>
       )}
 
-      {/* 3. Multi-day themed events */}
+      {/* 3. Featured multi-day themed events */}
       {multiDays.length > 0 && (
         <section className="mb-7">
-          <SectionHeading title={t.events_sec_multi_day} count={multiDays.length} />
+          <SectionHeading title={t.events_sec_multi_day} count={multiDays.length} sub={t.events_sec_multi_day_sub} />
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {multiDays.map((item) => renderPosterCard(item, false))}
           </ul>

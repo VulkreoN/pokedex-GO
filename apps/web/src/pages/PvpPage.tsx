@@ -69,7 +69,7 @@ function PvpSearch() {
   const preview = rankings.data?.preview;
   const activeSeason = season === 'preview' && preview ? 'preview' : 'current';
   const picks = useMemo(() => {
-    if (!pvp) return { recent: [], popular: [], top: [], totalTop: 0 };
+    if (!pvp) return { recent: [], popular: [], top: [], hasMore: false, maxRank: 0 };
     const recent = recentPvp().flatMap((k) => byKey.get(k) ?? []);
     const popular = POPULAR_DEX.flatMap((dex) => byKey.get(String(dex)) ?? pvp.pokemon.find((p) => p.dex === dex) ?? []).filter((p) => !recent.includes(p));
     const list = activeSeason === 'preview' && preview ? preview[league] : rankings.data?.[league];
@@ -77,7 +77,9 @@ function PvpSearch() {
       const p = formOf(pvp, r);
       return p ? [{ p, r }] : [];
     });
-    return { recent, popular, top: allTop.slice(0, topLimit), totalTop: allTop.length };
+    const top = allTop.filter(({ r }) => r.rank <= topLimit);
+    const maxRank = allTop[allTop.length - 1]?.r.rank ?? allTop.length;
+    return { recent, popular, top, hasMore: allTop.length > top.length, maxRank };
   }, [pvp, byKey, rankings.data, preview, activeSeason, league, topLimit]);
   const tile = (p: PvpPokemon, r?: RankedPokemon) => {
     const v = ds.data && picture(ds.data, p);
@@ -205,10 +207,10 @@ function PvpSearch() {
                   ))}
                 </div>
                 <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-7 lg:grid-cols-8">{picks.top.map(({ p, r }) => tile(p, r))}</ul>
-                {picks.totalTop > topLimit && (
+                {picks.hasMore && (
                   <div className="mt-3 text-center">
                     <Button tone="quiet" className="min-h-9 px-4 text-xs" onClick={() => setTopLimit((n) => (n < 50 ? 50 : 100))}>
-                      {t.pvp_show_more(Math.min(picks.totalTop, topLimit < 50 ? 50 : 100))}
+                      {t.pvp_show_more(Math.min(picks.maxRank, topLimit < 50 ? 50 : 100))}
                     </Button>
                   </div>
                 )}

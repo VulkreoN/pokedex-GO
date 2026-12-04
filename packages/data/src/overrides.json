@@ -49,6 +49,10 @@
       "en": "GO Tour 2023 hat",
       "fr": "Chapeau GO Tour 2023"
     },
+    "172.fSPIKY_EARED": {
+      "en": "Spiky-eared",
+      "fr": "Troizépi"
+    },
     "646.fNORMAL": {
       "en": "Kyurem",
       "fr": "Kyurem"
@@ -56,6 +60,66 @@
     "649.fNORMAL": {
       "en": "Normal",
       "fr": "Normal"
+    },
+    "658.fASH": {
+      "en": "Ash-Greninja",
+      "fr": "Sachanobi"
+    },
+    "670.fETERNAL": {
+      "en": "Eternal Flower",
+      "fr": "Éternelle"
+    },
+    "678.fMEGA": {
+      "en": "Mega (Male)",
+      "fr": "Méga (Mâle)"
+    },
+    "678.fMEGA_FEMALE": {
+      "en": "Mega (Female)",
+      "fr": "Méga (Femelle)"
+    },
+    "801.fORIGINAL": {
+      "en": "Original Color",
+      "fr": "Couleur du Passé"
+    },
+    "801.fMEGA_ORIGINAL": {
+      "en": "Mega (Original Color)",
+      "fr": "Méga (Couleur du Passé)"
+    },
+    "893.fDADA": {
+      "en": "Dada",
+      "fr": "Papa"
+    },
+    "898.fICE_RIDER": {
+      "en": "Ice Rider",
+      "fr": "Cavalier du Froid"
+    },
+    "898.fSHADOW_RIDER": {
+      "en": "Shadow Rider",
+      "fr": "Cavalier d'Effroi"
+    },
+    "901.fBLOODMOON": {
+      "en": "Bloodmoon",
+      "fr": "Lune Vermeille"
+    },
+    "902.fFEMALE": {
+      "en": "Female",
+      "fr": "Femelle"
+    },
+    "999.fCHEST": {
+      "en": "Chest Form",
+      "fr": "Forme Coffre"
+    },
+    "1017.fWELLSPRING": {
+      "en": "Wellspring Mask",
+      "fr": "Masque du Puits"
+    },
+    "1017.fHEARTHFLAME": {
+      "en": "Hearthflame Mask",
+      "fr": "Masque du Fourneau"
+    },
+    "1017.fCORNERSTONE": {
+      "en": "Cornerstone Mask",
+      "fr": "Masque de la Pierre"
     },
     "GLASS_HELMET_2026": {
       "en": "Astronaut",
@@ -577,10 +641,11 @@
     "489": "datamined",
     "490": "datamined",
     "746": "datamined",
-    "771": "datamined",
+    "771": "released",
     "801": "datamined"
   },
   "statusNotes": {
+    "2026-12-04": "Concombaffe (#771 Pyukumuku) sorti le 1er déc. 2026 dans l'événement Tropical Paradise.",
     "2026-11-14": "Halloween 2026 part I (27 oct.): Pikachu chapeau+cape, Nosferapti/Nostenfer/Nosferalto haut-de-forme, Théffroi/Polthégeist noeud. GO Wild Area 2026 (14 nov.): Mackogneur veste moderne en raids 3*. Game master PokeMiners en retard (29 août).",
     "2026-11-14 (2)": "Vérifié: Salamèche/Reptincel/Dracaufeu lunettes de Friede (Horizons, 16 sept. 2026); Mucuscule/Muplodocus de Hisui (Wild Area Sendai/Mexico, 6 nov. 2026, pas encore mondial); Méga-Étouraptor (19 sept.) et Méga-Lugulabre (31 oct.) en Super Méga Raids; Météno forme Météore (Minior Showers: Leonids, 14 nov.); Pikachu bandana/chapeau GO Tour Hoenn 2023; Kyurem/Genesect NORMAL = forme de base. Restent inconnus: Pikachu casque de verre 2026, K 2026, anniversaire Thaïlande, Xerneas neutre, Shifours bread dough, Météno météore coloré.",
     "2026-11-14 (3)": "Pikachu astronaute (GLASS_HELMET_2026) : World Space Week, 4-10 oct. 2026, raids 1* et étude ponctuelle, shiny possible (news officielle du 18 sept.).",
@@ -595,6 +660,42 @@
   "genders": {
     "169.fHALLOWEEN_2026_01": [
       "m",
+      "f"
+    ],
+    "172.fSPIKY_EARED": [
+      "f"
+    ],
+    "658.fASH": [
+      "m"
+    ],
+    "678.fMEGA": [
+      "m"
+    ],
+    "678.fMEGA_FEMALE": [
+      "f"
+    ],
+    "898.fICE_RIDER": [],
+    "898.fSHADOW_RIDER": [],
+    "901.fBLOODMOON": [
+      "m"
+    ],
+    "902": [
+      "m"
+    ],
+    "902.fFEMALE": [
+      "f"
+    ],
+    "999.fCHEST": [],
+    "1017": [
+      "f"
+    ],
+    "1017.fWELLSPRING": [
+      "f"
+    ],
+    "1017.fHEARTHFLAME": [
+      "f"
+    ],
+    "1017.fCORNERSTONE": [
       "f"
     ]
   },
@@ -706,8 +807,35 @@
     "892.fSINGLE_STRIKE": 892,
     "892.fRAPID_STRIKE": 10191
   },
+  "noEvolve": [
+    "172.fSPIKY_EARED",
+    "670.fETERNAL"
+  ],
+  "noMega": [
+    "658.fASH",
+    "670.fBLUE",
+    "670.fORANGE",
+    "670.fRED",
+    "670.fWHITE",
+    "670.fYELLOW"
+  ],
   "upcoming": {
-    "_note": "Megas and Gigantamax of the main games not in Pokémon GO yet: added as not released when the game master does not have them. Legends Z-A (2025) and its Mega Dimension DLC; Sword / Shield Gigantamax. artwork: PokeAPI official artwork ids of each form (normal and shiny; noShinyArtwork: no official shiny artwork, the shiny HOME render is used).",
+    "_note": "Forms, Megas and Gigantamax of the main games not in Pokémon GO yet: added as not released when the game master does not have them. artwork: PokeAPI official artwork ids; sprite: PokeAPI sprite filename without .png; formTypes: per-form types when different from species base types; noShinyArtwork: shiny HOME render used instead of official shiny artwork.",
+    "forms": [
+      "172.fSPIKY_EARED",
+      "658.fASH",
+      "670.fETERNAL",
+      "801.fORIGINAL",
+      "893.fDADA",
+      "898.fICE_RIDER",
+      "898.fSHADOW_RIDER",
+      "901.fBLOODMOON",
+      "902.fFEMALE",
+      "999.fCHEST",
+      "1017.fWELLSPRING",
+      "1017.fHEARTHFLAME",
+      "1017.fCORNERSTONE"
+    ],
     "megas": [
       "36.fMEGA",
       "154.fMEGA",
@@ -730,9 +858,11 @@
       "491.fMEGA",
       "623.fMEGA",
       "678.fMEGA",
+      "678.fMEGA_FEMALE",
       "740.fMEGA",
       "768.fMEGA",
       "801.fMEGA",
+      "801.fMEGA_ORIGINAL",
       "807.fMEGA",
       "952.fMEGA",
       "970.fMEGA",
@@ -771,6 +901,7 @@
       "560.fMEGA": 10289,
       "604.fMEGA": 10290,
       "668.fMEGA": 10295,
+      "670.fETERNAL": 10061,
       "670.fMEGA": 10296,
       "689.fMEGA": 10298,
       "691.fMEGA": 10299,
@@ -781,17 +912,30 @@
       "485.fMEGA": 10311,
       "491.fMEGA": 10312,
       "623.fMEGA": 10313,
+      "658.fASH": 10117,
       "678.fMEGA": 10314,
+      "678.fMEGA_FEMALE": 10326,
       "740.fMEGA": 10315,
       "768.fMEGA": 10316,
       "801.fMEGA": 10317,
+      "801.fMEGA_ORIGINAL": 10318,
+      "801.fORIGINAL": 10147,
       "807.fMEGA": 10319,
+      "893.fDADA": 10192,
+      "898.fICE_RIDER": 10193,
+      "898.fSHADOW_RIDER": 10194,
+      "901.fBLOODMOON": 10272,
+      "902.fFEMALE": 10248,
       "952.fMEGA": 10320,
       "970.fMEGA": 10321,
       "978.fMEGA_CURLY": 10322,
       "978.fMEGA_DROOPY": 10323,
       "978.fMEGA_STRETCHY": 10324,
       "998.fMEGA": 10325,
+      "999.fCHEST": 999,
+      "1017.fWELLSPRING": 10273,
+      "1017.fHEARTHFLAME": 10274,
+      "1017.fCORNERSTONE": 10275,
       "359.fMEGA_Z": 10307,
       "445.fMEGA_Z": 10309,
       "448.fMEGA_Z": 10310,
@@ -810,7 +954,33 @@
       "879.fGIGANTAMAX": 10224,
       "892.fGIGANTAMAX": 10226
     },
+    "sprite": {
+      "172.fSPIKY_EARED": "172-spiky-eared"
+    },
+    "formTypes": {
+      "898.fICE_RIDER": [
+        "psychic",
+        "ice"
+      ],
+      "898.fSHADOW_RIDER": [
+        "psychic",
+        "ghost"
+      ],
+      "1017.fWELLSPRING": [
+        "grass",
+        "water"
+      ],
+      "1017.fHEARTHFLAME": [
+        "grass",
+        "fire"
+      ],
+      "1017.fCORNERSTONE": [
+        "grass",
+        "rock"
+      ]
+    },
     "noShinyArtwork": [
+      "801.fMEGA_ORIGINAL",
       "978.fMEGA_CURLY",
       "978.fMEGA_DROOPY",
       "978.fMEGA_STRETCHY",

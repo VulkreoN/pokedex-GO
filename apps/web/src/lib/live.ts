@@ -759,11 +759,10 @@ const RECURRING_EVENT_TYPES = new Set([
   'pokestop-showcase',
   'season',
   'raid-battles',
-  'go-pass',
 ]);
 
 const RECURRING_EVENT_RE =
-  /\b(?:spotlight\s+hour|raid\s+hour|max\s+monday|go\s+pass|heure\s+vedette|heure\s+de\s+raid|lundi\s+(?:dynamax|max)|pok[eé]stop\s+showcase|[eé]preuve\s+pok[eé]stop)\b/i;
+  /\b(?:spotlight\s+hour|raid\s+hour|max\s+monday|heure\s+vedette|heure\s+de\s+raid|lundi\s+(?:dynamax|max)|pok[eé]stop\s+showcase|[eé]preuve\s+pok[eé]stop)\b/i;
 
 const SPECIAL_DAY_TYPES = new Set([
   'community-day',
@@ -774,10 +773,12 @@ const SPECIAL_DAY_TYPES = new Set([
   'battle-day',
   'go-battle-day',
   'max-battle-day',
+  'timed-research',
+  'research',
 ]);
 
 const SPECIAL_DAY_RE =
-  /\b(?:community\s+day|raid\s+day|research\s+day|hatch\s+day|incense\s+day|max\s+battle\s+day|max\s+battle\s+weekend|raid\s+weekend|battle\s+day|journ[eé]e\s+(?:communaut[eé]|de\s+raids|d['’][eé]tudes|d['’][eé]closion|combat\s+max))\b/i;
+  /\b(?:community\s+day|raid\s+day|research\s+day|hatch\s+day|incense\s+day|max\s+battle\s+day|max\s+battle\s+weekend|raid\s+weekend|battle\s+day|timed\s+research|journ[eé]e\s+(?:communaut[eé]|de\s+raids|d['’][eé]tudes|d['’][eé]closion|combat\s+max)|[eé]tude\s+ponctuelle)\b/i;
 
 /** Classifies an event into its visual priority tier for the Events feed. */
 export function eventBucket(
@@ -795,16 +796,12 @@ export function eventBucket(
     return 'major';
   }
 
-  // Weekly recurring slots & monthly passes / >21d passive partner research.
-  if (
-    RECURRING_EVENT_TYPES.has(ev.eventType) ||
-    RECURRING_EVENT_RE.test(title) ||
-    ((ev.eventType === 'timed-research' || ev.eventType === 'research') && durationMs !== null && durationMs > 21 * 86_400_000)
-  ) {
+  // Weekly recurring slots & monthly passes (Spotlight Hour, Raid Hour, Max Monday, GBL, Showcase, GO Pass).
+  if (RECURRING_EVENT_TYPES.has(ev.eventType) || RECURRING_EVENT_RE.test(title)) {
     return 'recurring';
   }
 
-  // Unique 1-day / special weekend appointments (CD, Raid Day, Research Day, Hatch Day, Max Battle Day / Weekend, <= 28h events).
+  // Unique 1-day / special weekend appointments & one-off Timed Research (CD, Raid Day, Research/Hatch/Max Day, Timed Research, <= 28h events).
   if (
     SPECIAL_DAY_TYPES.has(ev.eventType) ||
     SPECIAL_DAY_RE.test(ev.name) ||

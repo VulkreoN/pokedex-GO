@@ -136,6 +136,50 @@ function kindOf(form: string | null, costume: string | null, isGmCostume: boolea
   return 'form';
 }
 
+const POKEAPI_SPRITE = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+
+const SILVALLY_TYPES: readonly (readonly [PokemonType, string, string])[] = [
+  ['fighting', 'Fighting-Type', 'Type Combat'],
+  ['flying', 'Flying-Type', 'Type Vol'],
+  ['poison', 'Poison-Type', 'Type Poison'],
+  ['ground', 'Ground-Type', 'Type Sol'],
+  ['rock', 'Rock-Type', 'Type Roche'],
+  ['bug', 'Bug-Type', 'Type Insecte'],
+  ['ghost', 'Ghost-Type', 'Type Spectre'],
+  ['steel', 'Steel-Type', 'Type Acier'],
+  ['fire', 'Fire-Type', 'Type Feu'],
+  ['water', 'Water-Type', 'Type Eau'],
+  ['grass', 'Grass-Type', 'Type Plante'],
+  ['electric', 'Electric-Type', 'Type Électrik'],
+  ['psychic', 'Psychic-Type', 'Type Psy'],
+  ['ice', 'Ice-Type', 'Type Glace'],
+  ['dragon', 'Dragon-Type', 'Type Dragon'],
+  ['dark', 'Dark-Type', 'Type Ténèbres'],
+  ['fairy', 'Fairy-Type', 'Type Fée'],
+];
+
+const ALCREMIE_CREAMS: readonly (readonly [string, string, string, string])[] = [
+  ['VANILLA_CREAM', 'vanilla-cream', 'Vanilla Cream', 'Crème Vanille'],
+  ['RUBY_CREAM', 'ruby-cream', 'Ruby Cream', 'Crème Fraise'],
+  ['MATCHA_CREAM', 'matcha-cream', 'Matcha Cream', 'Crème Matcha'],
+  ['MINT_CREAM', 'mint-cream', 'Mint Cream', 'Crème Menthe'],
+  ['LEMON_CREAM', 'lemon-cream', 'Lemon Cream', 'Crème Citron'],
+  ['SALTED_CREAM', 'salted-cream', 'Salted Cream', 'Crème Salée'],
+  ['RUBY_SWIRL', 'ruby-swirl', 'Ruby Swirl', 'Mélange Rose'],
+  ['CARAMEL_SWIRL', 'caramel-swirl', 'Caramel Swirl', 'Mélange Caramel'],
+  ['RAINBOW_SWIRL', 'rainbow-swirl', 'Rainbow Swirl', 'Mélange Tricolore'],
+];
+
+const ALCREMIE_SWEETS: readonly (readonly [string, string, string, string])[] = [
+  ['STRAWBERRY', 'strawberry-sweet', 'Strawberry Sweet', 'Fraise en Sucre'],
+  ['BERRY', 'berry-sweet', 'Berry Sweet', 'Baie en Sucre'],
+  ['LOVE', 'love-sweet', 'Love Sweet', 'Cœur en Sucre'],
+  ['STAR', 'star-sweet', 'Star Sweet', 'Étoile en Sucre'],
+  ['CLOVER', 'clover-sweet', 'Clover Sweet', 'Trèfle en Sucre'],
+  ['FLOWER', 'flower-sweet', 'Flower Sweet', 'Fleur en Sucre'],
+  ['RIBBON', 'ribbon-sweet', 'Ribbon Sweet', 'Ruban en Sucre'],
+];
+
 interface AssetGroup {
   dex: number;
   form: string | null;
@@ -288,7 +332,20 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
   }
   log(`game master: ${speciesByDex.size} species, ${[...speciesByDex.values()].reduce((n, s) => n + s.gmForms.size, 0)} forms`);
 
-  const overridesFile = JSON.parse(await readFile(new URL('./overrides.json', import.meta.url), 'utf8')) as { megas?: string[]; upcoming?: { megas?: string[]; gmax?: string[]; artwork?: Record<string, number>; noShinyArtwork?: string[] } };
+  const overridesFile = JSON.parse(await readFile(new URL('./overrides.json', import.meta.url), 'utf8')) as {
+    megas?: string[];
+    noEvolve?: string[];
+    noMega?: string[];
+    upcoming?: {
+      forms?: string[];
+      megas?: string[];
+      gmax?: string[];
+      artwork?: Record<string, number>;
+      sprite?: Record<string, string>;
+      formTypes?: Record<string, PokemonType[]>;
+      noShinyArtwork?: string[];
+    };
+  };
 
   /* Pictures: the mirror's list (PokeMiners file names), Dynamax duplicates skipped (a trait, not a look) */
   const groups = new Map<string, AssetGroup>();
@@ -482,20 +539,79 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     push(sp, g, null, null, null);
     variants[variants.length - 1]!.datamined = true;
   }
-  // Megas and Gigantamax of the main games that Pokémon GO does not have yet: shown as not released, with the
+  // Forms, Megas and Gigantamax of the main games that Pokémon GO does not have yet: shown as not released, with the
   // form's official artwork (PokeAPI) until the game ships its own picture (then the game master and PokeMiners
   // take over: the key then exists and this is skipped).
   const upcoming = overridesFile.upcoming;
-  for (const key of [...(upcoming?.megas ?? []), ...(upcoming?.gmax ?? [])]) {
-    const m = /^(\d+)\.f([A-Z_]+)$/.exec(key);
+  for (const key of [...(upcoming?.forms ?? []), ...(upcoming?.megas ?? []), ...(upcoming?.gmax ?? [])]) {
+    const m = /^(\d+)\.f([A-Z0-9_]+)$/.exec(key);
     const sp = m && speciesByDex.get(Number(m[1]));
     if (!m || !sp || variants.some((v) => v.key === key)) continue;
     const art = upcoming?.artwork?.[key];
-    const g: AssetGroup = { dex: sp.dex, form: m[2]!, costume: null, female: false, normal: `${POKEAPI_ARTWORK}${art ?? sp.dex}.png` };
+    const sprite = upcoming?.sprite?.[key];
+    const g: AssetGroup = sprite
+      ? { dex: sp.dex, form: m[2]!, costume: null, female: false, normal: `${POKEAPI_SPRITE}${sprite}.png` }
+      : { dex: sp.dex, form: m[2]!, costume: null, female: false, normal: `${POKEAPI_ARTWORK}${art ?? sp.dex}.png` };
     // A few forms have no official shiny artwork yet: their shiny HOME render instead.
-    if (art) g.shiny = upcoming?.noShinyArtwork?.includes(key) ? `${POKEAPI_HOME}shiny/${art}.png` : `${POKEAPI_ARTWORK}shiny/${art}.png`;
+    if (!sprite && art) {
+      g.shiny = upcoming?.noShinyArtwork?.includes(key) ? `${POKEAPI_HOME}shiny/${art}.png` : `${POKEAPI_ARTWORK}shiny/${art}.png`;
+    }
     push(sp, g, m[2]!, null, null);
-    variants[variants.length - 1]!.datamined = true;
+    const added = variants[variants.length - 1]!;
+    added.datamined = true;
+    const customTypes = upcoming?.formTypes?.[key];
+    if (customTypes && customTypes.join() !== sp.types.join()) added.types = customTypes;
+  }
+  // Multi-form unreleased families (Silvally 17 memory types, Alcremie 9 creams × 7 sweets):
+  // generated only while the game master has no forms for them yet so official GO assets take over automatically.
+  const silvally = speciesByDex.get(773);
+  if (silvally && !variants.some((v) => v.dex === 773 && v.kind === 'form')) {
+    for (const [type, en, fr] of SILVALLY_TYPES) {
+      const form = type.toUpperCase();
+      const g: AssetGroup = {
+        dex: 773,
+        form,
+        costume: null,
+        female: false,
+        normal: `${POKEAPI_HOME}773-${type}.png`,
+        shiny: `${POKEAPI_HOME}shiny/773-${type}.png`,
+      };
+      push(silvally, g, form, null, null);
+      const added = variants[variants.length - 1]!;
+      added.label = { en, fr };
+      added.types = [type];
+      added.datamined = true;
+    }
+  }
+  const alcremie = speciesByDex.get(869);
+  if (alcremie && !variants.some((v) => v.dex === 869 && v.kind === 'form')) {
+    for (const [creamToken, creamSlug, creamEn, creamFr] of ALCREMIE_CREAMS) {
+      for (const [sweetToken, sweetSlug, sweetEn, sweetFr] of ALCREMIE_SWEETS) {
+        // Base 869 already represents Vanilla Cream + Strawberry Sweet.
+        if (creamToken === 'VANILLA_CREAM' && sweetToken === 'STRAWBERRY') continue;
+        const form = `${creamToken}_${sweetToken}`;
+        const slug = `${creamSlug}-${sweetSlug}`;
+        const g: AssetGroup = {
+          dex: 869,
+          form,
+          costume: null,
+          female: false,
+          normal: `${POKEAPI_HOME}869-${slug}.png`,
+          shiny: `${POKEAPI_HOME}shiny/869-${slug}.png`,
+        };
+        push(alcremie, g, form, null, null);
+        const added = variants[variants.length - 1]!;
+        added.label = { en: `${creamEn} (${sweetEn})`, fr: `${creamFr} (${sweetFr})` };
+        added.datamined = true;
+      }
+    }
+  }
+  const noEvolveOverride = new Set(overridesFile.noEvolve ?? []);
+  const noMegaOverride = new Set(overridesFile.noMega ?? []);
+  for (const v of variants) {
+    const nk = neutralKey(v.key);
+    if (noEvolveOverride.has(nk)) v.noEvolve = true;
+    if (noMegaOverride.has(nk)) v.noMega = true;
   }
   // Explicit aliases from overrides.json (e.g. 978.fMEGA -> 978.fMEGA_CURLY).
   for (const [from, to] of Object.entries(overrides.aliases ?? {})) {

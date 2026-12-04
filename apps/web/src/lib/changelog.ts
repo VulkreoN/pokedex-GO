@@ -22,6 +22,32 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04-v1-8-3',
+    version: '1.8.3',
+    date: '2026-12-04',
+    banner: true,
+    fr: [
+      'Onglet Jeu › Événements repensé et allégé : les événements sont maintenant classés par priorité et format — Événements ponctuels (Community Days, Journées Raids, Max, Éclosion et études ponctuelles) en cartes compactes avec date et horaires, Grands rendez-vous (GO Fest, GO Tour, Terres Sauvages) mis en avant avec compte à rebours J-X, Gros événements à thème & GO Pass en dessous, puis Rendez-vous récurrents (Heures Vedettes, Heures de Raids, Lundis Max) regroupés en liste compacte tout en bas.',
+      'Événements locaux & régionaux repliés par défaut : aussi bien dans « Ma semaine » qu’au bas du fil d’événements, les événements exclusifs à d’autres pays restent accessibles en un clic (ou via la recherche et le filtre Locaux) sans jamais encombrer la page.',
+      'Nouveaux secrets & thèmes rares : deux nouveaux thèmes secrets à double ambiance (clair / sombre) ainsi qu’un nouveau défi caché se sont glissés dans l’appli, et plusieurs animations de médailles secrètes ont été enrichies.',
+    ],
+    en: [
+      'Cleaner, prioritized Game › Events feed: events are now organized by urgency and scale — One-off events (Community Days, Raid, Max, Hatch Days, and Timed Research) as compact date-pillar cards, Major events (GO Fest, GO Tour, Wild Area) as highlighted Hero cards with D-day countdowns, Featured multi-day events & GO Pass below, and Recurring appointments (Spotlight Hours, Raid Hours, Max Mondays) tucked into a sleek compact list at the bottom.',
+      'Local & regional events collapsed by default: both in “This week” and at the bottom of the Events feed, venue-exclusive events stay one tap away (and show up automatically in search or the Local filter) without crowding your feed.',
+      'New secrets & rare themes: two new dual-mood (light / dark) secret themes and a new hidden challenge have landed in the app, alongside upgraded secret medal animations.',
+    ],
+    fixes: {
+      fr: [
+        'Pokédex complet des formes manquantes : ajout de Floette Éternelle (avec son cri dédié, badge « n’évolue pas », lien exclusif Floette Éternelle → Méga-Floette dans l’encart Évolution et badge « pas de Méga » sur les 5 fleurs classiques), Magearna Couleur du Passé & Méga-Magearna Couleur du Passé, Mistigrix Méga Femelle, Sylveroy Cavalier du Froid & Cavalier d’Effroi, Ursaking Lune Vermeille, Paragruel Femelle, les 3 autres masques d’Ogerpon, Mordudor Forme Coffre, Zarude Papa, Sachanobi, Pichu Troizépi, les 17 types de Silvallié et les 63 formes de Charmilly.',
+        'Classements PvP : le bouton affiche bien « Afficher Top 100 » (et non Top 99), et Concombaffe (#771) est bien marqué comme sorti.',
+      ],
+      en: [
+        'Completed missing Pokémon forms: added Eternal Flower Floette (dedicated cry, “can’t evolve” badge, explicit Eternal Floette → Mega Floette link in the Evolution card, and “no Mega” on the 5 regular Flower forms), Original Color Magearna & Mega Magearna (Original Color), Mega Meowstic (Female), Ice & Shadow Rider Calyrex, Bloodmoon Ursaluna, Female Basculegion, Ogerpon’s 3 other masks, Chest Form Gimmighoul, Dada Zarude, Ash-Greninja, Spiky-eared Pichu, all 17 Silvally types, and all 63 Alcremie forms.',
+        'PvP rankings: the button now shows “Show Top 100” accurately (instead of Top 99), and Pyukumuku (#771) is marked as released.',
+      ],
+    },
+  },
+  {
     id: '2026-12-03-v1-8-1',
     version: '1.8.1',
     date: '2026-12-03',
