@@ -19,7 +19,7 @@ import { applyTheme, getTheme, useTheme, type Theme } from '../lib/theme.js';
 import { errorMessage, fmtCode } from '../lib/errors.js';
 import { useAdminStats, useDataStatus } from '../lib/admin.js';
 import { setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
-import { DEOXYS_FORM_PREFS, TEAMS, TEAM_META, setDeoxysFormPref, setTeam, useDeoxysFormPref, useTeam, useUnlockedTeams } from '../lib/team.js';
+import { DEOXYS_FORM_PREFS, JOHTO_GUARDIAN_PREFS, SECRET_TEAMS, TEAMS, isReleasedTeam, TEAM_META, setDeoxysFormPref, setJohtoGuardianPref, setTeam, useDeoxysFormPref, useJohtoGuardianPref, useTeam, useUnlockedTeams, type SecretTeam } from '../lib/team.js';
 import { emitEgg, isCryQuizUnlocked, markCryQuizUnlocked, noteThemeChange, onOpenCryQuiz, openCryQuiz } from '../lib/eggBus.js';
 import { START_PAGES, setStartPage, useStartPage, type StartPage } from '../lib/startPage.js';
 import { resetAllTours, useTourState } from '../lib/tour.js';
@@ -56,8 +56,11 @@ export function MePage() {
   const pick = (th: Theme) => { if (th !== theme) noteThemeChange(); setTheme(th); applyTheme(th); };
   const { dark } = useTheme();
   const team = useTeam();
-  const unlockedTeams = useUnlockedTeams();
+  const unlockedTeams = useUnlockedTeams().filter((tm) => isAdmin || isReleasedTeam(tm));
+  // Keep secret themes in a fixed order so clicking a preview or active theme never swaps tiles under the cursor.
+  const secretVisible: SecretTeam[] = SECRET_TEAMS.filter((tm) => isAdmin || (isReleasedTeam(tm) && (unlockedTeams.includes(tm) || tm === team)));
   const deoxysForm = useDeoxysFormPref();
+  const johtoGuardian = useJohtoGuardianPref();
   const startPage = useStartPage();
   const startPageLabels: Record<StartPage, string> = {
     '/dex': t.nav_dex,
@@ -191,17 +194,19 @@ export function MePage() {
                   </div>
                   <h3 className="mb-2 mt-4 text-sm font-semibold text-ink-2">{t.team_colour}</h3>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4" role="group" aria-label={t.team_colour}>
-                    {[...TEAMS, ...unlockedTeams].map((tm) => {
+                    {[...TEAMS, ...secretVisible].map((tm) => {
                       const p = TEAM_META[tm].preview;
                       const active = team === tm;
-                      const isSecretTheme = unlockedTeams.includes(tm as never);
+                      const isSecretTheme = unlockedTeams.includes(tm as SecretTeam) || (!isAdmin && tm === team && (SECRET_TEAMS as string[]).includes(tm));
+                      const isPreview = isAdmin && (SECRET_TEAMS as string[]).includes(tm) && !unlockedTeams.includes(tm as SecretTeam);
                       return (
                         <button
                           key={tm}
                           type="button"
                           aria-pressed={active}
                           onClick={() => setTeam(tm)}
-                          className={`card flex flex-col overflow-hidden p-0 text-left transition active:scale-[0.98] ${active ? 'ring-2 ring-go' : isSecretTheme ? 'ring-1 ring-amber-400/60 hover:brightness-[0.98]' : 'hover:brightness-[0.98]'}`}
+                          title={isPreview ? t.admin_theme_preview : undefined}
+                          className={`card flex flex-col overflow-hidden p-0 text-left transition active:scale-[0.98] ${active ? 'ring-2 ring-go' : isSecretTheme ? 'ring-1 ring-amber-400/60 hover:brightness-[0.98]' : isPreview ? 'opacity-80 ring-1 ring-ink-3/40 hover:opacity-100' : 'hover:brightness-[0.98]'}`}
                         >
                           <div className="flex h-10 w-full flex-col justify-between p-1.5" style={{ background: dark ? p.darkPaper : p.paper }}>
                             <div className="h-3 w-full rounded-sm" style={{ background: `linear-gradient(135deg, ${dark ? (p.darkTop ?? p.top) : p.top}, ${dark ? (p.darkBottom ?? p.bottom) : p.bottom})` }} />
@@ -212,6 +217,7 @@ export function MePage() {
                           </div>
                           <div className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold">
                             {isSecretTheme && <span className="shrink-0 text-[11px]" aria-hidden="true">✨</span>}
+                            {isPreview && <span className="shrink-0 text-[11px]" aria-hidden="true">👁</span>}
                             <span className="min-w-0 flex-1 truncate">{t.team_names[tm]}</span>
                             {active && <span className="text-go-ink" aria-hidden="true">✓</span>}
                           </div>
@@ -241,6 +247,33 @@ export function MePage() {
                               <span aria-hidden="true">☄️</span>
                             )}
                             {t.deoxys_forms[f]}
+                          </Chip>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {team === 'hooh' && (
+                    <div className="card mt-3 p-3">
+                      <p className="text-xs font-bold">{t.johto_guardian_title}</p>
+                      <p className="mb-2 text-[11px] text-ink-3">{t.johto_guardian_hint}</p>
+                      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t.johto_guardian_title}>
+                        {JOHTO_GUARDIAN_PREFS.map((g) => (
+                          <Chip
+                            key={g}
+                            active={johtoGuardian === g}
+                            onClick={() => setJohtoGuardianPref(g)}
+                            className="min-h-8 px-2.5 text-xs"
+                          >
+                            {g !== 'auto' ? (
+                              <img
+                                src={`/icons/team-${g}.png`}
+                                alt=""
+                                className="h-4 w-4 object-contain"
+                              />
+                            ) : (
+                              <span aria-hidden="true">🔔</span>
+                            )}
+                            {t.johto_guardians[g]}
                           </Chip>
                         ))}
                       </div>

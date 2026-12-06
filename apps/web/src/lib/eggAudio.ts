@@ -7,6 +7,7 @@ import { detectLang } from './i18n.js';
 
 const EGG_SOUNDS: Record<string, { src: string | (() => string); volume: number }> = {
   snorlax: { src: '/sounds/pokeflute.mp3', volume: 0.65 },
+  caterpie: { src: 'https://play.pokemonshowdown.com/audio/cries/caterpie.mp3', volume: 0.6 },
   jigglypuff: {
     src: () => (detectLang() === 'en' ? '/sounds/jigglypuff.mp3' : '/sounds/jigglypuff-fr.mp3'),
     volume: 0.72,

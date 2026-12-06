@@ -12,7 +12,7 @@ export const SESSION_COOKIE = 'sid';
 const SESSION_DAYS = 30;
 
 export type Role = 'user' | 'manager' | 'admin';
-export type AuthUser = { id: string; username: string; friendCode: string; role: Role; createdAt: Date; onboardedAt?: Date | null };
+export type AuthUser = { id: string; username: string; friendCode: string; role: Role; createdAt: Date; onboardedAt?: Date | null; medalsMaxed?: boolean; medalsResetAt?: Date | null };
 
 export async function hashPassword(password: string): Promise<string> {
   return hash(password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
@@ -63,13 +63,13 @@ export async function userFromRequest(c: Context): Promise<AuthUser | null> {
   if (ua || !row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 3600_000) {
     void db.update(schema.sessions).set({ lastUsedAt: new Date(), ...(ua ? { userAgent: ua } : {}) }).where(eq(schema.sessions.id, row.sid)).catch(() => {});
   }
-  const { id, username, friendCode, role, createdAt, lastSeenAt, onboardedAt } = row.user;
+  const { id, username, friendCode, role, createdAt, lastSeenAt, onboardedAt, medalsMaxed, medalsResetAt } = row.user;
   // Hourly, and at the first request of a new day, so every day of visit is noted (Loyal medal).
   if (visitDue(lastSeenAt)) {
     void db.update(schema.users).set({ lastSeenAt: new Date() }).where(eq(schema.users.id, id)).catch(() => {});
     noteVisit(id);
   }
-  return { id, username, friendCode, role, createdAt, onboardedAt };
+  return { id, username, friendCode, role, createdAt, onboardedAt, medalsMaxed, medalsResetAt };
 }
 
 /**
@@ -96,7 +96,7 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
 };
 
 export function publicUser(u: AuthUser) {
-  return { id: u.id, username: u.username, friendCode: u.friendCode, role: u.role, createdAt: u.createdAt.toISOString(), onboarded: !!u.onboardedAt };
+  return { id: u.id, username: u.username, friendCode: u.friendCode, role: u.role, createdAt: u.createdAt.toISOString(), onboarded: !!u.onboardedAt, ...(u.medalsMaxed ? { medalsMaxed: true } : {}), ...(u.medalsResetAt ? { medalsResetAt: u.medalsResetAt.toISOString() } : {}) };
 }
 
 const RANK: Record<Role, number> = { user: 0, manager: 1, admin: 2 };

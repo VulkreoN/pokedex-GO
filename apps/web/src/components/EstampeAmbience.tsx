@@ -1,0 +1,252 @@
+/**
+ * Living ukiyo-e atmosphere for the secret Johto Legends (`hooh`) theme:
+ * - Synthesizes seamless hand-laid mulberry washi paper fibres once into `--washi`.
+ * - Adapts background ambience to the active guardian (Ho-Oh, Raikou, Entei, Suicune), rendered strictly behind `#root`
+ *   content (`z-index: -1`, `pointer-events: none`) and disabled under `prefers-reduced-motion: reduce`.
+ */
+import { useEffect } from 'react';
+import { useLocation } from 'react-router';
+import { resolveJohtoGuardian, useJohtoGuardianPref, useTeam } from '../lib/team.js';
+import { useTheme } from '../lib/theme.js';
+
+let washiUrl: string | null = null;
+
+/** Fine mulberry fibres (ivory, warm ochre, raw umber) on a seamless tile. */
+function washi(): string {
+  if (washiUrl) return washiUrl;
+  const size = 240;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (!g) return '';
+  g.lineCap = 'round';
+  const colors = ['#fffdf7', '#9c7840', '#fffaf0', '#7c5d32'];
+  for (let i = 0; i < 640; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const a = Math.random() * Math.PI * 2;
+    const l = 7 + Math.random() * 18;
+    const bend = (Math.random() - 0.5) * 1.3;
+    g.strokeStyle = colors[i % colors.length]!;
+    g.globalAlpha = 0.032 + Math.random() * 0.075;
+    g.lineWidth = 0.35 + Math.random() * 0.45;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const sx = x + ox;
+        const sy = y + oy;
+        if ((ox || oy) && (sx < -l || sx > size + l || sy < -l || sy > size + l)) continue;
+        g.beginPath();
+        g.moveTo(sx, sy);
+        g.quadraticCurveTo(
+          sx + Math.cos(a + bend) * l * 0.55,
+          sy + Math.sin(a + bend) * l * 0.55,
+          sx + Math.cos(a) * l,
+          sy + Math.sin(a) * l,
+        );
+        g.stroke();
+      }
+    }
+  }
+  washiUrl = c.toDataURL('image/png');
+  return washiUrl;
+}
+
+const HOOH_EMBERS = Array.from({ length: 14 }, (_, i) => {
+  const hot = i % 3 === 0;
+  const size = 2.4 + (i % 4) * 0.75;
+  return {
+    left: (i * 29 + 7) % 94 + 3,
+    dur: 9.5 + ((i * 5) % 7),
+    delay: (i * 1.45) % 13,
+    dx: ((i % 7) - 3) * 16,
+    size,
+    bg: hot ? '#ff8b57' : '#ffd97d',
+    glow: hot ? '0 0 9px 2.5px rgb(224 77 53 / 0.55)' : '0 0 8px 2px rgb(245 190 72 / 0.52)',
+  };
+});
+
+const HOOH_FEATHERS = [
+  { left: 10, dur: 18, delay: 1, dx: 44, rot: 26, color: '#e5b852' },
+  { left: 28, dur: 22, delay: 8, dx: -36, rot: -22, color: '#d94832' },
+  { left: 52, dur: 20, delay: 14, dx: 48, rot: 18, color: '#4ea87c' },
+  { left: 72, dur: 24, delay: 5, dx: -42, rot: -28, color: '#4fa3d9' },
+  { left: 88, dur: 19, delay: 11, dx: -30, rot: 24, color: '#a87ce6' },
+];
+
+const RAIKOU_SPARKS = Array.from({ length: 14 }, (_, i) => {
+  const cyan = i % 3 === 0;
+  const size = 3 + (i % 3) * 1.1;
+  return {
+    left: (i * 27 + 5) % 94 + 3,
+    dur: 5.8 + ((i * 3) % 5) * 0.9,
+    delay: (i * 0.95) % 8,
+    dx: ((i % 5) - 2) * 34,
+    size,
+    bg: cyan ? '#7dd3fc' : '#fde047',
+    glow: cyan ? '0 0 10px 2.5px rgb(56 189 248 / 0.6)' : '0 0 10px 2.5px rgb(250 204 21 / 0.6)',
+  };
+});
+
+const ENTEI_EMBERS = Array.from({ length: 18 }, (_, i) => {
+  const kind = i % 3;
+  const size = 2.5 + (i % 4) * 0.95;
+  return {
+    left: (i * 19 + 4) % 94 + 3,
+    dur: 6.5 + ((i * 4) % 6),
+    delay: (i * 1.05) % 10,
+    dx: ((i % 7) - 3) * 22,
+    size,
+    bg: kind === 0 ? '#f04832' : kind === 1 ? '#ff8e3c' : '#ffe082',
+    glow:
+      kind === 0
+        ? '0 0 11px 3px rgb(220 53 34 / 0.6)'
+        : kind === 1
+          ? '0 0 10px 2.5px rgb(249 115 22 / 0.56)'
+          : '0 0 9px 2px rgb(251 191 36 / 0.55)',
+  };
+});
+
+const SUICUNE_MOTES = Array.from({ length: 14 }, (_, i) => {
+  const lotus = i % 4 === 0;
+  const size = 3.2 + (i % 3) * 1.2;
+  return {
+    left: (i * 23 + 6) % 94 + 3,
+    dur: 11 + ((i * 5) % 8),
+    delay: (i * 1.4) % 12,
+    dx: 38 + (i % 4) * 18,
+    size,
+    bg: lotus ? '#d8b4fe' : '#bae6fd',
+    glow: lotus ? '0 0 9px 2px rgb(192 132 252 / 0.45)' : '0 0 9px 2px rgb(56 189 248 / 0.48)',
+  };
+});
+
+export function EstampeAmbience() {
+  const team = useTeam();
+  const { dark } = useTheme();
+  const { pathname } = useLocation();
+  const pref = useJohtoGuardianPref();
+  const guardian = resolveJohtoGuardian(pathname, pref);
+
+  useEffect(() => {
+    if (team !== 'hooh') return;
+    const url = washi();
+    if (!url) return;
+    const root = document.documentElement;
+    root.style.setProperty('--washi', `url(${url})`);
+    return () => {
+      root.style.removeProperty('--washi');
+    };
+  }, [team]);
+
+  if (team !== 'hooh') return null;
+
+  return (
+    <div className={`hooh-embers johto-amb-${guardian}`} aria-hidden="true">
+      {guardian === 'hooh' && (
+        <>
+          {HOOH_FEATHERS.map((f, i) => (
+            <span
+              key={`f-${i}`}
+              className="johto-feather"
+              style={{
+                left: `${f.left}%`,
+                animationDuration: `${f.dur}s`,
+                animationDelay: `${-f.delay}s`,
+                ['--dx' as string]: `${f.dx}px`,
+                ['--rot' as string]: `${f.rot}deg`,
+              }}
+            >
+              <svg viewBox="0 0 14 28" width="13" height="26">
+                <path d="M7 1.5C12.5 7 12.5 18 7 25C1.5 18 1.5 7 7 1.5Z" fill={f.color} fillOpacity={dark ? 0.42 : 0.34} />
+                <path d="M7 27V4" stroke={dark ? '#fff7dc' : '#4a2b10'} strokeOpacity={dark ? 0.45 : 0.3} strokeWidth="0.9" />
+              </svg>
+            </span>
+          ))}
+          {dark &&
+            HOOH_EMBERS.map((e, i) => (
+              <span
+                key={`e-${i}`}
+                className="hooh-ember"
+                style={{
+                  left: `${e.left}%`,
+                  width: `${e.size}px`,
+                  height: `${e.size}px`,
+                  background: e.bg,
+                  boxShadow: e.glow,
+                  animationDuration: `${e.dur}s`,
+                  animationDelay: `${-e.delay}s`,
+                  ['--dx' as string]: `${e.dx}px`,
+                }}
+              />
+            ))}
+        </>
+      )}
+
+      {guardian === 'raikou' && (
+        <>
+          <span className="johto-lightning" />
+          {RAIKOU_SPARKS.map((s, i) => (
+            <span
+              key={`r-${i}`}
+              className="johto-spark"
+              style={{
+                left: `${s.left}%`,
+                width: `${s.size}px`,
+                height: `${s.size}px`,
+                background: s.bg,
+                boxShadow: dark ? s.glow : 'none',
+                animationDuration: `${s.dur}s`,
+                animationDelay: `${-s.delay}s`,
+                ['--dx' as string]: `${s.dx}px`,
+              }}
+            />
+          ))}
+        </>
+      )}
+
+      {guardian === 'entei' && (
+        <>
+          <span className="johto-heat" />
+          {ENTEI_EMBERS.map((e, i) => (
+            <span
+              key={`en-${i}`}
+              className="hooh-ember"
+              style={{
+                left: `${e.left}%`,
+                width: `${e.size}px`,
+                height: `${e.size}px`,
+                background: e.bg,
+                boxShadow: dark ? e.glow : 'none',
+                animationDuration: `${e.dur}s`,
+                animationDelay: `${-e.delay}s`,
+                ['--dx' as string]: `${e.dx}px`,
+              }}
+            />
+          ))}
+        </>
+      )}
+
+      {guardian === 'suicune' && (
+        <>
+          <span className="johto-aurora" />
+          {SUICUNE_MOTES.map((m, i) => (
+            <span
+              key={`s-${i}`}
+              className="johto-mist"
+              style={{
+                left: `${m.left}%`,
+                width: `${m.size}px`,
+                height: `${m.size}px`,
+                background: m.bg,
+                boxShadow: dark ? m.glow : 'none',
+                animationDuration: `${m.dur}s`,
+                animationDelay: `${-m.delay}s`,
+                ['--dx' as string]: `${m.dx}px`,
+              }}
+            />
+          ))}
+        </>
+      )}
+    </div>
+  );
+}

@@ -30,6 +30,7 @@ import { CryButton } from '../components/CryButton.js';
 import { hasPerFormCriesOnly } from '../lib/cry.js';
 import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
 import { GimmighoulCoinClicker } from '../components/HiddenCoin.js';
+import { ViridianLeafTrigger, ViridianNotebook, useViridianCryHandler } from '../components/ViridianNotebook.js';
 import { openBirthIsland } from '../lib/eggBus.js';
 import { feedback } from '../lib/feedback.js';
 export { showdownId } from '../lib/cry.js';
@@ -75,6 +76,12 @@ export function SpeciesPage() {
   const hasTitleEgg = dex === 686 || dex === 100 || dex === 101 || dex === 487 || dex === 143 || dex === 778 || dex === 79 || dex === 493 || dex === 94 || dex === 292 || dex === 386;
   const tapDittoCry = useTapCount(5, () => void findEgg('ditto', String(dex)), 6000);
   const tapJigglyCry = useTapCount(3, () => void findEgg('jigglypuff'), 5000);
+  const onViridianCry = useViridianCryHandler();
+  const handleCryPlay = () => {
+    if (dex === 39) tapJigglyCry();
+    else tapDittoCry();
+    onViridianCry(dex);
+  };
   // Jirachi awakens if opened on a mirror hour (11:11, 22:22, 00:00…).
   useEffect(() => {
     if (dex !== 385) return;
@@ -289,7 +296,7 @@ export function SpeciesPage() {
                 dex={dex}
                 name={localized(species.name, lang)}
                 english={species.name.en}
-                onPlay={dex === 39 ? tapJigglyCry : tapDittoCry}
+                onPlay={handleCryPlay}
               />
             )}
             {hasFemaleArt && (
@@ -407,7 +414,7 @@ export function SpeciesPage() {
                         gender={gender}
                         showCry
                         forceFormCry={perFormCries}
-                        onCryPlay={dex === 39 ? tapJigglyCry : tapDittoCry}
+                        onCryPlay={handleCryPlay}
                         selectable={multi}
                         selected={picksMap.has(baseKey)}
                         pick={picksMap.get(baseKey)}
@@ -459,6 +466,7 @@ export function SpeciesPage() {
             </ul>
           </details>
         )}
+        {dex === 10 && <ViridianNotebook />}
         <div className="mt-4 flex items-center justify-between gap-2">
           {me.data ? (
             <button type="button" onClick={() => setReporting(true)} className="text-sm font-semibold text-ink-3 underline hover:text-ink-2">{t.report_button}</button>
@@ -466,6 +474,7 @@ export function SpeciesPage() {
             <span />
           )}
           {dex === 999 && <GimmighoulCoinClicker />}
+          {dex === 10 && <ViridianLeafTrigger />}
           {dex === 386 && (
             <button
               type="button"

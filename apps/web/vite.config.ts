@@ -45,7 +45,7 @@ export default defineConfig({
       workbox: {
         // Keep SW precache lean (core shell + fonts only) so SW updates install fast and rarely abort on slow networks.
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-        globIgnores: ['**/jspdf*.js', '**/jsQR*.js', '**/AdminPage*.js', '**/ReviewPage*.js', '**/FixGuide*.js', '**/CryQuizSheet*.js', '**/BirthIslandSheet*.js', '**/shareImage*.js', '**/qrcode*.js'],
+        globIgnores: ['**/jspdf*.js', '**/jsQR*.js', '**/AdminPage*.js', '**/ReviewPage*.js', '**/FixGuide*.js', '**/CryQuizSheet*.js', '**/BirthIslandSheet*.js', '**/ViridianMazeSheet*.js', '**/shareImage*.js', '**/qrcode*.js'],
         navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/sounds\//],
         importScripts: ['push-sw.js'],
         runtimeCaching: [

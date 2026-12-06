@@ -17,3 +17,4 @@ export * from './medals.js';
 export * from './secretMedals.js';
 export * from './vivillon.js';
 export * from './tagRules.js';
+export * from './quests.js';

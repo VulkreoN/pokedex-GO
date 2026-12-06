@@ -92,7 +92,17 @@ export function Progress({ done, total, label }: { done: number; total: number; 
   const pct = total ? Math.round((done / total) * 100) : 0;
   const name = label ?? t.progress(done, total);
   return (
-    <div className="track h-2 w-full overflow-hidden rounded-full bg-paper-2" role="progressbar" aria-label={name} aria-valuetext={name} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+    <div
+      className="track h-2 w-full overflow-hidden rounded-full bg-paper-2"
+      role="progressbar"
+      aria-label={name}
+      aria-valuetext={name}
+      aria-valuenow={pct}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      // Some secret themes draw the bar themselves from this value (the Caterpie theme eats it like a leaf).
+      style={{ ['--progress' as string]: `${pct}%` }}
+    >
       <div className="h-full rounded-full bg-go transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
     </div>
   );

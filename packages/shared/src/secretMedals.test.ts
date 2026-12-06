@@ -49,22 +49,20 @@ describe('secret medal tiers', () => {
 
 describe('maxed trainers', () => {
   it('has every secret medal at its top tier', async () => {
-    const { allSecretMedalsMaxed, isMaxedTrainer, SECRET_MEDALS_TOTAL } = await import('./secretMedals.js');
+    const { allSecretMedalsMaxed, SECRET_MEDALS_TOTAL } = await import('./secretMedals.js');
     const all = allSecretMedalsMaxed();
     expect(all).toHaveLength(SECRET_MEDALS_TOTAL);
     expect(all.every((m) => m.tier === m.thresholds.length && m.next === null)).toBe(true);
-    expect(isMaxedTrainer('VulK')).toBe(true);
-    expect(isMaxedTrainer('someone')).toBe(false);
   });
 
   it('registers all v1.8 secret eggs and secret themes', async () => {
     const { isSecretEggId, SECRET_THEMES } = await import('./secretMedals.js');
-    for (const id of ['ditto', 'inkay', 'jigglypuff', 'eevee_names', 'electrode', 'bidoof', 'giratina', 'snorlax', 'gholdengo', 'jirachi', 'mimikyu', 'cry_quiz', 'deoxys'] as const) {
+    for (const id of ['ditto', 'inkay', 'jigglypuff', 'eevee_names', 'electrode', 'bidoof', 'giratina', 'snorlax', 'gholdengo', 'jirachi', 'mimikyu', 'cry_quiz', 'deoxys', 'caterpie'] as const) {
       expect(isSecretEggId(id)).toBe(true);
       const m = makeSecretMedal(id, 1);
       expect(m.tier).toBe(5);
       expect(m.unique).toBe(true);
     }
-    expect(SECRET_THEMES).toMatchObject({ arceus: 'arceus', gameboy: 'mew_truck', rocket: 'team_rocket', giratina: 'giratina', missingno: 'missingno', deoxys: 'deoxys' });
+    expect(SECRET_THEMES).toMatchObject({ arceus: 'arceus', gameboy: 'mew_truck', rocket: 'team_rocket', giratina: 'giratina', missingno: 'missingno', deoxys: 'deoxys', caterpie: 'caterpie' });
   });
 });

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { TYPES, effectiveness, type PokemonType, type PvpPokemon } from '@mydexpogo/shared';
@@ -13,6 +13,8 @@ import { errorMessage } from '../lib/errors.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useDeletePvpTeam, useMyPvp, usePvpTeams, useSavePvpTeam } from '../lib/myPvp.js';
 import { LEAGUE_LIST, formOf, leagueName, usePopularTeams, usePvpRankings, type League, type RankedDetail } from '../lib/pvpoke.js';
+import { useViridianPageFound } from '../components/ViridianNotebook.js';
+import { noteViridianPatrolTeam } from '../lib/viridianQuest.js';
 import { picture, usePvp } from './PvpPage.js';
 
 const SLOTS = 3;
@@ -41,6 +43,12 @@ export function PvpTeamPage() {
       return n;
     }, { replace: true });
   const members = team.filter((p): p is PvpPokemon => !!p);
+  // Viridian Forest hunt, page 6: 3-slot PvP team holding #010 Caterpie, #013 Weedle, and #025 Pikachu (Game Boy theme).
+  const viridianPage = useViridianPageFound();
+  const patrolSig = members.map((m) => m.dex).join(',');
+  useEffect(() => {
+    if (noteViridianPatrolTeam(members.map((m) => m.dex))) viridianPage();
+  }, [patrolSig]);
 
   // PvPoke's view of each member in this league: its key wins and losses.
   const details = useQueries({

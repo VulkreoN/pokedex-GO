@@ -1,7 +1,7 @@
 /** Secret medals: hidden until won, counted by the server, kept once won. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { SECRET_MEDALS_TOTAL } from '@mydexpogo/shared';
-import { name, register } from './client.js';
+import { Client, PASSWORD, name, register } from './client.js';
 
 type U = Awaited<ReturnType<typeof register>>;
 let a: U;
@@ -11,6 +11,14 @@ const entries = (from: number, to: number, done: boolean) =>
   Array.from({ length: to - from + 1 }, (_, i) => ({ variantKey: String(from + i), gender: 'm', shiny: false, done }));
 
 const ids = (r: any) => r.body.medals.map((m: any) => m.id);
+
+/** ADMIN_USERNAMES has e2eadmin in the test run: signing up (or in) with it makes an admin. */
+async function adminClient() {
+  const boss = new Client();
+  const r = await boss.post('/auth/register', { username: 'e2eadmin', password: PASSWORD });
+  if (r.status !== 201) expect((await boss.post('/auth/login', { username: 'e2eadmin', password: PASSWORD })).status).toBe(200);
+  return boss;
+}
 
 beforeAll(async () => {
   a = await register(name('meda'));
@@ -69,7 +77,8 @@ describe('secret medals', () => {
   });
 
   it("shows the author's account with every medal at its top, without leaking unowned secrets to friends", async () => {
-    const vulk = await register('vulk');
+    const vulk = await register(name('author'));
+    await (await adminClient()).post(`/admin/users/${vulk.user.id}/medals`, { maxed: true });
     const r = (await vulk.get('/auth/me/medals')).body;
     expect(r.medals).toHaveLength(r.total);
     expect(r.medals.every((m: any) => m.tier === m.thresholds.length)).toBe(true);
@@ -104,5 +113,47 @@ describe('secret medals', () => {
   it('needs a session', async () => {
     const anon = await fetch(`${process.env.API_URL ?? 'http://localhost:3100'}/api/auth/me/medals`);
     expect(anon.status).toBe(401);
+  });
+});
+
+describe('all achievements, given by an admin', () => {
+  it('maxes every medal of an account, then resets it all to zero', async () => {
+    const boss = await adminClient();
+    const target = await register(name('maxd'));
+    // Something won for real before: an easter egg and a quest step.
+    expect((await target.post('/auth/me/eggs', { id: 'magikarp' })).status).toBe(200);
+    await target.put('/auth/me/quests/viridian', { stage: 2, leaves: [] });
+
+    expect((await target.post(`/admin/users/${target.user.id}/medals`, { maxed: true })).status).toBe(403);
+    expect((await boss.post(`/admin/users/${target.user.id}/medals`, { maxed: true })).status).toBe(200);
+    expect((await target.get('/auth/me')).body.user.medalsMaxed).toBe(true);
+    expect((await target.get('/auth/me/medals')).body.medals).toHaveLength(SECRET_MEDALS_TOTAL);
+    expect((await boss.get(`/admin/users/${target.user.id}`)).body.user.medalsMaxed).toBe(true);
+
+    expect((await boss.post(`/admin/users/${target.user.id}/medals`, { maxed: false })).status).toBe(200);
+    const me = (await target.get('/auth/me')).body.user;
+    expect(me.medalsMaxed).toBeUndefined();
+    expect(typeof me.medalsResetAt).toBe('string');
+    const after = await target.get('/auth/me/medals');
+    expect(ids(after)).not.toContain('magikarp');
+    expect(after.body.medals.length).toBeLessThan(SECRET_MEDALS_TOTAL);
+    expect((await target.get('/auth/me/quests/viridian')).body).toEqual({ stage: 0, leaves: [] });
+  });
+});
+
+describe('one medal at a time, by an admin', () => {
+  it('gives a secret medal at its top tier and takes it back', async () => {
+    const boss = await adminClient();
+    const p = await register(name('one'));
+    expect((await p.post(`/admin/users/${p.user.id}/medals/caterpie`, { won: true })).status).toBe(403);
+    expect((await boss.post(`/admin/users/${p.user.id}/medals/nope`, { won: true })).status).toBe(404);
+
+    expect((await boss.post(`/admin/users/${p.user.id}/medals/caterpie`, { won: true })).status).toBe(200);
+    const got = (await p.get('/auth/me/medals')).body.medals.find((m: any) => m.id === 'caterpie');
+    expect(got).toMatchObject({ tier: 5 });
+    expect((await boss.get(`/admin/users/${p.user.id}`)).body.secretMedals).toContain('caterpie');
+
+    expect((await boss.post(`/admin/users/${p.user.id}/medals/caterpie`, { won: false })).status).toBe(200);
+    expect(ids(await p.get('/auth/me/medals'))).not.toContain('caterpie');
   });
 });

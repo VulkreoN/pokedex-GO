@@ -1,6 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
-import type { Role } from '@mydexpogo/shared';
+import { SECRET_MEDAL_IDS, type Role } from '@mydexpogo/shared';
+import { MEDAL_GLYPHS } from '../components/Medals.js';
 import { AdminFixes } from '../components/AdminFixes.js';
 import { ClientErrors } from '../components/ClientErrors.js';
 import { Sprite } from '../components/Sprite.js';
@@ -378,6 +380,7 @@ function UserSheet({ id, onClose, onOpen, onAudit }: { id: string | null; onClos
   const [reason, setReason] = useState('');
   const [days, setDays] = useState<number | null>(7);
   const [message, setMessage] = useState('');
+  const qc = useQueryClient();
   const act = useAdminAction(async (v: { path: string; method?: string; body?: unknown }) => api(v.path, { method: v.method ?? 'POST', body: v.body }));
   const u = q.data?.user;
   const self = u?.id === me.data?.id;
@@ -426,6 +429,53 @@ function UserSheet({ id, onClose, onOpen, onAudit }: { id: string | null; onClos
             </div>
             <p className="mt-1 text-xs text-ink-3">{t.admin_notified}</p>
           </div>
+
+          <label className="flex items-center justify-between gap-3 rounded-lg bg-paper-2/60 px-3 py-2">
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">{t.admin_medals_maxed}</span>
+              <span className="block text-xs text-ink-3">{t.admin_medals_maxed_hint}</span>
+            </span>
+            <input
+              type="checkbox"
+              className="h-5 w-5"
+              checked={!!u!.medalsMaxed}
+              disabled={act.isPending}
+              onChange={async (e) => {
+                const on = e.target.checked;
+                await act.mutateAsync({ path: `/admin/users/${u!.id}/medals`, body: { maxed: on } });
+                if (self) void qc.invalidateQueries({ queryKey: ['me'] });
+                toast(on ? t.admin_medals_maxed_on(u!.username) : t.admin_medals_maxed_off(u!.username));
+              }}
+            />
+          </label>
+
+          <details className="rounded-lg bg-paper-2/60 px-3 py-2">
+            <summary className="cursor-pointer text-sm font-semibold">
+              {t.admin_secret_medals} <span className="tnum font-normal text-ink-3">{q.data.secretMedals?.length ?? 0} / {SECRET_MEDAL_IDS.length}</span>
+            </summary>
+            <p className="mt-1 text-xs text-ink-3">{u!.medalsMaxed ? t.admin_secret_medals_maxed : t.admin_secret_medals_hint}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {SECRET_MEDAL_IDS.map((m) => {
+                const owned = !!q.data.secretMedals?.includes(m);
+                return (
+                  <Chip
+                    key={m}
+                    active={owned}
+                    disabled={act.isPending || !!u!.medalsMaxed}
+                    className="min-h-8 px-2.5 text-xs"
+                    onClick={async () => {
+                      await act.mutateAsync({ path: `/admin/users/${u!.id}/medals/${m}`, body: { won: !owned } });
+                      if (self) void qc.invalidateQueries({ queryKey: ['me'] });
+                      toast(owned ? t.admin_medal_taken(t.medal_names[m] ?? m, u!.username) : t.admin_medal_given(t.medal_names[m] ?? m, u!.username));
+                    }}
+                  >
+                    <span aria-hidden="true">{MEDAL_GLYPHS[m as keyof typeof MEDAL_GLYPHS] ?? '★'}</span>
+                    {t.medal_names[m] ?? m}
+                  </Chip>
+                );
+              })}
+            </div>
+          </details>
 
           {issued && (
             <div className="rounded-lg bg-go-soft p-2 text-go-ink">
@@ -736,6 +786,8 @@ function describe(e: AuditEntry, t: ReturnType<typeof useT>, variant: (key: stri
     case 'user.role': return t.audit.role(who, d.username, t[`role_${d.after as Role}`] ?? d.after);
     case 'user.reset_code': return t.audit.reset(who, d.username);
     case 'user.logout_all': return t.audit.logout(who, d.username ?? e.targetId);
+    case 'user.medals_maxed': return d.maxed ? t.audit.medalsMaxedOn(who, d.username) : t.audit.medalsMaxedOff(who, d.username);
+    case 'user.medal_set': return d.won ? t.audit.medalGiven(who, t.medal_names[d.medal as string] ?? d.medal, d.username) : t.audit.medalTaken(who, t.medal_names[d.medal as string] ?? d.medal, d.username);
     case 'user.suspend': return d.days ? t.audit.suspendFor(who, d.username, d.days) : t.audit.suspend(who, d.username);
     case 'user.message': return t.audit.message(who, d.username);
     case 'user.restore': return t.audit.restore(who, d.username);

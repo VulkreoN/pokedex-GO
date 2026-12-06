@@ -1683,3 +1683,1400 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   75% { transform: rotate(14deg) scale(1.12); }
 }
 .cry-wiggle { animation: cry-wiggle 0.32s ease-in-out; }
+
+/* 7. CATERPIE — "Forêt de Jade · Chenipan a faim", the secret theme won at the end of the Viridian Forest hunt.
+ *    Classic green Caterpie in both day and night modes:
+ *      - Light: sunlit Viridian morning leaf, warm cream belly cards, dappled komorebi shafts, floating pollen & leaf bits.
+ *      - Dark:  high-contrast moonlit Viridian clearing, deep night canopy behind lifted slate-moss cards, drifting fireflies.
+ *    Chewed header & nav edges, 3 varied bite patterns on caught Pokémon cards, skeletonized collection bars that evolve
+ *    Caterpie (0-79%) -> Metapod (80-99%) -> Butterfree (100%), torn leaf crumbs on every tick, and cocoon hatch at 100%. */
+@property --progress { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+[data-team='caterpie'] {
+  --paper: #e6f1cb; --paper-2: #d6e6b2; --card: #fffef5; --line: #bfd28d;
+  --ink: #1a2c14; --ink-2: #334c29; --ink-3: #48633b;
+  --sky-top: #1b4d16; --sky-mid: #32721e; --sky-bottom: #56992c;
+  --go: #2b7018; --go-soft: #dcf0be; --go-ink: #1e5110; --sky: #b91c40;
+  --leaf-1: #e5f4bf; --leaf-2: #cce396; --leaf-3: #b0cf73; --rib: #527824;
+  --bar-1: #a4dc50; --bar-2: #5b9a24;
+  --belly: #f5e287; --antenna: #e11d48;
+  --radius-card: 16px;
+  --shadow: 0 8px 20px -12px rgb(28 60 12 / 0.36), 0 0 0 1px rgb(164 190 104 / 0.42) inset, 0 1px 0 rgb(255 255 240 / 0.9) inset;
+}
+.dark[data-team='caterpie'] {
+  --paper: #0b1710; --paper-2: #233b2d; --card: #182a20; --line: #345440;
+  --ink: #f4f8ee; --ink-2: #d0e1ca; --ink-3: #a6c2a2;
+  --sky-top: #0b2213; --sky-mid: #16401e; --sky-bottom: #265f25;
+  --go: #277427; --go-soft: #1d3e24; --go-ink: #b0f2a4; --sky: #9de06d;
+  --info-soft: #193542; --info-ink: #9bd6ff;
+  --berry: #ff8f9d;
+  --leaf-1: #102418; --leaf-2: #0a160f; --leaf-3: #060d09; --rib: #8ebb70;
+  --bar-1: #96db54; --bar-2: #4b8f24;
+  --belly: #f5df7b; --antenna: #fb7185;
+  --shadow: 0 12px 26px -14px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(104 164 114 / 0.24) inset, 0 1px 0 rgb(188 238 144 / 0.08) inset;
+}
+[data-team='caterpie'] ::selection { background: color-mix(in srgb, var(--bar-1) 42%, transparent); color: var(--ink); }
+[data-team='caterpie'] :focus-visible { outline-color: var(--antenna); }
+.dark[data-team='caterpie'] :focus-visible { outline-color: var(--sky); }
+
+/* Background leaf: sunlit canopy with morning dew (Light) / quiet deep night canopy for crisp card contrast (Dark). */
+@keyframes cat-komorebi {
+  0%, 100% { opacity: 0.9; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+[data-team='caterpie'] body {
+  background-color: var(--leaf-2);
+  background-image:
+    radial-gradient(125% 82% at 22% 0%, var(--leaf-1), var(--leaf-2) 52%, var(--leaf-3) 100%);
+  background-attachment: fixed;
+}
+[data-team='caterpie'] body::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 800' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='none' stroke='%23fffff4' stroke-linecap='round'%3E%3Cpath stroke-width='5.5' stroke-opacity='0.52' d='M60 840C200 640 350 470 480 330S690 80 820-30'/%3E%3Cg stroke-width='2.1' stroke-opacity='0.44'%3E%3Cpath d='M130 740Q40 695-40 680M130 740Q320 745 840 775M230 615Q110 555-40 530M230 615Q460 605 840 630M335 495Q190 425-40 390M335 495Q560 478 840 490M430 385Q295 305 20 255M430 385Q635 365 840 365M525 275Q410 190 160 130M525 275Q685 248 840 242M620 165Q535 90 360 20M620 165Q730 138 840 130'/%3E%3C/g%3E%3Cg stroke-width='0.9' stroke-opacity='0.24'%3E%3Cpath d='M360 612Q420 572 470 545M535 616Q605 572 670 538M140 440Q92 396 55 362M275 305Q225 262 180 226M605 366Q665 322 722 292'/%3E%3C/g%3E%3C/g%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='112' cy='218' r='8' fill-opacity='0.24'/%3E%3Ccircle cx='109' cy='215' r='2.4' fill-opacity='0.78'/%3E%3Ccircle cx='706' cy='584' r='10' fill-opacity='0.22'/%3E%3Ccircle cx='702' cy='580' r='3' fill-opacity='0.74'/%3E%3Ccircle cx='664' cy='612' r='4.5' fill-opacity='0.22'/%3E%3Ccircle cx='662.5' cy='610.5' r='1.3' fill-opacity='0.72'/%3E%3C/g%3E%3C/svg%3E");
+  background-position: center;
+  background-size: cover;
+  opacity: 0.44;
+}
+.dark[data-team='caterpie'] body::before { opacity: 0.11; }
+[data-team='caterpie'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(126deg, transparent 10%, rgb(255 253 214 / 0.22) 22%, transparent 34%, transparent 56%, rgb(255 252 210 / 0.16) 66%, transparent 78%),
+    radial-gradient(44% 30% at 16% 12%, rgb(255 255 220 / 0.34), transparent 70%),
+    radial-gradient(38% 26% at 86% 78%, rgb(245 226 135 / 0.18), transparent 70%);
+  animation: cat-komorebi 14s ease-in-out infinite;
+}
+.dark[data-team='caterpie'] body::after {
+  background-image:
+    radial-gradient(50% 34% at 84% 10%, rgb(134 224 128 / 0.10), transparent 70%),
+    radial-gradient(44% 30% at 14% 86%, rgb(82 184 114 / 0.08), transparent 70%);
+  animation: none;
+}
+
+/* Header & rounded sky banners: single smooth sweeping leaf vein (zero chopped tiling seams!). */
+[data-team='caterpie'] .sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 220' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='none' stroke='%23f6ffe6' stroke-linecap='round'%3E%3Cpath stroke-width='2.4' stroke-opacity='0.14' d='M-40 198C210 156 490 96 990 12'/%3E%3Cg stroke-width='1.2' stroke-opacity='0.10'%3E%3Cpath d='M135 166Q96 105 42 46M135 166Q205 186 290 232M340 127Q296 64 242 2M340 127Q420 154 510 226M560 85Q516 32 470-18M560 85Q645 118 742 204M775 46Q738 6 706-24M775 46Q848 84 932 162'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(180deg, rgb(0 18 4 / 0.14) 0%, transparent 66%),
+    linear-gradient(90deg, var(--sky-top) 0%, var(--sky-mid) 52%, var(--sky-bottom) 100%);
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  background-position: center, 0 0, 0 0;
+  background-size: cover, 100% 100%, 100% 100%;
+  box-shadow: 0 1px 0 rgb(255 255 224 / 0.16) inset, 0 0 0 1px rgb(150 219 84 / 0.18) inset;
+}
+/* Overhanging fern canopy & tiny perched dew glints only on the full-width top bar (never over friend codes / admin card). */
+[data-team='caterpie'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 110'%3E%3Cg fill='%23092107' fill-opacity='0.24'%3E%3Cpath d='M240 0H164c12 13 28 20 46 18-8 9-7 20 3 27 10-4 19-2 27 5V0Z'/%3E%3Cpath d='M240 24c-14 2-26 11-32 24 12 4 23 1 32-6V24Z'/%3E%3C/g%3E%3Cg fill='%23f4ffe0'%3E%3Ccircle cx='216' cy='18' r='2.2' fill-opacity='0.34'/%3E%3Ccircle cx='215.3' cy='17.3' r='0.75' fill-opacity='0.82'/%3E%3Ccircle cx='229' cy='38' r='1.7' fill-opacity='0.28'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 220' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='none' stroke='%23f6ffe6' stroke-linecap='round'%3E%3Cpath stroke-width='2.4' stroke-opacity='0.14' d='M-40 198C210 156 490 96 990 12'/%3E%3Cg stroke-width='1.2' stroke-opacity='0.10'%3E%3Cpath d='M135 166Q96 105 42 46M135 166Q205 186 290 232M340 127Q296 64 242 2M340 127Q420 154 510 226M560 85Q516 32 470-18M560 85Q645 118 742 204M775 46Q738 6 706-24M775 46Q848 84 932 162'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(180deg, rgb(0 18 4 / 0.14) 0%, transparent 66%),
+    linear-gradient(90deg, var(--sky-top) 0%, var(--sky-mid) 52%, var(--sky-bottom) 100%);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+  background-position: right 0 top 0, center, 0 0, 0 0;
+  background-size: auto 100%, cover, 100% 100%, 100% 100%;
+  box-shadow: 0 1px 0 rgb(255 255 224 / 0.14) inset;
+}
+.dark[data-team='caterpie'] .sky-header input,
+.dark[data-team='caterpie'] .sky-header select {
+  background: rgb(6 18 11 / 0.54);
+  color: #f4f8ee;
+  border-color: rgb(157 224 109 / 0.34);
+}
+.dark[data-team='caterpie'] .sky-header input::placeholder { color: rgb(212 232 204 / 0.72); }
+.dark[data-team='caterpie'] .sky-header .chip {
+  border-color: rgb(208 228 198 / 0.42);
+  background: rgb(6 18 11 / 0.34);
+}
+.dark[data-team='caterpie'] .sky-header .chip-active {
+  background: #f4f8ee;
+  color: #102616;
+  border-color: #f4f8ee;
+}
+/* Seamless horizontal gradient match with header bottom — clean organic bites without a bright flat rail. */
+[data-team='caterpie'] header.sky-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 1px);
+  height: 11px;
+  pointer-events: none;
+  background-image:
+    linear-gradient(180deg, transparent 84%, rgb(228 248 168 / 0.22) 100%),
+    linear-gradient(90deg, var(--sky-top) 0%, var(--sky-mid) 52%, var(--sky-bottom) 100%);
+  -webkit-mask:
+    radial-gradient(circle 10.5px at 11% 100%, #0000 93%, #000),
+    radial-gradient(circle 7.5px at 16.2% 100%, #0000 93%, #000),
+    radial-gradient(circle 8.5px at 36% 100%, #0000 93%, #000),
+    radial-gradient(circle 11.5px at 59% 100%, #0000 93%, #000),
+    radial-gradient(circle 8px at 64.5% 100%, #0000 93%, #000),
+    radial-gradient(circle 6px at 69% 100%, #0000 93%, #000),
+    radial-gradient(circle 10px at 90% 100%, #0000 93%, #000);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle 10.5px at 11% 100%, #0000 93%, #000),
+    radial-gradient(circle 7.5px at 16.2% 100%, #0000 93%, #000),
+    radial-gradient(circle 8.5px at 36% 100%, #0000 93%, #000),
+    radial-gradient(circle 11.5px at 59% 100%, #0000 93%, #000),
+    radial-gradient(circle 8px at 64.5% 100%, #0000 93%, #000),
+    radial-gradient(circle 6px at 69% 100%, #0000 93%, #000),
+    radial-gradient(circle 10px at 90% 100%, #0000 93%, #000);
+  mask-composite: intersect;
+}
+.dark[data-team='caterpie'] header.sky-header::after {
+  background-image:
+    linear-gradient(180deg, transparent 85%, rgb(150 219 84 / 0.14) 100%),
+    linear-gradient(90deg, var(--sky-top) 0%, var(--sky-mid) 52%, var(--sky-bottom) 100%);
+}
+
+/* Cards: crisp belly-cream panels (Light) / clearly lifted moss-slate surfaces (Dark) with delicate leaf-vein top rim. */
+[data-team='caterpie'] .card {
+  box-shadow: var(--shadow);
+  background-image: linear-gradient(90deg, transparent 3%, rgb(138 202 62 / 0.5) 36%, rgb(245 226 135 / 0.65) 58%, transparent 97%);
+  background-size: 100% 2px;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  transition: transform 0.18s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.18s ease;
+}
+.dark[data-team='caterpie'] .card {
+  background-image: linear-gradient(90deg, transparent 3%, rgb(150 219 84 / 0.38) 38%, rgb(245 223 123 / 0.3) 62%, transparent 97%);
+}
+/* Pokémon tiles take a gentle asymmetric leaf-petal contour. */
+[data-team='caterpie'] .card[data-mon] { border-radius: 18px 8px 18px 10px; }
+[data-team='caterpie'] .card[data-mon] img { transition: transform 0.2s cubic-bezier(0.23, 1, 0.32, 1); }
+@media (hover: hover) and (pointer: fine) {
+  [data-team='caterpie'] a.card:hover,
+  [data-team='caterpie'] button.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -12px rgb(28 66 12 / 0.48), 0 0 0 1px rgb(120 176 52 / 0.55) inset;
+  }
+  .dark[data-team='caterpie'] a.card:hover,
+  .dark[data-team='caterpie'] button.card:hover {
+    box-shadow: 0 14px 28px -12px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(150 219 84 / 0.45) inset;
+  }
+  [data-team='caterpie'] .card[data-mon]:hover img { transform: scale(1.06) rotate(-1.5deg); }
+}
+/* Caught Pokémon cards: subtle lush tint + 3 varied badge-safe caterpillar nibble patterns across the grid. */
+[data-team='caterpie'] .card[data-caught] {
+  background-color: #f9fce9;
+  background-image:
+    linear-gradient(90deg, transparent 3%, rgb(91 154 36 / 0.65) 36%, rgb(245 226 135 / 0.72) 58%, transparent 97%),
+    radial-gradient(85% 65% at 100% 45%, rgb(164 220 80 / 0.14), transparent 72%);
+  background-size: 100% 2px, 100% 100%;
+  background-position: 0 0, 0 0;
+  background-repeat: no-repeat, no-repeat;
+  -webkit-mask:
+    radial-gradient(circle 8.5px at 100% 44px, #0000 93%, #000),
+    radial-gradient(circle 6.5px at 100% 55px, #0000 93%, #000),
+    radial-gradient(circle 5.5px at 100% 34px, #0000 93%, #000),
+    radial-gradient(circle 6px at 57% 0, #0000 93%, #000);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle 8.5px at 100% 44px, #0000 93%, #000),
+    radial-gradient(circle 6.5px at 100% 55px, #0000 93%, #000),
+    radial-gradient(circle 5.5px at 100% 34px, #0000 93%, #000),
+    radial-gradient(circle 6px at 57% 0, #0000 93%, #000);
+  mask-composite: intersect;
+}
+.dark[data-team='caterpie'] .card[data-caught] {
+  background-color: #1c3325;
+  background-image:
+    linear-gradient(90deg, transparent 3%, rgb(150 219 84 / 0.62) 38%, rgb(245 223 123 / 0.36) 62%, transparent 97%),
+    radial-gradient(85% 65% at 100% 45%, rgb(126 212 88 / 0.12), transparent 72%);
+}
+[data-team='caterpie'] li:nth-child(3n+2) > .card[data-caught] {
+  -webkit-mask:
+    radial-gradient(circle 7px at 0 56%, #0000 93%, #000),
+    radial-gradient(circle 5.5px at 0 65%, #0000 93%, #000),
+    radial-gradient(circle 8px at 100% 48%, #0000 93%, #000);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle 7px at 0 56%, #0000 93%, #000),
+    radial-gradient(circle 5.5px at 0 65%, #0000 93%, #000),
+    radial-gradient(circle 8px at 100% 48%, #0000 93%, #000);
+  mask-composite: intersect;
+}
+[data-team='caterpie'] li:nth-child(3n) > .card[data-caught] {
+  -webkit-mask:
+    radial-gradient(circle 5.5px at 50% 0, #0000 93%, #000),
+    radial-gradient(circle 6.5px at 59% 0, #0000 93%, #000),
+    radial-gradient(circle 8px at 100% 56%, #0000 93%, #000),
+    radial-gradient(circle 5.5px at 100% 65%, #0000 93%, #000);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle 5.5px at 50% 0, #0000 93%, #000),
+    radial-gradient(circle 6.5px at 59% 0, #0000 93%, #000),
+    radial-gradient(circle 8px at 100% 56%, #0000 93%, #000),
+    radial-gradient(circle 5.5px at 100% 65%, #0000 93%, #000);
+  mask-composite: intersect;
+}
+[data-team='caterpie'] li:has(> .card[data-caught]) { filter: drop-shadow(0 4px 5px rgb(34 68 10 / 0.22)); }
+.dark[data-team='caterpie'] li:has(> .card[data-caught]) { filter: drop-shadow(0 6px 8px rgb(0 0 0 / 0.58)); }
+
+/* Evolution progress bars: eaten down to a skeletonized midrib — Caterpie (0-79%) -> Metapod (80-99%) -> Butterfree (100%). */
+[data-team='caterpie'] [role='progressbar'] {
+  position: relative;
+  height: 11px;
+  overflow: visible;
+  border-radius: 0;
+  background-color: transparent;
+  background-image:
+    linear-gradient(transparent calc(50% - 1.3px), var(--rib) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.3px)),
+    repeating-linear-gradient(120deg, transparent 0 10px, color-mix(in srgb, var(--rib) 58%, transparent) 10px 11.2px, transparent 11.2px 15px);
+  background-size: 100% 100%, 100% 5px;
+  background-position: 0 0, 0 50%;
+  background-repeat: no-repeat, repeat-x;
+  transition: --progress 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-team='caterpie'] .sky-header [role='progressbar'] {
+  background-image:
+    linear-gradient(transparent calc(50% - 1.3px), rgb(255 255 236 / 0.65) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.3px)),
+    repeating-linear-gradient(120deg, transparent 0 10px, rgb(255 255 236 / 0.34) 10px 11.2px, transparent 11.2px 15px);
+}
+[data-team='caterpie'] [role='progressbar'] > * { opacity: 0; }
+[data-team='caterpie'] [role='progressbar']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--progress);
+  right: 0;
+  border-radius: 0 999px 999px 0;
+  background:
+    repeating-linear-gradient(115deg, transparent 0 9px, rgb(255 255 240 / 0.28) 9px 10.2px),
+    linear-gradient(180deg, var(--bar-1), var(--bar-2));
+  -webkit-mask: radial-gradient(circle 4.5px at 0 24%, #0000 92%, #000), radial-gradient(circle 5px at 0 76%, #0000 92%, #000);
+  -webkit-mask-composite: source-in;
+  mask: radial-gradient(circle 4.5px at 0 24%, #0000 92%, #000), radial-gradient(circle 5px at 0 76%, #0000 92%, #000);
+  mask-composite: intersect;
+}
+[data-team='caterpie'] [role='progressbar']::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: clamp(-2px, calc(var(--progress) - 18px), calc(100% - 22px));
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+  background: url('/icons/team-caterpie.png') center / contain no-repeat;
+  /* Official artwork faces left: flip horizontally so classic Caterpie bites forward into the leaf! */
+  scale: -1 1;
+  transform-origin: 50% 70%;
+  filter: drop-shadow(0 2px 3px rgb(20 45 8 / 0.28));
+  animation: caterpie-munch 0.52s ease-in-out infinite alternate;
+}
+.dark[data-team='caterpie'] [role='progressbar']::after {
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.72)) drop-shadow(0 0 6px rgb(150 219 84 / 0.36));
+}
+/* Almost complete (80-99%): Caterpie has pupated into Metapod, gently swaying on the stem. */
+[data-team='caterpie'] [role='progressbar']:is([aria-valuenow^='8'], [aria-valuenow^='9']):not([aria-valuenow='8']):not([aria-valuenow='9'])::after {
+  top: -9px;
+  width: 26px;
+  height: 26px;
+  background-image: url('/icons/team-metapod.png');
+  scale: -1 1;
+  transform-origin: 50% 82%;
+  animation: caterpie-cocoon 1.6s ease-in-out infinite alternate;
+}
+/* Finished (100%): nothing left to eat, Butterfree flutters gently above the midrib. */
+[data-team='caterpie'] [role='progressbar'][aria-valuenow='100']::after {
+  top: -12px;
+  left: calc(100% - 25px);
+  width: 31px;
+  height: 31px;
+  scale: 1 1;
+  background-image: url('/icons/team-butterfree.png');
+  filter: drop-shadow(0 2px 6px rgb(245 226 135 / 0.52));
+  transform-origin: 50% 50%;
+  animation: caterpie-flap 0.52s ease-in-out infinite alternate;
+}
+@keyframes caterpie-munch { from { rotate: -5deg; } to { rotate: 4deg; translate: 1px 1px; } }
+@keyframes caterpie-cocoon { from { rotate: -4deg; } to { rotate: 4deg; } }
+@keyframes caterpie-flap { to { scale: 0.78 1; translate: 0 -1.5px; } }
+
+[data-team='caterpie'] .track > * { background-image: linear-gradient(90deg, var(--bar-2), var(--bar-1)); }
+[data-team='caterpie'] button.bg-go,
+[data-team='caterpie'] a.bg-go {
+  background-image: linear-gradient(135deg, var(--go), color-mix(in srgb, var(--go), var(--bar-1) 24%));
+  box-shadow: 0 1px 0 rgb(255 255 224 / 0.26) inset, 0 6px 14px -8px rgb(24 62 10 / 0.58);
+}
+
+/* Bottom bar: solid card fill joining seamlessly with its chewed upper edge + classic Caterpie nibbling on the right. */
+[data-team='caterpie'] nav.fixed {
+  background-color: var(--card);
+  border-top-color: transparent;
+  box-shadow: 0 -10px 24px -14px rgb(10 28 8 / 0.45);
+}
+.dark[data-team='caterpie'] nav.fixed {
+  box-shadow: 0 -12px 28px -12px rgb(0 0 0 / 0.78);
+}
+[data-team='caterpie'] nav.fixed::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 1px);
+  height: 10px;
+  pointer-events: none;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--bar-1) 26%, var(--card)) 0%, var(--card) 55%);
+  -webkit-mask:
+    radial-gradient(circle 9.5px at 22% 0, #0000 93%, #000),
+    radial-gradient(circle 6.5px at 27.5% 0, #0000 93%, #000),
+    radial-gradient(circle 7px at 52% 0, #0000 93%, #000),
+    radial-gradient(circle 10.5px at 80% 0, #0000 93%, #000),
+    radial-gradient(circle 6px at 85% 0, #0000 93%, #000);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle 9.5px at 22% 0, #0000 93%, #000),
+    radial-gradient(circle 6.5px at 27.5% 0, #0000 93%, #000),
+    radial-gradient(circle 7px at 52% 0, #0000 93%, #000),
+    radial-gradient(circle 10.5px at 80% 0, #0000 93%, #000),
+    radial-gradient(circle 6px at 85% 0, #0000 93%, #000);
+  mask-composite: intersect;
+}
+[data-team='caterpie'] nav.fixed::after {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 1px);
+  left: calc(80% - 16px);
+  width: 28px;
+  height: 28px;
+  pointer-events: none;
+  background: url('/icons/team-caterpie.png') center / contain no-repeat;
+  filter: drop-shadow(0 3px 3px rgb(24 50 10 / 0.3));
+  transform-origin: 45% 80%;
+  animation: caterpie-munch 0.85s ease-in-out infinite alternate;
+}
+.dark[data-team='caterpie'] nav.fixed::after {
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.72)) drop-shadow(0 0 7px rgb(150 219 84 / 0.34));
+}
+[data-team='caterpie'] nav.fixed .rubber-pill {
+  background: color-mix(in srgb, var(--bar-1) 34%, var(--card));
+  box-shadow: 0 -2px 0 var(--antenna) inset, 0 0 0 1px color-mix(in srgb, var(--bar-2) 32%, transparent) inset;
+}
+.dark[data-team='caterpie'] nav.fixed .rubber-pill {
+  background: color-mix(in srgb, var(--bar-1) 20%, var(--card));
+  box-shadow: 0 -2px 0 var(--antenna) inset, 0 0 0 1px rgb(150 219 84 / 0.3) inset;
+}
+.dark[data-team='caterpie'] nav.fixed a[aria-current='page'] svg {
+  filter: drop-shadow(0 0 6px rgb(150 219 84 / 0.45));
+}
+
+/* Serene Viridian Forest ambience behind `#root` content (pollen & drifting leaves by day, fireflies by night). */
+.cat-ambience { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.cat-firefly {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform, opacity;
+  animation-name: cat-firefly-drift, cat-firefly-pulse;
+  animation-timing-function: ease-in-out, ease-in-out;
+  animation-iteration-count: infinite, infinite;
+  animation-direction: alternate, alternate;
+}
+@keyframes cat-firefly-drift {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(calc(var(--dx) * 0.5), calc(var(--dy) * 0.7), 0); }
+  100% { transform: translate3d(var(--dx), var(--dy), 0); }
+}
+@keyframes cat-firefly-pulse {
+  0% { opacity: 0.14; scale: 0.78; }
+  100% { opacity: 0.85; scale: 1.22; }
+}
+.cat-pollen {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: rgb(255 253 214 / 0.82);
+  box-shadow: 0 0 6px 1px rgb(255 248 180 / 0.55);
+  animation: cat-fall linear infinite;
+}
+.cat-leaf-bit {
+  position: absolute;
+  top: -18px;
+  border-radius: 80% 0 80% 0;
+  background: linear-gradient(135deg, rgb(138 202 58 / 0.44), rgb(74 134 28 / 0.32));
+  animation: cat-leaf-fall ease-in-out infinite;
+}
+@keyframes cat-fall {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  12% { opacity: 0.65; }
+  88% { opacity: 0.55; }
+  100% { transform: translate3d(var(--dx), 106vh, 0); opacity: 0; }
+}
+@keyframes cat-leaf-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  10% { opacity: 0.5; }
+  50% { transform: translate3d(calc(var(--dx) * 0.65), 52vh, 0) rotate(calc(var(--rot) * 0.5)); }
+  90% { opacity: 0.42; }
+  100% { transform: translate3d(var(--dx), 108vh, 0) rotate(var(--rot)); opacity: 0; }
+}
+
+/* Tiny torn leaf crumbs where a Pokémon was just ticked. */
+.cat-crumb { position: fixed; z-index: 70; width: 6px; height: 4.5px; border-radius: 75% 1.5px 75% 1.5px; pointer-events: none; animation: cat-crumb 0.78s cubic-bezier(0.2, 0.7, 0.4, 1) forwards; }
+@keyframes cat-crumb { to { translate: var(--dx) var(--dy); rotate: 220deg; opacity: 0; } }
+/* A finished collection: a cocoon comes down on its thread, swings, bursts, and Butterfree flies away. */
+.cat-hatch { position: fixed; inset: 0; z-index: 61; overflow: hidden; pointer-events: none; }
+.cat-pod { position: absolute; left: 50%; top: 0; width: 84px; height: 46vh; margin-left: -42px; transform: translateY(-110%); transform-origin: 50% 0; }
+.cat-pod::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 70px; width: 1.5px; margin-left: -0.75px; background: rgb(255 255 255 / 0.9); box-shadow: 0 0 2px rgb(0 0 0 / 0.25); }
+.cat-pod img { position: absolute; left: 0; bottom: 0; width: 84px; transition: scale 0.35s, opacity 0.35s; }
+.cat-hatch.drop .cat-pod { transform: translateY(0); transition: transform 0.9s cubic-bezier(0.25, 1.2, 0.4, 1); }
+.cat-hatch.shake .cat-pod { animation: cat-swing 0.5s ease-in-out 3; }
+@keyframes cat-swing { 0%, 100% { rotate: 0deg; } 30% { rotate: -9deg; } 70% { rotate: 9deg; } }
+.cat-hatch.burst .cat-pod img { scale: 1.5; opacity: 0; }
+.cat-flash { position: absolute; left: 50%; top: calc(46vh - 42px); width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: radial-gradient(#fffbe0, rgb(255 250 200 / 0) 70%); opacity: 0; }
+.cat-hatch.burst .cat-flash { animation: cat-flash 0.7s ease-out forwards; }
+@keyframes cat-flash { 0% { opacity: 1; scale: 0.5; } 100% { opacity: 0; scale: 12; } }
+.cat-butter { position: absolute; left: 50%; top: calc(46vh - 96px); width: 108px; margin-left: -54px; opacity: 0; }
+.cat-butter img { width: 100%; }
+.cat-hatch.burst .cat-butter,
+.cat-hatch.fly .cat-butter { opacity: 1; }
+.cat-hatch.burst .cat-butter img,
+.cat-hatch.fly .cat-butter img { animation: caterpie-flap 0.22s ease-in-out infinite alternate; }
+.cat-hatch.fly .cat-pod { opacity: 0; }
+.cat-hatch.fly .cat-butter { animation: cat-fly 2.5s cubic-bezier(0.45, 0, 0.3, 1) forwards; }
+@keyframes cat-fly { 0% { translate: 0 0; rotate: 0deg; } 30% { translate: -12vw -8vh; rotate: -10deg; } 60% { translate: 10vw -22vh; rotate: 8deg; } 100% { translate: 60vw -60vh; rotate: 14deg; opacity: 0; } }
+/* Unlock: the screen turns into a leaf that a Caterpie eats in a spiral, then the leaf falls away. */
+.cat-munch-leaf { position: absolute; inset: 0; width: 100%; height: 100%; animation: cat-munch-leaf 6.2s ease-in-out both; }
+@keyframes cat-munch-leaf { 0% { opacity: 0; } 5%, 66% { opacity: 1; } 76%, 100% { opacity: 0; } }
+.cat-munch-cat { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 8px 10px rgb(20 40 5 / 0.45)); transition: transform 0.12s linear; }
+.cat-munch-chip { animation: cat-munch-chip 6.2s ease-out both; }
+@keyframes cat-munch-chip { 0%, 66% { opacity: 0; translate: 0 12px; } 74%, 94% { opacity: 1; translate: 0 0; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cat-ambience, .cat-hatch, .cat-crumb { display: none !important; }
+  [data-team='caterpie'] body::after,
+  [data-team='caterpie'] [role='progressbar']::after,
+  [data-team='caterpie'] nav.fixed::after { animation: none !important; }
+}
+
+/* 8. HOLO — "Carte holo" (unreleased collector theme, admin preview in Me).
+ *    Platinum binder satin (Light) and Obsidian Chrome Hyper-Rare (Dark) with prismatic slab hairlines across the
+ *    chrome, and genuine 3-layer TCG foil cards on every `[data-mon]` tile:
+ *      - Base layer: brushed metallic frame + inner collector card bevel
+ *      - `::before` (z-index 0, behind sprite & copy): etched rainbow diffraction + cosmos sparkle that tracks pointer/scroll
+ *      - `::after`  (z-index 2, delicate sleeve specular): crisp angled glare so Pokémon artwork stays vivid and text sharp
+ *    Caught `[data-mon][data-caught]` tiles ascend into engraved Gold Secret Rare full-art cards. */
+@keyframes holo-rim-drift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes holo-header-sheen {
+  0%, 100% { background-position: 0% 50%, 0 0; }
+  50% { background-position: 100% 50%, 0 0; }
+}
+[data-team='holo'] {
+  --paper: #eaedf4; --paper-2: #dce1ec; --card: #f8f9fd; --line: #c5ccdc;
+  --ink: #131621; --ink-2: #353b4e; --ink-3: #555c72;
+  --sky-top: #181b28; --sky-bottom: #2c3146;
+  --go: #5a3cd4; --go-soft: #eae4ff; --go-ink: #4125a8; --sky: #1e5fd0;
+  --holo-prism: linear-gradient(90deg, #ff79b0 0%, #ffd066 20%, #5eead4 40%, #60a5fa 60%, #b18cff 80%, #ff79b0 100%);
+  --radius-card: 12px;
+  --shadow: 0 10px 24px -16px rgb(18 22 44 / 0.42), 0 1px 0 rgb(255 255 255 / 0.85) inset, 0 0 0 1px rgb(100 112 148 / 0.14);
+}
+.dark[data-team='holo'] {
+  --paper: #08090e; --paper-2: #12141e; --card: #10121b; --line: #272b3d;
+  --ink: #f1f4fc; --ink-2: #c2c8db; --ink-3: #8c93ad;
+  --sky-top: #07080d; --sky-bottom: #171a29;
+  --go: #6d4ce8; --go-soft: #211a40; --go-ink: #d5c7ff; --sky: #7bb8ff;
+  --holo-prism: linear-gradient(90deg, #fb7185 0%, #fbbf24 20%, #2dd4bf 40%, #38bdf8 60%, #a78bfa 80%, #fb7185 100%);
+  --shadow: 0 12px 28px -14px rgb(0 0 0 / 0.85), 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 0 0 1px rgb(160 175 230 / 0.12);
+}
+[data-team='holo'] ::selection { background: rgb(167 139 250 / 0.34); color: var(--ink); }
+[data-team='holo'] :focus-visible { outline-color: #8b5cf6; }
+[data-team='holo'] body::before { display: none; }
+/* Subtle prismatic ambient light pools like an open collector's binder catching daylight. */
+[data-team='holo'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(46% 34% at 12% 10%, rgb(255 121 176 / 0.09), transparent 68%),
+    radial-gradient(44% 32% at 88% 16%, rgb(94 234 212 / 0.10), transparent 68%),
+    radial-gradient(48% 36% at 72% 90%, rgb(167 139 250 / 0.10), transparent 70%),
+    radial-gradient(36% 28% at 18% 82%, rgb(253 224 71 / 0.07), transparent 68%);
+}
+.dark[data-team='holo'] body::after {
+  background-image:
+    radial-gradient(48% 34% at 12% 12%, rgb(167 139 250 / 0.13), transparent 68%),
+    radial-gradient(44% 32% at 88% 18%, rgb(45 212 191 / 0.11), transparent 68%),
+    radial-gradient(46% 36% at 68% 92%, rgb(251 113 133 / 0.10), transparent 70%),
+    radial-gradient(34% 26% at 22% 84%, rgb(56 189 248 / 0.08), transparent 68%);
+}
+/* Collector slab header: satin brushed obsidian/slate with slow diagonal sheen & prismatic bottom rim. */
+[data-team='holo'] .sky-header {
+  background-image:
+    linear-gradient(115deg, transparent 0% 34%, rgb(255 121 176 / 0.12) 42%, rgb(94 234 212 / 0.15) 50%, rgb(167 139 250 / 0.13) 58%, transparent 66% 100%),
+    linear-gradient(150deg, var(--sky-top) 0%, var(--sky-bottom) 100%);
+  background-size: 260% 100%, 100% 100%;
+  animation: holo-header-sheen 16s ease-in-out infinite;
+  box-shadow: 0 12px 28px -14px rgb(10 12 28 / 0.55);
+}
+[data-team='holo'] header.sky-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  pointer-events: none;
+  background: var(--holo-prism);
+  background-size: 200% 100%;
+  animation: holo-rim-drift 9s linear infinite;
+}
+/* Standard UI cards: satin metallic collector panels with a quiet top prismatic hairline. */
+[data-team='holo'] .card:not([data-mon]) {
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+  background-image: linear-gradient(90deg, rgb(255 121 176 / 0.5), rgb(255 208 102 / 0.45), rgb(94 234 212 / 0.5), rgb(96 165 250 / 0.5), rgb(177 140 255 / 0.55));
+  background-size: 100% 1.5px;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+}
+.dark[data-team='holo'] .card:not([data-mon]) {
+  background-image: linear-gradient(90deg, rgb(251 113 133 / 0.55), rgb(251 191 36 / 0.48), rgb(45 212 191 / 0.55), rgb(56 189 248 / 0.55), rgb(167 139 250 / 0.6));
+}
+[data-team='holo'] button.bg-go,
+[data-team='holo'] a.bg-go {
+  background-image: linear-gradient(130deg, #4c2ec4 0%, #6d4ce8 48%, #3b82f6 100%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.28) inset, 0 8px 18px -10px rgb(93 63 211 / 0.72);
+}
+[data-team='holo'] .track > *,
+[data-team='holo'] [role='progressbar'] > * {
+  background-color: transparent;
+  background-image: var(--holo-prism);
+  background-size: 200% 100%;
+  animation: holo-rim-drift 6s linear infinite;
+}
+[data-team='holo'] nav.fixed {
+  border-top-color: transparent;
+  box-shadow: 0 -10px 24px -12px rgb(10 12 28 / 0.35);
+}
+[data-team='holo'] nav.fixed::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  pointer-events: none;
+  background: var(--holo-prism);
+  background-size: 200% 100%;
+  opacity: 0.75;
+  animation: holo-rim-drift 11s linear infinite;
+}
+[data-team='holo'] nav.fixed .rubber-pill {
+  background: linear-gradient(135deg, rgb(255 121 176 / 0.14), rgb(94 234 212 / 0.14), rgb(167 139 250 / 0.18)), var(--card);
+  box-shadow: 0 0 0 1px rgb(139 92 246 / 0.35), 0 6px 14px -8px rgb(96 165 250 / 0.5);
+}
+.dark[data-team='holo'] nav.fixed .rubber-pill {
+  background: linear-gradient(135deg, rgb(251 113 133 / 0.16), rgb(45 212 191 / 0.14), rgb(167 139 250 / 0.22)), var(--card);
+  box-shadow: 0 0 0 1px rgb(167 139 250 / 0.42), 0 6px 16px -8px rgb(56 189 248 / 0.45);
+}
+
+/* ── Pokémon TCG Holo Cards (`[data-mon]`) ── */
+[data-team='holo'] .card[data-mon] {
+  --mx: 0.5; --my: 0.5; --rx: 0deg; --ry: 0deg; --o: 0.52;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid #aeb6ca;
+  transform: perspective(680px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.32s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.24s cubic-bezier(0.23, 1, 0.32, 1), border-color 0.24s ease;
+  will-change: transform;
+  background-color: #e4e8f1;
+  background-image: linear-gradient(148deg, #ffffff 0%, #dfe4ef 34%, #f7f9fd 54%, #cfd6e5 82%, #eef1f7 100%);
+  box-shadow:
+    0 0 0 2px #f4f6fb inset,
+    0 0 0 3px rgb(138 148 176 / 0.42) inset,
+    0 8px 18px -12px rgb(20 26 52 / 0.42);
+}
+.dark[data-team='holo'] .card[data-mon] {
+  border-color: #3d445f;
+  background-color: #151822;
+  background-image: linear-gradient(148deg, #2d3244 0%, #151823 36%, #2c3142 56%, #11131c 84%, #242838 100%);
+  box-shadow:
+    0 0 0 2px #1c2030 inset,
+    0 0 0 3px rgb(142 158 210 / 0.26) inset,
+    0 10px 22px -12px rgb(0 0 0 / 0.82);
+}
+[data-team='holo'] .card[data-mon][data-holo-active] {
+  transition: transform 0.06s linear, box-shadow 0.18s ease, border-color 0.18s ease;
+  z-index: 3;
+  border-color: #9e8cfc;
+  box-shadow:
+    0 0 0 2px #ffffff inset,
+    0 0 0 3px rgb(139 92 246 / 0.48) inset,
+    0 14px 28px -12px rgb(88 64 210 / 0.42),
+    0 6px 14px -8px rgb(56 189 248 / 0.3);
+}
+.dark[data-team='holo'] .card[data-mon][data-holo-active] {
+  border-color: #7dd3fc;
+  box-shadow:
+    0 0 0 2px #262b40 inset,
+    0 0 0 3px rgb(125 211 252 / 0.45) inset,
+    0 16px 32px -12px rgb(56 189 248 / 0.35),
+    0 8px 18px -10px rgb(167 139 250 / 0.4);
+}
+/* Layer 1 (`::before`, behind artwork via stacking context `isolation: isolate` so `.absolute` corner buttons stay put). */
+[data-team='holo'] .card[data-mon]::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  border-radius: 7px;
+  pointer-events: none;
+  opacity: calc(var(--o) * 0.72);
+  transition: opacity 0.2s ease;
+  background-image:
+    radial-gradient(circle at 22% 31%, rgb(255 255 255 / 0.85) 0 0.75px, transparent 1.4px),
+    radial-gradient(circle at 74% 68%, rgb(224 242 254 / 0.65) 0 0.6px, transparent 1.25px),
+    repeating-linear-gradient(122deg, transparent 0 2.5px, rgb(255 255 255 / 0.22) 2.5px 3.4px),
+    repeating-linear-gradient(
+      118deg,
+      hsl(338 92% 76%) 0%,
+      hsl(38 95% 74%) 8%,
+      hsl(146 78% 72%) 16%,
+      hsl(194 94% 72%) 24%,
+      hsl(262 92% 78%) 32%,
+      hsl(338 92% 76%) 40%
+    );
+  background-repeat: repeat, repeat, no-repeat, no-repeat;
+  background-size: 29px 23px, 41px 31px, 100% 100%, 280% 280%;
+  background-position:
+    calc(var(--mx) * 14px) calc(var(--my) * 10px),
+    calc(var(--mx) * -10px) calc(var(--my) * 12px),
+    0 0,
+    clamp(0%, calc(var(--mx) * 100%), 100%) clamp(0%, calc(var(--my) * 100%), 100%);
+  -webkit-mask-image: radial-gradient(farthest-corner circle at calc(var(--mx) * 100%) calc(var(--my) * 100%), #000 0%, rgb(0 0 0 / 0.82) 40%, rgb(0 0 0 / 0.22) 90%);
+  mask-image: radial-gradient(farthest-corner circle at calc(var(--mx) * 100%) calc(var(--my) * 100%), #000 0%, rgb(0 0 0 / 0.82) 40%, rgb(0 0 0 / 0.22) 90%);
+}
+.dark[data-team='holo'] .card[data-mon]::before {
+  opacity: calc(var(--o) * 0.68);
+  background-image:
+    radial-gradient(circle at 22% 31%, rgb(255 255 255 / 0.82) 0 0.75px, transparent 1.4px),
+    radial-gradient(circle at 74% 68%, rgb(186 230 253 / 0.65) 0 0.6px, transparent 1.25px),
+    repeating-linear-gradient(122deg, transparent 0 2.5px, rgb(255 255 255 / 0.13) 2.5px 3.4px),
+    repeating-linear-gradient(
+      118deg,
+      hsl(338 95% 58%) 0%,
+      hsl(42 96% 54%) 8%,
+      hsl(162 84% 48%) 16%,
+      hsl(198 96% 54%) 24%,
+      hsl(266 92% 62%) 32%,
+      hsl(338 95% 58%) 40%
+    );
+}
+/* Layer 2 (`::after`, over artwork): subtle glossy sleeve diagonal glare — illuminates without washing text out. */
+[data-team='holo'] .card[data-mon]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  opacity: calc(0.22 + var(--o) * 0.56);
+  transition: opacity 0.2s ease;
+  background-image:
+    radial-gradient(circle 110px at calc(var(--mx) * 100%) calc(var(--my) * 100%), rgb(255 255 255 / 0.92) 0%, rgb(255 255 255 / 0.25) 38%, transparent 74%),
+    linear-gradient(115deg, transparent 32%, rgb(255 255 255 / 0.36) 49%, transparent 64%);
+  background-repeat: no-repeat, no-repeat;
+  background-size: 100% 100%, 240% 240%;
+  background-position: 0 0, clamp(0%, calc(var(--mx) * 100%), 100%) clamp(0%, calc(var(--my) * 100%), 100%);
+}
+.dark[data-team='holo'] .card[data-mon]::after {
+  mix-blend-mode: screen;
+  opacity: calc(0.06 + var(--o) * 0.26);
+}
+/* Caught Pokémon: Gold Secret Rare full-art cards — rich engraved champagne gold + guaranteed dark walnut contrast. */
+[data-team='holo'] .card[data-mon][data-caught],
+.dark[data-team='holo'] .card[data-mon][data-caught] {
+  --ink: #2b1d00; --ink-2: #4a3304; --ink-3: #634608; --line: rgb(140 94 12 / 0.35);
+  color: var(--ink);
+  border-color: #b8861e;
+  background-color: #ebd07f;
+  background-image:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.22) 0 0.9px, transparent 0.9px 4px),
+    repeating-linear-gradient(-45deg, rgb(140 94 12 / 0.08) 0 0.9px, transparent 0.9px 4px),
+    linear-gradient(148deg, #fff6cf 0%, #e4b64c 28%, #fff8dc 49%, #c58d22 76%, #f4d67e 100%);
+  box-shadow:
+    0 0 0 2px #fff3c0 inset,
+    0 0 0 3px rgb(166 116 18 / 0.58) inset,
+    0 10px 22px -12px rgb(176 122 20 / 0.58);
+}
+[data-team='holo'] .card[data-mon][data-caught][data-holo-active],
+.dark[data-team='holo'] .card[data-mon][data-caught][data-holo-active] {
+  border-color: #f5d061;
+  box-shadow:
+    0 0 0 2px #fff9dc inset,
+    0 0 0 3px rgb(202 138 4 / 0.72) inset,
+    0 16px 32px -12px rgb(217 154 24 / 0.62);
+}
+[data-team='holo'] .card[data-mon][data-caught]::before,
+.dark[data-team='holo'] .card[data-mon][data-caught]::before {
+  opacity: calc(var(--o) * 0.58);
+  background-image:
+    radial-gradient(circle at 26% 34%, #ffffff 0 0.85px, transparent 1.45px),
+    radial-gradient(circle at 72% 66%, #fef08a 0 0.7px, transparent 1.3px),
+    repeating-linear-gradient(118deg, hsl(44 100% 80%) 0%, hsl(24 96% 74%) 9%, hsl(340 90% 78%) 18%, hsl(178 82% 76%) 27%, hsl(48 100% 82%) 36%);
+  background-repeat: repeat, repeat, no-repeat;
+  background-size: 27px 21px, 39px 29px, 280% 280%;
+  background-position:
+    calc(var(--mx) * 14px) calc(var(--my) * 10px),
+    calc(var(--mx) * -10px) calc(var(--my) * 12px),
+    clamp(0%, calc(var(--mx) * 100%), 100%) clamp(0%, calc(var(--my) * 100%), 100%);
+}
+[data-team='holo'] .card[data-mon] img {
+  filter: drop-shadow(0 4px 5px rgb(15 20 40 / 0.24));
+  transition: transform 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-team='holo'] .card[data-mon][data-holo-active] img { transform: scale(1.045) translateY(-1px); }
+@media (prefers-reduced-motion: reduce) {
+  [data-team='holo'] .sky-header,
+  [data-team='holo'] header.sky-header::after,
+  [data-team='holo'] .track > *,
+  [data-team='holo'] [role='progressbar'] > *,
+  [data-team='holo'] nav.fixed::before { animation: none !important; }
+  [data-team='holo'] .card[data-mon] { transform: none !important; transition: none; }
+}
+
+/* 9. JOHTO LEGENDS (`hooh`) — "Légendes de Johto" (unreleased secret theme, admin preview in Me).
+ *    A 4-guardian living Japanese ukiyo-e woodblock print starring Ho-Oh & the Legendary Beasts:
+ *      - hooh    (/dex, /me)        : Bell Tower dawn & Sacred Fire (鳳 — vermilion lacquer, kinpaku gold, rainbow arc)
+ *      - raikou  (/pvp)             : Johto Thundercloud (雷 — imperial storm-violet, crackling lightning-gold, ice-cyan)
+ *      - entei   (/lists, /s/)      : Burned Tower & Volcano (炎 — charred obsidian, molten crimson & bronze embers)
+ *      - suicune (/game, /friends)  : North Wind & Aurora (水 — glacier cerulean, lotus-violet ribbon, seigaiha waves)
+ *    Players can also lock any guardian manually via the Clear Bell selector in Me -> Preferences. */
+@keyframes johto-soar {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+@keyframes johto-prowl {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-6px, -4px, 0) scale(1.025); }
+}
+@keyframes johto-glide {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-10px, -6px, 0); }
+}
+@keyframes johto-band-drift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+/* ── Guardian 1 (default): HO-OH · Tour Carillon (鳳) ── */
+[data-team='hooh'] {
+  --paper: #f3ead4; --paper-2: #e5d7b8; --card: #fcf7eb; --line: #d4bf96;
+  --ink: #221b14; --ink-2: #4a3c2d; --ink-3: #665542;
+  --sky-top: #101a38; --sky-bottom: #8d4a3a;
+  --go: #b83221; --go-soft: #f6ddd3; --go-ink: #841e12; --sky: #1e4280;
+  --shu: #b83221; --gold: #c9962b; --frame: rgb(118 86 38 / 0.28);
+  --seal-char: '鳳'; --seal-bg: #b83221; --seal-ink: #faf2e0;
+  --rim: linear-gradient(90deg, transparent 2%, rgb(201 150 43 / 0.65) 20%, rgb(184 50 33 / 0.58) 50%, rgb(201 150 43 / 0.65) 80%, transparent 98%);
+  --bar-grad: linear-gradient(90deg, #b83221 0%, #dc6a2c 52%, #e0ae3a 84%, #4ea87c 100%);
+  --bar-sky: linear-gradient(90deg, #fae3a2 0%, #f0b84b 54%, #f06d4d 100%);
+  --beasts-line: linear-gradient(90deg, #e5b842 0%, #c93b27 25%, #2f7ec4 50%, #9b72e0 75%, #e5b842 100%);
+  --radius-card: 6px;
+  --shadow: 0 2px 0 rgb(110 84 42 / 0.12), 0 10px 22px -15px rgb(72 52 24 / 0.42), 0 0 0 1px var(--frame) inset;
+}
+.dark[data-team='hooh'] {
+  --paper: #0b1121; --paper-2: #1f2d4f; --card: #151f38; --line: #32446e;
+  --ink: #f4ecda; --ink-2: #d6c8ad; --ink-3: #b0a288;
+  --sky-top: #070c1c; --sky-bottom: #6a2620;
+  --go: #c43b27; --go-soft: #3a1d24; --go-ink: #fbb5a3; --sky: #f0c454;
+  --shu: #d94832; --gold: #f0c454; --frame: rgb(240 196 84 / 0.26);
+  --seal-bg: #d94832; --seal-ink: #faf2e0;
+  --rim: linear-gradient(90deg, transparent 2%, rgb(240 196 84 / 0.58) 20%, rgb(217 72 50 / 0.55) 50%, rgb(240 196 84 / 0.58) 80%, transparent 98%);
+  --beasts-line: linear-gradient(90deg, #f5cf58 0%, #e65138 25%, #48a6f0 50%, #c084fc 75%, #f5cf58 100%);
+  --shadow: 0 12px 28px -14px rgb(0 0 0 / 0.85), 0 0 0 1px var(--frame) inset;
+}
+
+/* ── Guardian 2: RAIKOU · Orage de Johto (雷) ── */
+[data-team='hooh'][data-johto='raikou'] {
+  --paper: #eeecf5; --paper-2: #dfdbed; --card: #faf9fe; --line: #c5bddb;
+  --ink: #1b172b; --ink-2: #3d3659; --ink-3: #574f75;
+  --sky-top: #1d1740; --sky-bottom: #47326e;
+  --go: #8f5c00; --go-soft: #fef0c3; --go-ink: #6b4400; --sky: #4a2da8;
+  --shu: #b87b08; --gold: #eab308; --frame: rgb(120 96 170 / 0.28);
+  --seal-char: '雷'; --seal-bg: #eab308; --seal-ink: #1a1200;
+  --rim: linear-gradient(90deg, transparent 2%, rgb(234 179 8 / 0.72) 25%, rgb(56 189 248 / 0.62) 55%, rgb(139 92 246 / 0.62) 82%, transparent 98%);
+  --bar-grad: linear-gradient(90deg, #8f5c00 0%, #eab308 58%, #38bdf8 100%);
+  --bar-sky: linear-gradient(90deg, #fde047 0%, #fef08a 52%, #7dd3fc 100%);
+  --beasts-line: linear-gradient(90deg, #fde047 0%, #7dd3fc 34%, #a78bfa 68%, #fde047 100%);
+  --radius-card: 4px 12px 4px 12px;
+}
+.dark[data-team='hooh'][data-johto='raikou'] {
+  --paper: #090814; --paper-2: #211c40; --card: #15122b; --line: #3a3266;
+  --ink: #f4f2fc; --ink-2: #d0cae8; --ink-3: #a8a0c9;
+  --sky-top: #0b081b; --sky-bottom: #2f1f54;
+  --go: #9c6604; --go-soft: #33260b; --go-ink: #fde068; --sky: #7dd3fc;
+  --shu: #eab308; --gold: #fde047; --frame: rgb(250 204 21 / 0.28);
+  --seal-bg: #facc15; --seal-ink: #1a1200;
+}
+
+/* ── Guardian 3: ENTEI · Tour Cendrée (炎) ── */
+[data-team='hooh'][data-johto='entei'] {
+  --paper: #f3e8df; --paper-2: #e5d2c4; --card: #fcf6f1; --line: #d4b9a6;
+  --ink: #261612; --ink-2: #523127; --ink-3: #6e483c;
+  --sky-top: #2b110d; --sky-bottom: #8a2c17;
+  --go: #a82419; --go-soft: #fae0d6; --go-ink: #7d1810; --sky: #9a4710;
+  --shu: #b8291e; --gold: #d9822b; --frame: rgb(146 68 42 / 0.28);
+  --seal-char: '炎'; --seal-bg: #b8291e; --seal-ink: #fcf5ea;
+  --rim: linear-gradient(90deg, transparent 2%, rgb(184 41 30 / 0.7) 24%, rgb(235 128 42 / 0.68) 54%, rgb(160 110 72 / 0.55) 82%, transparent 98%);
+  --bar-grad: linear-gradient(90deg, #991b1b 0%, #dc3b26 52%, #f59e0b 100%);
+  --bar-sky: linear-gradient(90deg, #ff8f5c 0%, #fbbf24 62%, #fef08a 100%);
+  --beasts-line: linear-gradient(90deg, #dc2626 0%, #f97316 36%, #facc15 68%, #dc2626 100%);
+  --radius-card: 4px;
+}
+.dark[data-team='hooh'][data-johto='entei'] {
+  --paper: #120908; --paper-2: #301b17; --card: #211210; --line: #523029;
+  --ink: #f8eee6; --ink-2: #dcc3b4; --ink-3: #b89886;
+  --sky-top: #140706; --sky-bottom: #631c10;
+  --go: #b82c1d; --go-soft: #3d1813; --go-ink: #ffb69e; --sky: #f5a642;
+  --shu: #e04128; --gold: #f5a642; --frame: rgb(245 158 66 / 0.26);
+  --seal-bg: #e04128; --seal-ink: #fff6ec;
+}
+
+/* ── Guardian 4: SUICUNE · Vent du Nord (水) ── */
+[data-team='hooh'][data-johto='suicune'] {
+  --paper: #e6f0f7; --paper-2: #d3e4f0; --card: #f7fbfe; --line: #aecad9;
+  --ink: #122330; --ink-2: #2d4c61; --ink-3: #44657a;
+  --sky-top: #0c2844; --sky-bottom: #1d5b84;
+  --go: #0e6394; --go-soft: #d4eefc; --go-ink: #0a466b; --sky: #6b2eb8;
+  --shu: #0e6ea3; --gold: #8b5cf6; --frame: rgb(42 124 168 / 0.28);
+  --seal-char: '水'; --seal-bg: #0e6ea3; --seal-ink: #f0f9ff;
+  --rim: linear-gradient(90deg, transparent 2%, rgb(56 189 248 / 0.68) 25%, rgb(45 212 191 / 0.56) 52%, rgb(168 85 247 / 0.6) 80%, transparent 98%);
+  --bar-grad: linear-gradient(90deg, #0e6394 0%, #2dd4bf 58%, #a78bfa 100%);
+  --bar-sky: linear-gradient(90deg, #7dd3fc 0%, #5eead4 52%, #d8b4fe 100%);
+  --beasts-line: linear-gradient(90deg, #38bdf8 0%, #2dd4bf 34%, #c084fc 68%, #38bdf8 100%);
+  --radius-card: 12px;
+}
+.dark[data-team='hooh'][data-johto='suicune'] {
+  --paper: #07111e; --paper-2: #1a324d; --card: #112236; --line: #2d5173;
+  --ink: #edf6fc; --ink-2: #c2dae8; --ink-3: #95b8cf;
+  --sky-top: #051120; --sky-bottom: #123c5c;
+  --go: #0f6b9e; --go-soft: #13354c; --go-ink: #99e0ff; --sky: #d0a8ff;
+  --shu: #2aa4db; --gold: #c084fc; --frame: rgb(96 205 255 / 0.26);
+  --seal-bg: #38bdf8; --seal-ink: #061526;
+}
+
+[data-team='hooh'] ::selection { background: color-mix(in srgb, var(--gold) 36%, transparent); color: var(--ink); }
+[data-team='hooh'] :focus-visible { outline-color: var(--gold); }
+
+/* Paper base + hand-laid mulberry washi texture. */
+[data-team='hooh'] body {
+  background-color: var(--paper);
+  background-image:
+    var(--washi, none),
+    radial-gradient(110% 60% at 50% 0%, rgb(255 244 214 / 0.44), transparent 65%);
+  transition: background-color 0.35s ease;
+}
+.dark[data-team='hooh'] body {
+  background-image:
+    var(--washi, none),
+    radial-gradient(95% 55% at 50% 100%, rgb(180 56 32 / 0.14), transparent 65%);
+}
+.dark[data-team='hooh'][data-johto='raikou'] body {
+  background-image: var(--washi, none), radial-gradient(95% 55% at 80% 0%, rgb(124 58 237 / 0.18), transparent 65%);
+}
+.dark[data-team='hooh'][data-johto='entei'] body {
+  background-image: var(--washi, none), radial-gradient(100% 60% at 50% 100%, rgb(217 64 28 / 0.22), transparent 64%);
+}
+.dark[data-team='hooh'][data-johto='suicune'] body {
+  background-image: var(--washi, none), radial-gradient(100% 58% at 50% 0%, rgb(45 212 191 / 0.14), transparent 65%);
+}
+
+/* Living ukiyo-e corner watermarks — all 4 official Johto Legends facing inward across the sheet. */
+[data-team='hooh'] body::before {
+  background-image: url('/icons/team-hooh.png');
+  background-position: right -16px bottom 68px;
+  background-size: min(62vw, 350px) auto;
+  opacity: 0.17;
+  mix-blend-mode: multiply;
+  filter: saturate(0.95) contrast(1.06);
+  animation: johto-soar 8s ease-in-out infinite;
+}
+.dark[data-team='hooh'] body::before {
+  opacity: 0.23;
+  mix-blend-mode: normal;
+  filter: drop-shadow(0 0 22px rgb(240 196 84 / 0.34)) drop-shadow(0 0 14px rgb(217 72 50 / 0.28));
+}
+[data-team='hooh'][data-johto='raikou'] body::before {
+  background-image: url('/icons/team-raikou.png');
+  background-size: min(60vw, 340px) auto;
+  animation: johto-prowl 5.5s ease-in-out infinite;
+}
+.dark[data-team='hooh'][data-johto='raikou'] body::before {
+  filter: drop-shadow(0 0 22px rgb(250 204 21 / 0.38)) drop-shadow(0 0 14px rgb(56 189 248 / 0.3));
+}
+[data-team='hooh'][data-johto='entei'] body::before {
+  background-image: url('/icons/team-entei.png');
+  background-size: min(60vw, 340px) auto;
+  animation: johto-soar 9.5s ease-in-out infinite;
+}
+.dark[data-team='hooh'][data-johto='entei'] body::before {
+  filter: drop-shadow(0 0 24px rgb(224 65 40 / 0.42)) drop-shadow(0 0 14px rgb(245 166 66 / 0.3));
+}
+[data-team='hooh'][data-johto='suicune'] body::before {
+  background-image: url('/icons/team-suicune.png');
+  background-size: min(60vw, 345px) auto;
+  animation: johto-glide 6.5s ease-in-out infinite;
+}
+.dark[data-team='hooh'][data-johto='suicune'] body::before {
+  filter: drop-shadow(0 0 22px rgb(56 189 248 / 0.38)) drop-shadow(0 0 14px rgb(192 132 252 / 0.32));
+}
+
+/* Per-guardian traditional Japanese woodblock texture & ambient color mist (`body::after`). */
+[data-team='hooh'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(45% 28% at 86% 12%, rgb(212 162 56 / 0.14), transparent 70%),
+    radial-gradient(40% 26% at 14% 88%, rgb(47 109 176 / 0.08), transparent 70%),
+    radial-gradient(circle at 18% 26%, rgb(206 162 64 / 0.48) 0 1.2px, transparent 1.9px),
+    radial-gradient(circle at 73% 58%, rgb(218 176 78 / 0.38) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 44% 82%, rgb(228 190 96 / 0.44) 0 1.4px, transparent 2.1px);
+  background-size: 100% 100%, 100% 100%, 210px 180px, 145px 165px, 260px 220px;
+}
+.dark[data-team='hooh'] body::after {
+  background-image:
+    radial-gradient(46% 30% at 84% 12%, rgb(240 196 84 / 0.12), transparent 70%),
+    radial-gradient(50% 30% at 22% 90%, rgb(217 72 50 / 0.13), transparent 70%),
+    radial-gradient(circle at 18% 26%, rgb(240 198 100 / 0.36) 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 73% 58%, rgb(245 190 96 / 0.26) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 44% 82%, rgb(255 150 92 / 0.3) 0 1.2px, transparent 1.9px);
+}
+[data-team='hooh'][data-johto='raikou'] body::after {
+  background-image:
+    repeating-linear-gradient(108deg, transparent 0 42px, rgb(180 140 20 / 0.055) 42px 43px),
+    radial-gradient(48% 30% at 85% 12%, rgb(234 179 8 / 0.12), transparent 70%),
+    radial-gradient(44% 28% at 15% 84%, rgb(99 102 241 / 0.09), transparent 70%);
+  background-size: 100% 100%, 100% 100%, 100% 100%;
+}
+.dark[data-team='hooh'][data-johto='raikou'] body::after {
+  background-image:
+    repeating-linear-gradient(108deg, transparent 0 42px, rgb(253 224 71 / 0.045) 42px 43px),
+    radial-gradient(48% 30% at 85% 12%, rgb(250 204 21 / 0.11), transparent 70%),
+    radial-gradient(46% 30% at 16% 86%, rgb(56 189 248 / 0.10), transparent 70%);
+}
+[data-team='hooh'][data-johto='entei'] body::after {
+  background-image:
+    radial-gradient(60% 34% at 50% 100%, rgb(184 41 30 / 0.12), transparent 72%),
+    radial-gradient(44% 28% at 82% 18%, rgb(217 130 43 / 0.11), transparent 70%),
+    radial-gradient(circle at 24% 34%, rgb(184 68 32 / 0.34) 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 72% 70%, rgb(217 130 43 / 0.32) 0 1px, transparent 1.7px);
+  background-size: 100% 100%, 100% 100%, 190px 170px, 230px 200px;
+}
+.dark[data-team='hooh'][data-johto='entei'] body::after {
+  background-image:
+    radial-gradient(65% 36% at 50% 100%, rgb(224 65 40 / 0.18), transparent 70%),
+    radial-gradient(46% 28% at 80% 18%, rgb(245 158 66 / 0.10), transparent 70%),
+    radial-gradient(circle at 24% 34%, rgb(255 130 70 / 0.28) 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 72% 70%, rgb(253 200 100 / 0.24) 0 0.9px, transparent 1.6px);
+}
+/* Suicune: traditional Hokusai seigaiha (concentric wave scales) subtly etched into the paper! */
+[data-team='hooh'][data-johto='suicune'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32' viewBox='0 0 64 32'%3E%3Cg fill='none' stroke='%23126396' stroke-opacity='0.075' stroke-width='1'%3E%3Ccircle cx='32' cy='32' r='28'/%3E%3Ccircle cx='32' cy='32' r='21'/%3E%3Ccircle cx='32' cy='32' r='14'/%3E%3Ccircle cx='32' cy='32' r='7'/%3E%3Ccircle cx='0' cy='16' r='28'/%3E%3Ccircle cx='0' cy='16' r='21'/%3E%3Ccircle cx='0' cy='16' r='14'/%3E%3Ccircle cx='64' cy='16' r='28'/%3E%3Ccircle cx='64' cy='16' r='21'/%3E%3Ccircle cx='64' cy='16' r='14'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(50% 30% at 84% 14%, rgb(139 92 246 / 0.09), transparent 70%),
+    radial-gradient(46% 28% at 18% 86%, rgb(14 110 163 / 0.09), transparent 70%);
+  background-size: 64px 32px, 100% 100%, 100% 100%;
+}
+.dark[data-team='hooh'][data-johto='suicune'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32' viewBox='0 0 64 32'%3E%3Cg fill='none' stroke='%237dd3fc' stroke-opacity='0.06' stroke-width='1'%3E%3Ccircle cx='32' cy='32' r='28'/%3E%3Ccircle cx='32' cy='32' r='21'/%3E%3Ccircle cx='32' cy='32' r='14'/%3E%3Ccircle cx='32' cy='32' r='7'/%3E%3Ccircle cx='0' cy='16' r='28'/%3E%3Ccircle cx='0' cy='16' r='21'/%3E%3Ccircle cx='0' cy='16' r='14'/%3E%3Ccircle cx='64' cy='16' r='28'/%3E%3Ccircle cx='64' cy='16' r='21'/%3E%3Ccircle cx='64' cy='16' r='14'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(50% 30% at 84% 14%, rgb(192 132 252 / 0.12), transparent 70%),
+    radial-gradient(48% 30% at 18% 86%, rgb(56 189 248 / 0.12), transparent 70%);
+}
+
+/* Clean bokashi banners on friend-code / admin / about cards (NO heavy diorama crossing numbers or buttons!). */
+[data-team='hooh'] .sky-header {
+  background-image:
+    var(--beasts-line),
+    linear-gradient(156deg, #101936 0%, #223b70 54%, #524260 82%, #8d4a3a 100%);
+  background-repeat: no-repeat, no-repeat;
+  background-position: 0 100%, 0 0;
+  background-size: 100% 2.5px, 100% 100%;
+  box-shadow: 0 10px 24px -14px rgb(16 25 54 / 0.55), 0 0 0 1px rgb(240 196 84 / 0.22) inset;
+}
+.dark[data-team='hooh'] .sky-header {
+  background-image:
+    var(--beasts-line),
+    linear-gradient(156deg, #060a17 0%, #121d3e 54%, #351c2e 82%, #6a2620 100%);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.78), 0 0 0 1px rgb(240 196 84 / 0.22) inset;
+}
+[data-team='hooh'][data-johto='raikou'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #171238 0%, #2d205c 52%, #4c336b 84%, #7a581c 100%);
+}
+.dark[data-team='hooh'][data-johto='raikou'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #090616 0%, #1c133b 52%, #311d52 84%, #4f3a10 100%);
+}
+[data-team='hooh'][data-johto='entei'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #240e0b 0%, #4d1912 52%, #7d2915 84%, #a8491b 100%);
+}
+.dark[data-team='hooh'][data-johto='entei'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #120504 0%, #2e0e09 52%, #52180c 84%, #752710 100%);
+}
+[data-team='hooh'][data-johto='suicune'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #0a2038 0%, #134268 50%, #1c5f85 80%, #3d3f7a 100%);
+}
+.dark[data-team='hooh'][data-johto='suicune'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #040d1a 0%, #0b2842 50%, #113e59 80%, #272252 100%);
+}
+
+/* Monumental ukiyo-e header dioramas scoped STRICTLY to the full-width top bar (`header.sky-header`). */
+/* Ho-Oh: 5-tier Ecruteak Bell Tower, golden sun/moon disk, suyari-gasumi clouds & faint 7-color rainbow arc! */
+[data-team='hooh'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='hsun' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffeca8' stop-opacity='0.68'/%3E%3Cstop offset='52%25' stop-color='%23e5b34c' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%23e5b34c' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg fill='none' stroke-width='2.1' stroke-opacity='0.22'%3E%3Cpath stroke='%23fb7185' d='M20 108Q175-18 318 76'/%3E%3Cpath stroke='%23fbbf24' d='M24 111Q175-12 316 80'/%3E%3Cpath stroke='%2334d399' d='M28 114Q175-6 314 84'/%3E%3Cpath stroke='%2338bdf8' d='M32 117Q175 0 312 88'/%3E%3Cpath stroke='%23c084fc' d='M36 120Q175 6 310 92'/%3E%3C/g%3E%3Ccircle cx='232' cy='52' r='46' fill='url(%23hsun)'/%3E%3Ccircle cx='232' cy='52' r='22' fill='%23fae3a2' fill-opacity='0.26'/%3E%3Cg fill='%23f6ecd6' fill-opacity='0.14'%3E%3Cpath d='M0 86Q64 79 124 86T222 84q10 0 10 5t-10 5H0Z'/%3E%3Cpath d='M116 64q40-4 78 0t72-2q8 0 8 3.5t-8 3.5H116q-7 0-7-2.5t7-2.5Z'/%3E%3C/g%3E%3Cg fill='%230b1126' fill-opacity='0.82'%3E%3Crect x='212' y='98' width='40' height='14'/%3E%3Cpath d='M196 99Q232 89 268 99L263 94Q232 86 201 94Z'/%3E%3Crect x='215' y='83' width='34' height='15'/%3E%3Cpath d='M201 84Q232 75 263 84L258 79Q232 72 206 79Z'/%3E%3Crect x='218' y='68' width='28' height='15'/%3E%3Cpath d='M206 69Q232 61 258 69L253 64Q232 58 211 64Z'/%3E%3Crect x='221' y='53' width='22' height='15'/%3E%3Cpath d='M211 54Q232 47 253 54L248 50Q232 44 216 50Z'/%3E%3Crect x='224' y='39' width='16' height='14'/%3E%3Cpath d='M216 40Q232 33 248 40L244 36Q232 31 220 36Z'/%3E%3Cpath d='M232 34V12' stroke='%230b1126' stroke-width='2'/%3E%3Cpath d='M228 26h8M229 22h6M229.5 18h5' stroke='%23f5d682' stroke-width='1.1' stroke-opacity='0.6'/%3E%3Ccircle cx='232' cy='10.5' r='2.3' fill='%23f5d682' fill-opacity='0.85'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #101936 0%, #223b70 54%, #4f4262 84%, #8d4a3a 100%);
+  background-repeat: no-repeat, no-repeat;
+  background-position: right 26px bottom 0, 0 0;
+  background-size: auto 98%, 100% 100%;
+  box-shadow: 0 10px 24px -14px rgb(16 25 54 / 0.55);
+}
+.dark[data-team='hooh'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='hmoon' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffcf7a' stop-opacity='0.62'/%3E%3Cstop offset='48%25' stop-color='%23d94832' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%23d94832' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg fill='none' stroke-width='2' stroke-opacity='0.18'%3E%3Cpath stroke='%23fb7185' d='M20 108Q175-18 318 76'/%3E%3Cpath stroke='%23fbbf24' d='M24 111Q175-12 316 80'/%3E%3Cpath stroke='%2334d399' d='M28 114Q175-6 314 84'/%3E%3Cpath stroke='%2338bdf8' d='M32 117Q175 0 312 88'/%3E%3Cpath stroke='%23c084fc' d='M36 120Q175 6 310 92'/%3E%3C/g%3E%3Ccircle cx='232' cy='52' r='48' fill='url(%23hmoon)'/%3E%3Ccircle cx='232' cy='52' r='20' fill='%23fde2a3' fill-opacity='0.28'/%3E%3Cg fill='%23f3ead6' fill-opacity='0.10'%3E%3Cpath d='M0 86Q64 79 124 86T222 84q10 0 10 5t-10 5H0Z'/%3E%3C/g%3E%3Cg fill='%23050814' fill-opacity='0.92'%3E%3Crect x='212' y='98' width='40' height='14'/%3E%3Cpath d='M196 99Q232 89 268 99L263 94Q232 86 201 94Z'/%3E%3Crect x='215' y='83' width='34' height='15'/%3E%3Cpath d='M201 84Q232 75 263 84L258 79Q232 72 206 79Z'/%3E%3Crect x='218' y='68' width='28' height='15'/%3E%3Cpath d='M206 69Q232 61 258 69L253 64Q232 58 211 64Z'/%3E%3Crect x='221' y='53' width='22' height='15'/%3E%3Cpath d='M211 54Q232 47 253 54L248 50Q232 44 216 50Z'/%3E%3Crect x='224' y='39' width='16' height='14'/%3E%3Cpath d='M216 40Q232 33 248 40L244 36Q232 31 220 36Z'/%3E%3Cpath d='M232 34V12' stroke='%23050814' stroke-width='2'/%3E%3Cpath d='M228 26h8M229 22h6M229.5 18h5' stroke='%23ffcf7a' stroke-width='1.1' stroke-opacity='0.72'/%3E%3Ccircle cx='232' cy='10.5' r='2.3' fill='%23ffcf7a' fill-opacity='0.9'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #060a17 0%, #121d3e 54%, #331c2e 84%, #6a2620 100%);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.78);
+}
+/* Raikou: coiled kaminari thunderclouds + golden & ice-cyan lightning bolts splitting the pagoda sky. */
+[data-team='hooh'][data-johto='raikou'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='rflash' cx='50%25' cy='35%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23fde047' stop-opacity='0.48'/%3E%3Cstop offset='55%25' stop-color='%2338bdf8' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='232' cy='42' r='62' fill='url(%23rflash)'/%3E%3Cg fill='%23100b26' fill-opacity='0.52'%3E%3Ccircle cx='178' cy='22' r='22'/%3E%3Ccircle cx='208' cy='16' r='26'/%3E%3Ccircle cx='244' cy='20' r='28'/%3E%3Ccircle cx='280' cy='26' r='22'/%3E%3C/g%3E%3Cpath d='M238 8l-16 30h14l-18 36 30-42h-14l16-24Z' fill='%23fde047' fill-opacity='0.78'/%3E%3Cpath d='M182 22l-9 18h8l-11 22 19-26h-8l9-14Z' fill='%237dd3fc' fill-opacity='0.52'/%3E%3Cpath d='M276 28l-7 14h6l-8 18 14-20h-6l6-12Z' fill='%23fde047' fill-opacity='0.42'/%3E%3Cg fill='%230b081b' fill-opacity='0.82'%3E%3Cpath d='M184 112Q232 94 282 112Z'/%3E%3Cpath d='M202 100Q232 88 262 100l-5-5Q232 85 207 95Z'/%3E%3Crect x='216' y='98' width='32' height='14'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #161036 0%, #2b1e59 54%, #442e66 84%, #6e4e18 100%);
+}
+.dark[data-team='hooh'][data-johto='raikou'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='rflash2' cx='50%25' cy='35%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23fde047' stop-opacity='0.52'/%3E%3Cstop offset='55%25' stop-color='%2338bdf8' stop-opacity='0.18'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='232' cy='42' r='64' fill='url(%23rflash2)'/%3E%3Cg fill='%23060412' fill-opacity='0.72'%3E%3Ccircle cx='178' cy='22' r='22'/%3E%3Ccircle cx='208' cy='16' r='26'/%3E%3Ccircle cx='244' cy='20' r='28'/%3E%3Ccircle cx='280' cy='26' r='22'/%3E%3C/g%3E%3Cpath d='M238 8l-16 30h14l-18 36 30-42h-14l16-24Z' fill='%23fde047' fill-opacity='0.88'/%3E%3Cpath d='M182 22l-9 18h8l-11 22 19-26h-8l9-14Z' fill='%237dd3fc' fill-opacity='0.62'/%3E%3Cpath d='M276 28l-7 14h6l-8 18 14-20h-6l6-12Z' fill='%23fde047' fill-opacity='0.5'/%3E%3Cg fill='%23050310' fill-opacity='0.94'%3E%3Cpath d='M184 112Q232 94 282 112Z'/%3E%3Cpath d='M202 100Q232 88 262 100l-5-5Q232 85 207 95Z'/%3E%3Crect x='216' y='98' width='32' height='14'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #080514 0%, #191038 54%, #2d1a4d 84%, #47320d 100%);
+}
+/* Entei: shattered Burned Tower silhouette & volcanic glow lit from within by Sacred Fire. */
+[data-team='hooh'][data-johto='entei'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='eglow' cx='50%25' cy='80%25' r='60%25'%3E%3Cstop offset='0%25' stop-color='%23ffba52' stop-opacity='0.72'/%3E%3Cstop offset='46%25' stop-color='%23e04128' stop-opacity='0.34'/%3E%3Cstop offset='100%25' stop-color='%23e04128' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='226' cy='86' r='68' fill='url(%23eglow)'/%3E%3Cg fill='%23fff1dc' fill-opacity='0.11'%3E%3Cpath d='M138 66q22-18 46-12t38-20q20-16 42-6t28 18q-28-2-48 8t-46 10q-28 2-60 2Z'/%3E%3C/g%3E%3Cg fill='%23170806' fill-opacity='0.88'%3E%3Cpath d='M120 112L176 62l22 14 28-28 26 24 22-12 46 52Z'/%3E%3Crect x='206' y='74' width='40' height='38'/%3E%3Cpath d='M190 88Q226 78 262 88l-5-5Q226 75 195 83Z'/%3E%3Cpath d='M204 74l6-24 10 10 8-18 9 14 8-8 3 26Z'/%3E%3C/g%3E%3Cg fill='%23ffcb6b' fill-opacity='0.65'%3E%3Ccircle cx='216' cy='46' r='1.6'/%3E%3Ccircle cx='236' cy='32' r='2'/%3E%3Ccircle cx='252' cy='50' r='1.4'/%3E%3Ccircle cx='196' cy='52' r='1.3'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #240e0b 0%, #4b1811 54%, #7a2815 84%, #a8491b 100%);
+}
+.dark[data-team='hooh'][data-johto='entei'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='eglow2' cx='50%25' cy='80%25' r='60%25'%3E%3Cstop offset='0%25' stop-color='%23ffba52' stop-opacity='0.78'/%3E%3Cstop offset='46%25' stop-color='%23e04128' stop-opacity='0.38'/%3E%3Cstop offset='100%25' stop-color='%23e04128' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='226' cy='86' r='70' fill='url(%23eglow2)'/%3E%3Cg fill='%23ffd9b8' fill-opacity='0.09'%3E%3Cpath d='M138 66q22-18 46-12t38-20q20-16 42-6t28 18q-28-2-48 8t-46 10q-28 2-60 2Z'/%3E%3C/g%3E%3Cg fill='%230d0403' fill-opacity='0.95'%3E%3Cpath d='M120 112L176 62l22 14 28-28 26 24 22-12 46 52Z'/%3E%3Crect x='206' y='74' width='40' height='38'/%3E%3Cpath d='M190 88Q226 78 262 88l-5-5Q226 75 195 83Z'/%3E%3Cpath d='M204 74l6-24 10 10 8-18 9 14 8-8 3 26Z'/%3E%3C/g%3E%3Cg fill='%23ffcb6b' fill-opacity='0.82'%3E%3Ccircle cx='216' cy='46' r='1.8'/%3E%3Ccircle cx='236' cy='32' r='2.1'/%3E%3Ccircle cx='252' cy='50' r='1.5'/%3E%3Ccircle cx='196' cy='52' r='1.4'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #100504 0%, #2c0d08 54%, #50170b 84%, #752710 100%);
+}
+/* Suicune: flowing cerulean-amethyst aurora borealis veil, bright crescent moon & seigaiha lake ripples. */
+[data-team='hooh'][data-johto='suicune'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3ClinearGradient id='saur' x1='0' y1='0' x2='1' y2='0.4'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3Cstop offset='35%25' stop-color='%235eead4' stop-opacity='0.34'/%3E%3Cstop offset='72%25' stop-color='%23c084fc' stop-opacity='0.32'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M10 46Q92 8 168 38T318 22v26Q244 64 168 48T10 68Z' fill='url(%23saur)'/%3E%3Cpath d='M254 20a14 14 0 1 0 0 28a10.5 10.5 0 1 1 0-28Z' fill='%23e0f2fe' fill-opacity='0.42'/%3E%3Cg fill='none' stroke='%23bae6fd' stroke-opacity='0.24' stroke-width='1.2'%3E%3Cpath d='M90 96q16-10 32 0t32 0 32 0 32 0 32 0 32 0 32 0'/%3E%3Cpath d='M110 104q16-10 32 0t32 0 32 0 32 0 32 0 32 0'/%3E%3C/g%3E%3Cg fill='%23e0f2fe' fill-opacity='0.65'%3E%3Cpath d='M196 22l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'/%3E%3Ccircle cx='144' cy='26' r='1.3'/%3E%3Ccircle cx='286' cy='46' r='1.4'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #0a2038 0%, #134268 50%, #1c5f85 80%, #3d3f7a 100%);
+}
+.dark[data-team='hooh'][data-johto='suicune'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3ClinearGradient id='saur2' x1='0' y1='0' x2='1' y2='0.4'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3Cstop offset='35%25' stop-color='%235eead4' stop-opacity='0.38'/%3E%3Cstop offset='72%25' stop-color='%23c084fc' stop-opacity='0.36'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M10 46Q92 8 168 38T318 22v26Q244 64 168 48T10 68Z' fill='url(%23saur2)'/%3E%3Cpath d='M254 20a14 14 0 1 0 0 28a10.5 10.5 0 1 1 0-28Z' fill='%23e0f2fe' fill-opacity='0.50'/%3E%3Cg fill='none' stroke='%23bae6fd' stroke-opacity='0.24' stroke-width='1.2'%3E%3Cpath d='M90 96q16-10 32 0t32 0 32 0 32 0 32 0 32 0 32 0'/%3E%3Cpath d='M110 104q16-10 32 0t32 0 32 0 32 0 32 0 32 0'/%3E%3C/g%3E%3Cg fill='%23e0f2fe' fill-opacity='0.78'%3E%3Cpath d='M196 22l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'/%3E%3Ccircle cx='144' cy='26' r='1.4'/%3E%3Ccircle cx='286' cy='46' r='1.5'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #040d1a 0%, #0b2842 50%, #113e59 80%, #272252 100%);
+}
+[data-team='hooh'] .sky-header h1 {
+  font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', Georgia, serif;
+  letter-spacing: 0.025em;
+}
+.dark[data-team='hooh'] .sky-header input,
+.dark[data-team='hooh'] .sky-header select {
+  background: rgb(5 8 18 / 0.5);
+  color: #f8f4ea;
+  border-color: color-mix(in srgb, var(--gold) 38%, transparent);
+}
+.dark[data-team='hooh'] .sky-header .chip {
+  border-color: rgb(255 248 232 / 0.42);
+  background: rgb(5 8 18 / 0.34);
+}
+.dark[data-team='hooh'] .sky-header .chip-active {
+  background: #faf5e8;
+  color: #161822;
+  border-color: #faf5e8;
+}
+/* Shimmering 3-Beast elemental hairline along the bottom edge of the top bar. */
+[data-team='hooh'] header.sky-header::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  pointer-events: none;
+  background: var(--beasts-line);
+  background-size: 200% 100%;
+  animation: johto-band-drift 12s linear infinite;
+}
+/* Dynamic hanko seal tucked neatly inside the header corner (鳳 Ho-Oh · 雷 Raikou · 炎 Entei · 水 Suicune). */
+[data-team='hooh'] header.sky-header::after {
+  content: var(--seal-char);
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 0;
+  width: 21px;
+  height: 21px;
+  display: grid;
+  place-items: center;
+  font: 900 12px/1 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', serif;
+  color: var(--seal-ink);
+  background: radial-gradient(circle at 30% 40%, rgb(255 250 235 / 0.24) 0 0.9px, transparent 1.5px) 0 0 / 4px 5px, var(--seal-bg);
+  border-radius: 2px;
+  rotate: 5deg;
+  opacity: 0.9;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.36);
+}
+
+/* Washi woodblock cards: morph corner shape, border hairline, and lacquer top rim smoothly per guardian! */
+[data-team='hooh'] .card {
+  border-color: var(--frame);
+  background-image: var(--rim), var(--washi, none);
+  background-size: 100% 2px, auto;
+  background-position: 0 0, 0 0;
+  background-repeat: no-repeat, repeat;
+  box-shadow: var(--shadow);
+  transition: transform 0.18s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.2s ease, border-color 0.2s ease, border-radius 0.28s ease, background-color 0.25s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-team='hooh'] a.card:hover,
+  [data-team='hooh'] button.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -14px rgb(60 44 20 / 0.45), 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent) inset;
+  }
+  .dark[data-team='hooh'] a.card:hover,
+  .dark[data-team='hooh'] button.card:hover {
+    box-shadow: 0 14px 28px -14px rgb(0 0 0 / 0.9), 0 0 0 1px color-mix(in srgb, var(--gold) 52%, transparent) inset;
+  }
+  [data-team='hooh'] .card[data-mon]:hover img {
+    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--gold) 36%, transparent));
+  }
+}
+/* Caught Pokémon: crisp guardian-tinted 済 ("done") hanko seal anchored top-right (zero scroll jump, vivid sprites!). */
+[data-team='hooh'] .card[data-caught] { position: relative; }
+[data-team='hooh'] .card[data-caught]::after {
+  content: '済';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  font: 900 11px/1 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', serif;
+  color: var(--seal-ink);
+  background: radial-gradient(circle at 30% 40%, rgb(255 250 235 / 0.24) 0 0.8px, transparent 1.4px) 0 0 / 4px 5px, var(--seal-bg);
+  border-radius: 2px;
+  rotate: -7deg;
+  opacity: 0.95;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgb(20 12 8 / 0.36);
+}
+/* Hide the tiny duplicate round tick inside Pokédex species tiles when the 済 seal marks caught status. */
+[data-team='hooh'] a.card[data-mon][data-caught] .bg-go.rounded-full { opacity: 0; }
+
+/* Calligraphy lacquer brushstroke progress bars + 完 seal cleanly inside bounds at 100%. */
+[data-team='hooh'] [role='progressbar'] {
+  position: relative;
+  overflow: visible;
+  background: linear-gradient(transparent calc(50% - 0.75px), color-mix(in srgb, var(--ink) 28%, transparent) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px));
+}
+[data-team='hooh'] .track > *,
+[data-team='hooh'] [role='progressbar'] > * {
+  background-color: transparent;
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 1.6px, rgb(250 242 224 / 0.16) 1.6px 2.4px),
+    var(--bar-grad);
+  border-radius: 999px 45% 55% 999px / 999px 50% 50% 999px;
+}
+[data-team='hooh'] .sky-header [role='progressbar'] {
+  background: linear-gradient(transparent calc(50% - 0.75px), rgb(250 242 224 / 0.34) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px));
+}
+[data-team='hooh'] .sky-header [role='progressbar'] > * {
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 1.6px, rgb(18 28 59 / 0.16) 1.6px 2.4px),
+    var(--bar-sky);
+}
+[data-team='hooh'] [role='progressbar'][aria-valuenow='100']::after {
+  content: '完';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 17px;
+  height: 17px;
+  margin-top: -8.5px;
+  display: grid;
+  place-items: center;
+  font: 900 10px/1 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', serif;
+  color: var(--seal-ink);
+  background: var(--seal-bg);
+  border-radius: 2px;
+  rotate: -6deg;
+  box-shadow: 0 1px 3px rgb(20 12 8 / 0.4);
+  pointer-events: none;
+}
+[data-team='hooh'] button.bg-go,
+[data-team='hooh'] a.bg-go {
+  background-image:
+    radial-gradient(circle at 30% 40%, rgb(255 245 220 / 0.12) 0 1px, transparent 1.6px),
+    linear-gradient(135deg, var(--go) 0%, color-mix(in srgb, var(--go), var(--gold) 22%) 100%);
+  background-size: 6px 6px, 100% 100%;
+  box-shadow: 0 1px 0 rgb(255 250 230 / 0.22) inset, 0 5px 14px -8px color-mix(in srgb, var(--go) 75%, transparent);
+}
+[data-team='hooh'] nav.fixed {
+  border-top-color: transparent;
+  box-shadow: 0 -8px 24px -12px rgb(12 10 18 / 0.45);
+}
+[data-team='hooh'] nav.fixed::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  pointer-events: none;
+  background: var(--beasts-line);
+  background-size: 200% 100%;
+  opacity: 0.9;
+  animation: johto-band-drift 14s linear infinite;
+}
+[data-team='hooh'] nav.fixed .rubber-pill {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--shu) 15%, var(--card)), color-mix(in srgb, var(--gold) 16%, var(--card)));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
+}
+.dark[data-team='hooh'] nav.fixed a[aria-current='page'] svg {
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--gold) 55%, transparent));
+}
+
+/* 4-Guardian living background ambience inside `#root` (`z-index: -1`, strictly behind content). */
+.hooh-embers { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.hooh-ember {
+  position: absolute;
+  bottom: -14px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: hooh-ember linear infinite;
+}
+.johto-amb-entei .hooh-ember { opacity: 0; }
+html:not(.dark) .johto-amb-entei .hooh-ember { filter: opacity(0.42); }
+@keyframes hooh-ember {
+  0% { opacity: 0; translate: 0 0; scale: 0.7; }
+  12% { opacity: 0.85; scale: 1; }
+  65% { opacity: 0.55; translate: calc(var(--dx) * 0.65) -68vh; }
+  100% { opacity: 0; translate: var(--dx) -106vh; scale: 0.38; }
+}
+/* Ho-Oh drifting Sacred Feathers */
+.johto-feather {
+  position: absolute;
+  top: -32px;
+  opacity: 0;
+  animation: johto-feather-drift ease-in-out infinite;
+}
+@keyframes johto-feather-drift {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
+  10% { opacity: 0.9; }
+  50% { transform: translate3d(calc(var(--dx) * 0.6), 54vh, 0) rotate(var(--rot)); }
+  90% { opacity: 0.75; }
+  100% { opacity: 0; transform: translate3d(var(--dx), 108vh, 0) rotate(calc(var(--rot) * -0.8)); }
+}
+/* Raikou distant storm flash veil & snappy electric sparks */
+.johto-lightning {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(65% 45% at 78% 12%, rgb(253 224 71 / 0.24), rgb(56 189 248 / 0.1) 50%, transparent 75%);
+  opacity: 0;
+  animation: johto-sheet-flash 11s ease-in-out infinite;
+}
+@keyframes johto-sheet-flash {
+  0%, 88%, 100% { opacity: 0; }
+  90% { opacity: 0.28; }
+  92% { opacity: 0.04; }
+  94% { opacity: 0.22; }
+  98% { opacity: 0; }
+}
+.johto-spark {
+  position: absolute;
+  bottom: -12px;
+  transform: rotate(45deg);
+  border-radius: 1px;
+  opacity: 0;
+  animation: johto-spark-rise linear infinite;
+}
+html:not(.dark) .johto-spark { filter: opacity(0.45); }
+@keyframes johto-spark-rise {
+  0% { opacity: 0; translate: 0 0; scale: 0.6; }
+  15% { opacity: 0.92; scale: 1.1; }
+  45% { translate: calc(var(--dx) * 0.4) -42vh; opacity: 0.45; }
+  60% { opacity: 0.95; }
+  100% { opacity: 0; translate: var(--dx) -104vh; scale: 0.3; }
+}
+/* Entei molten volcanic horizon glow */
+.johto-heat {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -8%;
+  height: 36vh;
+  background: radial-gradient(ellipse at 50% 100%, rgb(224 65 40 / 0.22), rgb(245 158 66 / 0.08) 52%, transparent 78%);
+  animation: johto-heat-pulse 6s ease-in-out infinite alternate;
+}
+html:not(.dark) .johto-heat { opacity: 0.38; }
+@keyframes johto-heat-pulse {
+  from { opacity: 0.65; transform: scaleY(0.95); }
+  to { opacity: 1; transform: scaleY(1.06); }
+}
+/* Suicune sweeping aurora borealis veil & crystalline north-wind motes */
+.johto-aurora {
+  position: absolute;
+  inset: -10% -20% 45% -20%;
+  background:
+    radial-gradient(55% 42% at 32% 48%, rgb(45 212 191 / 0.16), transparent 70%),
+    radial-gradient(50% 38% at 72% 42%, rgb(192 132 252 / 0.16), transparent 70%),
+    radial-gradient(48% 36% at 52% 62%, rgb(56 189 248 / 0.14), transparent 72%);
+  filter: blur(18px);
+  animation: johto-aurora-wave 14s ease-in-out infinite alternate;
+}
+html:not(.dark) .johto-aurora { opacity: 0.55; }
+@keyframes johto-aurora-wave {
+  0% { transform: translate3d(-4%, -2%, 0) skewX(-6deg) scaleY(0.92); }
+  100% { transform: translate3d(5%, 3%, 0) skewX(6deg) scaleY(1.08); }
+}
+.johto-mist {
+  position: absolute;
+  top: -12px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  opacity: 0;
+  animation: johto-mist-glide linear infinite;
+}
+html:not(.dark) .johto-mist { filter: opacity(0.5); }
+@keyframes johto-mist-glide {
+  0% { opacity: 0; translate: 0 0; scale: 0.7; }
+  14% { opacity: 0.78; scale: 1; }
+  85% { opacity: 0.55; }
+  100% { opacity: 0; translate: var(--dx) 106vh; scale: 0.45; }
+}
+
+/* A finished collection: Ho-Oh crosses the sky, a rainbow drawn behind it, and rainbow feathers drift down. */
+.hooh-fly { position: fixed; inset: 0; z-index: 61; overflow: hidden; pointer-events: none; }
+.hooh-fly svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hooh-fly .arc { fill: none; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0.72; animation: hooh-arc 1.9s cubic-bezier(0.4, 0, 0.2, 1) forwards, hooh-fade 1.2s 2.8s ease-in forwards; }
+@keyframes hooh-arc { to { stroke-dashoffset: 0; } }
+@keyframes hooh-fade { to { opacity: 0; } }
+.hooh-bird { position: absolute; left: 0; top: 0; width: 130px; offset-rotate: 0deg; offset-distance: 0%; filter: drop-shadow(0 10px 12px rgb(80 20 0 / 0.35)); animation: hooh-bird 1.9s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+@keyframes hooh-bird { 0% { offset-distance: 0%; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+.hooh-feather { position: absolute; width: 18px; height: 34px; opacity: 0; animation: hooh-feather 3.2s ease-in forwards; }
+@keyframes hooh-feather { 0% { opacity: 0; translate: 0 0; rotate: 0deg; } 10% { opacity: 1; } 50% { translate: var(--dx) 45vh; rotate: 120deg; } 100% { opacity: 0; translate: calc(var(--dx) * -0.5) 95vh; rotate: 260deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .hooh-embers, .hooh-fly { display: none !important; }
+  [data-team='hooh'] body::before,
+  [data-team='hooh'] header.sky-header::before,
+  [data-team='hooh'] nav.fixed::before { animation: none !important; }
+}

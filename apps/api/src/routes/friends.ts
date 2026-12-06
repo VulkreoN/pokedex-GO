@@ -21,7 +21,7 @@ const notifyAccepted = (requesterId: string, accepter: { id: string; username: s
     push: () => ({ title: `${accepter.username} a accepté ta demande`, body: 'Vous pouvez voir vos collections.', url: `/friends/${accepter.id}`, tag: `friend-${accepter.id}` }),
   });
 
-const pub = (u: typeof schema.users.$inferSelect) => ({ id: u.id, username: u.username, friendCode: u.friendCode, createdAt: u.createdAt.toISOString() });
+const pub = (u: typeof schema.users.$inferSelect) => ({ id: u.id, username: u.username, friendCode: u.friendCode, createdAt: u.createdAt.toISOString(), ...(u.medalsMaxed ? { medalsMaxed: true } : {}) });
 
 /** Not suspended (or a suspension for a set time that is over). */
 const activeUser = () => or(isNull(schema.users.suspendedAt), lt(schema.users.suspendedUntil, new Date()));

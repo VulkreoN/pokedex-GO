@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { bestUnderCap, buildFighter, defaultIvs, shieldMatrix, simulate, type BattleResult, type Fighter, type PvpData, type PvpPokemon, type PvpokeMove, type PvpokeSpecies } from '@mydexpogo/shared';
 import { LeagueIcon } from '../components/PvpTops.js';
@@ -8,6 +8,8 @@ import { Chip, CopyButton, Empty, Spinner, TopBar } from '../components/ui.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { LEAGUE_CP, LEAGUE_LIST, leagueName, moveName, speciesFor, useBattleData, type BattleData, type League } from '../lib/pvpoke.js';
+import { useViridianPageFound } from '../components/ViridianNotebook.js';
+import { noteViridianRivalBattle } from '../lib/viridianQuest.js';
 import { picture, usePvp } from './PvpPage.js';
 import { PickSheet } from './PvpTeamPage.js';
 
@@ -79,6 +81,15 @@ export function PvpBattlePage() {
 
   const result = useMemo(() => (a.built && b.built ? simulate(a.built.fighter, b.built.fighter) : null), [a.built, b.built]);
   const matrix = useMemo(() => (a.built && b.built ? shieldMatrix(a.built.fighter, b.built.fighter) : null), [a.built, b.built]);
+  // Viridian Forest hunt, page 4: #010 Caterpie vs #013 Weedle in a 0-shield 1v1 duel (Game Boy theme).
+  const viridianPage = useViridianPageFound();
+  const aDex = a.form?.dex;
+  const bDex = b.form?.dex;
+  const aShields = a.built?.fighter.shields ?? -1;
+  const bShields = b.built?.fighter.shields ?? -1;
+  useEffect(() => {
+    if (noteViridianRivalBattle(aDex, bDex, aShields, bShields)) viridianPage();
+  }, [aDex, bDex, aShields, bShields]);
 
   if (ds.isPending) return <Spinner />;
   if (!pvp || !ds.data) return <Empty>{t.pvp_unavailable}</Empty>;

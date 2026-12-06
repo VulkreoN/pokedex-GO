@@ -6,7 +6,6 @@
 import {
   PIONEER_ACCOUNTS,
   allSecretMedalsMaxed,
-  isMaxedTrainer,
   SECRET_EGGS,
   SECRET_MEDALS_TOTAL,
   collectionLevel,
@@ -185,8 +184,8 @@ async function countedValues(userId: string): Promise<Counted> {
  * once reached stays, even if the count goes down.
  */
 export async function secretMedalsOf(userId: string): Promise<{ medals: SecretMedal[]; total: number; fresh: SecretMedalId[] }> {
-  const [who] = await db.select({ username: schema.users.username }).from(schema.users).where(eq(schema.users.id, userId)).limit(1);
-  if (isMaxedTrainer(who?.username)) return { medals: allSecretMedalsMaxed(), total: SECRET_MEDALS_TOTAL, fresh: [] };
+  const [who] = await db.select({ maxed: schema.users.medalsMaxed }).from(schema.users).where(eq(schema.users.id, userId)).limit(1);
+  if (who?.maxed) return { medals: allSecretMedalsMaxed(), total: SECRET_MEDALS_TOTAL, fresh: [] };
   const [counted, ds, entries, stored] = await Promise.all([
     countedValues(userId),
     dataService.mergedDataset(),

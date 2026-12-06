@@ -661,7 +661,7 @@ export function PokedexPage() {
                   const coverStatus = variantStatus.get(neutralKey(cover.key));
                   return (
                     <li key={s.dex} style={{ contentVisibility: 'auto', containIntrinsicSize: '0 118px' }}>
-                      <Link to={`/dex/${s.dex}${speciesLinkSuffix}`} className="card flex flex-col items-center px-1 pb-2 pt-1 transition hover:brightness-[0.97]">
+                      <Link to={`/dex/${s.dex}${speciesLinkSuffix}`} data-mon data-caught={coverStatus === 'caught' || undefined} className="card flex flex-col items-center px-1 pb-2 pt-1 transition hover:brightness-[0.97]">
                         <div className="relative">
                           <span className="tnum absolute -left-1 top-0 text-[11px] font-semibold text-ink-3">#{s.dex}</span>
                           <Sprite idx={idx} variant={shownVar} shiny={effectiveShiny && shownVar.hasShiny} muted={!s.released} size={72} />

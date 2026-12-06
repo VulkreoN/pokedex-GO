@@ -148,7 +148,9 @@ export interface AdminSession { createdAt: string; lastUsedAt: string | null; ex
 export interface AdminUserDetail {
   sessions: AdminSession[];
   friends: { id: string; username: string }[];
-  user: AdminUser & { lastSeenAt: string | null; suspendedAt: string | null; suspendedUntil: string | null; suspendedBy: string | null; suspendReason: string | null };
+  /** Secret medals the player owns (all of them while 'All achievements' is on). */
+  secretMedals?: string[];
+  user: AdminUser & { medalsMaxed?: boolean; lastSeenAt: string | null; suspendedAt: string | null; suspendedUntil: string | null; suspendedBy: string | null; suspendReason: string | null };
   counts: { lists: number; entries: number; friends: number; sessions: number; devices: number; pvp: number; pvpTeams?: number };
 }
 export interface SignupSettings { mode: 'open' | 'invite' | 'closed'; dailyCap: number | null }

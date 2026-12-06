@@ -22,6 +22,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-06-v1-8-6',
+    version: '1.8.6',
+    date: '2026-12-06',
+    banner: true,
+    fr: [
+      'Quelque chose bruisse dans les feuilles… Une nouvelle chasse secrète en plusieurs étapes (avec une récompense bien particulière) attend les dresseurs les plus patients. 🍃',
+    ],
+    en: [
+      'Something is rustling in the leaves… A new multi-step secret hunt (with a very special reward) awaits the most patient trainers. 🍃',
+    ],
+    fixes: {
+      fr: [
+        'Les thèmes ne changent plus de place lorsqu’on en sélectionne un dans les préférences.',
+        'Améliorations internes de l’administration des comptes.',
+      ],
+      en: [
+        'Themes no longer jump positions when selected in preferences.',
+        'Internal improvements to account administration.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04-v1-8-5',
     version: '1.8.5',
     date: '2026-12-04',

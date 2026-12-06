@@ -23,6 +23,8 @@ import { flushOfferNotifications, useFollowList, useOffer, type OfferVariantInpu
 import { CARD_SORTS, cardDone, cardMissing, cardsOf, sortCards, type CardSort, type EntryCard } from '../lib/cards.js';
 import { selection, useSelection, useSuppressSelectionBar } from '../lib/selection.js';
 import { celebrate, feedback } from '../lib/feedback.js';
+import { checkCaterpieLineCollection } from '../lib/viridianQuest.js';
+import { useViridianPageFound } from '../components/ViridianNotebook.js';
 import { useProgressive } from '../lib/progressive.js';
 
 /** The collection opened last on this device, for the app icon's shortcut. */
@@ -159,6 +161,12 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
   };
   const rank = useMemo(() => new Map(idx.ds.variants.map((v, i) => [v.key, i])), [idx]);
   const allCards = useMemo(() => cardsOf(list.entries), [list.entries]);
+  // Viridian Forest hunt, page 5: one of the player's own collections holds the Caterpie line (all caught!) and nothing else.
+  const viridianPage = useViridianPageFound();
+  const lineSig = owner ? list.entries.map((e) => `${e.variantKey}:${e.done ? 1 : 0}`).join(',') : '';
+  useEffect(() => {
+    if (owner && checkCaterpieLineCollection(list.entries)) viridianPage();
+  }, [lineSig]);
   const hasMixedShiny = useMemo(() => allCards.some((c) => c.shiny) && allCards.some((c) => !c.shiny), [allCards]);
   const presentTags = useMemo(() => {
     const tokens = new Set<string>();
@@ -622,7 +630,7 @@ function ListBody({ idx, list, access, following, id, token, loggedIn, meName, m
             const isPicked = picking && c.members.some((m) => picked.has(memberId(c, m)));
             return (
               <li key={c.id} style={{ contentVisibility: 'auto', containIntrinsicSize: '0 150px' }}>
-                <div className={`card relative flex h-full flex-col items-center px-1 pb-2 pt-1 ${isPicked ? 'ring-[3px] ring-sky' : allDone ? 'ring-2 ring-go' : myOffers ? 'ring-2 ring-sky' : ''}`}>
+                <div data-mon data-caught={allDone || undefined} className={`card relative flex h-full flex-col items-center px-1 pb-2 pt-1 ${isPicked ? 'ring-[3px] ring-sky' : allDone ? 'ring-2 ring-go' : myOffers ? 'ring-2 ring-sky' : ''}`}>
                   {picking && (
                     <span className={`pointer-events-none absolute left-1 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 ${isPicked ? 'border-sky bg-sky text-white' : 'border-line bg-card'}`} aria-hidden="true">
                       {isPicked && <svg className="pop" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg>}

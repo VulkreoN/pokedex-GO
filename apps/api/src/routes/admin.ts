@@ -2,7 +2,8 @@ import { zValidator } from '@hono/zod-validator';
 import { and, desc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { randomBytes } from 'node:crypto';
-import { isValidVariantKey } from '@mydexpogo/shared';
+import { allSecretMedalsMaxed, isSecretEggId, isSecretMedalId, isValidVariantKey } from '@mydexpogo/shared';
+import { secretMedalsOf } from '../lib/secretMedals.js';
 import { z } from 'zod';
 import { requireAuth, requireRole, type AuthEnv } from '../auth.js';
 import { dataService } from '../data/service.js';
@@ -184,8 +185,10 @@ export const adminRoutes = new Hono<AuthEnv>()
     const [why] = u.suspendedAt
       ? await db.select({ data: schema.auditLog.data, by: schema.users.username }).from(schema.auditLog).leftJoin(schema.users, eq(schema.users.id, schema.auditLog.actorId)).where(and(eq(schema.auditLog.action, 'user.suspend'), eq(schema.auditLog.targetId, id))).orderBy(desc(schema.auditLog.createdAt)).limit(1)
       : [];
+    const secretMedals = (await secretMedalsOf(id)).medals.map((m) => m.id);
     return c.json({
-      user: { id: u.id, username: u.username, role: u.role, friendCode: u.friendCode, createdAt: u.createdAt.toISOString(), lastSeenAt: iso(u.lastSeenAt), suspendedAt: iso(u.suspendedAt), suspendedUntil: iso(u.suspendedUntil), suspendedBy: why?.by ?? null, suspendReason: (why?.data.reason as string | null | undefined) ?? null },
+      secretMedals,
+      user: { id: u.id, username: u.username, role: u.role, friendCode: u.friendCode, createdAt: u.createdAt.toISOString(), medalsMaxed: u.medalsMaxed, lastSeenAt: iso(u.lastSeenAt), suspendedAt: iso(u.suspendedAt), suspendedUntil: iso(u.suspendedUntil), suspendedBy: why?.by ?? null, suspendReason: (why?.data.reason as string | null | undefined) ?? null },
       sessions: sessionRows.map((s) => ({ createdAt: s.createdAt.toISOString(), lastUsedAt: iso(s.lastUsedAt), expiresAt: s.expiresAt.toISOString(), userAgent: s.userAgent })),
       friends: friendRows,
       counts: { lists, entries, friends, sessions, devices, pvp, pvpTeams },
@@ -321,6 +324,52 @@ export const adminRoutes = new Hono<AuthEnv>()
     await audit(c.get('user').id, 'user.logout_all', 'user', id, { username: u.username, sessions: gone.length });
     await notifyAccount(id, c.get('user').id, 'logout_all');
     return c.json({ ok: true, sessions: gone.length });
+  })
+  /** Every medal (Pokédex and secret) shown at its top for this account, or back to what it really won. */
+  .post('/users/:id/medals', zValidator('json', z.object({ maxed: z.boolean() })), async (c) => {
+    const id = c.req.param('id');
+    const { maxed } = c.req.valid('json');
+    // Taking it back starts the account over: secret medals, what counts toward them, quests; devices follow.
+    const u = await db.transaction(async (tx) => {
+      const [u] = await tx
+        .update(schema.users)
+        .set(maxed ? { medalsMaxed: true } : { medalsMaxed: false, medalsResetAt: new Date(), quests: {} })
+        .where(eq(schema.users.id, id))
+        .returning({ username: schema.users.username });
+      if (u && !maxed) {
+        await tx.delete(schema.userMedals).where(eq(schema.userMedals.userId, id));
+        await tx.delete(schema.userMedalMarks).where(eq(schema.userMedalMarks.userId, id));
+      }
+      return u;
+    });
+    if (!u) return c.json({ error: 'not_found' }, 404);
+    await audit(c.get('user').id, 'user.medals_maxed', 'user', id, { username: u.username, maxed });
+    return c.json({ ok: true });
+  })
+  /**
+   * One secret medal given (at its top tier) or taken back. Taking it back removes what was kept and, for an easter
+   * egg, the egg found; a medal counted from what the player really does (friends, visits…) can come back by itself.
+   */
+  .post('/users/:id/medals/:medal', zValidator('json', z.object({ won: z.boolean() })), async (c) => {
+    const id = c.req.param('id');
+    const medal = c.req.param('medal');
+    if (!isSecretMedalId(medal)) return c.json({ error: 'not_found' }, 404);
+    const [u] = await db.select({ username: schema.users.username }).from(schema.users).where(eq(schema.users.id, id)).limit(1);
+    if (!u) return c.json({ error: 'not_found' }, 404);
+    const { won } = c.req.valid('json');
+    if (won) {
+      const top = allSecretMedalsMaxed().find((m) => m.id === medal)!;
+      await db
+        .insert(schema.userMedals)
+        .values({ userId: id, medal, tier: top.tier, value: top.value })
+        .onConflictDoUpdate({ target: [schema.userMedals.userId, schema.userMedals.medal], set: { tier: top.tier, value: top.value, updatedAt: new Date() } });
+      if (isSecretEggId(medal)) await db.insert(schema.userMedalMarks).values({ userId: id, kind: 'egg', ref: medal }).onConflictDoNothing();
+    } else {
+      await db.delete(schema.userMedals).where(and(eq(schema.userMedals.userId, id), eq(schema.userMedals.medal, medal)));
+      if (isSecretEggId(medal)) await db.delete(schema.userMedalMarks).where(and(eq(schema.userMedalMarks.userId, id), eq(schema.userMedalMarks.kind, 'egg'), eq(schema.userMedalMarks.ref, medal)));
+    }
+    await audit(c.get('user').id, 'user.medal_set', 'user', id, { username: u.username, medal, won });
+    return c.json({ ok: true });
   })
   .post('/users/:id/suspend', zValidator('json', z.object({ suspended: z.boolean(), reason: z.string().trim().max(300).optional(), days: z.number().int().min(1).max(365).optional() })), async (c) => {
     const me = c.get('user');

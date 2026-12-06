@@ -8,6 +8,7 @@ import { useLang, useT } from '../../lib/i18n.js';
 import { EventLegend, useEventMarks, useMissingHunts } from '../../components/GameTools.js';
 import { dexFromImage, liveName, useEggs } from '../../lib/live.js';
 import { LiveError, Mon, Section } from './shared.js';
+import { HiddenLeaf } from '../../components/ViridianNotebook.js';
 
 export function Eggs() {
   const t = useT();
@@ -137,6 +138,9 @@ export function Eggs() {
           </Section>
         );
       })}
+      <div className="flex justify-end">
+        <HiddenLeaf spot="eggs" />
+      </div>
     </>
   );
 }

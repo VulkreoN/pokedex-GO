@@ -519,6 +519,10 @@ export interface PublicUser {
   createdAt: string;
   /** Finished or skipped the welcome tour. */
   onboarded?: boolean;
+  /** Set by an admin: every medal shows at its top. */
+  medalsMaxed?: boolean;
+  /** Last time an admin reset this account's achievements (devices drop the secret themes they kept). */
+  medalsResetAt?: string;
 }
 
 export type FriendRequestStatus = 'pending' | 'accepted' | 'declined';

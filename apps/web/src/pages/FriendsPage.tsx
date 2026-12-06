@@ -1,7 +1,7 @@
 import { useFollowList } from '../lib/social.js';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { computeMedals, isMaxedTrainer, maxAllMedals, vivillonPatternFromKey, type VivillonPattern } from '@mydexpogo/shared';
+import { computeMedals, maxAllMedals, vivillonPatternFromKey, type VivillonPattern } from '@mydexpogo/shared';
 import { MedalsCard } from '../components/Medals.js';
 import { Sparkle } from '../components/Sprite.js';
 import { useToast } from '../components/toast.js';
@@ -18,6 +18,7 @@ import { VisibilityIcon } from './ListsPage.js';
 import { FriendQr, QrScanSheet } from '../components/FriendQr.js';
 import { PageTourButton } from '../components/PageTour.js';
 import { MyPostcardsCard, PostcardBadges, PostcardsDiscoverSection } from '../components/VivillonPostcards.js';
+import { HiddenLeaf } from '../components/ViridianNotebook.js';
 
 function useWantedVivillonSet(): Set<VivillonPattern> {
   const me = useMe();
@@ -352,6 +353,9 @@ export function FriendsPage() {
             </Sheet>
           </div>
         )}
+        <div className="flex justify-end">
+          <HiddenLeaf spot="friends" />
+        </div>
       </main>
     </>
   );
@@ -483,8 +487,8 @@ export function FriendListsPage() {
   const medals = useMemo(() => {
     if (!dataset.data || !q.data?.profile) return null;
     const data = computeMedals(dataset.data.ds, q.data.profile);
-    return isMaxedTrainer(q.data.friend?.username) ? maxAllMedals(data) : data;
-  }, [dataset.data, q.data?.profile, q.data?.friend?.username]);
+    return q.data.friend?.medalsMaxed ? maxAllMedals(data) : data;
+  }, [dataset.data, q.data?.profile, q.data?.friend?.medalsMaxed]);
 
   return (
     <>

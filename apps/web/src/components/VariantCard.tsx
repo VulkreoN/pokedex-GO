@@ -130,9 +130,9 @@ export function VariantCard({
   return (
     <div className="flex h-full flex-col">
       {opens ? (
-        <Link to={`/dex/${species.dex}${speciesLinkSuffix}`} className={look} aria-label={`${localized(species.name, lang)} ${label}`}>{body}</Link>
+        <Link to={`/dex/${species.dex}${speciesLinkSuffix}`} data-mon data-caught={inCollection === 'caught' || undefined} className={look} aria-label={`${localized(species.name, lang)} ${label}`}>{body}</Link>
       ) : (
-        <button type="button" onClick={() => onAdd(group)} className={look} aria-label={`${t.add} ${localized(species.name, lang)} ${label}`} aria-pressed={selectable ? selected : undefined}>
+        <button type="button" data-mon data-caught={inCollection === 'caught' || undefined} onClick={() => onAdd(group)} className={look} aria-label={`${t.add} ${localized(species.name, lang)} ${label}`} aria-pressed={selectable ? selected : undefined}>
           {body}
         </button>
       )}

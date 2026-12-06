@@ -20,6 +20,8 @@ import { useDeleteMyPvp, useMyPvp, useSaveMyPvp, type MyPvpPokemon } from '../li
 import { normalize, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { errorMessage } from '../lib/errors.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
+import { noteCaterpiePvp101010 } from '../lib/viridianQuest.js';
+import { HiddenLeaf, useViridianPageFound } from '../components/ViridianNotebook.js';
 
 /** IV floors by how the Pokémon was obtained: they shrink the pool a rank is computed against. */
 const FLOORS = [0, 4, 5, 10, 12] as const;
@@ -106,7 +108,7 @@ function PvpSearch() {
     const delta = activeSeason === 'preview' ? r?.delta : undefined;
     return (
       <li key={r ? r.speciesId : p.key}>
-        <Link to={`/pvp/${encodeURIComponent(p.key)}`} className="card relative flex flex-col items-center px-1 pb-2 pt-1 hover:brightness-[0.98]">
+        <Link to={`/pvp/${encodeURIComponent(p.key)}`} data-mon className="card relative flex flex-col items-center px-1 pb-2 pt-1 hover:brightness-[0.98]">
           {r && <span className="tnum absolute left-1.5 top-1 text-[11px] font-bold text-ink-3">#{r.rank}</span>}
           {delta !== undefined && (
             <span
@@ -244,6 +246,11 @@ function PvpSearch() {
                     <Button tone="quiet" className="min-h-9 px-4 text-xs" onClick={() => setTopLimit((n) => (n < 50 ? 50 : 100))}>
                       {t.pvp_show_more(Math.min(picks.maxRank, topLimit < 50 ? 50 : 100))}
                     </Button>
+                  </div>
+                )}
+                {topLimit >= 100 && !picks.hasMore && (
+                  <div className="mt-3 flex justify-end">
+                    <HiddenLeaf spot="pvp_top100" />
                   </div>
                 )}
                 <p className="mt-2 text-xs text-ink-3">
@@ -456,6 +463,12 @@ function PvpDetail({ pkey }: { pkey: string }) {
     bidoofHit.current = sig;
     void findEgg('bidoof', mode);
   }, [me, hasIvParams, iv.atk, iv.def, iv.sta, findEgg]);
+  // Viridian Forest hunt, page 2: Caterpie (#010) at 10/10/10, on the Game Boy theme.
+  const viridianPage = useViridianPageFound();
+  useEffect(() => {
+    if (!me || me.dex !== 10) return;
+    if (noteCaterpiePvp101010(me.dex, iv, hasIvParams)) viridianPage();
+  }, [me?.dex, hasIvParams, iv.atk, iv.def, iv.sta]);
   if (ds.isPending) return <Spinner />;
   if (!pvp || !me || !ds.data) {
     return (

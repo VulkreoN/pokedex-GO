@@ -11,12 +11,14 @@ import { useMe } from '../lib/auth.js';
 import { imageUrl, useDataset } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useMembership } from '../lib/lists.js';
-import { markCryQuizUnlocked, markGholdengoDone, onEgg, onOpenBirthIsland, onOpenCryQuiz } from '../lib/eggBus.js';
+import { markCryQuizUnlocked, markGholdengoDone, resetLocalEggs, onEgg, onOpenBirthIsland, onOpenCryQuiz } from '../lib/eggBus.js';
 import { playEggSound, stopEggSound } from '../lib/eggAudio.js';
-import { setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
+import { getTeam, isReleasedTeam, relockSecretTeams, setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
+import { canEnterViridianMaze, onOpenViridianMaze, resetViridianLocal, syncViridianFromMedal, syncViridianWithAccount } from '../lib/viridianQuest.js';
 import { useToast } from './toast.js';
 import type { SecretMedalsData } from './Medals.js';
 import { ShootingStars } from './ShootingStars.js';
+import { CaterpieMunch } from './CaterpieMunch.js';
 import { lazyRoute } from '../lib/chunkReload.js';
 
 export type Effect =
@@ -47,10 +49,12 @@ export type Effect =
   | 'mimikyu'
   | 'rocket'
   | 'cry_quiz'
-  | 'deoxys';
+  | 'deoxys'
+  | 'caterpie';
 
 const CryQuizSheet = lazyRoute(() => import('./CryQuizSheet.js').then((m) => ({ default: m.CryQuizSheet })));
 const BirthIslandSheet = lazyRoute(() => import('./BirthIslandSheet.js').then((m) => ({ default: m.BirthIslandSheet })));
+const ViridianMazeSheet = lazyRoute(() => import('./ViridianMazeSheet.js').then((m) => ({ default: m.ViridianMazeSheet })));
 
 const listeners = new Set<(e: Effect, detail?: string) => void>();
 /** Plays an effect over the whole app (optional `detail` selects a variant, e.g. an Eevee nickname). */
@@ -91,6 +95,7 @@ const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
   mimikyu: 'mimikyu',
   cry_quiz: 'cry_quiz',
   deoxys: 'deoxys',
+  caterpie: 'caterpie',
 };
 
 /** Returns the replayable visual effect associated with a medal id, if any. */
@@ -120,6 +125,7 @@ const EFFECT_MS: Partial<Record<Effect, number>> = {
   rocket: 3600,
   cry_quiz: 3200,
   deoxys: 5400,
+  caterpie: 6200,
 };
 
 /** Pokémon GO Eevee nickname trick -> target Eeveelution dex & type-tinted evolution aura. */
@@ -268,20 +274,47 @@ export function EasterEggs() {
     const d = medals.data;
     if (!d) return;
     // Themes won on another device come along.
-    for (const [theme, egg] of Object.entries(SECRET_THEMES)) if (d.medals.some((m) => m.id === egg)) unlockTeam(theme as SecretTeam);
+    const admin = me.data?.role === 'admin';
+    // A theme not released yet is never worn by a player (only admins try them).
+    if (me.data && !admin && !isReleasedTeam(getTeam())) setTeam('none');
+    for (const [theme, egg] of Object.entries(SECRET_THEMES)) if (d.medals.some((m) => m.id === egg) && (admin || isReleasedTeam(theme as SecretTeam))) unlockTeam(theme as SecretTeam);
     if (d.medals.some((m) => m.id === 'cry_quiz')) markCryQuizUnlocked();
     if (d.medals.some((m) => m.id === 'gholdengo')) markGholdengoDone();
+    if (d.medals.some((m) => m.id === 'caterpie')) syncViridianFromMedal();
     const fresh = (d.fresh ?? []).filter((id) => !celebrated.current.has(id));
     if (!fresh.length) return;
     fresh.forEach((id) => celebrated.current.add(id));
     window.setTimeout(() => toast(t.medal_secret_won(fresh.map((m) => t.medal_names[m] ?? m).join(', ')), { duration: 3500 }), 2600);
-  }, [medals.data, t, toast]);
+  }, [medals.data, me.data, t, toast]);
 
   // Secret Cry Quiz arena & Birth Island puzzle open states (lazy-loaded on demand).
   const [cryQuizOpen, setCryQuizOpen] = useState(false);
   useEffect(() => onOpenCryQuiz(() => setCryQuizOpen(true)), []);
   const [birthIslandOpen, setBirthIslandOpen] = useState(false);
   useEffect(() => onOpenBirthIsland(() => setBirthIslandOpen(true)), []);
+  const [mazeOpen, setMazeOpen] = useState(false);
+  const meId = me.data?.id;
+  const resetAt = me.data?.medalsResetAt;
+  useEffect(() => {
+    // An admin reset this account's achievements since this device last looked: drop what it kept, before syncing.
+    if (meId && resetAt) {
+      const seenKey = `medals-reset-seen:${meId}`;
+      let seen: string | null = null;
+      try {
+        seen = localStorage.getItem(seenKey);
+      } catch {}
+      if (seen !== resetAt) {
+        relockSecretTeams();
+        resetLocalEggs();
+        resetViridianLocal();
+        try {
+          localStorage.setItem(seenKey, resetAt);
+        } catch {}
+      }
+    }
+    void syncViridianWithAccount(!!meId);
+  }, [meId, resetAt]);
+  useEffect(() => onOpenViridianMaze(() => { if (canEnterViridianMaze()) setMazeOpen(true); }), []);
 
   // Eggs told from outside a screen (a list named Team Rocket, a team of Magikarp, the theme changed ten times).
   useEffect(() => onEgg((id) => void find(id)), [find]);
@@ -479,7 +512,7 @@ export function EasterEggs() {
     return idx && v ? imageUrl(idx, v) : sprite(fallbackDex);
   };
 
-  if (!effect && !slowpokeSnoozing && !cryQuizOpen && !birthIslandOpen) return null;
+  if (!effect && !slowpokeSnoozing && !cryQuizOpen && !birthIslandOpen && !mazeOpen) return null;
 
   return (
     <>
@@ -491,6 +524,11 @@ export function EasterEggs() {
       {birthIslandOpen && (
         <Suspense fallback={null}>
           <BirthIslandSheet open={birthIslandOpen} onClose={() => setBirthIslandOpen(false)} />
+        </Suspense>
+      )}
+      {mazeOpen && (
+        <Suspense fallback={null}>
+          <ViridianMazeSheet open={mazeOpen} onClose={() => setMazeOpen(false)} />
         </Suspense>
       )}
       {/* Unmissable snoozing Slowpoke waiting quietly in the corner until the player comes back */}
@@ -1306,6 +1344,18 @@ export function EasterEggs() {
                     <img src={sprite(441)!} alt="" className="h-28 w-28 object-contain drop-shadow-[0_0_22px_rgba(251,191,36,0.85)]" />
                   )}
                 </div>
+              </div>
+            </>
+          )}
+
+          {/* Caterpie ("Chenipan a faim"): the screen becomes a leaf that a Caterpie eats in a spiral, then the leaf falls away */}
+          {effect.e === 'caterpie' && (
+            <>
+              <CaterpieMunch />
+              <div className="cat-munch-chip pointer-events-none absolute inset-x-0 bottom-[16%] flex justify-center">
+                <span className="rounded-full border border-[#9bbc0f]/70 bg-[#0f380f]/90 px-3.5 py-1 font-mono text-xs font-black tracking-widest text-[#e0f8a8] shadow-[0_0_20px_rgba(155,188,15,0.7)]">
+                  🍃 FORÊT DE JADE · #010 🍃
+                </span>
               </div>
             </>
           )}

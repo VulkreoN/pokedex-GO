@@ -193,6 +193,14 @@ export function markGholdengoDone() {
   coinListeners.forEach((l) => l());
 }
 
+/** Forgets the easter eggs this device kept (an admin reset the account's achievements). */
+export function resetLocalEggs() {
+  try {
+    for (const k of [CRY_QUIZ_KEY, CRY_HEARD_KEY, COINS_SPOTS_KEY, COINS_COUNT_KEY, COINS_DONE_KEY]) localStorage.removeItem(k);
+  } catch {}
+  coinListeners.forEach((l) => l());
+}
+
 export function onCoinsChange(l: () => void): () => void {
   coinListeners.add(l);
   return () => void coinListeners.delete(l);

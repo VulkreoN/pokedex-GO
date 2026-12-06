@@ -7,6 +7,7 @@ import { Changelog } from '../components/WhatsNew.js';
 import { useLang, useT } from '../lib/i18n.js';
 import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
 import { HiddenCoin } from '../components/HiddenCoin.js';
+import { HiddenLeaf } from '../components/ViridianNotebook.js';
 import { useState } from 'react';
 
 const DISCORD_SERVER_ID = '1574498006265233528';
@@ -202,7 +203,10 @@ export function AboutPage() {
         </section>
 
         <section className="card p-4 text-sm text-ink-2">
-          <h2 className="mb-2 text-base font-bold text-ink">{t.about_thanks_title}</h2>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-ink">{t.about_thanks_title}</h2>
+            <HiddenLeaf spot="about" />
+          </div>
           <p>{t.about_thanks}</p>
         </section>
 

@@ -6,7 +6,6 @@ import {
   MEDAL_MIN_LIST_ENTRIES,
   computeCollectionStats,
   computeMedals,
-  isMaxedTrainer,
   maxAllMedals,
   type ListDetail,
   type Medal,
@@ -34,7 +33,7 @@ const TIER_STYLES: Record<MedalTier, { bg: string; rim: string; text: string; do
   5: { bg: 'conic-gradient(from 200deg, #f43f5e, #f59e0b, #facc15, #22c55e, #38bdf8, #a855f7, #f43f5e)', rim: '#a855f7', text: 'text-fuchsia-700 dark:text-fuchsia-300', dot: 'bg-fuchsia-500' },
 };
 
-const MEDAL_GLYPHS: Record<MedalId, string> = {
+export const MEDAL_GLYPHS: Record<MedalId, string> = {
   national_dex: '📖',
   shiny_dex: '✨',
   variants_dex: '🎭',
@@ -108,6 +107,7 @@ const MEDAL_GLYPHS: Record<MedalId, string> = {
   mimikyu: '👁️',
   cry_quiz: '🎧',
   deoxys: '🔺',
+  caterpie: '🐛',
 };
 
 export interface SecretMedalsData {
@@ -451,8 +451,8 @@ export function TrainerMedalsCard() {
       entries: membership.data ?? [],
       completedLists,
     });
-    return isMaxedTrainer(me.data?.username) ? maxAllMedals(data) : data;
-  }, [dataset.data, membership.data, lists.data, me.data?.username]);
+    return me.data?.medalsMaxed ? maxAllMedals(data) : data;
+  }, [dataset.data, membership.data, lists.data, me.data?.medalsMaxed]);
   // Counted by the server (translations, friends, visits...) and kept once won.
   const secret = useQuery({
     queryKey: ['me', 'medals', membership.dataUpdatedAt],

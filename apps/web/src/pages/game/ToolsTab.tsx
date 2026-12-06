@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router';
 import { Chip } from '../../components/ui.js';
 import { useT } from '../../lib/i18n.js';
 import { BuddyTool, CostsTool, CountersTool, EvolutionsTool } from '../../components/GameTools.js';
+import { HiddenLeaf } from '../../components/ViridianNotebook.js';
 
 const TOOL_IDS = ['counters', 'evolutions', 'costs', 'buddy', 'caps'] as const;
 
@@ -40,7 +41,14 @@ export function Tools() {
       {tool === 'counters' && <CountersTool />}
       {tool === 'evolutions' && <EvolutionsTool />}
       {tool === 'costs' && <CostsTool />}
-      {tool === 'buddy' && <BuddyTool />}
+      {tool === 'buddy' && (
+        <>
+          <BuddyTool />
+          <div className="mt-3 flex justify-end px-1">
+            <HiddenLeaf spot="buddy" />
+          </div>
+        </>
+      )}
       {tool === 'caps' && <BottleCaps />}
     </>
   );

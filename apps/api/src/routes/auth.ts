@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { createSession, destroySession, hashPassword, liftEndedSuspension, publicUser, requireAuth, userFromRequest, verifyPassword, type AuthEnv } from '../auth.js';
 import { noteEgg, secretMedalsOf } from '../lib/secretMedals.js';
-import { SECRET_EGGS } from '@mydexpogo/shared';
+import { SECRET_EGGS, VIRIDIAN_DONE_STAGE, VIRIDIAN_LEAF_SPOTS, mergeViridianProgress, parseViridianProgress } from '@mydexpogo/shared';
 import { db, schema } from '../db/index.js';
 import { hashToken, newFriendCode, newId, normalizeFriendCode } from '../lib/ids.js';
 import { rateLimit } from '../lib/ratelimit.js';
@@ -129,6 +129,28 @@ export const authRoutes = new Hono<AuthEnv>()
     if (!(await noteEgg(me, c.req.valid('json').id))) return c.json({ error: 'not_today' }, 400);
     return c.json(await secretMedalsOf(me));
   })
+  /** The Viridian Forest quest (Caterpie theme): where the player is, whatever device they started on. */
+  .get('/me/quests/viridian', requireAuth, async (c) => {
+    const [row] = await db.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, c.get('user').id)).limit(1);
+    return c.json(parseViridianProgress(row?.quests.viridian));
+  })
+  /** Saves a step forward; the furthest of this save and the one already kept wins, and it is returned. */
+  .put(
+    '/me/quests/viridian',
+    requireAuth,
+    rateLimit({ windowMs: 60_000, max: 30 }),
+    zValidator('json', z.object({ stage: z.number().int().min(0).max(VIRIDIAN_DONE_STAGE), leaves: z.array(z.enum(VIRIDIAN_LEAF_SPOTS)).max(VIRIDIAN_LEAF_SPOTS.length) })),
+    async (c) => {
+      const me = c.get('user').id;
+      const merged = await db.transaction(async (tx) => {
+        const [row] = await tx.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, me)).for('update').limit(1);
+        const next = mergeViridianProgress(parseViridianProgress(row?.quests.viridian), parseViridianProgress(c.req.valid('json')));
+        await tx.update(schema.users).set({ quests: sql`${schema.users.quests} || ${JSON.stringify({ viridian: next })}::jsonb` }).where(eq(schema.users.id, me));
+        return next;
+      });
+      return c.json(merged);
+    },
+  )
   .post('/onboarded', requireAuth, async (c) => {
     await db.update(schema.users).set({ onboardedAt: new Date() }).where(eq(schema.users.id, c.get('user').id));
     return c.json({ ok: true });
