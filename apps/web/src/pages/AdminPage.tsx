@@ -10,6 +10,9 @@ import { useToast } from '../components/toast.js';
 import { Badge, Button, Chip, CopyButton, Empty, HoldButton, Odometer, Sheet, Spinner, SwitchThumb, TextField, TopBar } from '../components/ui.js';
 import { api } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
+import { resetJohtoLocal, syncJohtoWithAccount } from '../lib/johtoQuest.js';
+import { lockTeam } from '../lib/team.js';
+import { resetViridianLocal, syncViridianWithAccount } from '../lib/viridianQuest.js';
 import {
   relativeTime,
   useAdminAction,
@@ -465,7 +468,19 @@ function UserSheet({ id, onClose, onOpen, onAudit }: { id: string | null; onClos
                     className="min-h-8 px-2.5 text-xs"
                     onClick={async () => {
                       await act.mutateAsync({ path: `/admin/users/${u!.id}/medals/${m}`, body: { won: !owned } });
-                      if (self) void qc.invalidateQueries({ queryKey: ['me'] });
+                      if (self) {
+                        if (owned && m === 'johto') {
+                          resetJohtoLocal();
+                          lockTeam('hooh', false);
+                          void syncJohtoWithAccount(true, true);
+                        } else if (owned && m === 'caterpie') {
+                          resetViridianLocal();
+                          lockTeam('caterpie', false);
+                          void syncViridianWithAccount(true, true);
+                        }
+                        qc.removeQueries({ queryKey: ['me', 'medals'] });
+                        void qc.invalidateQueries({ queryKey: ['me'] });
+                      }
                       toast(owned ? t.admin_medal_taken(t.medal_names[m] ?? m, u!.username) : t.admin_medal_given(t.medal_names[m] ?? m, u!.username));
                     }}
                   >

@@ -6,14 +6,14 @@ export type Team = 'none' | 'mystic' | 'valor' | 'instinct' | 'sakura' | 'forest
 export const TEAMS: Team[] = ['none', 'mystic', 'valor', 'instinct', 'sakura', 'forest', 'oled'];
 /** Hidden until an easter egg unlocks them (Arceus, Mew's truck, Team Rocket, Giratina's Distortion World, MissingNo., Deoxys). */
 export type SecretTeam = 'arceus' | 'gameboy' | 'rocket' | 'giratina' | 'missingno' | 'deoxys' | 'caterpie' | 'holo' | 'hooh';
-/** Holo and Ho-Oh (the print) are ready but tied to no secret yet: only admins see them, as previews, until an egg unlocks them. */
+/** Holo is ready but tied to no secret yet: only admins see it, as a preview, until an egg unlocks it. */
 export const SECRET_TEAMS: SecretTeam[] = ['arceus', 'gameboy', 'rocket', 'giratina', 'missingno', 'deoxys', 'caterpie', 'holo', 'hooh'];
 const ALL_TEAMS: Team[] = [...TEAMS, ...SECRET_TEAMS];
 /**
  * Secret themes not released yet: only admins can unlock or wear them (players never get them, even with the medal).
- * Remove one from this list to release it. Caterpie's hunt follows this list too.
+ * Remove one from this list to release it. Secret hunts follow this list too.
  */
-export const UNRELEASED_TEAMS: SecretTeam[] = ['holo', 'hooh'];
+export const UNRELEASED_TEAMS: SecretTeam[] = ['holo'];
 export const isReleasedTeam = (team: Team) => !(UNRELEASED_TEAMS as Team[]).includes(team);
 
 /** Preview swatches (header top/bottom, paper, accent) and browser status-bar theme-color per mode. */
@@ -93,6 +93,18 @@ export function unlockTeam(team: SecretTeam) {
 
 const listeners = new Set<() => void>();
 
+/** Locks one secret theme again on this device (when an admin takes back its medal). */
+export function lockTeam(team: SecretTeam, clearActive = true) {
+  const now = unlockedTeams(false);
+  if (now.includes(team)) {
+    try {
+      localStorage.setItem(UNLOCKED_KEY, JSON.stringify(now.filter((t) => t !== team)));
+    } catch {}
+  }
+  if (clearActive && getTeam() === team) setTeam('none');
+  listeners.forEach((l) => l());
+}
+
 /** Locks every secret theme again on this device (an admin reset the account's achievements); one worn goes back to classic. */
 export function relockSecretTeams() {
   try {
@@ -110,17 +122,19 @@ export function getTeam(): Team {
   return 'none';
 }
 
-export function syncThemeColor(team: Team = getTeam()) {
+export function syncThemeColor(team: Team = getTeam(), pathname?: string) {
   if (typeof document === 'undefined') return;
   const dark = document.documentElement.classList.contains('dark');
   const meta = document.querySelector('meta[name="theme-color"]') ?? document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'theme-color' }));
   if (team === 'hooh') {
-    const g = resolveJohtoGuardian();
+    const g = resolveJohtoGuardian(pathname);
     const bars: Record<JohtoGuardian, [string, string]> = {
       hooh: ['#101a38', '#070c1c'],
-      raikou: ['#1d1740', '#0c091e'],
-      entei: ['#2b110d', '#160806'],
-      suicune: ['#0c2844', '#061526'],
+      entei: ['#2b110d', '#140706'],
+      suicune: ['#0c2844', '#051120'],
+      raikou: ['#1d1740', '#090616'],
+      celebi: ['#14342d', '#071412'],
+      lugia: ['#101e36', '#050a14'],
     };
     meta.setAttribute('content', dark ? bars[g][1] : bars[g][0]);
     return;
@@ -149,7 +163,7 @@ export const TEAM_ICON: Record<Team, { bg: string; top: string; bottom: string; 
 };
 
 /** Returns the icon palette for a team, adapting Deoxys between Shiny (Light) and Normal (Dark). */
-export function teamIconPalette(team: Team, dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
+export function teamIconPalette(team: Team, dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark'), pathname?: string) {
   if (team === 'deoxys' && dark) {
     return { bg: '#08101c', top: '#ea580c', bottom: '#bae6fd', sparkle: '#38bdf8' };
   }
@@ -158,18 +172,20 @@ export function teamIconPalette(team: Team, dark = typeof document !== 'undefine
     return { bg: '#0c1f12', top: '#65b339', bottom: '#f4f8ee', sparkle: '#fb7185' };
   }
   if (team === 'hooh') {
-    const g = resolveJohtoGuardian();
+    const g = resolveJohtoGuardian(pathname);
     if (g === 'raikou') return { bg: dark ? '#0d0920' : '#1f1844', top: '#eab308', bottom: '#f8f5ec', sparkle: '#7dd3fc' };
     if (g === 'entei') return { bg: dark ? '#160806' : '#2d120e', top: '#dc3b26', bottom: '#f7ece0', sparkle: '#f59e0b' };
     if (g === 'suicune') return { bg: dark ? '#061526' : '#0f2d4c', top: '#2aa4db', bottom: '#eef8fc', sparkle: '#c084fc' };
+    if (g === 'celebi') return { bg: dark ? '#071412' : '#14342d', top: '#4a9e88', bottom: '#f3f9f6', sparkle: '#f4a7c1' };
+    if (g === 'lugia') return { bg: dark ? '#050a14' : '#101e36', top: '#2c4c7f', bottom: '#eef2f7', sparkle: '#cbd5e1' };
     if (dark) return { bg: '#0c1326', top: '#d84b34', bottom: '#f3ead6', sparkle: '#f0c454' };
   }
   return TEAM_ICON[team] ?? TEAM_ICON.none;
 }
 
 /** Generates the themed SVG app icon for the active team/secret theme. */
-export function teamIconSvg(team: Team, rounded = true, dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark')): string {
-  const c = teamIconPalette(team, dark);
+export function teamIconSvg(team: Team, rounded = true, dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark'), pathname?: string): string {
+  const c = teamIconPalette(team, dark, pathname);
   const glitch =
     team === 'missingno'
       ? '<rect x="16" y="42" width="22" height="5" fill="#2dd4bf" opacity="0.85"/><rect x="86" y="79" width="24" height="5" fill="#e879f9" opacity="0.85"/><rect x="74" y="46" width="14" height="4" fill="#e879f9" opacity="0.7"/>'
@@ -200,11 +216,11 @@ export function teamIconSvg(team: Team, rounded = true, dark = typeof document !
 }
 
 /** Syncs the browser tab favicon and iOS pre-install apple-touch-icon to the active theme. */
-export function syncAppIcon(team: Team = getTeam()) {
+export function syncAppIcon(team: Team = getTeam(), pathname?: string) {
   if (typeof document === 'undefined') return;
   try {
     const dark = document.documentElement.classList.contains('dark');
-    const svg = teamIconSvg(team, true, dark);
+    const svg = teamIconSvg(team, true, dark, pathname);
     const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (iconLink) iconLink.href = svgUrl;
@@ -212,7 +228,7 @@ export function syncAppIcon(team: Team = getTeam()) {
     // Also refresh apple-touch-icon as a 180x180 square PNG so adding to iOS Home Screen matches the active theme!
     const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     if (appleLink && typeof HTMLCanvasElement !== 'undefined') {
-      const c = teamIconPalette(team, dark);
+      const c = teamIconPalette(team, dark, pathname);
       const canvas = document.createElement('canvas');
       canvas.width = 180;
       canvas.height = 180;
@@ -383,9 +399,31 @@ export const useDeoxysFormPref = () =>
     () => 'auto' as DeoxysFormPref,
   );
 
-export type JohtoGuardian = 'hooh' | 'raikou' | 'entei' | 'suicune';
+export type JohtoGuardian = 'hooh' | 'raikou' | 'entei' | 'suicune' | 'celebi' | 'lugia';
 export type JohtoGuardianPref = 'auto' | JohtoGuardian;
-export const JOHTO_GUARDIAN_PREFS: readonly JohtoGuardianPref[] = ['auto', 'hooh', 'raikou', 'entei', 'suicune'];
+/** Follows the 6 bottom-nav tabs left-to-right: Gold (/dex) -> [Thunder, Fire, Rain] -> Celebi (/friends) -> Silver (/me). */
+export const JOHTO_GUARDIAN_PREFS: readonly JohtoGuardianPref[] = ['auto', 'hooh', 'raikou', 'entei', 'suicune', 'celebi', 'lugia'];
+export const JOHTO_GUARDIAN_META: Record<JohtoGuardian, { kanji: string; daisen: string; dex: number }> = {
+  hooh: { kanji: '鳳', daisen: '鈴の塔', dex: 250 },
+  raikou: { kanji: '雷', daisen: '雷雲の塔', dex: 243 },
+  entei: { kanji: '炎', daisen: '焼けた塔', dex: 244 },
+  suicune: { kanji: '水', daisen: '北風の湖', dex: 245 },
+  celebi: { kanji: '時', daisen: '時の祠', dex: 251 },
+  lugia: { kanji: '海', daisen: '渦巻島', dex: 249 },
+};
+const JOHTO_SPECIES_GUARDIAN: Record<number, JohtoGuardian> = {
+  250: 'hooh',
+  196: 'hooh', // Espeon (Kimono day twin / sun)
+  243: 'raikou',
+  135: 'raikou', // Jolteon (Burned Tower lightning echo)
+  244: 'entei',
+  136: 'entei', // Flareon (Burned Tower fire echo)
+  245: 'suicune',
+  134: 'suicune', // Vaporeon (Burned Tower rain echo)
+  251: 'celebi',
+  249: 'lugia',
+  197: 'lugia', // Umbreon (Kimono night twin / moon)
+};
 const JOHTO_GUARDIAN_KEY = 'johto-guardian';
 
 export function getJohtoGuardianPref(): JohtoGuardianPref {
@@ -396,12 +434,32 @@ export function getJohtoGuardianPref(): JohtoGuardianPref {
   return 'auto';
 }
 
-/** Auto-resonates the Johto Legends theme per section: PvP -> Raikou, Lists -> Entei, Live/Friends -> Suicune, Dex/Me -> Ho-Oh. */
+/**
+ * Auto-resonates the Johto Legends theme 1:1 with the 6 nav tabs (Gold & Silver framing Thunder -> Fire -> Rain):
+ * `/dex` -> Ho-Oh, `/lists` -> Raikou, `/game` -> Entei, `/pvp` -> Suicune, `/friends` -> Celebi, `/me` -> Lugia.
+ * Key Johto / Burned Tower species pages (`/dex/:dex`) also resonate directly with their legend.
+ */
 export function resolveJohtoGuardian(pathname = typeof location !== 'undefined' ? location.pathname : '/', pref: JohtoGuardianPref = getJohtoGuardianPref()): JohtoGuardian {
   if (pref !== 'auto') return pref;
-  if (pathname.startsWith('/pvp')) return 'raikou';
-  if (pathname.startsWith('/lists') || pathname.startsWith('/s/')) return 'entei';
-  if (pathname.startsWith('/game') || pathname.startsWith('/friends')) return 'suicune';
+  const dexMatch = /^\/dex\/(\d+)(?:\/|$)/.exec(pathname);
+  if (dexMatch) {
+    const mapped = JOHTO_SPECIES_GUARDIAN[Number(dexMatch[1])];
+    if (mapped) return mapped;
+  }
+  if (pathname.startsWith('/lists') || pathname.startsWith('/s/')) return 'raikou';
+  if (pathname.startsWith('/game')) return 'entei';
+  if (pathname.startsWith('/pvp')) return 'suicune';
+  if (pathname.startsWith('/friends')) return 'celebi';
+  if (
+    pathname.startsWith('/me') ||
+    pathname.startsWith('/about') ||
+    pathname.startsWith('/notifications') ||
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/review') ||
+    pathname.startsWith('/welcome')
+  ) {
+    return 'lugia';
+  }
   return 'hooh';
 }
 
@@ -415,8 +473,8 @@ export function syncJohtoGuardian(pathname?: string, team: Team = getTeam()) {
   const changed = document.documentElement.dataset.johto !== next;
   document.documentElement.dataset.johto = next;
   if (changed) {
-    syncThemeColor(team);
-    syncAppIcon(team);
+    syncThemeColor(team, pathname);
+    syncAppIcon(team, pathname);
   }
 }
 

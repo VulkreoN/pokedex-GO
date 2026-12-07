@@ -365,8 +365,17 @@ export const adminRoutes = new Hono<AuthEnv>()
         .onConflictDoUpdate({ target: [schema.userMedals.userId, schema.userMedals.medal], set: { tier: top.tier, value: top.value, updatedAt: new Date() } });
       if (isSecretEggId(medal)) await db.insert(schema.userMedalMarks).values({ userId: id, kind: 'egg', ref: medal }).onConflictDoNothing();
     } else {
-      await db.delete(schema.userMedals).where(and(eq(schema.userMedals.userId, id), eq(schema.userMedals.medal, medal)));
-      if (isSecretEggId(medal)) await db.delete(schema.userMedalMarks).where(and(eq(schema.userMedalMarks.userId, id), eq(schema.userMedalMarks.kind, 'egg'), eq(schema.userMedalMarks.ref, medal)));
+      await db.transaction(async (tx) => {
+        await tx.delete(schema.userMedals).where(and(eq(schema.userMedals.userId, id), eq(schema.userMedals.medal, medal)));
+        if (isSecretEggId(medal)) await tx.delete(schema.userMedalMarks).where(and(eq(schema.userMedalMarks.userId, id), eq(schema.userMedalMarks.kind, 'egg'), eq(schema.userMedalMarks.ref, medal)));
+        const questKey = medal === 'johto' ? 'johto' : medal === 'caterpie' ? 'viridian' : null;
+        if (questKey) {
+          await tx
+            .update(schema.users)
+            .set({ quests: sql`${schema.users.quests} || ${JSON.stringify({ [questKey]: { resetAt: new Date().toISOString() } })}::jsonb` })
+            .where(eq(schema.users.id, id));
+        }
+      });
     }
     await audit(c.get('user').id, 'user.medal_set', 'user', id, { username: u.username, medal, won });
     return c.json({ ok: true });

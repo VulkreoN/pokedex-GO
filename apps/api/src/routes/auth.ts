@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { createSession, destroySession, hashPassword, liftEndedSuspension, publicUser, requireAuth, userFromRequest, verifyPassword, type AuthEnv } from '../auth.js';
 import { noteEgg, secretMedalsOf } from '../lib/secretMedals.js';
-import { SECRET_EGGS, VIRIDIAN_DONE_STAGE, VIRIDIAN_LEAF_SPOTS, mergeViridianProgress, parseViridianProgress } from '@mydexpogo/shared';
+import { JOHTO_BELLS, JOHTO_DONE_STAGE, SECRET_EGGS, VIRIDIAN_DONE_STAGE, VIRIDIAN_LEAF_SPOTS, mergeJohtoProgress, mergeViridianProgress, parseJohtoProgress, parseViridianProgress } from '@mydexpogo/shared';
 import { db, schema } from '../db/index.js';
 import { hashToken, newFriendCode, newId, normalizeFriendCode } from '../lib/ids.js';
 import { rateLimit } from '../lib/ratelimit.js';
@@ -41,6 +41,12 @@ async function signupBlock(username: string, invite: string | undefined): Promis
     return { error: null, inviteId: code.id };
   }
   return { error: null };
+}
+
+function questResetAt(raw: unknown): string | undefined {
+  return raw && typeof raw === 'object' && typeof (raw as { resetAt?: unknown }).resetAt === 'string'
+    ? (raw as { resetAt: string }).resetAt
+    : undefined;
 }
 
 export const authRoutes = new Hono<AuthEnv>()
@@ -132,7 +138,9 @@ export const authRoutes = new Hono<AuthEnv>()
   /** The Viridian Forest quest (Caterpie theme): where the player is, whatever device they started on. */
   .get('/me/quests/viridian', requireAuth, async (c) => {
     const [row] = await db.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, c.get('user').id)).limit(1);
-    return c.json(parseViridianProgress(row?.quests.viridian));
+    const raw = row?.quests.viridian;
+    const resetAt = questResetAt(raw);
+    return c.json({ ...parseViridianProgress(raw), ...(resetAt ? { resetAt } : {}) });
   })
   /** Saves a step forward; the furthest of this save and the one already kept wins, and it is returned. */
   .put(
@@ -144,9 +152,46 @@ export const authRoutes = new Hono<AuthEnv>()
       const me = c.get('user').id;
       const merged = await db.transaction(async (tx) => {
         const [row] = await tx.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, me)).for('update').limit(1);
-        const next = mergeViridianProgress(parseViridianProgress(row?.quests.viridian), parseViridianProgress(c.req.valid('json')));
-        await tx.update(schema.users).set({ quests: sql`${schema.users.quests} || ${JSON.stringify({ viridian: next })}::jsonb` }).where(eq(schema.users.id, me));
-        return next;
+        const raw = row?.quests.viridian;
+        const resetAt = questResetAt(raw);
+        const next = mergeViridianProgress(parseViridianProgress(raw), parseViridianProgress(c.req.valid('json')));
+        const stored = resetAt ? { ...next, resetAt } : next;
+        await tx.update(schema.users).set({ quests: sql`${schema.users.quests} || ${JSON.stringify({ viridian: stored })}::jsonb` }).where(eq(schema.users.id, me));
+        return stored;
+      });
+      return c.json(merged);
+    },
+  )
+  /** The Johto Brass Tower Chronicles quest (`hooh` theme): synced monotonically across devices. */
+  .get('/me/quests/johto', requireAuth, async (c) => {
+    const [row] = await db.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, c.get('user').id)).limit(1);
+    const raw = row?.quests.johto;
+    const resetAt = questResetAt(raw);
+    return c.json({ ...parseJohtoProgress(raw), ...(resetAt ? { resetAt } : {}) });
+  })
+  .put(
+    '/me/quests/johto',
+    requireAuth,
+    rateLimit({ windowMs: 60_000, max: 30 }),
+    zValidator(
+      'json',
+      z.object({
+        stage: z.number().int().min(0).max(JOHTO_DONE_STAGE),
+        beastStep: z.number().int().min(0).max(3),
+        bells: z.array(z.enum(JOHTO_BELLS)).max(JOHTO_BELLS.length),
+        gsBall: z.boolean(),
+      }),
+    ),
+    async (c) => {
+      const me = c.get('user').id;
+      const merged = await db.transaction(async (tx) => {
+        const [row] = await tx.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, me)).for('update').limit(1);
+        const raw = row?.quests.johto;
+        const resetAt = questResetAt(raw);
+        const next = mergeJohtoProgress(parseJohtoProgress(raw), parseJohtoProgress(c.req.valid('json')));
+        const stored = resetAt ? { ...next, resetAt } : next;
+        await tx.update(schema.users).set({ quests: sql`${schema.users.quests} || ${JSON.stringify({ johto: stored })}::jsonb` }).where(eq(schema.users.id, me));
+        return stored;
       });
       return c.json(merged);
     },

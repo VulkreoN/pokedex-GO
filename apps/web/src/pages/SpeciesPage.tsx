@@ -32,7 +32,11 @@ import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
 import { GimmighoulCoinClicker } from '../components/HiddenCoin.js';
 import { ViridianLeafTrigger, ViridianNotebook, useViridianCryHandler } from '../components/ViridianNotebook.js';
 import { AlcremieMatrix, AlcremieMiniGuide } from '../components/AlcremieMatrix.js';
+import { JohtoEchoCard } from '../components/JohtoEchoCard.js';
+import { JohtoScrollCard, JohtoSpeciesStep, JohtoTabletTrigger, useJohtoCryHandler } from '../components/JohtoQuestScroll.js';
+import { UnownText } from '../components/UnownGlyphs.js';
 import { isCreamId, isSweetId } from '../lib/alcremie.js';
+import { useTeam } from '../lib/team.js';
 import { openBirthIsland } from '../lib/eggBus.js';
 import { feedback } from '../lib/feedback.js';
 export { showdownId } from '../lib/cry.js';
@@ -48,6 +52,8 @@ export function SpeciesPage() {
   const [gender, setGender] = useState<GenderFilter>('all');
   const [multi, setMulti] = useState(false);
   const [alcremieView, setAlcremieView] = useState<'matrix' | 'grid'>('matrix');
+  const [unownScript, setUnownScript] = useState(false);
+  const team = useTeam();
   const selectedItems = useSelection();
   const [adding, setAdding] = useState<VariantGroup | null>(null);
   const [managing, setManaging] = useState<VariantGroup | null>(null);
@@ -80,10 +86,12 @@ export function SpeciesPage() {
   const tapDittoCry = useTapCount(5, () => void findEgg('ditto', String(dex)), 6000);
   const tapJigglyCry = useTapCount(3, () => void findEgg('jigglypuff'), 5000);
   const onViridianCry = useViridianCryHandler();
+  const onJohtoCry = useJohtoCryHandler();
   const handleCryPlay = () => {
     if (dex === 39) tapJigglyCry();
     else tapDittoCry();
     onViridianCry(dex);
+    onJohtoCry(dex);
   };
   // Jirachi awakens if opened on a mirror hour (11:11, 22:22, 00:00…).
   useEffect(() => {
@@ -276,7 +284,12 @@ export function SpeciesPage() {
               <span className="tnum mr-2 opacity-60">#{dex}</span>{' '}{localized(species.name, lang)}
             </button>
           ) : (
-            <span><span className="tnum mr-2 opacity-60">#{dex}</span>{' '}{localized(species.name, lang)}</span>
+            <span className="inline-flex items-baseline gap-2">
+              <span><span className="tnum mr-2 opacity-60">#{dex}</span>{' '}{localized(species.name, lang)}</span>
+              {dex === 201 && team === 'hooh' && (
+                <UnownText text={localized(species.name, lang)} size={15} className="hidden opacity-80 sm:inline-block" decorative />
+              )}
+            </span>
           )
         }
         back
@@ -288,7 +301,10 @@ export function SpeciesPage() {
           </div>
         }
       />
-      <main className="mx-auto max-w-6xl px-3 pb-28 sm:px-5">
+      <main
+        className="mx-auto max-w-6xl px-3 pb-28 sm:px-5"
+        data-unown-script={dex === 201 && team === 'hooh' && unownScript ? 'true' : undefined}
+      >
         {targetList && (
           <div className="mb-3 space-y-1.5 rounded-xl bg-go-soft px-3 py-2 text-xs font-semibold text-go-ink">
             <div className="flex flex-wrap items-center gap-2">
@@ -323,6 +339,17 @@ export function SpeciesPage() {
               <LeagueIcon league="great" size={16} />
               PvP
             </Link>
+          )}
+          {dex === 201 && team === 'hooh' && (
+            <Chip
+              active={unownScript}
+              onClick={() => setUnownScript((v) => !v)}
+              aria-label={lang === 'fr' ? 'Afficher les formes en écriture Zarbi' : 'Show form names in Unown script'}
+              className="min-h-8 px-2.5 text-xs"
+            >
+              <UnownText text="AZ" size={14} decorative />
+              <span>{lang === 'fr' ? 'Écriture Zarbi' : 'Unown script'}</span>
+            </Chip>
           )}
           {/* Right side: cry (unless every form has its own below), optional ♂/♀ art toggle, normal / shiny switch, and multi-select when several variants exist. */}
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
@@ -389,6 +416,9 @@ export function SpeciesPage() {
           <EvolutionCard dex={dex} />
         )}
         {dex === 868 && <AlcremieMiniGuide idx={idx} shiny={effectiveShiny} targetListId={targetList?.id} />}
+        <JohtoScrollCard dex={dex} />
+        <JohtoSpeciesStep dex={dex} />
+        <JohtoEchoCard dex={dex} idx={idx} shiny={effectiveShiny} targetListId={targetList?.id} />
 
         {multi && visibleGroups.length > 0 && (
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-ink-3">
@@ -547,6 +577,7 @@ export function SpeciesPage() {
           )}
           {dex === 999 && <GimmighoulCoinClicker />}
           {dex === 10 && <ViridianLeafTrigger />}
+          {dex === 201 && <JohtoTabletTrigger dex={dex} />}
           {dex === 386 && (
             <button
               type="button"

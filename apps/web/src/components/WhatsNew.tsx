@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMe } from '../lib/auth.js';
 import { CHANGELOG, markChangelogSeen, useUnseenChangelog, type ChangelogEntry } from '../lib/changelog.js';
+import { HiddenGsBall } from './JohtoQuestScroll.js';
 import { useLang, useT } from '../lib/i18n.js';
 import { applySwUpdate, dismissSwUpdate, useSwUpdate } from '../lib/swUpdate.js';
 import { Badge, Button, Chip, IconButton, Sheet } from './ui.js';
@@ -140,6 +141,7 @@ export function Changelog({ entries = CHANGELOG, showToggle = false }: { entries
               <Lines features={features} fixes={fixes} />
             </section>
           ))}
+      {showToggle && <HiddenGsBall />}
     </div>
   );
 }

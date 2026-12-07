@@ -18,8 +18,8 @@ import { useFriends, useLists, useMyPostcards } from '../lib/lists.js';
 import { applyTheme, getTheme, useTheme, type Theme } from '../lib/theme.js';
 import { errorMessage, fmtCode } from '../lib/errors.js';
 import { useAdminStats, useDataStatus } from '../lib/admin.js';
-import { setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
-import { DEOXYS_FORM_PREFS, JOHTO_GUARDIAN_PREFS, SECRET_TEAMS, TEAMS, isReleasedTeam, TEAM_META, setDeoxysFormPref, setJohtoGuardianPref, setTeam, useDeoxysFormPref, useJohtoGuardianPref, useTeam, useUnlockedTeams, type SecretTeam } from '../lib/team.js';
+import { playSuzu, setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
+import { DEOXYS_FORM_PREFS, JOHTO_GUARDIAN_META, JOHTO_GUARDIAN_PREFS, SECRET_TEAMS, TEAMS, isReleasedTeam, TEAM_META, setDeoxysFormPref, setJohtoGuardianPref, setTeam, useDeoxysFormPref, useJohtoGuardianPref, useTeam, useUnlockedTeams, type SecretTeam } from '../lib/team.js';
 import { emitEgg, isCryQuizUnlocked, markCryQuizUnlocked, noteThemeChange, onOpenCryQuiz, openCryQuiz } from '../lib/eggBus.js';
 import { START_PAGES, setStartPage, useStartPage, type StartPage } from '../lib/startPage.js';
 import { resetAllTours, useTourState } from '../lib/tour.js';
@@ -254,14 +254,24 @@ export function MePage() {
                   )}
                   {team === 'hooh' && (
                     <div className="card mt-3 p-3">
-                      <p className="text-xs font-bold">{t.johto_guardian_title}</p>
-                      <p className="mb-2 text-[11px] text-ink-3">{t.johto_guardian_hint}</p>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="johto-serif text-xs font-bold">{t.johto_guardian_title}</p>
+                          <p className="mb-2 text-[11px] text-ink-3">{t.johto_guardian_hint}</p>
+                        </div>
+                        <span className="johto-daisen hidden border-l border-line/70 pl-1.5 text-[9px] font-bold text-ink-3 sm:inline" aria-hidden="true">
+                          城都六神
+                        </span>
+                      </div>
                       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t.johto_guardian_title}>
                         {JOHTO_GUARDIAN_PREFS.map((g) => (
                           <Chip
                             key={g}
                             active={johtoGuardian === g}
-                            onClick={() => setJohtoGuardianPref(g)}
+                            onClick={() => {
+                              setJohtoGuardianPref(g);
+                              playSuzu(g === 'auto' ? 'lugia' : g);
+                            }}
                             className="min-h-8 px-2.5 text-xs"
                           >
                             {g !== 'auto' ? (
@@ -273,7 +283,15 @@ export function MePage() {
                             ) : (
                               <span aria-hidden="true">🔔</span>
                             )}
-                            {t.johto_guardians[g]}
+                            <span>{t.johto_guardians[g]}</span>
+                            {g !== 'auto' && (
+                              <span className="johto-serif text-[10px] font-black opacity-75" aria-hidden="true">
+                                {JOHTO_GUARDIAN_META[g].kanji}
+                              </span>
+                            )}
+                            {g !== 'auto' && johtoGuardian === 'auto' && (
+                              <span className="text-[10px] opacity-65">{t.johto_tabs[g]}</span>
+                            )}
                           </Chip>
                         ))}
                       </div>

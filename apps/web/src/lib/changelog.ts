@@ -22,6 +22,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07-v1-9-0',
+    version: '1.9.0',
+    date: '2026-12-07',
+    banner: true,
+    fr: [
+      '« Aux ruines d’Alpha / Les pierres anciennes murmurent / Un vieux chant s’éveille… » ⛩️',
+    ],
+    en: [
+      '“In Ruins of Alph / Ancient carved stones softly hum / An old song awakes…” ⛩️',
+    ],
+    fixes: {
+      fr: ['Animation d’apparition des grilles du Pokédex et des collections étendue à toute la page (les cartes au-delà de la 12e ne poppent plus brusquement).'],
+      en: ['Extended the staggered card reveal in the Pokédex and collection grids across the whole page so cards past the 12th no longer pop in abruptly.'],
+    },
+  },
+  {
     id: '2026-12-07-v1-8-7',
     version: '1.8.7',
     date: '2026-12-07',

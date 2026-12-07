@@ -108,6 +108,7 @@ export const MEDAL_GLYPHS: Record<MedalId, string> = {
   cry_quiz: '🎧',
   deoxys: '🔺',
   caterpie: '🐛',
+  johto: '🔔',
 };
 
 export interface SecretMedalsData {

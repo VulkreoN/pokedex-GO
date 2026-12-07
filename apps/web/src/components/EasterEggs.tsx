@@ -14,7 +14,10 @@ import { useMembership } from '../lib/lists.js';
 import { markCryQuizUnlocked, markGholdengoDone, resetLocalEggs, onEgg, onOpenBirthIsland, onOpenCryQuiz } from '../lib/eggBus.js';
 import { playEggSound, stopEggSound } from '../lib/eggAudio.js';
 import { getTeam, isReleasedTeam, relockSecretTeams, setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
-import { canEnterViridianMaze, onOpenViridianMaze, resetViridianLocal, syncViridianFromMedal, syncViridianWithAccount } from '../lib/viridianQuest.js';
+import { VIRIDIAN_DONE_STAGE, canEnterViridianMaze, getViridianQuest, onOpenViridianMaze, resetViridianLocal, syncViridianFromMedal, syncViridianWithAccount } from '../lib/viridianQuest.js';
+import { JOHTO_DONE_STAGE, getJohtoQuest, onOpenJohtoTrial, resetJohtoLocal, syncJohtoFromMedal, syncJohtoWithAccount, type JohtoTrialMode } from '../lib/johtoQuest.js';
+import { playSuzu } from '../lib/feedback.js';
+import { UnownText } from './UnownGlyphs.js';
 import { useToast } from './toast.js';
 import type { SecretMedalsData } from './Medals.js';
 import { ShootingStars } from './ShootingStars.js';
@@ -50,11 +53,13 @@ export type Effect =
   | 'rocket'
   | 'cry_quiz'
   | 'deoxys'
-  | 'caterpie';
+  | 'caterpie'
+  | 'johto';
 
 const CryQuizSheet = lazyRoute(() => import('./CryQuizSheet.js').then((m) => ({ default: m.CryQuizSheet })));
 const BirthIslandSheet = lazyRoute(() => import('./BirthIslandSheet.js').then((m) => ({ default: m.BirthIslandSheet })));
 const ViridianMazeSheet = lazyRoute(() => import('./ViridianMazeSheet.js').then((m) => ({ default: m.ViridianMazeSheet })));
+const JohtoTrialSheet = lazyRoute(() => import('./JohtoTrialSheet.js').then((m) => ({ default: m.JohtoTrialSheet })));
 
 const listeners = new Set<(e: Effect, detail?: string) => void>();
 /** Plays an effect over the whole app (optional `detail` selects a variant, e.g. an Eevee nickname). */
@@ -96,6 +101,7 @@ const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
   cry_quiz: 'cry_quiz',
   deoxys: 'deoxys',
   caterpie: 'caterpie',
+  johto: 'johto',
 };
 
 /** Returns the replayable visual effect associated with a medal id, if any. */
@@ -126,6 +132,7 @@ const EFFECT_MS: Partial<Record<Effect, number>> = {
   cry_quiz: 3200,
   deoxys: 5400,
   caterpie: 6200,
+  johto: 5600,
 };
 
 /** Pokémon GO Eevee nickname trick -> target Eeveelution dex & type-tinted evolution aura. */
@@ -160,7 +167,7 @@ export function useEasterEgg() {
       const effect = EFFECT_OF[id];
       if (effect) playEffect(effect, detail);
       const theme = THEME_OF[id];
-      if (theme) {
+      if (theme && (me.data?.role === 'admin' || isReleasedTeam(theme))) {
         unlockTeam(theme);
         setTeam(theme);
       }
@@ -281,6 +288,9 @@ export function EasterEggs() {
     if (d.medals.some((m) => m.id === 'cry_quiz')) markCryQuizUnlocked();
     if (d.medals.some((m) => m.id === 'gholdengo')) markGholdengoDone();
     if (d.medals.some((m) => m.id === 'caterpie')) syncViridianFromMedal();
+    else if (getViridianQuest().stage >= VIRIDIAN_DONE_STAGE) void syncViridianWithAccount(true, admin);
+    if (d.medals.some((m) => m.id === 'johto')) syncJohtoFromMedal();
+    else if (getJohtoQuest().stage >= JOHTO_DONE_STAGE) void syncJohtoWithAccount(true, admin);
     const fresh = (d.fresh ?? []).filter((id) => !celebrated.current.has(id));
     if (!fresh.length) return;
     fresh.forEach((id) => celebrated.current.add(id));
@@ -293,6 +303,14 @@ export function EasterEggs() {
   const [birthIslandOpen, setBirthIslandOpen] = useState(false);
   useEffect(() => onOpenBirthIsland(() => setBirthIslandOpen(true)), []);
   const [mazeOpen, setMazeOpen] = useState(false);
+  const [johtoTrial, setJohtoTrial] = useState<JohtoTrialMode | null>(null);
+  useEffect(() => onOpenJohtoTrial((mode) => setJohtoTrial(mode)), []);
+  useEffect(() => {
+    if (effect?.e !== 'johto') return;
+    const notes: [string, number][] = [['raikou', 120], ['entei', 340], ['suicune', 560], ['hooh', 820], ['lugia', 1060]];
+    const ids = notes.map(([g, ms]) => window.setTimeout(() => playSuzu(g), ms));
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [effect]);
   const meId = me.data?.id;
   const resetAt = me.data?.medalsResetAt;
   useEffect(() => {
@@ -307,13 +325,15 @@ export function EasterEggs() {
         relockSecretTeams();
         resetLocalEggs();
         resetViridianLocal();
+        resetJohtoLocal();
         try {
           localStorage.setItem(seenKey, resetAt);
         } catch {}
       }
     }
-    void syncViridianWithAccount(!!meId);
-  }, [meId, resetAt]);
+    void syncViridianWithAccount(!!meId, me.data?.role === 'admin');
+    void syncJohtoWithAccount(!!meId, me.data?.role === 'admin');
+  }, [meId, me.data?.role, resetAt]);
   useEffect(() => onOpenViridianMaze(() => { if (canEnterViridianMaze()) setMazeOpen(true); }), []);
 
   // Eggs told from outside a screen (a list named Team Rocket, a team of Magikarp, the theme changed ten times).
@@ -512,10 +532,15 @@ export function EasterEggs() {
     return idx && v ? imageUrl(idx, v) : sprite(fallbackDex);
   };
 
-  if (!effect && !slowpokeSnoozing && !cryQuizOpen && !birthIslandOpen && !mazeOpen) return null;
+  if (!effect && !slowpokeSnoozing && !cryQuizOpen && !birthIslandOpen && !mazeOpen && !johtoTrial) return null;
 
   return (
     <>
+      {johtoTrial && (
+        <Suspense fallback={null}>
+          <JohtoTrialSheet open mode={johtoTrial} onClose={() => setJohtoTrial(null)} />
+        </Suspense>
+      )}
       {cryQuizOpen && (
         <Suspense fallback={null}>
           <CryQuizSheet open={cryQuizOpen} onClose={() => setCryQuizOpen(false)} />
@@ -1450,6 +1475,99 @@ export function EasterEggs() {
               </>
             );
           })()}
+
+          {/* Johto Legends unlock: Ho-Oh (Gold) & Lugia (Silver) crossing an Edo sky with the 6 hanko seals */}
+          {effect.e === 'johto' && (
+            <div className="pointer-events-none fixed inset-0 overflow-hidden bg-gradient-to-br from-[#090f24]/92 via-[#1c1428]/88 to-[#060d1c]/92">
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(50% 45% at 24% 38%, rgb(245 196 84 / 0.34), transparent 70%), radial-gradient(50% 45% at 76% 42%, rgb(203 213 225 / 0.32), transparent 70%)',
+                }}
+              />
+              <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" className="johto-bokashi-ltr absolute inset-0 h-full w-full">
+                <defs>
+                  <radialGradient id="ju-rain" gradientUnits="userSpaceOnUse" cx="720" cy="1020" r="900">
+                    <stop offset="72%" stopColor="#c084fc" stopOpacity="0" />
+                    <stop offset="76.5%" stopColor="#b388ff" stopOpacity="0.34" />
+                    <stop offset="80%" stopColor="#4fc3f7" stopOpacity="0.38" />
+                    <stop offset="83.5%" stopColor="#52d1a0" stopOpacity="0.38" />
+                    <stop offset="87%" stopColor="#fcd36a" stopOpacity="0.5" />
+                    <stop offset="90.5%" stopColor="#f87171" stopOpacity="0.42" />
+                    <stop offset="95%" stopColor="#f87171" stopOpacity="0" />
+                  </radialGradient>
+                  <linearGradient id="ju-rfade" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="2%" stopColor="white" stopOpacity="0" />
+                    <stop offset="22%" stopColor="white" stopOpacity="0.78" />
+                    <stop offset="56%" stopColor="white" stopOpacity="1" />
+                    <stop offset="84%" stopColor="white" stopOpacity="0.65" />
+                    <stop offset="99%" stopColor="white" stopOpacity="0" />
+                  </linearGradient>
+                  <mask id="ju-rmask"><rect width="1200" height="600" fill="url(#ju-rfade)" /></mask>
+                </defs>
+                <rect width="1200" height="600" fill="url(#ju-rain)" mask="url(#ju-rmask)" />
+              </svg>
+              <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" className="johto-bokashi-rtl absolute inset-0 h-full w-full">
+                <defs>
+                  <radialGradient id="ju-silver" gradientUnits="userSpaceOnUse" cx="480" cy="1030" r="895">
+                    <stop offset="77%" stopColor="#6489c4" stopOpacity="0" />
+                    <stop offset="81.5%" stopColor="#6489c4" stopOpacity="0.3" />
+                    <stop offset="85%" stopColor="#93c5fd" stopOpacity="0.36" />
+                    <stop offset="88.5%" stopColor="#f1f5f9" stopOpacity="0.48" />
+                    <stop offset="91.5%" stopColor="#cbd5e1" stopOpacity="0.32" />
+                    <stop offset="95.5%" stopColor="#cbd5e1" stopOpacity="0" />
+                  </radialGradient>
+                  <linearGradient id="ju-sfade" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="1%" stopColor="white" stopOpacity="0" />
+                    <stop offset="18%" stopColor="white" stopOpacity="0.65" />
+                    <stop offset="46%" stopColor="white" stopOpacity="1" />
+                    <stop offset="78%" stopColor="white" stopOpacity="0.78" />
+                    <stop offset="98%" stopColor="white" stopOpacity="0" />
+                  </linearGradient>
+                  <mask id="ju-smask"><rect width="1200" height="600" fill="url(#ju-sfade)" /></mask>
+                </defs>
+                <rect width="1200" height="600" fill="url(#ju-silver)" mask="url(#ju-smask)" />
+              </svg>
+              <img
+                src="/icons/team-hooh.png"
+                alt=""
+                className="johto-unlock-hooh absolute left-1/2 top-[28%] h-40 w-40 -ml-20 object-contain drop-shadow-[0_0_28px_rgba(245,196,84,0.85)] sm:h-52 sm:w-52 sm:-ml-26"
+              />
+              <img
+                src="/icons/team-lugia.png"
+                alt=""
+                className="johto-unlock-lugia absolute left-1/2 top-[30%] h-44 w-44 -ml-22 object-contain drop-shadow-[0_0_28px_rgba(226,232,240,0.85)] sm:h-56 sm:w-56 sm:-ml-28"
+              />
+              <div className="johto-unlock-crest absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                <div className="mb-3 flex items-center gap-2">
+                  {[
+                    ['鳳', '#c43b27', '#faf2e0'],
+                    ['雷', '#eab308', '#1a1200'],
+                    ['炎', '#dc3b26', '#fff6ec'],
+                    ['水', '#2aa4db', '#061526'],
+                    ['時', '#e07aa0', '#1b0a12'],
+                    ['海', '#cbd5e1', '#07101f'],
+                  ].map(([k, bg, fg]) => (
+                    <span
+                      key={k}
+                      className="grid h-8 w-8 place-items-center rounded-xs text-sm font-black shadow-lg sm:h-10 sm:w-10 sm:text-base"
+                      style={{ background: bg, color: fg, fontFamily: "'Hiragino Mincho ProN', 'Yu Mincho', serif" }}
+                    >
+                      {k}
+                    </span>
+                  ))}
+                </div>
+                <UnownText text="JOHTO!" size={24} className="text-amber-200 drop-shadow-[0_2px_12px_rgba(245,196,84,0.65)]" decorative />
+                <p
+                  className="mt-1.5 rounded-full border border-amber-300/60 bg-slate-950/80 px-4 py-1 text-xs font-bold tracking-widest text-amber-100 shadow-lg sm:text-sm"
+                  style={{ fontFamily: "'Hiragino Mincho ProN', 'Yu Mincho', Georgia, serif" }}
+                >
+                  {t.team_names.hooh}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Celebration Confetti */}
           {effect.e === 'confetti' && (

@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  JOHTO_BEASTS_STAGE,
+  JOHTO_BELLS_STAGE,
+  JOHTO_DONE_STAGE,
+  JOHTO_GSBALL_STAGE,
   VIRIDIAN_DONE_STAGE,
   VIRIDIAN_LEAF_SPOTS,
   VIRIDIAN_LEAF_STAGE,
+  mergeJohtoProgress,
   mergeViridianProgress,
+  parseJohtoProgress,
   parseViridianProgress,
 } from './quests.js';
 
@@ -32,5 +38,46 @@ describe('viridian progress', () => {
     expect(parseViridianProgress('x')).toEqual({ stage: 0, leaves: [] });
     expect(parseViridianProgress({ stage: 99, leaves: ['nope'] }).stage).toBe(VIRIDIAN_DONE_STAGE);
     expect(parseViridianProgress({ stage: 1, leaves: ['eggs'] }).leaves).toEqual([]);
+  });
+});
+
+describe('johto progress', () => {
+  it('keeps the furthest stage and merges sub-steps monotonically', () => {
+    expect(
+      mergeJohtoProgress(
+        { stage: JOHTO_BEASTS_STAGE, beastStep: 2, bells: [], gsBall: false },
+        { stage: JOHTO_BEASTS_STAGE, beastStep: 1, bells: [], gsBall: false },
+      ),
+    ).toEqual({ stage: JOHTO_BEASTS_STAGE, beastStep: 2, bells: [], gsBall: false });
+
+    expect(
+      mergeJohtoProgress(
+        { stage: JOHTO_BELLS_STAGE, beastStep: 3, bells: ['gold'], gsBall: false },
+        { stage: JOHTO_BELLS_STAGE, beastStep: 3, bells: ['silver'], gsBall: false },
+      ),
+    ).toEqual({ stage: JOHTO_GSBALL_STAGE, beastStep: 3, bells: ['gold', 'silver'], gsBall: false });
+
+    expect(
+      mergeJohtoProgress(
+        { stage: JOHTO_GSBALL_STAGE, beastStep: 3, bells: ['gold', 'silver'], gsBall: false },
+        { stage: JOHTO_GSBALL_STAGE, beastStep: 3, bells: ['gold', 'silver'], gsBall: true },
+      ).gsBall,
+    ).toBe(true);
+  });
+
+  it('sanitizes invalid data and clamps stages', () => {
+    expect(parseJohtoProgress(null)).toEqual({ stage: 0, beastStep: 0, bells: [], gsBall: false });
+    expect(parseJohtoProgress({ stage: 99, beastStep: 9, bells: ['bronze'], gsBall: 'yes' })).toEqual({
+      stage: JOHTO_DONE_STAGE,
+      beastStep: 3,
+      bells: ['gold', 'silver'],
+      gsBall: true,
+    });
+    expect(parseJohtoProgress({ stage: 1, beastStep: 2, bells: ['gold'], gsBall: true })).toEqual({
+      stage: 1,
+      beastStep: 0,
+      bells: [],
+      gsBall: false,
+    });
   });
 });

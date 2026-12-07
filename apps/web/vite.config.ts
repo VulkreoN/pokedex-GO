@@ -45,8 +45,8 @@ export default defineConfig({
       workbox: {
         // Keep SW precache lean (core shell + fonts only) so SW updates install fast and rarely abort on slow networks.
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-        globIgnores: ['**/jspdf*.js', '**/jsQR*.js', '**/AdminPage*.js', '**/ReviewPage*.js', '**/FixGuide*.js', '**/CryQuizSheet*.js', '**/BirthIslandSheet*.js', '**/ViridianMazeSheet*.js', '**/shareImage*.js', '**/qrcode*.js'],
-        navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/sounds\//],
+        globIgnores: ['**/jspdf*.js', '**/jsQR*.js', '**/AdminPage*.js', '**/ReviewPage*.js', '**/FixGuide*.js', '**/CryQuizSheet*.js', '**/BirthIslandSheet*.js', '**/ViridianMazeSheet*.js', '**/JohtoTrialSheet*.js', '**/shareImage*.js', '**/qrcode*.js'],
+        navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/sounds\//, /^\/fonts\//],
         importScripts: ['push-sw.js'],
         runtimeCaching: [
           {
@@ -58,6 +58,11 @@ export default defineConfig({
             urlPattern: ({ url }) => url.pathname.startsWith('/sounds/'),
             handler: 'CacheFirst',
             options: { cacheName: 'egg-sounds', expiration: { maxEntries: 64, maxAgeSeconds: 90 * 86400 }, cacheableResponse: { statuses: [0, 200] } },
+          },
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/fonts/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'app-fonts', expiration: { maxEntries: 16, maxAgeSeconds: 365 * 86400 }, cacheableResponse: { statuses: [0, 200] } },
           },
           {
             urlPattern: ({ url }) => url.hostname === 'raw.githubusercontent.com' && url.pathname.includes('/ScrapedDuck/'),

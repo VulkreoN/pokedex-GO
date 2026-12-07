@@ -18,7 +18,8 @@ import { LeagueIcon, PvpTops } from '../components/PvpTops.js';
 import { ManagerSheet } from '../components/ManagerSheet.js';
 import { useToast } from '../components/toast.js';
 import { useMe } from '../lib/auth.js';
-import { feedback } from '../lib/feedback.js';
+import { feedback, playSuzu } from '../lib/feedback.js';
+import { JOHTO_SPARK_WORDS, startJohtoQuest } from '../lib/johtoQuest.js';
 import { localized, typeName, useLang, useT } from '../lib/i18n.js';
 import { useList, useMembership, useRemoveEntries, useUpsertEntries } from '../lib/lists.js';
 import { selection, useSelection } from '../lib/selection.js';
@@ -141,7 +142,31 @@ export function PokedexPage() {
   // Managers correct a variant from any card, search results included, as on the species page.
   const me = useMe();
   const toast = useToast();
-  const isManager = me.data?.role === 'manager' || me.data?.role === 'admin';
+  const isAdmin = me.data?.role === 'admin';
+  const isManager = me.data?.role === 'manager' || isAdmin;
+  // Secret Ecruteak / Ruins of Alph keywords spark the Brass Tower quest (gated until released or admin).
+  const lastJohtoSpark = useRef('');
+  useEffect(() => {
+    if (!JOHTO_SPARK_WORDS.has(eggWord)) {
+      lastJohtoSpark.current = '';
+      return;
+    }
+    if (lastJohtoSpark.current === eggWord) return;
+    const timer = window.setTimeout(() => {
+      lastJohtoSpark.current = eggWord;
+      if (startJohtoQuest(isAdmin) === 'started') {
+        feedback('milestone');
+        playSuzu('hooh');
+        toast(
+          lang === 'fr'
+            ? 'Un signal étrange crépite sur 13.5 kHz… là où dorment les lettres anciennes.'
+            : 'A strange signal crackles on 13.5 kHz… where the ancient letters sleep.',
+          { duration: 5200 },
+        );
+      }
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [eggWord, isAdmin, lang, toast]);
   const [managing, setManaging] = useState<VariantGroup | null>(null);
   const [prefs, setPrefs] = useAddPrefs();
   const upsert = useUpsertEntries();

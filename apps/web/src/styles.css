@@ -1,6 +1,31 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/bricolage-grotesque';
 
+/* Self-hosted Ruins of Alph Unown typeface (12 KB). `unicode-range` limits substitution strictly to mapped glyphs so spaces, digits & dashes never show missing boxes. */
+@font-face {
+  font-family: 'Unown';
+  src: url('/fonts/Unown.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0021, U+003F, U+0041-005A, U+0061-007A;
+}
+.font-unown {
+  font-family: 'Unown', 'Hiragino Mincho ProN', Georgia, serif;
+}
+[data-unown-script='true'] .card[data-mon] .line-clamp-2,
+[data-unown-script='true'] .card[data-mon] span.truncate {
+  font-family: 'Unown', 'Hiragino Mincho ProN', Georgia, serif;
+  font-size: 16px;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+}
+[data-unown-script='true'] section > h2,
+[data-unown-script='true'] nav[aria-label] a {
+  font-family: 'Unown', 'Hiragino Mincho ProN', Georgia, serif;
+  letter-spacing: 0.06em;
+}
+
 /*
   Pokémon GO palette: a sky gradient header (teal to blue), a pale map-green page,
   white cards, GO green for actions, gold only for shiny. Dark mode is the night map:
@@ -166,21 +191,98 @@ input, textarea { caret-color: var(--go); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
 /* Pages fade (opacity only: a transform would move the fixed bars while it runs). */
 .page-enter { animation: fade-in 0.22s ease-out both; }
-/* Lists of cards: the first dozen come in one after the other. */
-.stagger > :nth-child(-n + 12) { animation: rise 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-/* Past the first dozen, nothing to animate: a grid of a thousand cards stays cheap. */
+/* Lists of cards: smooth GPU rise across the whole visible page, plus a fast column ripple for scrolled batches. */
+.stagger > :not([aria-hidden='true']) { animation: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .stagger > :nth-child(1) { animation-delay: 0s; }
-.stagger > :nth-child(2) { animation-delay: 0.025s; }
-.stagger > :nth-child(3) { animation-delay: 0.05s; }
-.stagger > :nth-child(4) { animation-delay: 0.075s; }
-.stagger > :nth-child(5) { animation-delay: 0.1s; }
-.stagger > :nth-child(6) { animation-delay: 0.125s; }
-.stagger > :nth-child(7) { animation-delay: 0.15s; }
-.stagger > :nth-child(8) { animation-delay: 0.175s; }
-.stagger > :nth-child(9) { animation-delay: 0.2s; }
-.stagger > :nth-child(10) { animation-delay: 0.225s; }
-.stagger > :nth-child(11) { animation-delay: 0.25s; }
-.stagger > :nth-child(12) { animation-delay: 0.275s; }
+.stagger > :nth-child(2) { animation-delay: 0.016s; }
+.stagger > :nth-child(3) { animation-delay: 0.032s; }
+.stagger > :nth-child(4) { animation-delay: 0.048s; }
+.stagger > :nth-child(5) { animation-delay: 0.064s; }
+.stagger > :nth-child(6) { animation-delay: 0.08s; }
+.stagger > :nth-child(7) { animation-delay: 0.096s; }
+.stagger > :nth-child(8) { animation-delay: 0.112s; }
+.stagger > :nth-child(9) { animation-delay: 0.128s; }
+.stagger > :nth-child(10) { animation-delay: 0.144s; }
+.stagger > :nth-child(11) { animation-delay: 0.16s; }
+.stagger > :nth-child(12) { animation-delay: 0.176s; }
+.stagger > :nth-child(13) { animation-delay: 0.187s; }
+.stagger > :nth-child(14) { animation-delay: 0.198s; }
+.stagger > :nth-child(15) { animation-delay: 0.209s; }
+.stagger > :nth-child(16) { animation-delay: 0.22s; }
+.stagger > :nth-child(17) { animation-delay: 0.231s; }
+.stagger > :nth-child(18) { animation-delay: 0.242s; }
+.stagger > :nth-child(19) { animation-delay: 0.253s; }
+.stagger > :nth-child(20) { animation-delay: 0.264s; }
+.stagger > :nth-child(21) { animation-delay: 0.275s; }
+.stagger > :nth-child(22) { animation-delay: 0.286s; }
+.stagger > :nth-child(23) { animation-delay: 0.297s; }
+.stagger > :nth-child(24) { animation-delay: 0.308s; }
+.stagger > :nth-child(25) { animation-delay: 0.319s; }
+.stagger > :nth-child(26) { animation-delay: 0.33s; }
+.stagger > :nth-child(27) { animation-delay: 0.341s; }
+.stagger > :nth-child(28) { animation-delay: 0.352s; }
+.stagger > :nth-child(29) { animation-delay: 0.363s; }
+.stagger > :nth-child(30) { animation-delay: 0.374s; }
+.stagger > :nth-child(31) { animation-delay: 0.385s; }
+.stagger > :nth-child(32) { animation-delay: 0.396s; }
+.stagger > :nth-child(33) { animation-delay: 0.407s; }
+.stagger > :nth-child(34) { animation-delay: 0.418s; }
+.stagger > :nth-child(35) { animation-delay: 0.429s; }
+.stagger > :nth-child(36) { animation-delay: 0.44s; }
+.stagger > :nth-child(37) { animation-delay: 0.448s; }
+.stagger > :nth-child(38) { animation-delay: 0.456s; }
+.stagger > :nth-child(39) { animation-delay: 0.464s; }
+.stagger > :nth-child(40) { animation-delay: 0.472s; }
+.stagger > :nth-child(41) { animation-delay: 0.48s; }
+.stagger > :nth-child(42) { animation-delay: 0.488s; }
+.stagger > :nth-child(43) { animation-delay: 0.496s; }
+.stagger > :nth-child(44) { animation-delay: 0.504s; }
+.stagger > :nth-child(45) { animation-delay: 0.512s; }
+.stagger > :nth-child(46) { animation-delay: 0.52s; }
+.stagger > :nth-child(47) { animation-delay: 0.528s; }
+.stagger > :nth-child(48) { animation-delay: 0.536s; }
+.stagger > :nth-child(49) { animation-delay: 0.544s; }
+.stagger > :nth-child(50) { animation-delay: 0.552s; }
+.stagger > :nth-child(51) { animation-delay: 0.56s; }
+.stagger > :nth-child(52) { animation-delay: 0.568s; }
+.stagger > :nth-child(53) { animation-delay: 0.576s; }
+.stagger > :nth-child(54) { animation-delay: 0.584s; }
+.stagger > :nth-child(55) { animation-delay: 0.592s; }
+.stagger > :nth-child(56) { animation-delay: 0.6s; }
+.stagger > :nth-child(57) { animation-delay: 0.608s; }
+.stagger > :nth-child(58) { animation-delay: 0.616s; }
+.stagger > :nth-child(59) { animation-delay: 0.624s; }
+.stagger > :nth-child(60) { animation-delay: 0.632s; }
+.stagger > :nth-child(61) { animation-delay: 0.638s; }
+.stagger > :nth-child(62) { animation-delay: 0.644s; }
+.stagger > :nth-child(63) { animation-delay: 0.65s; }
+.stagger > :nth-child(64) { animation-delay: 0.656s; }
+.stagger > :nth-child(65) { animation-delay: 0.662s; }
+.stagger > :nth-child(66) { animation-delay: 0.668s; }
+.stagger > :nth-child(67) { animation-delay: 0.674s; }
+.stagger > :nth-child(68) { animation-delay: 0.68s; }
+.stagger > :nth-child(69) { animation-delay: 0.686s; }
+.stagger > :nth-child(70) { animation-delay: 0.692s; }
+.stagger > :nth-child(71) { animation-delay: 0.698s; }
+.stagger > :nth-child(72) { animation-delay: 0.704s; }
+.stagger > :nth-child(73) { animation-delay: 0.71s; }
+.stagger > :nth-child(74) { animation-delay: 0.716s; }
+.stagger > :nth-child(75) { animation-delay: 0.722s; }
+.stagger > :nth-child(76) { animation-delay: 0.728s; }
+.stagger > :nth-child(77) { animation-delay: 0.734s; }
+.stagger > :nth-child(78) { animation-delay: 0.74s; }
+.stagger > :nth-child(79) { animation-delay: 0.746s; }
+.stagger > :nth-child(80) { animation-delay: 0.752s; }
+.stagger > :nth-child(81) { animation-delay: 0.758s; }
+.stagger > :nth-child(n + 82) { animation-duration: 0.24s; animation-delay: 0s; }
+.stagger > :nth-child(n + 82):nth-child(9n + 2) { animation-delay: 0.012s; }
+.stagger > :nth-child(n + 82):nth-child(9n + 3) { animation-delay: 0.024s; }
+.stagger > :nth-child(n + 82):nth-child(9n + 4) { animation-delay: 0.036s; }
+.stagger > :nth-child(n + 82):nth-child(9n + 5) { animation-delay: 0.048s; }
+.stagger > :nth-child(n + 82):nth-child(9n + 6) { animation-delay: 0.06s; }
+.stagger > :nth-child(n + 82):nth-child(9n + 7) { animation-delay: 0.072s; }
+.stagger > :nth-child(n + 82):nth-child(9n + 8) { animation-delay: 0.084s; }
+.stagger > :nth-child(n + 82):nth-child(9n + 9) { animation-delay: 0.096s; }
 /* Something just got ticked. */
 .pop { animation: pop 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .toast-in { animation: toast-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -2444,13 +2546,16 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   [data-team='holo'] .card[data-mon] { transform: none !important; transition: none; }
 }
 
-/* 9. JOHTO LEGENDS (`hooh`) — "Légendes de Johto" (unreleased secret theme, admin preview in Me).
- *    A 4-guardian living Japanese ukiyo-e woodblock print starring Ho-Oh & the Legendary Beasts:
- *      - hooh    (/dex, /me)        : Bell Tower dawn & Sacred Fire (鳳 — vermilion lacquer, kinpaku gold, rainbow arc)
- *      - raikou  (/pvp)             : Johto Thundercloud (雷 — imperial storm-violet, crackling lightning-gold, ice-cyan)
- *      - entei   (/lists, /s/)      : Burned Tower & Volcano (炎 — charred obsidian, molten crimson & bronze embers)
- *      - suicune (/game, /friends)  : North Wind & Aurora (水 — glacier cerulean, lotus-violet ribbon, seigaiha waves)
- *    Players can also lock any guardian manually via the Clear Bell selector in Me -> Preferences. */
+/* 9. JOHTO LEGENDS (`hooh`) — "Légendes de Johto" · Edo Era Chronicles (unreleased secret theme, admin preview in Me).
+ *    A 6-guardian living Japanese ukiyo-e / byōbu print framing the 3 grouped Legendary Beasts between Gold & Silver:
+ *      - hooh    (/dex, #250, #196)     : Bell Tower dawn & Sacred Fire (鳳 — vermilion lacquer, kinpaku gold, kumo clouds)
+ *      - raikou  (/lists, #243, #135)   : Johto Thundercloud (雷 — storm-violet, lightning-gold, inazuma/raimon lattice)
+ *      - entei   (/game, #244, #136)    : Burned Tower & Volcano (炎 — charred obsidian, crimson, kintsugi gold fissures)
+ *      - suicune (/pvp, #245, #134)     : North Wind & Aurora (水 — glacier cerulean, lotus-violet, seigaiha waves)
+ *      - celebi  (/friends, #251)       : Ilex Shrine of Time (時 — porcelain celadon, sakura blossom, asanoha lattice)
+ *      - lugia   (/me, #249, #197)      : Whirl Islands abyss (海 — silver-pearl, sumi-indigo, uzumaki whirlpools, ginpaku)
+ *    Light = aged washi Nishiki-e scroll · Dark = urushi black lacquer Byōbu (Maki-e gold & silver leaf).
+ *    Players can also lock any guardian manually via the Bells & Shrines selector in Me -> Preferences. */
 @keyframes johto-soar {
   0%, 100% { transform: translate3d(0, 0, 0); }
   50% { transform: translate3d(0, -10px, 0); }
@@ -2463,12 +2568,20 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   0%, 100% { transform: translate3d(0, 0, 0); }
   50% { transform: translate3d(-10px, -6px, 0); }
 }
+@keyframes johto-lugia-dive {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(-8px, -11px, 0) rotate(-1.2deg); }
+}
+@keyframes johto-celebi-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(-6px, -12px, 0) rotate(2deg); }
+}
 @keyframes johto-band-drift {
   0% { background-position: 0% 50%; }
   100% { background-position: 200% 50%; }
 }
 
-/* ── Guardian 1 (default): HO-OH · Tour Carillon (鳳) ── */
+/* ── Guardian 1 (default): HO-OH · Tour Carillon / 鈴の塔 (鳳 — Or) ── */
 [data-team='hooh'] {
   --paper: #f3ead4; --paper-2: #e5d7b8; --card: #fcf7eb; --line: #d4bf96;
   --ink: #221b14; --ink-2: #4a3c2d; --ink-3: #665542;
@@ -2476,57 +2589,35 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   --go: #b83221; --go-soft: #f6ddd3; --go-ink: #841e12; --sky: #1e4280;
   --shu: #b83221; --gold: #c9962b; --frame: rgb(118 86 38 / 0.28);
   --seal-char: '鳳'; --seal-bg: #b83221; --seal-ink: #faf2e0;
-  --rim: linear-gradient(90deg, transparent 2%, rgb(201 150 43 / 0.65) 20%, rgb(184 50 33 / 0.58) 50%, rgb(201 150 43 / 0.65) 80%, transparent 98%);
+  --rim: linear-gradient(90deg, transparent 2%, rgb(201 150 43 / 0.72) 20%, rgb(184 50 33 / 0.62) 50%, rgb(201 150 43 / 0.72) 80%, transparent 98%);
   --bar-grad: linear-gradient(90deg, #b83221 0%, #dc6a2c 52%, #e0ae3a 84%, #4ea87c 100%);
   --bar-sky: linear-gradient(90deg, #fae3a2 0%, #f0b84b 54%, #f06d4d 100%);
-  --beasts-line: linear-gradient(90deg, #e5b842 0%, #c93b27 25%, #2f7ec4 50%, #9b72e0 75%, #e5b842 100%);
+  --beasts-line: linear-gradient(90deg, #e5b842 0%, #eab308 18%, #c93b27 38%, #2f7ec4 58%, #68b89e 78%, #cbd5e1 92%, #e5b842 100%);
   --radius-card: 6px;
   --shadow: 0 2px 0 rgb(110 84 42 / 0.12), 0 10px 22px -15px rgb(72 52 24 / 0.42), 0 0 0 1px var(--frame) inset;
+  --edo-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 .dark[data-team='hooh'] {
   --paper: #0b1121; --paper-2: #1f2d4f; --card: #151f38; --line: #32446e;
   --ink: #f4ecda; --ink-2: #d6c8ad; --ink-3: #b0a288;
   --sky-top: #070c1c; --sky-bottom: #6a2620;
   --go: #c43b27; --go-soft: #3a1d24; --go-ink: #fbb5a3; --sky: #f0c454;
-  --shu: #d94832; --gold: #f0c454; --frame: rgb(240 196 84 / 0.26);
+  --shu: #d94832; --gold: #f0c454; --frame: rgb(240 196 84 / 0.28);
   --seal-bg: #d94832; --seal-ink: #faf2e0;
-  --rim: linear-gradient(90deg, transparent 2%, rgb(240 196 84 / 0.58) 20%, rgb(217 72 50 / 0.55) 50%, rgb(240 196 84 / 0.58) 80%, transparent 98%);
-  --beasts-line: linear-gradient(90deg, #f5cf58 0%, #e65138 25%, #48a6f0 50%, #c084fc 75%, #f5cf58 100%);
+  --rim: linear-gradient(90deg, transparent 2%, rgb(240 196 84 / 0.64) 20%, rgb(217 72 50 / 0.58) 50%, rgb(240 196 84 / 0.64) 80%, transparent 98%);
+  --beasts-line: linear-gradient(90deg, #f5cf58 0%, #fde047 18%, #e65138 38%, #48a6f0 58%, #7ed4b7 78%, #e2e8f0 92%, #f5cf58 100%);
   --shadow: 0 12px 28px -14px rgb(0 0 0 / 0.85), 0 0 0 1px var(--frame) inset;
 }
 
-/* ── Guardian 2: RAIKOU · Orage de Johto (雷) ── */
-[data-team='hooh'][data-johto='raikou'] {
-  --paper: #eeecf5; --paper-2: #dfdbed; --card: #faf9fe; --line: #c5bddb;
-  --ink: #1b172b; --ink-2: #3d3659; --ink-3: #574f75;
-  --sky-top: #1d1740; --sky-bottom: #47326e;
-  --go: #8f5c00; --go-soft: #fef0c3; --go-ink: #6b4400; --sky: #4a2da8;
-  --shu: #b87b08; --gold: #eab308; --frame: rgb(120 96 170 / 0.28);
-  --seal-char: '雷'; --seal-bg: #eab308; --seal-ink: #1a1200;
-  --rim: linear-gradient(90deg, transparent 2%, rgb(234 179 8 / 0.72) 25%, rgb(56 189 248 / 0.62) 55%, rgb(139 92 246 / 0.62) 82%, transparent 98%);
-  --bar-grad: linear-gradient(90deg, #8f5c00 0%, #eab308 58%, #38bdf8 100%);
-  --bar-sky: linear-gradient(90deg, #fde047 0%, #fef08a 52%, #7dd3fc 100%);
-  --beasts-line: linear-gradient(90deg, #fde047 0%, #7dd3fc 34%, #a78bfa 68%, #fde047 100%);
-  --radius-card: 4px 12px 4px 12px;
-}
-.dark[data-team='hooh'][data-johto='raikou'] {
-  --paper: #090814; --paper-2: #211c40; --card: #15122b; --line: #3a3266;
-  --ink: #f4f2fc; --ink-2: #d0cae8; --ink-3: #a8a0c9;
-  --sky-top: #0b081b; --sky-bottom: #2f1f54;
-  --go: #9c6604; --go-soft: #33260b; --go-ink: #fde068; --sky: #7dd3fc;
-  --shu: #eab308; --gold: #fde047; --frame: rgb(250 204 21 / 0.28);
-  --seal-bg: #facc15; --seal-ink: #1a1200;
-}
-
-/* ── Guardian 3: ENTEI · Tour Cendrée (炎) ── */
+/* ── Guardian 2: ENTEI · Tour Cendrée / 焼けた塔 (炎 — Kintsugi & Volcan) ── */
 [data-team='hooh'][data-johto='entei'] {
   --paper: #f3e8df; --paper-2: #e5d2c4; --card: #fcf6f1; --line: #d4b9a6;
   --ink: #261612; --ink-2: #523127; --ink-3: #6e483c;
   --sky-top: #2b110d; --sky-bottom: #8a2c17;
   --go: #a82419; --go-soft: #fae0d6; --go-ink: #7d1810; --sky: #9a4710;
-  --shu: #b8291e; --gold: #d9822b; --frame: rgb(146 68 42 / 0.28);
+  --shu: #b8291e; --gold: #d9822b; --frame: rgb(146 68 42 / 0.30);
   --seal-char: '炎'; --seal-bg: #b8291e; --seal-ink: #fcf5ea;
-  --rim: linear-gradient(90deg, transparent 2%, rgb(184 41 30 / 0.7) 24%, rgb(235 128 42 / 0.68) 54%, rgb(160 110 72 / 0.55) 82%, transparent 98%);
+  --rim: linear-gradient(90deg, transparent 2%, rgb(184 41 30 / 0.72) 24%, rgb(235 168 62 / 0.72) 54%, rgb(160 110 72 / 0.55) 82%, transparent 98%);
   --bar-grad: linear-gradient(90deg, #991b1b 0%, #dc3b26 52%, #f59e0b 100%);
   --bar-sky: linear-gradient(90deg, #ff8f5c 0%, #fbbf24 62%, #fef08a 100%);
   --beasts-line: linear-gradient(90deg, #dc2626 0%, #f97316 36%, #facc15 68%, #dc2626 100%);
@@ -2537,11 +2628,11 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   --ink: #f8eee6; --ink-2: #dcc3b4; --ink-3: #b89886;
   --sky-top: #140706; --sky-bottom: #631c10;
   --go: #b82c1d; --go-soft: #3d1813; --go-ink: #ffb69e; --sky: #f5a642;
-  --shu: #e04128; --gold: #f5a642; --frame: rgb(245 158 66 / 0.26);
+  --shu: #e04128; --gold: #f5b642; --frame: rgb(245 178 66 / 0.28);
   --seal-bg: #e04128; --seal-ink: #fff6ec;
 }
 
-/* ── Guardian 4: SUICUNE · Vent du Nord (水) ── */
+/* ── Guardian 3: SUICUNE · Vent du Nord / 北風の湖 (水 — Aurore & Seigaiha) ── */
 [data-team='hooh'][data-johto='suicune'] {
   --paper: #e6f0f7; --paper-2: #d3e4f0; --card: #f7fbfe; --line: #aecad9;
   --ink: #122330; --ink-2: #2d4c61; --ink-3: #44657a;
@@ -2564,16 +2655,91 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   --seal-bg: #38bdf8; --seal-ink: #061526;
 }
 
+/* ── Guardian 4: RAIKOU · Orage de Johto / 雷雲の塔 (雷 — Raijin & Foudre) ── */
+[data-team='hooh'][data-johto='raikou'] {
+  --paper: #eeecf5; --paper-2: #dfdbed; --card: #faf9fe; --line: #c5bddb;
+  --ink: #1b172b; --ink-2: #3d3659; --ink-3: #574f75;
+  --sky-top: #1d1740; --sky-bottom: #47326e;
+  --go: #8f5c00; --go-soft: #fef0c3; --go-ink: #6b4400; --sky: #4a2da8;
+  --shu: #b87b08; --gold: #eab308; --frame: rgb(120 96 170 / 0.28);
+  --seal-char: '雷'; --seal-bg: #eab308; --seal-ink: #1a1200;
+  --rim: linear-gradient(90deg, transparent 2%, rgb(234 179 8 / 0.72) 25%, rgb(56 189 248 / 0.62) 55%, rgb(139 92 246 / 0.62) 82%, transparent 98%);
+  --bar-grad: linear-gradient(90deg, #8f5c00 0%, #eab308 58%, #38bdf8 100%);
+  --bar-sky: linear-gradient(90deg, #fde047 0%, #fef08a 52%, #7dd3fc 100%);
+  --beasts-line: linear-gradient(90deg, #fde047 0%, #7dd3fc 34%, #a78bfa 68%, #fde047 100%);
+  --radius-card: 4px 12px 4px 12px;
+}
+.dark[data-team='hooh'][data-johto='raikou'] {
+  --paper: #090814; --paper-2: #211c40; --card: #15122b; --line: #3a3266;
+  --ink: #f4f2fc; --ink-2: #d0cae8; --ink-3: #a8a0c9;
+  --sky-top: #090616; --sky-bottom: #2f1f54;
+  --go: #9c6604; --go-soft: #33260b; --go-ink: #fde068; --sky: #7dd3fc;
+  --shu: #eab308; --gold: #fde047; --frame: rgb(250 204 21 / 0.28);
+  --seal-bg: #facc15; --seal-ink: #1a1200;
+}
+
+/* ── Guardian 5: CELEBI · Autel du Temps / 時の祠 (時 — Céladon & Sakura, distinct de Chenipan) ── */
+[data-team='hooh'][data-johto='celebi'] {
+  --paper: #ebf3ef; --paper-2: #dae7e1; --card: #f9fcfa; --line: #b6cdc3;
+  --ink: #142621; --ink-2: #2f4d45; --ink-3: #496960;
+  --sky-top: #102a24; --sky-bottom: #2e5d53;
+  --go: #216b59; --go-soft: #d7efe8; --go-ink: #13483b; --sky: #9e3860;
+  --shu: #b0416b; --gold: #c9a14a; --frame: rgb(42 104 88 / 0.26);
+  --seal-char: '時'; --seal-bg: #a83c65; --seal-ink: #fff7fa;
+  --rim: linear-gradient(90deg, transparent 2%, rgb(74 158 136 / 0.66) 24%, rgb(201 161 74 / 0.62) 52%, rgb(224 122 160 / 0.66) 80%, transparent 98%);
+  --bar-grad: linear-gradient(90deg, #1f6b58 0%, #52b097 56%, #e88fb0 100%);
+  --bar-sky: linear-gradient(90deg, #a7f3d0 0%, #f5df98 54%, #f9c0d4 100%);
+  --beasts-line: linear-gradient(90deg, #6ec4aa 0%, #f0d07a 36%, #f4a7c1 68%, #6ec4aa 100%);
+  --radius-card: 10px 10px 5px 5px;
+}
+.dark[data-team='hooh'][data-johto='celebi'] {
+  --paper: #071210; --paper-2: #172e29; --card: #0f201d; --line: #2a4d45;
+  --ink: #edf6f2; --ink-2: #c2dbd2; --ink-3: #92b5a9;
+  --sky-top: #040d0b; --sky-bottom: #183b34;
+  --go: #2a7f6a; --go-soft: #11332b; --go-ink: #a2ebd6; --sky: #f4a7c1;
+  --shu: #e07aa0; --gold: #e6c670; --frame: rgb(162 235 214 / 0.24);
+  --seal-bg: #e07aa0; --seal-ink: #1b0a12;
+}
+
+/* ── Guardian 6: LUGIA · Tourb'Îles / 渦巻島 (海 — Argent, Sumi-e & Ginpaku) ── */
+[data-team='hooh'][data-johto='lugia'] {
+  --paper: #eaedf3; --paper-2: #dadfe9; --card: #f8fafd; --line: #bac4d4;
+  --ink: #10192b; --ink-2: #2d3c56; --ink-3: #4b5c78;
+  --sky-top: #0f1c34; --sky-bottom: #334a6e;
+  --go: #234173; --go-soft: #dde5f2; --go-ink: #162b4f; --sky: #3b537a;
+  --shu: #2b4a7c; --gold: #7f94b4; --frame: rgb(52 74 112 / 0.28);
+  --seal-char: '海'; --seal-bg: #234173; --seal-ink: #f1f5f9;
+  --rim: linear-gradient(90deg, transparent 2%, rgb(148 163 184 / 0.72) 22%, rgb(59 102 166 / 0.62) 52%, rgb(203 213 225 / 0.78) 80%, transparent 98%);
+  --bar-grad: linear-gradient(90deg, #1b345e 0%, #4b6ea6 56%, #a8bad4 100%);
+  --bar-sky: linear-gradient(90deg, #e2e8f0 0%, #bfdbfe 56%, #f8fafc 100%);
+  --beasts-line: linear-gradient(90deg, #e2e8f0 0%, #93c5fd 32%, #64748b 64%, #f1f5f9 86%, #e2e8f0 100%);
+  --radius-card: 12px 4px 12px 4px;
+}
+.dark[data-team='hooh'][data-johto='lugia'] {
+  --paper: #050a14; --paper-2: #152136; --card: #0e1729; --line: #2a3c5c;
+  --ink: #edf2f8; --ink-2: #c2cde0; --ink-3: #90a2bf;
+  --sky-top: #030710; --sky-bottom: #182a4a;
+  --go: #345994; --go-soft: #13223b; --go-ink: #d4e3f8; --sky: #cbd5e1;
+  --shu: #6489c4; --gold: #cbd5e1; --frame: rgb(203 213 225 / 0.28);
+  --seal-bg: #cbd5e1; --seal-ink: #07101f;
+}
+
 [data-team='hooh'] ::selection { background: color-mix(in srgb, var(--gold) 36%, transparent); color: var(--ink); }
 [data-team='hooh'] :focus-visible { outline-color: var(--gold); }
 
-/* Paper base + hand-laid mulberry washi texture. */
+/* Paper base + hand-laid mulberry washi texture (Light: Nishiki-e scroll · Dark: Urushi Byōbu). */
 [data-team='hooh'] body {
   background-color: var(--paper);
   background-image:
     var(--washi, none),
     radial-gradient(110% 60% at 50% 0%, rgb(255 244 214 / 0.44), transparent 65%);
-  transition: background-color 0.35s ease;
+  transition: background-color 0.32s ease;
+}
+[data-team='hooh'][data-johto='celebi'] body {
+  background-image: var(--washi, none), radial-gradient(110% 60% at 50% 0%, rgb(249 232 239 / 0.34), transparent 65%);
+}
+[data-team='hooh'][data-johto='lugia'] body {
+  background-image: var(--washi, none), radial-gradient(110% 60% at 50% 0%, rgb(241 245 252 / 0.52), transparent 65%);
 }
 .dark[data-team='hooh'] body {
   background-image:
@@ -2589,8 +2755,14 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
 .dark[data-team='hooh'][data-johto='suicune'] body {
   background-image: var(--washi, none), radial-gradient(100% 58% at 50% 0%, rgb(45 212 191 / 0.14), transparent 65%);
 }
+.dark[data-team='hooh'][data-johto='celebi'] body {
+  background-image: var(--washi, none), radial-gradient(95% 58% at 72% 10%, rgb(224 122 160 / 0.13), transparent 64%), radial-gradient(95% 55% at 24% 92%, rgb(42 127 106 / 0.18), transparent 65%);
+}
+.dark[data-team='hooh'][data-johto='lugia'] body {
+  background-image: var(--washi, none), radial-gradient(100% 56% at 75% 0%, rgb(203 213 225 / 0.12), transparent 62%), radial-gradient(100% 56% at 25% 100%, rgb(52 89 148 / 0.18), transparent 65%);
+}
 
-/* Living ukiyo-e corner watermarks — all 4 official Johto Legends facing inward across the sheet. */
+/* Living ukiyo-e corner watermarks — all 6 official Johto Legends across the sheet. */
 [data-team='hooh'] body::before {
   background-image: url('/icons/team-hooh.png');
   background-position: right -16px bottom 68px;
@@ -2604,14 +2776,6 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   opacity: 0.23;
   mix-blend-mode: normal;
   filter: drop-shadow(0 0 22px rgb(240 196 84 / 0.34)) drop-shadow(0 0 14px rgb(217 72 50 / 0.28));
-}
-[data-team='hooh'][data-johto='raikou'] body::before {
-  background-image: url('/icons/team-raikou.png');
-  background-size: min(60vw, 340px) auto;
-  animation: johto-prowl 5.5s ease-in-out infinite;
-}
-.dark[data-team='hooh'][data-johto='raikou'] body::before {
-  filter: drop-shadow(0 0 22px rgb(250 204 21 / 0.38)) drop-shadow(0 0 14px rgb(56 189 248 / 0.3));
 }
 [data-team='hooh'][data-johto='entei'] body::before {
   background-image: url('/icons/team-entei.png');
@@ -2629,8 +2793,40 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
 .dark[data-team='hooh'][data-johto='suicune'] body::before {
   filter: drop-shadow(0 0 22px rgb(56 189 248 / 0.38)) drop-shadow(0 0 14px rgb(192 132 252 / 0.32));
 }
+[data-team='hooh'][data-johto='raikou'] body::before {
+  background-image: url('/icons/team-raikou.png');
+  background-size: min(60vw, 340px) auto;
+  animation: johto-prowl 5.5s ease-in-out infinite;
+}
+.dark[data-team='hooh'][data-johto='raikou'] body::before {
+  filter: drop-shadow(0 0 22px rgb(250 204 21 / 0.38)) drop-shadow(0 0 14px rgb(56 189 248 / 0.3));
+}
+[data-team='hooh'][data-johto='celebi'] body::before {
+  background-image: url('/icons/team-celebi.png');
+  background-position: right -6px bottom 76px;
+  background-size: min(50vw, 275px) auto;
+  opacity: 0.19;
+  animation: johto-celebi-drift 7.2s ease-in-out infinite;
+}
+.dark[data-team='hooh'][data-johto='celebi'] body::before {
+  opacity: 0.25;
+  filter: drop-shadow(0 0 22px rgb(126 212 183 / 0.38)) drop-shadow(0 0 14px rgb(244 167 193 / 0.28));
+}
+[data-team='hooh'][data-johto='lugia'] body::before {
+  background-image: url('/icons/team-lugia.png');
+  background-position: right -20px bottom 66px;
+  background-size: min(66vw, 375px) auto;
+  opacity: 0.18;
+  filter: saturate(0.88) contrast(1.08);
+  animation: johto-lugia-dive 8.8s ease-in-out infinite;
+}
+.dark[data-team='hooh'][data-johto='lugia'] body::before {
+  opacity: 0.24;
+  filter: drop-shadow(0 0 24px rgb(226 232 240 / 0.36)) drop-shadow(0 0 16px rgb(100 137 196 / 0.34));
+}
 
-/* Per-guardian traditional Japanese woodblock texture & ambient color mist (`body::after`). */
+/* Authentic Edo wagara textile & woodblock patterns etched into the paper (`body::after`). */
+/* Ho-Oh: Kumo Edo cloud scrolls + kinpaku gold-leaf specks. */
 [data-team='hooh'] body::after {
   content: '';
   position: fixed;
@@ -2638,50 +2834,40 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   z-index: 0;
   pointer-events: none;
   background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Cpath d='M8 38q14-14 30-4t26-8q16-12 34-2t18 14' fill='none' stroke='%23b58428' stroke-opacity='0.075' stroke-width='1'/%3E%3Cpath d='M22 18a8 6 0 0 1 16 0h12a6 4 0 0 1 0 8H18a5 4 0 0 1 4-8Z' fill='none' stroke='%23b58428' stroke-opacity='0.06' stroke-width='0.9'/%3E%3C/svg%3E"),
     radial-gradient(45% 28% at 86% 12%, rgb(212 162 56 / 0.14), transparent 70%),
     radial-gradient(40% 26% at 14% 88%, rgb(47 109 176 / 0.08), transparent 70%),
     radial-gradient(circle at 18% 26%, rgb(206 162 64 / 0.48) 0 1.2px, transparent 1.9px),
     radial-gradient(circle at 73% 58%, rgb(218 176 78 / 0.38) 0 0.9px, transparent 1.5px),
     radial-gradient(circle at 44% 82%, rgb(228 190 96 / 0.44) 0 1.4px, transparent 2.1px);
-  background-size: 100% 100%, 100% 100%, 210px 180px, 145px 165px, 260px 220px;
+  background-size: 120px 60px, 100% 100%, 100% 100%, 210px 180px, 145px 165px, 260px 220px;
 }
 .dark[data-team='hooh'] body::after {
   background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Cpath d='M8 38q14-14 30-4t26-8q16-12 34-2t18 14' fill='none' stroke='%23f0c454' stroke-opacity='0.055' stroke-width='1'/%3E%3Cpath d='M22 18a8 6 0 0 1 16 0h12a6 4 0 0 1 0 8H18a5 4 0 0 1 4-8Z' fill='none' stroke='%23f0c454' stroke-opacity='0.045' stroke-width='0.9'/%3E%3C/svg%3E"),
     radial-gradient(46% 30% at 84% 12%, rgb(240 196 84 / 0.12), transparent 70%),
     radial-gradient(50% 30% at 22% 90%, rgb(217 72 50 / 0.13), transparent 70%),
     radial-gradient(circle at 18% 26%, rgb(240 198 100 / 0.36) 0 1.1px, transparent 1.8px),
     radial-gradient(circle at 73% 58%, rgb(245 190 96 / 0.26) 0 0.8px, transparent 1.4px),
     radial-gradient(circle at 44% 82%, rgb(255 150 92 / 0.3) 0 1.2px, transparent 1.9px);
 }
-[data-team='hooh'][data-johto='raikou'] body::after {
-  background-image:
-    repeating-linear-gradient(108deg, transparent 0 42px, rgb(180 140 20 / 0.055) 42px 43px),
-    radial-gradient(48% 30% at 85% 12%, rgb(234 179 8 / 0.12), transparent 70%),
-    radial-gradient(44% 28% at 15% 84%, rgb(99 102 241 / 0.09), transparent 70%);
-  background-size: 100% 100%, 100% 100%, 100% 100%;
-}
-.dark[data-team='hooh'][data-johto='raikou'] body::after {
-  background-image:
-    repeating-linear-gradient(108deg, transparent 0 42px, rgb(253 224 71 / 0.045) 42px 43px),
-    radial-gradient(48% 30% at 85% 12%, rgb(250 204 21 / 0.11), transparent 70%),
-    radial-gradient(46% 30% at 16% 86%, rgb(56 189 248 / 0.10), transparent 70%);
-}
+/* Entei: Kintsugi gold-repaired lacquer fissures & ash flecks (Burned Tower reborn). */
 [data-team='hooh'][data-johto='entei'] body::after {
   background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23c87b22' stroke-opacity='0.095' stroke-width='0.95' stroke-linecap='round'%3E%3Cpath d='M0 44L38 62L66 36L114 58L160 44'/%3E%3Cpath d='M66 36L78 0M38 62L24 114L62 142L78 160'/%3E%3Cpath d='M114 58L134 108L102 138L62 142'/%3E%3Cpath d='M0 118L24 114M134 108L160 118'/%3E%3C/g%3E%3C/svg%3E"),
     radial-gradient(60% 34% at 50% 100%, rgb(184 41 30 / 0.12), transparent 72%),
     radial-gradient(44% 28% at 82% 18%, rgb(217 130 43 / 0.11), transparent 70%),
-    radial-gradient(circle at 24% 34%, rgb(184 68 32 / 0.34) 0 1.1px, transparent 1.8px),
-    radial-gradient(circle at 72% 70%, rgb(217 130 43 / 0.32) 0 1px, transparent 1.7px);
-  background-size: 100% 100%, 100% 100%, 190px 170px, 230px 200px;
+    radial-gradient(circle at 24% 34%, rgb(184 68 32 / 0.34) 0 1.1px, transparent 1.8px);
+  background-size: 160px 160px, 100% 100%, 100% 100%, 190px 170px;
 }
 .dark[data-team='hooh'][data-johto='entei'] body::after {
   background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23f5b642' stroke-opacity='0.085' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M0 44L38 62L66 36L114 58L160 44'/%3E%3Cpath d='M66 36L78 0M38 62L24 114L62 142L78 160'/%3E%3Cpath d='M114 58L134 108L102 138L62 142'/%3E%3Cpath d='M0 118L24 114M134 108L160 118'/%3E%3C/g%3E%3C/svg%3E"),
     radial-gradient(65% 36% at 50% 100%, rgb(224 65 40 / 0.18), transparent 70%),
     radial-gradient(46% 28% at 80% 18%, rgb(245 158 66 / 0.10), transparent 70%),
-    radial-gradient(circle at 24% 34%, rgb(255 130 70 / 0.28) 0 1.1px, transparent 1.8px),
-    radial-gradient(circle at 72% 70%, rgb(253 200 100 / 0.24) 0 0.9px, transparent 1.6px);
+    radial-gradient(circle at 24% 34%, rgb(255 130 70 / 0.28) 0 1.1px, transparent 1.8px);
 }
-/* Suicune: traditional Hokusai seigaiha (concentric wave scales) subtly etched into the paper! */
+/* Suicune: traditional Hokusai seigaiha (concentric wave scales). */
 [data-team='hooh'][data-johto='suicune'] body::after {
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32' viewBox='0 0 64 32'%3E%3Cg fill='none' stroke='%23126396' stroke-opacity='0.075' stroke-width='1'%3E%3Ccircle cx='32' cy='32' r='28'/%3E%3Ccircle cx='32' cy='32' r='21'/%3E%3Ccircle cx='32' cy='32' r='14'/%3E%3Ccircle cx='32' cy='32' r='7'/%3E%3Ccircle cx='0' cy='16' r='28'/%3E%3Ccircle cx='0' cy='16' r='21'/%3E%3Ccircle cx='0' cy='16' r='14'/%3E%3Ccircle cx='64' cy='16' r='28'/%3E%3Ccircle cx='64' cy='16' r='21'/%3E%3Ccircle cx='64' cy='16' r='14'/%3E%3C/g%3E%3C/svg%3E"),
@@ -2694,6 +2880,52 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32' viewBox='0 0 64 32'%3E%3Cg fill='none' stroke='%237dd3fc' stroke-opacity='0.06' stroke-width='1'%3E%3Ccircle cx='32' cy='32' r='28'/%3E%3Ccircle cx='32' cy='32' r='21'/%3E%3Ccircle cx='32' cy='32' r='14'/%3E%3Ccircle cx='32' cy='32' r='7'/%3E%3Ccircle cx='0' cy='16' r='28'/%3E%3Ccircle cx='0' cy='16' r='21'/%3E%3Ccircle cx='0' cy='16' r='14'/%3E%3Ccircle cx='64' cy='16' r='28'/%3E%3Ccircle cx='64' cy='16' r='21'/%3E%3Ccircle cx='64' cy='16' r='14'/%3E%3C/g%3E%3C/svg%3E"),
     radial-gradient(50% 30% at 84% 14%, rgb(192 132 252 / 0.12), transparent 70%),
     radial-gradient(48% 30% at 18% 86%, rgb(56 189 248 / 0.12), transparent 70%);
+}
+/* Raikou: Inazuma / Raimon jagged thunder-bolt lattice inspired by Raijin woodblocks. */
+[data-team='hooh'][data-johto='raikou'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cpath d='M0 18h18v18h18v18h18v18M36 0v18h18v18h18M0 54h18v18' fill='none' stroke='%23996b08' stroke-opacity='0.075' stroke-width='1'/%3E%3C/svg%3E"),
+    radial-gradient(48% 30% at 85% 12%, rgb(234 179 8 / 0.12), transparent 70%),
+    radial-gradient(44% 28% at 15% 84%, rgb(99 102 241 / 0.09), transparent 70%);
+  background-size: 72px 72px, 100% 100%, 100% 100%;
+}
+.dark[data-team='hooh'][data-johto='raikou'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cpath d='M0 18h18v18h18v18h18v18M36 0v18h18v18h18M0 54h18v18' fill='none' stroke='%23fde047' stroke-opacity='0.055' stroke-width='1'/%3E%3C/svg%3E"),
+    radial-gradient(48% 30% at 85% 12%, rgb(250 204 21 / 0.11), transparent 70%),
+    radial-gradient(46% 30% at 16% 86%, rgb(56 189 248 / 0.10), transparent 70%);
+}
+/* Celebi: traditional Asanoha (sacred hemp-leaf geometric star lattice) + sakura/jade bloom. */
+[data-team='hooh'][data-johto='celebi'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cg fill='none' stroke='%23236b59' stroke-opacity='0.075' stroke-width='0.9'%3E%3Cpath d='M32 0L64 28L32 56L0 28ZM0 0L64 56M64 0L0 56M32 0v56M0 28h64'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(48% 30% at 84% 14%, rgb(224 122 160 / 0.10), transparent 70%),
+    radial-gradient(46% 28% at 16% 86%, rgb(45 140 116 / 0.10), transparent 70%);
+  background-size: 64px 56px, 100% 100%, 100% 100%;
+}
+.dark[data-team='hooh'][data-johto='celebi'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cg fill='none' stroke='%2386dec2' stroke-opacity='0.055' stroke-width='0.9'%3E%3Cpath d='M32 0L64 28L32 56L0 28ZM0 0L64 56M64 0L0 56M32 0v56M0 28h64'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(48% 30% at 84% 14%, rgb(244 167 193 / 0.10), transparent 70%),
+    radial-gradient(46% 28% at 16% 86%, rgb(82 176 151 / 0.11), transparent 70%);
+}
+/* Lugia: Uzumaki (Whirl Islands vortex spirals) + ginpaku silver-leaf specks. */
+[data-team='hooh'][data-johto='lugia'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23234173' stroke-opacity='0.075' stroke-width='0.95' stroke-linecap='round'%3E%3Cpath d='M44 44c0-4 4-6 7-4 5 3 5 10 0 14-7 5-17 3-21-4-5-9-1-21 8-26 11-6 26-1 31 11'/%3E%3Cpath d='M8 14a10 10 0 0 1 14 2M68 74a10 10 0 0 0 14-2' stroke-opacity='0.045'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(48% 30% at 84% 12%, rgb(148 163 184 / 0.16), transparent 70%),
+    radial-gradient(46% 28% at 16% 88%, rgb(35 65 115 / 0.09), transparent 70%),
+    radial-gradient(circle at 22% 30%, rgb(148 163 184 / 0.42) 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 74% 64%, rgb(203 213 225 / 0.48) 0 1.2px, transparent 1.9px);
+  background-size: 88px 88px, 100% 100%, 100% 100%, 200px 185px, 240px 210px;
+}
+.dark[data-team='hooh'][data-johto='lugia'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23cbd5e1' stroke-opacity='0.058' stroke-width='0.95' stroke-linecap='round'%3E%3Cpath d='M44 44c0-4 4-6 7-4 5 3 5 10 0 14-7 5-17 3-21-4-5-9-1-21 8-26 11-6 26-1 31 11'/%3E%3Cpath d='M8 14a10 10 0 0 1 14 2M68 74a10 10 0 0 0 14-2' stroke-opacity='0.04'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(48% 30% at 84% 12%, rgb(226 232 240 / 0.11), transparent 70%),
+    radial-gradient(48% 30% at 16% 88%, rgb(52 89 148 / 0.16), transparent 70%),
+    radial-gradient(circle at 22% 30%, rgb(226 232 240 / 0.34) 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 74% 64%, rgb(191 219 254 / 0.28) 0 1px, transparent 1.7px);
 }
 
 /* Clean bokashi banners on friend-code / admin / about cards (NO heavy diorama crossing numbers or buttons!). */
@@ -2712,12 +2944,6 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
     linear-gradient(156deg, #060a17 0%, #121d3e 54%, #351c2e 82%, #6a2620 100%);
   box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.78), 0 0 0 1px rgb(240 196 84 / 0.22) inset;
 }
-[data-team='hooh'][data-johto='raikou'] .sky-header {
-  background-image: var(--beasts-line), linear-gradient(152deg, #171238 0%, #2d205c 52%, #4c336b 84%, #7a581c 100%);
-}
-.dark[data-team='hooh'][data-johto='raikou'] .sky-header {
-  background-image: var(--beasts-line), linear-gradient(152deg, #090616 0%, #1c133b 52%, #311d52 84%, #4f3a10 100%);
-}
 [data-team='hooh'][data-johto='entei'] .sky-header {
   background-image: var(--beasts-line), linear-gradient(152deg, #240e0b 0%, #4d1912 52%, #7d2915 84%, #a8491b 100%);
 }
@@ -2730,12 +2956,32 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
 .dark[data-team='hooh'][data-johto='suicune'] .sky-header {
   background-image: var(--beasts-line), linear-gradient(152deg, #040d1a 0%, #0b2842 50%, #113e59 80%, #272252 100%);
 }
+[data-team='hooh'][data-johto='raikou'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #171238 0%, #2d205c 52%, #4c336b 84%, #7a581c 100%);
+}
+.dark[data-team='hooh'][data-johto='raikou'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #090616 0%, #1c133b 52%, #311d52 84%, #4f3a10 100%);
+}
+[data-team='hooh'][data-johto='celebi'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #0d251f 0%, #1c473e 52%, #2e5f55 82%, #5e3e52 100%);
+}
+.dark[data-team='hooh'][data-johto='celebi'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #040e0c 0%, #0e2822 52%, #193f37 82%, #3a2130 100%);
+}
+[data-team='hooh'][data-johto='lugia'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #0c172c 0%, #192e52 52%, #2c466e 84%, #4b6182 100%);
+  box-shadow: 0 10px 24px -14px rgb(8 16 32 / 0.6), 0 0 0 1px rgb(203 213 225 / 0.24) inset;
+}
+.dark[data-team='hooh'][data-johto='lugia'] .sky-header {
+  background-image: var(--beasts-line), linear-gradient(152deg, #030711 0%, #0c182e 52%, #172a49 84%, #283c5e 100%);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(203 213 225 / 0.24) inset;
+}
 
-/* Monumental ukiyo-e header dioramas scoped STRICTLY to the full-width top bar (`header.sky-header`). */
-/* Ho-Oh: 5-tier Ecruteak Bell Tower, golden sun/moon disk, suyari-gasumi clouds & faint 7-color rainbow arc! */
+/* Monumental Edo ukiyo-e header dioramas scoped STRICTLY to the full-width top bar (`header.sky-header`). */
+/* 1. Ho-Oh: 5-tier Ecruteak Bell Tower, golden sun disk, suyari-gasumi mist bands, seamless bokashi rainbow & hanging chōchin lanterns. */
 [data-team='hooh'] header.sky-header {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='hsun' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffeca8' stop-opacity='0.68'/%3E%3Cstop offset='52%25' stop-color='%23e5b34c' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%23e5b34c' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg fill='none' stroke-width='2.1' stroke-opacity='0.22'%3E%3Cpath stroke='%23fb7185' d='M20 108Q175-18 318 76'/%3E%3Cpath stroke='%23fbbf24' d='M24 111Q175-12 316 80'/%3E%3Cpath stroke='%2334d399' d='M28 114Q175-6 314 84'/%3E%3Cpath stroke='%2338bdf8' d='M32 117Q175 0 312 88'/%3E%3Cpath stroke='%23c084fc' d='M36 120Q175 6 310 92'/%3E%3C/g%3E%3Ccircle cx='232' cy='52' r='46' fill='url(%23hsun)'/%3E%3Ccircle cx='232' cy='52' r='22' fill='%23fae3a2' fill-opacity='0.26'/%3E%3Cg fill='%23f6ecd6' fill-opacity='0.14'%3E%3Cpath d='M0 86Q64 79 124 86T222 84q10 0 10 5t-10 5H0Z'/%3E%3Cpath d='M116 64q40-4 78 0t72-2q8 0 8 3.5t-8 3.5H116q-7 0-7-2.5t7-2.5Z'/%3E%3C/g%3E%3Cg fill='%230b1126' fill-opacity='0.82'%3E%3Crect x='212' y='98' width='40' height='14'/%3E%3Cpath d='M196 99Q232 89 268 99L263 94Q232 86 201 94Z'/%3E%3Crect x='215' y='83' width='34' height='15'/%3E%3Cpath d='M201 84Q232 75 263 84L258 79Q232 72 206 79Z'/%3E%3Crect x='218' y='68' width='28' height='15'/%3E%3Cpath d='M206 69Q232 61 258 69L253 64Q232 58 211 64Z'/%3E%3Crect x='221' y='53' width='22' height='15'/%3E%3Cpath d='M211 54Q232 47 253 54L248 50Q232 44 216 50Z'/%3E%3Crect x='224' y='39' width='16' height='14'/%3E%3Cpath d='M216 40Q232 33 248 40L244 36Q232 31 220 36Z'/%3E%3Cpath d='M232 34V12' stroke='%230b1126' stroke-width='2'/%3E%3Cpath d='M228 26h8M229 22h6M229.5 18h5' stroke='%23f5d682' stroke-width='1.1' stroke-opacity='0.6'/%3E%3Ccircle cx='232' cy='10.5' r='2.3' fill='%23f5d682' fill-opacity='0.85'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='hrain' gradientUnits='userSpaceOnUse' cx='246' cy='154' r='134'%3E%3Cstop offset='72%25' stop-color='%23c084fc' stop-opacity='0'/%3E%3Cstop offset='76.5%25' stop-color='%23b388ff' stop-opacity='0.24'/%3E%3Cstop offset='80%25' stop-color='%234fc3f7' stop-opacity='0.28'/%3E%3Cstop offset='83.5%25' stop-color='%2352d1a0' stop-opacity='0.28'/%3E%3Cstop offset='87%25' stop-color='%23fcd36a' stop-opacity='0.36'/%3E%3Cstop offset='90.5%25' stop-color='%23f87171' stop-opacity='0.30'/%3E%3Cstop offset='95%25' stop-color='%23f87171' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='hrfade' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='28%25' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='49%25' stop-color='white' stop-opacity='0.72'/%3E%3Cstop offset='70%25' stop-color='white' stop-opacity='1'/%3E%3Cstop offset='87%25' stop-color='white' stop-opacity='0.38'/%3E%3Cstop offset='96%25' stop-color='white' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cmask id='hrmask'%3E%3Crect width='360' height='112' fill='url(%23hrfade)'/%3E%3C/mask%3E%3CradialGradient id='hsun' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffeca8' stop-opacity='0.72'/%3E%3Cstop offset='52%25' stop-color='%23e5b34c' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%23e5b34c' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='hlant' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffe49e' stop-opacity='0.85'/%3E%3Cstop offset='100%25' stop-color='%23e05336' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='360' height='112' fill='url(%23hrain)' mask='url(%23hrmask)'/%3E%3Ccircle cx='262' cy='52' r='48' fill='url(%23hsun)'/%3E%3Ccircle cx='262' cy='52' r='22' fill='%23fae3a2' fill-opacity='0.28'/%3E%3Cg fill='%23f6e4b8' fill-opacity='0.14' stroke='%23f5d682' stroke-opacity='0.28' stroke-width='0.6'%3E%3Cpath d='M0 87h116a5 4 0 0 1 0 8H74a4 3.5 0 0 0 0 7h174a4 4 0 0 1 0 8H0Z'/%3E%3Cpath d='M138 62h82a3.5 3.5 0 0 1 0 7h-42a3 3 0 0 0 0 6h140a3 3 0 0 1 0 6H150a3.5 3.5 0 0 1-12-19Z'/%3E%3C/g%3E%3Cg fill='%230b1126' fill-opacity='0.84'%3E%3Crect x='242' y='98' width='40' height='14'/%3E%3Cpath d='M224 99Q262 88 300 99L294 94Q262 85 230 94Z'/%3E%3Crect x='245' y='83' width='34' height='15'/%3E%3Cpath d='M229 84Q262 74 295 84L289 79Q262 71 235 79Z'/%3E%3Crect x='248' y='68' width='28' height='15'/%3E%3Cpath d='M234 69Q262 60 290 69L284 64Q262 57 240 64Z'/%3E%3Crect x='251' y='53' width='22' height='15'/%3E%3Cpath d='M240 54Q262 46 284 54L278 50Q262 44 246 50Z'/%3E%3Crect x='254' y='39' width='16' height='14'/%3E%3Cpath d='M245 40Q262 32 279 40L274 36Q262 30 250 36Z'/%3E%3Cpath d='M262 34V11' stroke='%230b1126' stroke-width='2'/%3E%3Cpath d='M258 25h8M259 21h6M259.5 17h5' stroke='%23f5d682' stroke-width='1.1' stroke-opacity='0.65'/%3E%3Ccircle cx='262' cy='9.5' r='2.3' fill='%23f5d682' fill-opacity='0.9'/%3E%3C/g%3E%3Cg%3E%3Cline x1='228' y1='99' x2='228' y2='103' stroke='%23f5d682' stroke-width='0.7'/%3E%3Ccircle cx='228' cy='106' r='8' fill='url(%23hlant)' opacity='0.55'/%3E%3Cellipse cx='228' cy='106' rx='2.6' ry='3.4' fill='%23ffcf7a' fill-opacity='0.9'/%3E%3Cline x1='296' y1='99' x2='296' y2='103' stroke='%23f5d682' stroke-width='0.7'/%3E%3Ccircle cx='296' cy='106' r='8' fill='url(%23hlant)' opacity='0.55'/%3E%3Cellipse cx='296' cy='106' rx='2.6' ry='3.4' fill='%23ffcf7a' fill-opacity='0.9'/%3E%3C/g%3E%3C/svg%3E"),
     linear-gradient(172deg, #101936 0%, #223b70 54%, #4f4262 84%, #8d4a3a 100%);
   background-repeat: no-repeat, no-repeat;
   background-position: right 26px bottom 0, 0 0;
@@ -2744,44 +2990,68 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 .dark[data-team='hooh'] header.sky-header {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='hmoon' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffcf7a' stop-opacity='0.62'/%3E%3Cstop offset='48%25' stop-color='%23d94832' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%23d94832' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg fill='none' stroke-width='2' stroke-opacity='0.18'%3E%3Cpath stroke='%23fb7185' d='M20 108Q175-18 318 76'/%3E%3Cpath stroke='%23fbbf24' d='M24 111Q175-12 316 80'/%3E%3Cpath stroke='%2334d399' d='M28 114Q175-6 314 84'/%3E%3Cpath stroke='%2338bdf8' d='M32 117Q175 0 312 88'/%3E%3Cpath stroke='%23c084fc' d='M36 120Q175 6 310 92'/%3E%3C/g%3E%3Ccircle cx='232' cy='52' r='48' fill='url(%23hmoon)'/%3E%3Ccircle cx='232' cy='52' r='20' fill='%23fde2a3' fill-opacity='0.28'/%3E%3Cg fill='%23f3ead6' fill-opacity='0.10'%3E%3Cpath d='M0 86Q64 79 124 86T222 84q10 0 10 5t-10 5H0Z'/%3E%3C/g%3E%3Cg fill='%23050814' fill-opacity='0.92'%3E%3Crect x='212' y='98' width='40' height='14'/%3E%3Cpath d='M196 99Q232 89 268 99L263 94Q232 86 201 94Z'/%3E%3Crect x='215' y='83' width='34' height='15'/%3E%3Cpath d='M201 84Q232 75 263 84L258 79Q232 72 206 79Z'/%3E%3Crect x='218' y='68' width='28' height='15'/%3E%3Cpath d='M206 69Q232 61 258 69L253 64Q232 58 211 64Z'/%3E%3Crect x='221' y='53' width='22' height='15'/%3E%3Cpath d='M211 54Q232 47 253 54L248 50Q232 44 216 50Z'/%3E%3Crect x='224' y='39' width='16' height='14'/%3E%3Cpath d='M216 40Q232 33 248 40L244 36Q232 31 220 36Z'/%3E%3Cpath d='M232 34V12' stroke='%23050814' stroke-width='2'/%3E%3Cpath d='M228 26h8M229 22h6M229.5 18h5' stroke='%23ffcf7a' stroke-width='1.1' stroke-opacity='0.72'/%3E%3Ccircle cx='232' cy='10.5' r='2.3' fill='%23ffcf7a' fill-opacity='0.9'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='hrain2' gradientUnits='userSpaceOnUse' cx='246' cy='154' r='134'%3E%3Cstop offset='72%25' stop-color='%23c084fc' stop-opacity='0'/%3E%3Cstop offset='76.5%25' stop-color='%23b388ff' stop-opacity='0.22'/%3E%3Cstop offset='80%25' stop-color='%234fc3f7' stop-opacity='0.26'/%3E%3Cstop offset='83.5%25' stop-color='%2352d1a0' stop-opacity='0.26'/%3E%3Cstop offset='87%25' stop-color='%23fcd36a' stop-opacity='0.34'/%3E%3Cstop offset='90.5%25' stop-color='%23f87171' stop-opacity='0.28'/%3E%3Cstop offset='95%25' stop-color='%23f87171' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='hrfade2' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='28%25' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='49%25' stop-color='white' stop-opacity='0.72'/%3E%3Cstop offset='70%25' stop-color='white' stop-opacity='1'/%3E%3Cstop offset='87%25' stop-color='white' stop-opacity='0.38'/%3E%3Cstop offset='96%25' stop-color='white' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cmask id='hrmask2'%3E%3Crect width='360' height='112' fill='url(%23hrfade2)'/%3E%3C/mask%3E%3CradialGradient id='hmoon' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffcf7a' stop-opacity='0.68'/%3E%3Cstop offset='48%25' stop-color='%23d94832' stop-opacity='0.3'/%3E%3Cstop offset='100%25' stop-color='%23d94832' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='hlant2' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffd97d' stop-opacity='0.95'/%3E%3Cstop offset='100%25' stop-color='%23e04832' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='360' height='112' fill='url(%23hrain2)' mask='url(%23hrmask2)'/%3E%3Ccircle cx='262' cy='52' r='50' fill='url(%23hmoon)'/%3E%3Ccircle cx='262' cy='52' r='20' fill='%23fde2a3' fill-opacity='0.3'/%3E%3Cg fill='%23f6e4b8' fill-opacity='0.09' stroke='%23f5d682' stroke-opacity='0.24' stroke-width='0.6'%3E%3Cpath d='M0 87h116a5 4 0 0 1 0 8H74a4 3.5 0 0 0 0 7h174a4 4 0 0 1 0 8H0Z'/%3E%3C/g%3E%3Cg fill='%23050814' fill-opacity='0.94'%3E%3Crect x='242' y='98' width='40' height='14'/%3E%3Cpath d='M224 99Q262 88 300 99L294 94Q262 85 230 94Z'/%3E%3Crect x='245' y='83' width='34' height='15'/%3E%3Cpath d='M229 84Q262 74 295 84L289 79Q262 71 235 79Z'/%3E%3Crect x='248' y='68' width='28' height='15'/%3E%3Cpath d='M234 69Q262 60 290 69L284 64Q262 57 240 64Z'/%3E%3Crect x='251' y='53' width='22' height='15'/%3E%3Cpath d='M240 54Q262 46 284 54L278 50Q262 44 246 50Z'/%3E%3Crect x='254' y='39' width='16' height='14'/%3E%3Cpath d='M245 40Q262 32 279 40L274 36Q262 30 250 36Z'/%3E%3Cpath d='M262 34V11' stroke='%23050814' stroke-width='2'/%3E%3Cpath d='M258 25h8M259 21h6M259.5 17h5' stroke='%23ffcf7a' stroke-width='1.1' stroke-opacity='0.78'/%3E%3Ccircle cx='262' cy='9.5' r='2.3' fill='%23ffcf7a' fill-opacity='0.92'/%3E%3C/g%3E%3Cg%3E%3Ccircle cx='228' cy='106' r='10' fill='url(%23hlant2)' opacity='0.75'/%3E%3Cellipse cx='228' cy='106' rx='2.6' ry='3.5' fill='%23ffe39a'/%3E%3Ccircle cx='296' cy='106' r='10' fill='url(%23hlant2)' opacity='0.75'/%3E%3Cellipse cx='296' cy='106' rx='2.6' ry='3.5' fill='%23ffe39a'/%3E%3C/g%3E%3C/svg%3E"),
     linear-gradient(172deg, #060a17 0%, #121d3e 54%, #331c2e 84%, #6a2620 100%);
   box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.78);
 }
-/* Raikou: coiled kaminari thunderclouds + golden & ice-cyan lightning bolts splitting the pagoda sky. */
-[data-team='hooh'][data-johto='raikou'] header.sky-header {
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='rflash' cx='50%25' cy='35%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23fde047' stop-opacity='0.48'/%3E%3Cstop offset='55%25' stop-color='%2338bdf8' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='232' cy='42' r='62' fill='url(%23rflash)'/%3E%3Cg fill='%23100b26' fill-opacity='0.52'%3E%3Ccircle cx='178' cy='22' r='22'/%3E%3Ccircle cx='208' cy='16' r='26'/%3E%3Ccircle cx='244' cy='20' r='28'/%3E%3Ccircle cx='280' cy='26' r='22'/%3E%3C/g%3E%3Cpath d='M238 8l-16 30h14l-18 36 30-42h-14l16-24Z' fill='%23fde047' fill-opacity='0.78'/%3E%3Cpath d='M182 22l-9 18h8l-11 22 19-26h-8l9-14Z' fill='%237dd3fc' fill-opacity='0.52'/%3E%3Cpath d='M276 28l-7 14h6l-8 18 14-20h-6l6-12Z' fill='%23fde047' fill-opacity='0.42'/%3E%3Cg fill='%230b081b' fill-opacity='0.82'%3E%3Cpath d='M184 112Q232 94 282 112Z'/%3E%3Cpath d='M202 100Q232 88 262 100l-5-5Q232 85 207 95Z'/%3E%3Crect x='216' y='98' width='32' height='14'/%3E%3C/g%3E%3C/svg%3E"),
-    linear-gradient(172deg, #161036 0%, #2b1e59 54%, #442e66 84%, #6e4e18 100%);
-}
-.dark[data-team='hooh'][data-johto='raikou'] header.sky-header {
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='rflash2' cx='50%25' cy='35%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23fde047' stop-opacity='0.52'/%3E%3Cstop offset='55%25' stop-color='%2338bdf8' stop-opacity='0.18'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='232' cy='42' r='64' fill='url(%23rflash2)'/%3E%3Cg fill='%23060412' fill-opacity='0.72'%3E%3Ccircle cx='178' cy='22' r='22'/%3E%3Ccircle cx='208' cy='16' r='26'/%3E%3Ccircle cx='244' cy='20' r='28'/%3E%3Ccircle cx='280' cy='26' r='22'/%3E%3C/g%3E%3Cpath d='M238 8l-16 30h14l-18 36 30-42h-14l16-24Z' fill='%23fde047' fill-opacity='0.88'/%3E%3Cpath d='M182 22l-9 18h8l-11 22 19-26h-8l9-14Z' fill='%237dd3fc' fill-opacity='0.62'/%3E%3Cpath d='M276 28l-7 14h6l-8 18 14-20h-6l6-12Z' fill='%23fde047' fill-opacity='0.5'/%3E%3Cg fill='%23050310' fill-opacity='0.94'%3E%3Cpath d='M184 112Q232 94 282 112Z'/%3E%3Cpath d='M202 100Q232 88 262 100l-5-5Q232 85 207 95Z'/%3E%3Crect x='216' y='98' width='32' height='14'/%3E%3C/g%3E%3C/svg%3E"),
-    linear-gradient(172deg, #080514 0%, #191038 54%, #2d1a4d 84%, #47320d 100%);
-}
-/* Entei: shattered Burned Tower silhouette & volcanic glow lit from within by Sacred Fire. */
+/* 2. Entei: shattered Burned Tower (former Brass Tower), kintsugi glowing slits, suyari-gasumi ash smoke & Sacred Fire. */
 [data-team='hooh'][data-johto='entei'] header.sky-header {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='eglow' cx='50%25' cy='80%25' r='60%25'%3E%3Cstop offset='0%25' stop-color='%23ffba52' stop-opacity='0.72'/%3E%3Cstop offset='46%25' stop-color='%23e04128' stop-opacity='0.34'/%3E%3Cstop offset='100%25' stop-color='%23e04128' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='226' cy='86' r='68' fill='url(%23eglow)'/%3E%3Cg fill='%23fff1dc' fill-opacity='0.11'%3E%3Cpath d='M138 66q22-18 46-12t38-20q20-16 42-6t28 18q-28-2-48 8t-46 10q-28 2-60 2Z'/%3E%3C/g%3E%3Cg fill='%23170806' fill-opacity='0.88'%3E%3Cpath d='M120 112L176 62l22 14 28-28 26 24 22-12 46 52Z'/%3E%3Crect x='206' y='74' width='40' height='38'/%3E%3Cpath d='M190 88Q226 78 262 88l-5-5Q226 75 195 83Z'/%3E%3Cpath d='M204 74l6-24 10 10 8-18 9 14 8-8 3 26Z'/%3E%3C/g%3E%3Cg fill='%23ffcb6b' fill-opacity='0.65'%3E%3Ccircle cx='216' cy='46' r='1.6'/%3E%3Ccircle cx='236' cy='32' r='2'/%3E%3Ccircle cx='252' cy='50' r='1.4'/%3E%3Ccircle cx='196' cy='52' r='1.3'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='eglow' cx='50%25' cy='80%25' r='60%25'%3E%3Cstop offset='0%25' stop-color='%23ffba52' stop-opacity='0.76'/%3E%3Cstop offset='46%25' stop-color='%23e04128' stop-opacity='0.36'/%3E%3Cstop offset='100%25' stop-color='%23e04128' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='252' cy='86' r='72' fill='url(%23eglow)'/%3E%3Cg fill='%23fff1dc' fill-opacity='0.10' stroke='%23f5b642' stroke-opacity='0.22' stroke-width='0.6'%3E%3Cpath d='M70 72h96a4 4 0 0 1 0 8h-30a3.5 3.5 0 0 0 0 7h128a3.5 3.5 0 0 1 0 7H70Z'/%3E%3Cpath d='M168 48q26-16 52-10t40-18q22-14 44-4t26 16q-26-2-48 8t-50 8Z' stroke='none'/%3E%3C/g%3E%3Cg fill='%23170806' fill-opacity='0.9'%3E%3Cpath d='M138 112L198 62l22 14 32-28 28 24 22-12 52 52Z'/%3E%3Crect x='232' y='72' width='42' height='40'/%3E%3Cpath d='M214 88Q253 77 292 88l-6-5Q253 74 220 83Z'/%3E%3Cpath d='M230 72l6-25 10 11 9-20 9 16 9-9 3 27Z'/%3E%3C/g%3E%3Cg stroke='%23ffcf70' stroke-width='1' stroke-opacity='0.55' fill='none'%3E%3Cpath d='M244 108l3-14 5-6M262 110l-2-16-4-8'/%3E%3C/g%3E%3Cg fill='%23ffcb6b' fill-opacity='0.72'%3E%3Ccircle cx='242' cy='42' r='1.7'/%3E%3Ccircle cx='262' cy='28' r='2.1'/%3E%3Ccircle cx='280' cy='46' r='1.4'/%3E%3Ccircle cx='218' cy='50' r='1.3'/%3E%3Ccircle cx='298' cy='58' r='1.2'/%3E%3C/g%3E%3C/svg%3E"),
     linear-gradient(172deg, #240e0b 0%, #4b1811 54%, #7a2815 84%, #a8491b 100%);
 }
 .dark[data-team='hooh'][data-johto='entei'] header.sky-header {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3CradialGradient id='eglow2' cx='50%25' cy='80%25' r='60%25'%3E%3Cstop offset='0%25' stop-color='%23ffba52' stop-opacity='0.78'/%3E%3Cstop offset='46%25' stop-color='%23e04128' stop-opacity='0.38'/%3E%3Cstop offset='100%25' stop-color='%23e04128' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='226' cy='86' r='70' fill='url(%23eglow2)'/%3E%3Cg fill='%23ffd9b8' fill-opacity='0.09'%3E%3Cpath d='M138 66q22-18 46-12t38-20q20-16 42-6t28 18q-28-2-48 8t-46 10q-28 2-60 2Z'/%3E%3C/g%3E%3Cg fill='%230d0403' fill-opacity='0.95'%3E%3Cpath d='M120 112L176 62l22 14 28-28 26 24 22-12 46 52Z'/%3E%3Crect x='206' y='74' width='40' height='38'/%3E%3Cpath d='M190 88Q226 78 262 88l-5-5Q226 75 195 83Z'/%3E%3Cpath d='M204 74l6-24 10 10 8-18 9 14 8-8 3 26Z'/%3E%3C/g%3E%3Cg fill='%23ffcb6b' fill-opacity='0.82'%3E%3Ccircle cx='216' cy='46' r='1.8'/%3E%3Ccircle cx='236' cy='32' r='2.1'/%3E%3Ccircle cx='252' cy='50' r='1.5'/%3E%3Ccircle cx='196' cy='52' r='1.4'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='eglow2' cx='50%25' cy='80%25' r='60%25'%3E%3Cstop offset='0%25' stop-color='%23ffba52' stop-opacity='0.82'/%3E%3Cstop offset='46%25' stop-color='%23e04128' stop-opacity='0.4'/%3E%3Cstop offset='100%25' stop-color='%23e04128' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='252' cy='86' r='74' fill='url(%23eglow2)'/%3E%3Cg fill='%23ffd9b8' fill-opacity='0.08'%3E%3Cpath d='M168 48q26-16 52-10t40-18q22-14 44-4t26 16q-26-2-48 8t-50 8Z'/%3E%3C/g%3E%3Cg fill='%230d0403' fill-opacity='0.96'%3E%3Cpath d='M138 112L198 62l22 14 32-28 28 24 22-12 52 52Z'/%3E%3Crect x='232' y='72' width='42' height='40'/%3E%3Cpath d='M214 88Q253 77 292 88l-6-5Q253 74 220 83Z'/%3E%3Cpath d='M230 72l6-25 10 11 9-20 9 16 9-9 3 27Z'/%3E%3C/g%3E%3Cg stroke='%23ffda80' stroke-width='1.1' stroke-opacity='0.76' fill='none'%3E%3Cpath d='M244 108l3-14 5-6M262 110l-2-16-4-8'/%3E%3C/g%3E%3Cg fill='%23ffcb6b' fill-opacity='0.88'%3E%3Ccircle cx='242' cy='42' r='1.8'/%3E%3Ccircle cx='262' cy='28' r='2.2'/%3E%3Ccircle cx='280' cy='46' r='1.5'/%3E%3Ccircle cx='218' cy='50' r='1.4'/%3E%3C/g%3E%3C/svg%3E"),
     linear-gradient(172deg, #100504 0%, #2c0d08 54%, #50170b 84%, #752710 100%);
 }
-/* Suicune: flowing cerulean-amethyst aurora borealis veil, bright crescent moon & seigaiha lake ripples. */
+/* 3. Suicune: lakeside torii gate & arched wooden footbridge beneath cerulean-amethyst aurora & crescent moon. */
 [data-team='hooh'][data-johto='suicune'] header.sky-header {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3ClinearGradient id='saur' x1='0' y1='0' x2='1' y2='0.4'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3Cstop offset='35%25' stop-color='%235eead4' stop-opacity='0.34'/%3E%3Cstop offset='72%25' stop-color='%23c084fc' stop-opacity='0.32'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M10 46Q92 8 168 38T318 22v26Q244 64 168 48T10 68Z' fill='url(%23saur)'/%3E%3Cpath d='M254 20a14 14 0 1 0 0 28a10.5 10.5 0 1 1 0-28Z' fill='%23e0f2fe' fill-opacity='0.42'/%3E%3Cg fill='none' stroke='%23bae6fd' stroke-opacity='0.24' stroke-width='1.2'%3E%3Cpath d='M90 96q16-10 32 0t32 0 32 0 32 0 32 0 32 0 32 0'/%3E%3Cpath d='M110 104q16-10 32 0t32 0 32 0 32 0 32 0 32 0'/%3E%3C/g%3E%3Cg fill='%23e0f2fe' fill-opacity='0.65'%3E%3Cpath d='M196 22l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'/%3E%3Ccircle cx='144' cy='26' r='1.3'/%3E%3Ccircle cx='286' cy='46' r='1.4'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3ClinearGradient id='saur' x1='0' y1='0' x2='1' y2='0.4'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3Cstop offset='35%25' stop-color='%235eead4' stop-opacity='0.36'/%3E%3Cstop offset='72%25' stop-color='%23c084fc' stop-opacity='0.34'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M16 44Q104 6 190 36T354 18v28Q272 64 190 48T16 68Z' fill='url(%23saur)'/%3E%3Cpath d='M298 18a13 13 0 1 0 0 26a9.8 9.8 0 1 1 0-26Z' fill='%23e0f2fe' fill-opacity='0.46'/%3E%3Cg fill='%2306182c' fill-opacity='0.78'%3E%3Cpath d='M206 58Q240 51 274 58l-2 4Q240 57 208 62Z'/%3E%3Crect x='214' y='66' width='52' height='3.5' rx='1'/%3E%3Crect x='222' y='60' width='4.8' height='42'/%3E%3Crect x='253' y='60' width='4.8' height='42'/%3E%3Crect x='237.5' y='60' width='5' height='7'/%3E%3Cpath d='M110 100Q154 78 198 100v4Q154 83 110 104Z'/%3E%3Cpath d='M116 95Q154 74 192 95' fill='none' stroke='%2306182c' stroke-width='2' stroke-opacity='0.72'/%3E%3C/g%3E%3Cg fill='none' stroke='%23bae6fd' stroke-opacity='0.26' stroke-width='1.15'%3E%3Cpath d='M86 101q16-8 32 0t32 0 32 0 32 0 32 0 32 0 32 0 32 0'/%3E%3Cpath d='M104 108q16-8 32 0t32 0 32 0 32 0 32 0 32 0 32 0'/%3E%3C/g%3E%3Cg fill='%23e0f2fe' fill-opacity='0.72'%3E%3Cpath d='M182 22l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'/%3E%3Ccircle cx='132' cy='28' r='1.3'/%3E%3Ccircle cx='328' cy='46' r='1.4'/%3E%3C/g%3E%3C/svg%3E"),
     linear-gradient(172deg, #0a2038 0%, #134268 50%, #1c5f85 80%, #3d3f7a 100%);
 }
 .dark[data-team='hooh'][data-johto='suicune'] header.sky-header {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 112'%3E%3Cdefs%3E%3ClinearGradient id='saur2' x1='0' y1='0' x2='1' y2='0.4'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3Cstop offset='35%25' stop-color='%235eead4' stop-opacity='0.38'/%3E%3Cstop offset='72%25' stop-color='%23c084fc' stop-opacity='0.36'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M10 46Q92 8 168 38T318 22v26Q244 64 168 48T10 68Z' fill='url(%23saur2)'/%3E%3Cpath d='M254 20a14 14 0 1 0 0 28a10.5 10.5 0 1 1 0-28Z' fill='%23e0f2fe' fill-opacity='0.50'/%3E%3Cg fill='none' stroke='%23bae6fd' stroke-opacity='0.24' stroke-width='1.2'%3E%3Cpath d='M90 96q16-10 32 0t32 0 32 0 32 0 32 0 32 0 32 0'/%3E%3Cpath d='M110 104q16-10 32 0t32 0 32 0 32 0 32 0 32 0'/%3E%3C/g%3E%3Cg fill='%23e0f2fe' fill-opacity='0.78'%3E%3Cpath d='M196 22l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'/%3E%3Ccircle cx='144' cy='26' r='1.4'/%3E%3Ccircle cx='286' cy='46' r='1.5'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3ClinearGradient id='saur2' x1='0' y1='0' x2='1' y2='0.4'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3Cstop offset='35%25' stop-color='%235eead4' stop-opacity='0.42'/%3E%3Cstop offset='72%25' stop-color='%23c084fc' stop-opacity='0.38'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M16 44Q104 6 190 36T354 18v28Q272 64 190 48T16 68Z' fill='url(%23saur2)'/%3E%3Cpath d='M298 18a13 13 0 1 0 0 26a9.8 9.8 0 1 1 0-26Z' fill='%23e0f2fe' fill-opacity='0.54'/%3E%3Cg fill='%23030c18' fill-opacity='0.9'%3E%3Cpath d='M206 58Q240 51 274 58l-2 4Q240 57 208 62Z'/%3E%3Crect x='214' y='66' width='52' height='3.5' rx='1'/%3E%3Crect x='222' y='60' width='4.8' height='42'/%3E%3Crect x='253' y='60' width='4.8' height='42'/%3E%3Crect x='237.5' y='60' width='5' height='7'/%3E%3Cpath d='M110 100Q154 78 198 100v4Q154 83 110 104Z'/%3E%3C/g%3E%3Cg fill='none' stroke='%23bae6fd' stroke-opacity='0.26' stroke-width='1.15'%3E%3Cpath d='M86 101q16-8 32 0t32 0 32 0 32 0 32 0 32 0 32 0 32 0'/%3E%3Cpath d='M104 108q16-8 32 0t32 0 32 0 32 0 32 0 32 0 32 0'/%3E%3C/g%3E%3Cg fill='%23e0f2fe' fill-opacity='0.82'%3E%3Cpath d='M182 22l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z'/%3E%3Ccircle cx='132' cy='28' r='1.4'/%3E%3Ccircle cx='328' cy='46' r='1.5'/%3E%3C/g%3E%3C/svg%3E"),
     linear-gradient(172deg, #040d1a 0%, #0b2842 50%, #113e59 80%, #272252 100%);
 }
-[data-team='hooh'] .sky-header h1 {
+/* 4. Raikou: kaminari stormclouds, Raijin's stylized ring of taiko thunder-drums & golden/cyan forked bolts. */
+[data-team='hooh'][data-johto='raikou'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='rflash' cx='50%25' cy='38%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23fde047' stop-opacity='0.48'/%3E%3Cstop offset='55%25' stop-color='%2338bdf8' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='258' cy='46' r='64' fill='url(%23rflash)'/%3E%3Cg fill='none' stroke='%23fde047' stroke-opacity='0.24' stroke-width='1.1'%3E%3Ccircle cx='258' cy='58' r='38' stroke-dasharray='4 5'/%3E%3Ccircle cx='226' cy='42' r='6.5' fill='%23160f30' fill-opacity='0.6'/%3E%3Ccircle cx='242' cy='24' r='6.5' fill='%23160f30' fill-opacity='0.6'/%3E%3Ccircle cx='274' cy='24' r='6.5' fill='%23160f30' fill-opacity='0.6'/%3E%3Ccircle cx='290' cy='42' r='6.5' fill='%23160f30' fill-opacity='0.6'/%3E%3Ccircle cx='222' cy='66' r='6' fill='%23160f30' fill-opacity='0.6'/%3E%3Ccircle cx='294' cy='66' r='6' fill='%23160f30' fill-opacity='0.6'/%3E%3C/g%3E%3Cg fill='%23100b26' fill-opacity='0.52'%3E%3Ccircle cx='196' cy='20' r='22'/%3E%3Ccircle cx='230' cy='14' r='26'/%3E%3Ccircle cx='268' cy='18' r='28'/%3E%3Ccircle cx='306' cy='24' r='22'/%3E%3C/g%3E%3Cpath d='M264 8l-16 30h14l-18 36 30-42h-14l16-24Z' fill='%23fde047' fill-opacity='0.82'/%3E%3Cpath d='M202 22l-9 18h8l-11 22 19-26h-8l9-14Z' fill='%237dd3fc' fill-opacity='0.54'/%3E%3Cpath d='M308 28l-7 14h6l-8 18 14-20h-6l6-12Z' fill='%23fde047' fill-opacity='0.44'/%3E%3Cg fill='%230b081b' fill-opacity='0.86'%3E%3Cpath d='M208 112Q258 94 310 112Z'/%3E%3Cpath d='M226 100Q258 88 290 100l-5-5Q258 85 231 95Z'/%3E%3Crect x='242' y='98' width='32' height='14'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #161036 0%, #2b1e59 54%, #442e66 84%, #6e4e18 100%);
+}
+.dark[data-team='hooh'][data-johto='raikou'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='rflash2' cx='50%25' cy='38%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23fde047' stop-opacity='0.55'/%3E%3Cstop offset='55%25' stop-color='%2338bdf8' stop-opacity='0.2'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='258' cy='46' r='66' fill='url(%23rflash2)'/%3E%3Cg fill='none' stroke='%23fde047' stroke-opacity='0.3' stroke-width='1.1'%3E%3Ccircle cx='258' cy='58' r='38' stroke-dasharray='4 5'/%3E%3Ccircle cx='226' cy='42' r='6.5' fill='%23090517' fill-opacity='0.75'/%3E%3Ccircle cx='242' cy='24' r='6.5' fill='%23090517' fill-opacity='0.75'/%3E%3Ccircle cx='274' cy='24' r='6.5' fill='%23090517' fill-opacity='0.75'/%3E%3Ccircle cx='290' cy='42' r='6.5' fill='%23090517' fill-opacity='0.75'/%3E%3Ccircle cx='222' cy='66' r='6' fill='%23090517' fill-opacity='0.75'/%3E%3Ccircle cx='294' cy='66' r='6' fill='%23090517' fill-opacity='0.75'/%3E%3C/g%3E%3Cg fill='%23060412' fill-opacity='0.72'%3E%3Ccircle cx='196' cy='20' r='22'/%3E%3Ccircle cx='230' cy='14' r='26'/%3E%3Ccircle cx='268' cy='18' r='28'/%3E%3Ccircle cx='306' cy='24' r='22'/%3E%3C/g%3E%3Cpath d='M264 8l-16 30h14l-18 36 30-42h-14l16-24Z' fill='%23fde047' fill-opacity='0.92'/%3E%3Cpath d='M202 22l-9 18h8l-11 22 19-26h-8l9-14Z' fill='%237dd3fc' fill-opacity='0.64'/%3E%3Cpath d='M308 28l-7 14h6l-8 18 14-20h-6l6-12Z' fill='%23fde047' fill-opacity='0.52'/%3E%3Cg fill='%23050310' fill-opacity='0.95'%3E%3Cpath d='M208 112Q258 94 310 112Z'/%3E%3Cpath d='M226 100Q258 88 290 100l-5-5Q258 85 231 95Z'/%3E%3Crect x='242' y='98' width='32' height='14'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #080514 0%, #191038 54%, #2d1a4d 84%, #47320d 100%);
+}
+/* 5. Celebi: Ilex Forest wooden hokora shrine, shimenawa rope + shide paper zigzags, bamboo & golden time ripples. */
+[data-team='hooh'][data-johto='celebi'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='ctime' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23f9e7b2' stop-opacity='0.55'/%3E%3Cstop offset='48%25' stop-color='%236ec4aa' stop-opacity='0.24'/%3E%3Cstop offset='100%25' stop-color='%236ec4aa' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='252' cy='54' r='54' fill='url(%23ctime)'/%3E%3Cg fill='none' stroke='%23f5df98' stroke-opacity='0.26' stroke-width='0.9'%3E%3Ccircle cx='252' cy='54' r='22'/%3E%3Ccircle cx='252' cy='54' r='34' stroke-dasharray='5 4'/%3E%3Ccircle cx='252' cy='54' r='46' stroke-opacity='0.14'/%3E%3C/g%3E%3Cg stroke='%23071915' stroke-opacity='0.52' stroke-width='2.4'%3E%3Cpath d='M162 112L168 0M176 112L180 14M322 112L316 4M336 112L332 22'/%3E%3C/g%3E%3Cg fill='%23071915' fill-opacity='0.44'%3E%3Cellipse cx='154' cy='28' rx='9' ry='2.4' transform='rotate(-24 154 28)'/%3E%3Cellipse cx='188' cy='38' rx='8' ry='2.2' transform='rotate(18 188 38)'/%3E%3Cellipse cx='308' cy='26' rx='9' ry='2.3' transform='rotate(24 308 26)'/%3E%3C/g%3E%3Cpath d='M196 34Q252 46 308 34' fill='none' stroke='%23e8d29c' stroke-width='2.1' stroke-opacity='0.65'/%3E%3Cg fill='%23fff8fb' fill-opacity='0.78'%3E%3Cpath d='M218 39l3 4-2 4 3 4-3 3-3-4 2-4-3-4Z'/%3E%3Cpath d='M252 41l2.5 4-2 4 2.5 4-2.5 3-2.5-4 2-4-2.5-4Z'/%3E%3Cpath d='M286 39l3 4-2 4 3 4-3 3-3-4 2-4-3-4Z'/%3E%3C/g%3E%3Cg fill='%23061612' fill-opacity='0.88'%3E%3Crect x='234' y='74' width='36' height='38'/%3E%3Cpath d='M218 76Q252 58 286 76l-5-6Q252 53 223 70Z'/%3E%3Crect x='246' y='88' width='12' height='16' rx='1' fill='%23f5df98' fill-opacity='0.34'/%3E%3Crect x='228' y='106' width='48' height='6'/%3E%3C/g%3E%3Cg fill='%23f9bfd4' fill-opacity='0.74'%3E%3Cellipse cx='206' cy='58' rx='3.2' ry='1.7' transform='rotate(-32 206 58)'/%3E%3Cellipse cx='298' cy='62' rx='2.8' ry='1.5' transform='rotate(28 298 62)'/%3E%3Cellipse cx='144' cy='52' rx='2.6' ry='1.4' transform='rotate(18 144 52)'/%3E%3Ccircle cx='230' cy='24' r='1.5' fill='%23fef08a'/%3E%3Ccircle cx='278' cy='22' r='1.3' fill='%23a7f3d0'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #0d251f 0%, #1c473e 52%, #2e5f55 82%, #5e3e52 100%);
+}
+.dark[data-team='hooh'][data-johto='celebi'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='ctime2' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23f9e7b2' stop-opacity='0.62'/%3E%3Cstop offset='48%25' stop-color='%236ec4aa' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%236ec4aa' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='252' cy='54' r='56' fill='url(%23ctime2)'/%3E%3Cg fill='none' stroke='%23f5df98' stroke-opacity='0.32' stroke-width='0.9'%3E%3Ccircle cx='252' cy='54' r='22'/%3E%3Ccircle cx='252' cy='54' r='34' stroke-dasharray='5 4'/%3E%3Ccircle cx='252' cy='54' r='46' stroke-opacity='0.18'/%3E%3C/g%3E%3Cg stroke='%23030c0a' stroke-opacity='0.78' stroke-width='2.4'%3E%3Cpath d='M162 112L168 0M176 112L180 14M322 112L316 4M336 112L332 22'/%3E%3C/g%3E%3Cpath d='M196 34Q252 46 308 34' fill='none' stroke='%23f0d99f' stroke-width='2.1' stroke-opacity='0.72'/%3E%3Cg fill='%23fff8fb' fill-opacity='0.84'%3E%3Cpath d='M218 39l3 4-2 4 3 4-3 3-3-4 2-4-3-4Z'/%3E%3Cpath d='M252 41l2.5 4-2 4 2.5 4-2.5 3-2.5-4 2-4-2.5-4Z'/%3E%3Cpath d='M286 39l3 4-2 4 3 4-3 3-3-4 2-4-3-4Z'/%3E%3C/g%3E%3Cg fill='%23030c09' fill-opacity='0.95'%3E%3Crect x='234' y='74' width='36' height='38'/%3E%3Cpath d='M218 76Q252 58 286 76l-5-6Q252 53 223 70Z'/%3E%3Crect x='246' y='88' width='12' height='16' rx='1' fill='%23f5df98' fill-opacity='0.48'/%3E%3Crect x='228' y='106' width='48' height='6'/%3E%3C/g%3E%3Cg fill='%23f9bfd4' fill-opacity='0.86'%3E%3Cellipse cx='206' cy='58' rx='3.2' ry='1.7' transform='rotate(-32 206 58)'/%3E%3Cellipse cx='298' cy='62' rx='2.8' ry='1.5' transform='rotate(28 298 62)'/%3E%3Ccircle cx='230' cy='24' r='1.6' fill='%23fef08a'/%3E%3Ccircle cx='278' cy='22' r='1.4' fill='%23a7f3d0'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #040e0c 0%, #0e2822 52%, #193f37 82%, #3a2130 100%);
+}
+/* 6. Lugia: Hokusai-inspired Great Wave curl, Whirl Islands twin spirals & full luminous silver moon. */
+[data-team='hooh'][data-johto='lugia'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='lmoon' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23f8fafc' stop-opacity='0.72'/%3E%3Cstop offset='46%25' stop-color='%23cbd5e1' stop-opacity='0.26'/%3E%3Cstop offset='100%25' stop-color='%2393c5fd' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='274' cy='40' r='46' fill='url(%23lmoon)'/%3E%3Ccircle cx='274' cy='40' r='18' fill='%23f1f5f9' fill-opacity='0.44'/%3E%3Cg fill='%23e2e8f0' fill-opacity='0.10' stroke='%23cbd5e1' stroke-opacity='0.22' stroke-width='0.6'%3E%3Cpath d='M0 64h104a4 3.5 0 0 1 0 7H62a3 3 0 0 0 0 6h96a3 3 0 0 1 0 6H0Z'/%3E%3C/g%3E%3Cpath d='M104 112C132 76 164 40 206 38c22-1 38 12 36 28-1 10-10 15-18 11-7-3-7-12-1-16 5-3 11 0 11 5-6-2-9 2-6 6 5 4 14-1 13-11-2-14-18-20-34-16-24 6-38 28-46 52h199v15Z' fill='%23081326' fill-opacity='0.86'/%3E%3Cpath d='M188 41c-10-4-16 0-20 4 4-8 14-12 24-10 12-4 24-1 32 7-7-2-13-1-16 2 10 0 20 5 25 14-6-4-12-4-17-2' fill='none' stroke='%23f1f5f9' stroke-width='2.1' stroke-linecap='round' stroke-opacity='0.76'/%3E%3Cg fill='none' stroke='%23cbd5e1' stroke-opacity='0.34' stroke-width='1.1' stroke-linecap='round'%3E%3Cpath d='M256 96c0-4 6-6 11-4 7 3 7 11 0 14-9 4-22 1-27-6'/%3E%3Cpath d='M312 102c0-3 4-4 8-3 5 2 5 7 0 9'/%3E%3C/g%3E%3Cg fill='%23f8fafc' fill-opacity='0.78'%3E%3Ccircle cx='182' cy='28' r='1.5'/%3E%3Ccircle cx='214' cy='24' r='1.3'/%3E%3Ccircle cx='232' cy='31' r='1.6'/%3E%3Ccircle cx='322' cy='24' r='1.2'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #0c172c 0%, #192e52 52%, #2c466e 84%, #4b6182 100%);
+}
+.dark[data-team='hooh'][data-johto='lugia'] header.sky-header {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 112'%3E%3Cdefs%3E%3CradialGradient id='lmoon2' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23f8fafc' stop-opacity='0.82'/%3E%3Cstop offset='46%25' stop-color='%23cbd5e1' stop-opacity='0.3'/%3E%3Cstop offset='100%25' stop-color='%2393c5fd' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='274' cy='40' r='48' fill='url(%23lmoon2)'/%3E%3Ccircle cx='274' cy='40' r='18' fill='%23f8fafc' fill-opacity='0.56'/%3E%3Cpath d='M104 112C132 76 164 40 206 38c22-1 38 12 36 28-1 10-10 15-18 11-7-3-7-12-1-16 5-3 11 0 11 5-6-2-9 2-6 6 5 4 14-1 13-11-2-14-18-20-34-16-24 6-38 28-46 52h199v15Z' fill='%2302060e' fill-opacity='0.94'/%3E%3Cpath d='M188 41c-10-4-16 0-20 4 4-8 14-12 24-10 12-4 24-1 32 7-7-2-13-1-16 2 10 0 20 5 25 14-6-4-12-4-17-2' fill='none' stroke='%23f8fafc' stroke-width='2.2' stroke-linecap='round' stroke-opacity='0.86'/%3E%3Cg fill='none' stroke='%23e2e8f0' stroke-opacity='0.38' stroke-width='1.1' stroke-linecap='round'%3E%3Cpath d='M256 96c0-4 6-6 11-4 7 3 7 11 0 14-9 4-22 1-27-6'/%3E%3Cpath d='M312 102c0-3 4-4 8-3 5 2 5 7 0 9'/%3E%3C/g%3E%3Cg fill='%23f8fafc' fill-opacity='0.88'%3E%3Ccircle cx='182' cy='28' r='1.6'/%3E%3Ccircle cx='214' cy='24' r='1.4'/%3E%3Ccircle cx='232' cy='31' r='1.7'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(172deg, #030711 0%, #0c182e 52%, #172a49 84%, #283c5e 100%);
+}
+
+[data-team='hooh'] .sky-header h1,
+[data-team='hooh'] .johto-serif {
   font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', Georgia, serif;
   letter-spacing: 0.025em;
 }
@@ -2800,7 +3070,7 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   color: #161822;
   border-color: #faf5e8;
 }
-/* Shimmering 3-Beast elemental hairline along the bottom edge of the top bar. */
+/* Shimmering Johto hairline along the bottom edge of the top bar. */
 [data-team='hooh'] header.sky-header::before {
   content: '';
   position: absolute;
@@ -2813,15 +3083,15 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   background-size: 200% 100%;
   animation: johto-band-drift 12s linear infinite;
 }
-/* Dynamic hanko seal tucked neatly inside the header corner (鳳 Ho-Oh · 雷 Raikou · 炎 Entei · 水 Suicune). */
+/* Dynamic hanko seal tucked neatly inside the header corner (鳳 炎 水 雷 時 海). */
 [data-team='hooh'] header.sky-header::after {
   content: var(--seal-char);
   position: absolute;
   right: 10px;
   bottom: 8px;
   z-index: 0;
-  width: 21px;
-  height: 21px;
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
   font: 900 12px/1 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', serif;
@@ -2829,12 +3099,12 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   background: radial-gradient(circle at 30% 40%, rgb(255 250 235 / 0.24) 0 0.9px, transparent 1.5px) 0 0 / 4px 5px, var(--seal-bg);
   border-radius: 2px;
   rotate: 5deg;
-  opacity: 0.9;
+  opacity: 0.92;
   pointer-events: none;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.36);
 }
 
-/* Washi woodblock cards: morph corner shape, border hairline, and lacquer top rim smoothly per guardian! */
+/* Washi woodblock cards: morph corner shape, border hairline, and lacquer top rim smoothly per guardian. */
 [data-team='hooh'] .card {
   border-color: var(--frame);
   background-image: var(--rim), var(--washi, none);
@@ -2858,7 +3128,7 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
     filter: drop-shadow(0 0 8px color-mix(in srgb, var(--gold) 36%, transparent));
   }
 }
-/* Caught Pokémon: crisp guardian-tinted 済 ("done") hanko seal anchored top-right (zero scroll jump, vivid sprites!). */
+/* Caught Pokémon: crisp guardian-tinted 済 ("done") hanko seal anchored top-right. */
 [data-team='hooh'] .card[data-caught] { position: relative; }
 [data-team='hooh'] .card[data-caught]::after {
   content: '済';
@@ -2879,7 +3149,6 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   pointer-events: none;
   box-shadow: 0 1px 3px rgb(20 12 8 / 0.36);
 }
-/* Hide the tiny duplicate round tick inside Pokédex species tiles when the 済 seal marks caught status. */
 [data-team='hooh'] a.card[data-mon][data-caught] .bg-go.rounded-full { opacity: 0; }
 
 /* Calligraphy lacquer brushstroke progress bars + 完 seal cleanly inside bounds at 100%. */
@@ -2955,7 +3224,146 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   filter: drop-shadow(0 0 7px color-mix(in srgb, var(--gold) 55%, transparent));
 }
 
-/* 4-Guardian living background ambience inside `#root` (`z-index: -1`, strictly behind content). */
+/* Edo Hanko mini-stamp helper & tategaki vertical woodblock daisen slip. */
+.johto-hanko {
+  display: inline-grid;
+  place-items: center;
+  font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', serif;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--seal-ink);
+  background: radial-gradient(circle at 30% 40%, rgb(255 250 235 / 0.24) 0 0.8px, transparent 1.4px) 0 0 / 4px 5px, var(--seal-bg);
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgb(15 10 8 / 0.32);
+}
+.johto-daisen {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', serif;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+}
+
+/* Interactive Burned Tower / Ema lore card & sumi-e companion echo. */
+.johto-ema {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--gold) 44%, var(--line));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--gold) 9%, transparent) 0%, transparent 44%, color-mix(in srgb, var(--shu) 8%, transparent) 100%),
+    var(--washi, none),
+    var(--card);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 8%, transparent), 0 12px 26px -18px rgb(0 0 0 / 0.45), 0 0 0 1px color-mix(in srgb, var(--gold) 18%, transparent) inset;
+}
+.johto-ema::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: calc(var(--radius-card, 6px) - 2px);
+  border: 1px solid color-mix(in srgb, var(--gold) 24%, transparent);
+  pointer-events: none;
+}
+.johto-enso-btn {
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 220ms ease;
+}
+.johto-enso-btn:active {
+  transform: scale(0.96);
+}
+.johto-enso-sprite {
+  transition: filter 260ms cubic-bezier(0.23, 1, 0.32, 1), opacity 240ms ease, transform 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.johto-enso-sprite[data-revealed='false'] {
+  filter: brightness(0.12) contrast(1.35) sepia(0.25) drop-shadow(0 0 5px color-mix(in srgb, var(--gold) 35%, transparent));
+  opacity: 0.86;
+  transform: scale(0.95);
+}
+.dark .johto-enso-sprite[data-revealed='false'] {
+  filter: brightness(0.06) contrast(1.4) drop-shadow(0 0 9px color-mix(in srgb, var(--gold) 55%, transparent));
+  opacity: 0.9;
+}
+.johto-enso-sprite[data-revealed='true'] {
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--gold) 58%, transparent));
+  opacity: 1;
+  transform: scale(1.04);
+}
+@media (hover: hover) and (pointer: fine) {
+  .johto-enso-btn:hover .johto-enso-sprite[data-revealed='false'] {
+    filter: brightness(0.28) contrast(1.2) drop-shadow(0 0 10px color-mix(in srgb, var(--gold) 58%, transparent));
+    transform: scale(0.99);
+  }
+  .johto-seal-link:hover {
+    transform: translateY(-1px);
+  }
+}
+.johto-seal-link {
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 180ms ease, background-color 180ms ease;
+}
+.johto-seal-link:active {
+  transform: scale(0.97);
+}
+@keyframes johto-enso-burst {
+  0% { opacity: 0.72; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(1.32); }
+}
+.johto-enso-flash {
+  animation: johto-enso-burst 420ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+/* Secondary bottom-left sumi-e spirit watermark mirroring the active guardian bottom-right. */
+.johto-ghost-echo {
+  position: fixed;
+  left: -14px;
+  bottom: 72px;
+  z-index: -1;
+  width: min(44vw, 225px);
+  height: min(44vw, 225px);
+  pointer-events: none;
+  user-select: none;
+  object-fit: contain;
+  transform: scaleX(-1);
+  opacity: 0.10;
+  filter: brightness(0.14) contrast(1.3) sepia(0.28);
+  transition: opacity 280ms ease, filter 280ms ease;
+}
+.dark .johto-ghost-echo {
+  opacity: 0.13;
+  filter: brightness(0.08) contrast(1.3) drop-shadow(0 0 16px color-mix(in srgb, var(--gold) 55%, transparent));
+}
+.johto-ghost-echo[data-revealed='true'] {
+  opacity: 0.22;
+  filter: saturate(0.85) drop-shadow(0 0 18px color-mix(in srgb, var(--gold) 45%, transparent));
+}
+
+/* Fleeting Edo chapter hanko stamp shown briefly when switching guardians. */
+.johto-stamp-toast {
+  position: fixed;
+  left: 12px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
+  z-index: 40;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px 6px 8px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--gold) 52%, var(--line));
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.52), 0 0 0 1px color-mix(in srgb, var(--gold) 22%, transparent) inset;
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.95);
+  transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.johto-stamp-toast[data-visible='true'] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+@media (min-width: 640px) {
+  .johto-stamp-toast { left: 20px; }
+}
+
+/* 6-Guardian living background ambience inside `#root` (`z-index: -1`, strictly behind content). */
 .hooh-embers { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .hooh-ember {
   position: absolute;
@@ -2964,7 +3372,6 @@ input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
   opacity: 0;
   animation: hooh-ember linear infinite;
 }
-.johto-amb-entei .hooh-ember { opacity: 0; }
 html:not(.dark) .johto-amb-entei .hooh-ember { filter: opacity(0.42); }
 @keyframes hooh-ember {
   0% { opacity: 0; translate: 0 0; scale: 0.7; }
@@ -2972,7 +3379,7 @@ html:not(.dark) .johto-amb-entei .hooh-ember { filter: opacity(0.42); }
   65% { opacity: 0.55; translate: calc(var(--dx) * 0.65) -68vh; }
   100% { opacity: 0; translate: var(--dx) -106vh; scale: 0.38; }
 }
-/* Ho-Oh drifting Sacred Feathers */
+/* Ho-Oh & Lugia drifting feathers */
 .johto-feather {
   position: absolute;
   top: -32px;
@@ -3063,20 +3470,125 @@ html:not(.dark) .johto-mist { filter: opacity(0.5); }
   85% { opacity: 0.55; }
   100% { opacity: 0; translate: var(--dx) 106vh; scale: 0.45; }
 }
+/* Celebi drifting sakura/jade petals & rising golden time fireflies */
+.johto-petal {
+  position: absolute;
+  top: -22px;
+  opacity: 0;
+  animation: johto-petal-fall ease-in-out infinite;
+}
+@keyframes johto-petal-fall {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
+  12% { opacity: 0.78; }
+  52% { transform: translate3d(calc(var(--dx) * 0.7), 52vh, 0) rotate(var(--rot)); }
+  88% { opacity: 0.65; }
+  100% { opacity: 0; transform: translate3d(var(--dx), 108vh, 0) rotate(calc(var(--rot) * 1.8)); }
+}
+.johto-time-ring {
+  position: absolute;
+  right: 8vw;
+  bottom: 18vh;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 1px solid rgb(230 198 112 / 0.22);
+  opacity: 0;
+  animation: johto-time-ripple 12s ease-out infinite;
+}
+@keyframes johto-time-ripple {
+  0% { opacity: 0; transform: scale(0.55); }
+  18% { opacity: 0.55; }
+  100% { opacity: 0; transform: scale(1.75); }
+}
+/* Lugia rising abyssal pearl bubbles & gentle moonlight wash */
+.johto-moonwash {
+  position: absolute;
+  inset: -8% -12% 52% -12%;
+  background: radial-gradient(48% 55% at 78% 18%, rgb(226 232 240 / 0.14), rgb(147 197 253 / 0.06) 52%, transparent 76%);
+  animation: johto-heat-pulse 9s ease-in-out infinite alternate;
+}
+html:not(.dark) .johto-moonwash { opacity: 0.5; }
+.johto-bubble {
+  position: absolute;
+  bottom: -16px;
+  border-radius: 50%;
+  border: 1px solid rgb(226 232 240 / 0.48);
+  background: radial-gradient(circle at 32% 30%, rgb(255 255 255 / 0.45), transparent 70%);
+  opacity: 0;
+  animation: johto-bubble-rise linear infinite;
+}
+html:not(.dark) .johto-bubble {
+  border-color: rgb(35 65 115 / 0.24);
+  background: radial-gradient(circle at 32% 30%, rgb(255 255 255 / 0.55), transparent 70%);
+}
+@keyframes johto-bubble-rise {
+  0% { opacity: 0; translate: 0 0; scale: 0.72; }
+  14% { opacity: 0.72; scale: 1; }
+  82% { opacity: 0.5; }
+  100% { opacity: 0; translate: var(--dx) -106vh; scale: 1.08; }
+}
 
-/* A finished collection: Ho-Oh crosses the sky, a rainbow drawn behind it, and rainbow feathers drift down. */
+/* Finished collection celebrations — unique per active Johto guardian! */
 .hooh-fly { position: fixed; inset: 0; z-index: 61; overflow: hidden; pointer-events: none; }
 .hooh-fly svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hooh-fly .arc { fill: none; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0.72; animation: hooh-arc 1.9s cubic-bezier(0.4, 0, 0.2, 1) forwards, hooh-fade 1.2s 2.8s ease-in forwards; }
+.hooh-fly .arc { fill: none; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0.76; animation: hooh-arc 1.85s cubic-bezier(0.23, 1, 0.32, 1) forwards, hooh-fade 1.1s 2.5s ease-out forwards; }
 @keyframes hooh-arc { to { stroke-dashoffset: 0; } }
 @keyframes hooh-fade { to { opacity: 0; } }
-.hooh-bird { position: absolute; left: 0; top: 0; width: 130px; offset-rotate: 0deg; offset-distance: 0%; filter: drop-shadow(0 10px 12px rgb(80 20 0 / 0.35)); animation: hooh-bird 1.9s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-@keyframes hooh-bird { 0% { offset-distance: 0%; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
-.hooh-feather { position: absolute; width: 18px; height: 34px; opacity: 0; animation: hooh-feather 3.2s ease-in forwards; }
-@keyframes hooh-feather { 0% { opacity: 0; translate: 0 0; rotate: 0deg; } 10% { opacity: 1; } 50% { translate: var(--dx) 45vh; rotate: 120deg; } 100% { opacity: 0; translate: calc(var(--dx) * -0.5) 95vh; rotate: 260deg; } }
+.hooh-bird { position: absolute; left: 0; top: 0; width: 132px; offset-rotate: 0deg; offset-distance: 0%; filter: drop-shadow(0 10px 14px rgb(20 14 8 / 0.38)); animation: hooh-bird 1.85s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+@keyframes hooh-bird { 0% { offset-distance: 0%; opacity: 0; } 8% { opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+.hooh-feather { position: absolute; width: 18px; height: 34px; opacity: 0; animation: hooh-feather 3.1s ease-out forwards; }
+@keyframes hooh-feather { 0% { opacity: 0; translate: 0 0; rotate: 0deg; } 12% { opacity: 1; } 55% { translate: var(--dx) 45vh; rotate: 120deg; } 100% { opacity: 0; translate: calc(var(--dx) * -0.5) 95vh; rotate: 260deg; } }
+.johto-cel-flash { position: absolute; inset: 0; opacity: 0; animation: johto-cel-flash 1.1s ease-out forwards; }
+@keyframes johto-cel-flash { 0% { opacity: 0; } 14% { opacity: 0.42; } 34% { opacity: 0.1; } 50% { opacity: 0.3; } 100% { opacity: 0; } }
+.johto-cel-ring { position: absolute; left: 50%; top: 44%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2.5px solid #e6c670; opacity: 0; animation: johto-cel-ring 1.9s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+@keyframes johto-cel-ring { 0% { opacity: 0; transform: scale(0.9); } 18% { opacity: 0.8; } 100% { opacity: 0; transform: scale(7.5); } }
+.johto-cel-ember { position: absolute; bottom: -18px; border-radius: 50%; opacity: 0; animation: johto-cel-ember 2.4s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+@keyframes johto-cel-ember { 0% { opacity: 0; translate: 0 0; scale: 0.8; } 16% { opacity: 0.95; scale: 1.1; } 100% { opacity: 0; translate: var(--dx) -88vh; scale: 0.35; } }
+.johto-cel-bolt { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: hooh-arc 0.42s cubic-bezier(0.23, 1, 0.32, 1) forwards, hooh-fade 1.1s 0.95s ease-out forwards; }
+
+/* Unlock cutscene (`effect.e === 'johto'`): Ho-Oh (Gold) & Lugia (Silver) crossing the Edo sky. */
+@keyframes johto-unlock-hooh {
+  0% { transform: translate3d(-125vw, 18vh, 0) scale(0.86); opacity: 0; }
+  12% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { transform: translate3d(125vw, -16vh, 0) scale(1.06); opacity: 0; }
+}
+@keyframes johto-unlock-lugia {
+  0% { transform: translate3d(125vw, -12vh, 0) scale(0.86); opacity: 0; }
+  12% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { transform: translate3d(-125vw, 18vh, 0) scale(1.06); opacity: 0; }
+}
+@keyframes johto-unlock-crest {
+  0% { opacity: 0; transform: scale(0.9) translateY(8px); }
+  18% { opacity: 1; transform: scale(1) translateY(0); }
+  80% { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(1.03) translateY(-6px); }
+}
+@keyframes johto-wipe-ltr {
+  0% { clip-path: inset(0 100% 0 0); opacity: 0.2; }
+  18% { opacity: 1; }
+  72% { clip-path: inset(0 0 0 0); opacity: 1; }
+  100% { clip-path: inset(0 0 0 0); opacity: 0; }
+}
+@keyframes johto-wipe-rtl {
+  0% { clip-path: inset(0 0 0 100%); opacity: 0.2; }
+  18% { opacity: 1; }
+  72% { clip-path: inset(0 0 0 0); opacity: 1; }
+  100% { clip-path: inset(0 0 0 0); opacity: 0; }
+}
+.johto-unlock-hooh { animation: johto-unlock-hooh 3.2s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+.johto-unlock-lugia { animation: johto-unlock-lugia 3.2s 0.22s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+.johto-unlock-crest { animation: johto-unlock-crest 4.8s 0.65s cubic-bezier(0.23, 1, 0.32, 1) both; }
+.johto-bokashi-ltr { mix-blend-mode: screen; animation: johto-wipe-ltr 4.4s cubic-bezier(0.23, 1, 0.32, 1) both; }
+.johto-bokashi-rtl { mix-blend-mode: screen; animation: johto-wipe-rtl 4.4s 0.22s cubic-bezier(0.23, 1, 0.32, 1) both; }
+html:not(.dark) .hooh-fly .johto-bokashi-ltr,
+html:not(.dark) .hooh-fly .johto-bokashi-rtl { mix-blend-mode: normal; }
+
 @media (prefers-reduced-motion: reduce) {
-  .hooh-embers, .hooh-fly { display: none !important; }
+  .hooh-embers, .hooh-fly, .johto-enso-flash { display: none !important; }
   [data-team='hooh'] body::before,
   [data-team='hooh'] header.sky-header::before,
   [data-team='hooh'] nav.fixed::before { animation: none !important; }
+  .johto-stamp-toast { transform: none !important; transition: opacity 0.2s ease; }
 }

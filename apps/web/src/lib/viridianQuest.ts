@@ -25,7 +25,7 @@ import {
   type ViridianStage,
 } from '@mydexpogo/shared';
 import { api } from './api.js';
-import { getTeam, type Team } from './team.js';
+import { getTeam, lockTeam, type Team } from './team.js';
 
 export type LeafSpot = ViridianLeafSpot;
 export const LEAF_SPOTS: readonly LeafSpot[] = VIRIDIAN_LEAF_SPOTS;
@@ -44,6 +44,7 @@ export interface ViridianSubProgress {
 }
 
 const STORAGE_KEY = 'viridian-quest-v1';
+const RESET_SEEN_KEY = 'viridian-quest-reset-seen';
 const CATERPIE_LINE = new Set([10, 11, 12]);
 const CRY_ORDER = [10, 11, 12] as const;
 const PATROL_TRIO = new Set([10, 13, 25]);
@@ -103,15 +104,37 @@ function writeLocal(next: ViridianQuestState) {
 
 /** Logged-in players keep their progress on the account, so a new phone or a cleared browser does not reset the hunt. */
 let accountSync = false;
+let accountIsAdmin = false;
+let seenResetAt: string | null = null;
+
+function applyServerReset(raw: unknown) {
+  if (!raw || typeof raw !== 'object') return;
+  const resetAt = (raw as { resetAt?: unknown }).resetAt;
+  if (typeof resetAt !== 'string' || !resetAt) return;
+  let seen = seenResetAt;
+  if (!seen) {
+    try {
+      seen = globalThis.localStorage?.getItem(RESET_SEEN_KEY) ?? null;
+    } catch {}
+  }
+  if (seen === resetAt) return;
+  resetViridianLocal();
+  lockTeam('caterpie', !accountIsAdmin);
+  seenResetAt = resetAt;
+  try {
+    globalThis.localStorage?.setItem(RESET_SEEN_KEY, resetAt);
+  } catch {}
+}
 
 function pushToAccount(state: ViridianQuestState) {
   if (!accountSync) return;
-  void api<ViridianQuestState>('/auth/me/quests/viridian', { method: 'PUT', body: state })
+  void api<unknown>('/auth/me/quests/viridian', { method: 'PUT', body: state })
     .then((server) => adoptServer(server))
     .catch(() => {});
 }
 
 function adoptServer(server: unknown) {
+  applyServerReset(server);
   const local = getViridianQuest();
   const merged = mergeViridianProgress(local, parseViridianProgress(server));
   if (!sameViridianProgress(merged, local)) writeLocal(merged);
@@ -134,12 +157,14 @@ export function resetViridianLocal() {
  * Turns account sync on (after login) or off (logged out). On login, the account's progress and this device's are
  * merged (the furthest wins) and the account is brought up to date if this device was ahead.
  */
-export async function syncViridianWithAccount(loggedIn: boolean): Promise<void> {
+export async function syncViridianWithAccount(loggedIn: boolean, isAdmin = false): Promise<void> {
   accountSync = loggedIn;
+  accountIsAdmin = isAdmin;
   if (!loggedIn) return;
   try {
-    const server = parseViridianProgress(await api<unknown>('/auth/me/quests/viridian'));
-    const merged = adoptServer(server);
+    const raw = await api<unknown>('/auth/me/quests/viridian');
+    const server = parseViridianProgress(raw);
+    const merged = adoptServer(raw);
     if (!sameViridianProgress(merged, server)) pushToAccount(merged);
   } catch {}
 }
@@ -382,10 +407,13 @@ export function syncViridianFromMedal() {
 /** Test-only reset for local cache & live sub-progress. */
 export function _resetViridianQuestForTests() {
   accountSync = false;
+  accountIsAdmin = false;
+  seenResetAt = null;
   cachedRaw = undefined;
   cachedState = { stage: 0, leaves: [] };
   subProgress = { cryStep: 0, nightCalls: 0 };
   try {
     globalThis.localStorage?.removeItem(STORAGE_KEY);
+    globalThis.localStorage?.removeItem(RESET_SEEN_KEY);
   } catch {}
 }
