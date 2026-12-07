@@ -1,6 +1,6 @@
 import { useFollowList } from '../lib/social.js';
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { computeMedals, maxAllMedals, vivillonPatternFromKey, type VivillonPattern } from '@mydexpogo/shared';
 import { MedalsCard } from '../components/Medals.js';
 import { Sparkle } from '../components/Sprite.js';
@@ -17,7 +17,7 @@ import { useDirectory, useDirectoryVisible, useFriendLists, useFriendRequests, u
 import { VisibilityIcon } from './ListsPage.js';
 import { FriendQr, QrScanSheet } from '../components/FriendQr.js';
 import { PageTourButton } from '../components/PageTour.js';
-import { MyPostcardsCard, PostcardBadges, PostcardsDiscoverSection } from '../components/VivillonPostcards.js';
+import { PostcardBadges } from '../components/VivillonPostcards.js';
 import { HiddenLeaf } from '../components/ViridianNotebook.js';
 
 function useWantedVivillonSet(): Set<VivillonPattern> {
@@ -99,7 +99,7 @@ export function FriendsPage() {
   const me = useMe();
   const [params, setParams] = useSearchParams();
   const rawTab = params.get('tab');
-  const tab = rawTab === 'add' ? 'add' : rawTab === 'postcards' ? 'postcards' : 'friends';
+  const tab = rawTab === 'add' ? 'add' : 'friends';
   const friends = useFriends();
   const requests = useFriendRequests();
   const send = useSendFriendRequest();
@@ -156,6 +156,11 @@ export function FriendsPage() {
     return true;
   });
 
+  if (rawTab === 'postcards') {
+    const pat = params.get('pattern');
+    return <Navigate to={pat ? `/game?tab=tools&tool=vivillon&pattern=${encodeURIComponent(pat)}` : '/game?tab=tools&tool=vivillon'} replace />;
+  }
+
   return (
     <>
       <TopBar title={t.friends} actions={<PageTourButton page="friends" />}>
@@ -167,19 +172,11 @@ export function FriendsPage() {
           <Chip role="tab" aria-selected={tab === 'add'} active={tab === 'add'} onClick={() => setParams({ tab: 'add' }, { replace: true })}>
             {t.friends_tab_add}
           </Chip>
-          <Chip role="tab" aria-selected={tab === 'postcards'} active={tab === 'postcards'} onClick={() => setParams({ tab: 'postcards' }, { replace: true })}>
-            🦋 {t.friends_tab_postcards}
-          </Chip>
         </div>
       </TopBar>
       <main className="mx-auto max-w-6xl space-y-5 px-3 pb-24 sm:px-5">
         <BannerSlot page="friends" />
-        {tab === 'postcards' ? (
-          <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
-            <MyPostcardsCard />
-            <PostcardsDiscoverSection />
-          </div>
-        ) : tab === 'add' ? (
+        {tab === 'add' ? (
           <div className="mx-auto max-w-xl space-y-4">
             <form onSubmit={submit} className="card space-y-2.5 p-4">
               <TextField label={t.add_friend} placeholder={t.friend_code_placeholder} inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} />
@@ -208,9 +205,8 @@ export function FriendsPage() {
                 toast(t.qr_read);
               }}
             />
-            <button
-              type="button"
-              onClick={() => setParams({ tab: 'postcards' }, { replace: true })}
+            <Link
+              to="/game?tab=tools&tool=vivillon"
               className="card flex w-full items-center gap-3 p-3.5 text-left transition hover:brightness-[0.98] active:scale-[0.99]"
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky/15 text-lg" aria-hidden="true">🦋</span>
@@ -219,7 +215,7 @@ export function FriendsPage() {
                 <span className="block text-xs text-ink-2">{t.friends_add_vivillon_hint}</span>
               </span>
               <span className="text-ink-3" aria-hidden="true">›</span>
-            </button>
+            </Link>
           </div>
         ) : (
           <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">

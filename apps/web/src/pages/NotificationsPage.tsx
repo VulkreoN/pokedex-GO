@@ -1,7 +1,7 @@
 import { noteBellTap } from '../lib/eggBus.js';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { AppNotification, EntryGender } from '@mydexpogo/shared';
+import { isUnknownMiniorKey, type AppNotification, type EntryGender, type Variant } from '@mydexpogo/shared';
 import { Sparkle, Sprite } from '../components/Sprite.js';
 import { Button, Chip, Empty, HoldButton, IconButton, Spinner, TopBar } from '../components/ui.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
@@ -38,24 +38,56 @@ export function NotificationsPage() {
   const [filter, setFilter] = useState<'all' | 'social' | 'game'>('all');
   const unread = q.data?.unread ?? 0;
 
+  const coreHint = (wantedKeys?: string[]): string => {
+    if (!wantedKeys?.length) return '';
+    const idx = dataset.data;
+    if (idx && wantedKeys.length <= 3) {
+      const labels = wantedKeys
+        .map((k) => {
+          const v = idx.variantByKey.get(k);
+          const raw = v?.label ? localized(v.label, lang) : '';
+          return raw.replace(/^Noyau\s+/i, '').replace(/\s+Core$/i, '').trim();
+        })
+        .filter(Boolean);
+      if (labels.length) return labels.join(', ');
+    }
+    return t.notif_maybe_count(wantedKeys.length);
+  };
+
   const text = (n: AppNotification) => {
     const who = n.actor?.username ?? '?';
     if (n.type === 'friend_request') return t.notif_friend_request(who);
     if (n.type === 'friend_accepted') return t.notif_friend_accepted(who);
-    if (n.type === 'raid') return t.notif_raid(raidNames(n));
+    if (n.type === 'raid') {
+      const bosses = (n.data.bosses as { key: string; shadow: boolean; maybe?: boolean; wantedKeys?: string[] }[] | undefined) ?? [];
+      if (bosses.length === 1 && (bosses[0]!.maybe || isUnknownMiniorKey(bosses[0]!.key))) {
+        const b = bosses[0]!;
+        const spName = dataset.data ? localized(dataset.data.speciesByDex.get(Number(b.key.split('.')[0]))?.name, lang) : 'Météno';
+        const base = b.shadow ? (lang === 'fr' ? `${spName} ${t.tag_shadow.toLowerCase()}` : `${t.tag_shadow} ${spName}`) : spName;
+        return t.notif_raid_maybe(base, coreHint(b.wantedKeys));
+      }
+      return t.notif_raid(raidNames(n));
+    }
     if (n.type === 'spawn' || n.type === 'quest') {
-      const mons = (n.data.mons as { key?: string; where: string; whereFr?: string | null; from: string | null }[] | undefined) ?? [];
+      const mons = (n.data.mons as { key?: string; where: string; whereFr?: string | null; from: string | null; maybe?: boolean; wantedKeys?: string[] }[] | undefined) ?? [];
       const idx = dataset.data;
+      const first = mons[0];
+      const where = (lang === 'fr' && first?.whereFr) || first?.where || '';
+      if (mons.length === 1 && first?.key && (first.maybe || isUnknownMiniorKey(first.key))) {
+        const spName = idx ? localized(idx.speciesByDex.get(Number(first.key.split('.')[0]))?.name, lang) : 'Météno';
+        const hint = coreHint(first.wantedKeys);
+        if (n.data.remind) return t.notif_remind_maybe(spName, (lang === 'fr' && (n.data.eventFr as string | undefined)) || String(n.data.event ?? ''), String(n.data.start ?? ''), hint);
+        return n.type === 'spawn' ? t.notif_spawn_maybe(spName, where, first.from ?? null, hint) : t.notif_quest_maybe(spName, where, hint);
+      }
       const names =
         idx && mons.length && mons.every((m) => m.key)
           ? mons.map((m) => {
-              const v = idx.variantByKey.get(m.key!);
               const spName = localized(idx.speciesByDex.get(Number(m.key!.split('.')[0]))?.name, lang);
+              if (m.maybe || isUnknownMiniorKey(m.key!)) return `${spName} (${t.notif_unknown_color})`;
+              const v = idx.variantByKey.get(m.key!);
               return [spName, v?.kind !== 'base' && v?.label ? localized(v.label, lang) : ''].filter(Boolean).join(' ');
             })
           : ((n.data.names as string[] | undefined) ?? []);
-      const first = mons[0];
-      const where = (lang === 'fr' && first?.whereFr) || first?.where || '';
       if (n.data.remind) return t.notif_remind(names, (lang === 'fr' && (n.data.eventFr as string | undefined)) || String(n.data.event ?? ''), String(n.data.start ?? ''));
       return n.type === 'spawn' ? t.notif_spawn(names, where, first?.from ?? null) : t.notif_quest(names, where);
     }
@@ -70,15 +102,16 @@ export function NotificationsPage() {
   };
   /** The bosses in the app language when the Pokédex is loaded, the server's French names otherwise. */
   const raidNames = (n: AppNotification): string[] => {
-    const bosses = (n.data.bosses as { key: string; shadow: boolean }[] | undefined) ?? [];
+    const bosses = (n.data.bosses as { key: string; shadow: boolean; maybe?: boolean }[] | undefined) ?? [];
     const idx = dataset.data;
     if (!idx || !bosses.length) return (n.data.names as string[] | undefined) ?? [];
     return bosses.map((b) => {
-      const v = idx.variantByKey.get(b.key);
       const name = localized(idx.speciesByDex.get(Number(b.key.split('.')[0]))?.name, lang);
+      const isMaybe = !!b.maybe || isUnknownMiniorKey(b.key);
+      const v = isMaybe ? undefined : idx.variantByKey.get(b.key);
       const base = [name, v?.kind !== 'base' && v?.label ? localized(v.label, lang) : ''].filter(Boolean).join(' ');
-      if (!b.shadow) return base;
-      return lang === 'fr' ? `${base} ${t.tag_shadow.toLowerCase()}` : `${t.tag_shadow} ${base}`;
+      const withShadow = !b.shadow ? base : lang === 'fr' ? `${base} ${t.tag_shadow.toLowerCase()}` : `${t.tag_shadow} ${base}`;
+      return isMaybe ? `${withShadow} (${t.notif_unknown_color})` : withShadow;
     });
   };
   const when = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -89,7 +122,7 @@ export function NotificationsPage() {
   const shownItems = filter === 'all' ? allItems : allItems.filter(filter === 'social' ? isSocial : isGame);
 
   /** Mini-sprites extracted from offer / raid notifications when the Pokédex is loaded. */
-  const spritesOf = (n: AppNotification) => {
+  const spritesOf = (n: AppNotification): { v: Variant; shiny: boolean; id: string; maybe?: boolean; rawImg?: string }[] => {
     const idx = dataset.data;
     if (!idx) return [];
     if (n.type === 'offer' || n.type === 'offer_caught') {
@@ -100,17 +133,19 @@ export function NotificationsPage() {
       });
     }
     if (n.type === 'raid') {
-      const bs = (n.data.bosses as { key: string }[] | undefined) ?? [];
+      const bs = (n.data.bosses as { key: string; maybe?: boolean }[] | undefined) ?? [];
       return bs.slice(0, 4).flatMap((b) => {
+        const isMaybe = !!b.maybe || isUnknownMiniorKey(b.key);
         const v = idx.variantByKey.get(b.key) ?? idx.coverOf.get(Number(b.key.split('.')[0]));
-        return v ? [{ v, shiny: false, id: b.key }] : [];
+        return v ? [{ v, shiny: false, id: b.key, maybe: isMaybe, rawImg: isUnknownMiniorKey(b.key) && idx.ds.assetBase ? `${idx.ds.assetBase}pm774.fMETEOR.icon.png` : undefined }] : [];
       });
     }
     if (n.type === 'spawn' || n.type === 'quest') {
-      const ms = (n.data.mons as { key: string }[] | undefined) ?? [];
+      const ms = (n.data.mons as { key: string; maybe?: boolean }[] | undefined) ?? [];
       return ms.slice(0, 4).flatMap((m) => {
+        const isMaybe = !!m.maybe || isUnknownMiniorKey(m.key);
         const v = idx.variantByKey.get(m.key) ?? idx.coverOf.get(Number(m.key.split('.')[0]));
-        return v ? [{ v, shiny: false, id: m.key }] : [];
+        return v ? [{ v, shiny: false, id: m.key, maybe: isMaybe, rawImg: isUnknownMiniorKey(m.key) && idx.ds.assetBase ? `${idx.ds.assetBase}pm774.fMETEOR.icon.png` : undefined }] : [];
       });
     }
     return [];
@@ -167,8 +202,17 @@ export function NotificationsPage() {
                       <span className="mt-1 flex items-center gap-1">
                         {thumbs.map((th, i) => (
                           <span key={`${th.id}-${i}`} className="relative">
-                            <Sprite idx={dataset.data} variant={th.v} shiny={th.shiny} size={32} />
+                            {th.rawImg ? (
+                              <img src={th.rawImg} alt="" width={32} height={32} className="h-8 w-8 object-contain" />
+                            ) : (
+                              <Sprite idx={dataset.data} variant={th.v} shiny={th.shiny} size={32} />
+                            )}
                             {th.shiny && <Sparkle className="absolute -right-0.5 top-0 h-2.5 w-2.5 text-shiny" />}
+                            {th.maybe && (
+                              <span className="absolute -left-0.5 top-0 rounded-full bg-amber-500 px-1 text-[8px] font-black leading-3 text-slate-950" title={t.game_maybe_badge}>
+                                ?
+                              </span>
+                            )}
                           </span>
                         ))}
                       </span>

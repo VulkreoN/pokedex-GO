@@ -6,9 +6,10 @@ import { useSearchParams } from 'react-router';
 import { Chip } from '../../components/ui.js';
 import { useT } from '../../lib/i18n.js';
 import { BuddyTool, CostsTool, CountersTool, EvolutionsTool } from '../../components/GameTools.js';
+import { VivillonHub } from '../../components/VivillonPostcards.js';
 import { HiddenLeaf } from '../../components/ViridianNotebook.js';
 
-const TOOL_IDS = ['counters', 'evolutions', 'costs', 'buddy', 'caps'] as const;
+const TOOL_IDS = ['counters', 'evolutions', 'costs', 'buddy', 'caps', 'vivillon'] as const;
 
 type ToolId = (typeof TOOL_IDS)[number];
 
@@ -32,6 +33,7 @@ export function Tools() {
     ['costs', t.tool_costs],
     ['buddy', t.tool_buddy],
     ['caps', t.tool_caps],
+    ['vivillon', `🦋 ${t.tool_vivillon}`],
   ];
   return (
     <>
@@ -50,6 +52,7 @@ export function Tools() {
         </>
       )}
       {tool === 'caps' && <BottleCaps />}
+      {tool === 'vivillon' && <VivillonHub initialPattern={params.get('pattern')} />}
     </>
   );
 }

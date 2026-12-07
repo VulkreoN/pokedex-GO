@@ -16,7 +16,7 @@ export function Eggs() {
   const q = useEggs();
   const idx = useDataset().data;
   const eventOf = useEventMarks('eggs');
-  const { hasMissing, isWanted } = useMissingHunts();
+  const { hasMissing, isWanted, matchOf } = useMissingHunts();
   const [distFilter, setDistFilter] = useState<string>('all');
   const [onlyHunts, setOnlyHunts] = useState(false);
   const [shinyOnly, setShinyOnly] = useState(false);
@@ -122,7 +122,7 @@ export function Eggs() {
                     )}
                     <div className="flex flex-wrap gap-2">
                       {list.map((m, i) => (
-                        <Mon key={`${m.name}-${i}`} p={m} event={eventOf(m.image, m.name)} wanted={isWanted(m.image, m.name, 'egg', m.canBeShiny)} regional={m.isRegional} />
+                        <Mon key={`${m.name}-${i}`} p={m} event={eventOf(m.image, m.name)} wanted={matchOf(m.image, m.name, 'egg', m.canBeShiny)} regional={m.isRegional} />
                       ))}
                     </div>
                   </div>
@@ -131,7 +131,7 @@ export function Eggs() {
             ) : (
               <div className="flex flex-wrap gap-2">
                 {pool.mons.map((m, i) => (
-                  <Mon key={`${m.name}-${i}`} p={m} event={eventOf(m.image, m.name)} wanted={isWanted(m.image, m.name, 'egg', m.canBeShiny)} regional={m.isRegional} />
+                  <Mon key={`${m.name}-${i}`} p={m} event={eventOf(m.image, m.name)} wanted={matchOf(m.image, m.name, 'egg', m.canBeShiny)} regional={m.isRegional} />
                 ))}
               </div>
             )}

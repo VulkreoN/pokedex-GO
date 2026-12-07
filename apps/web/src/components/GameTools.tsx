@@ -1,7 +1,7 @@
 /** The Game tab's tools: best counters (raids, Team GO Rocket, any Pokémon), costs, buddy distances, special evolutions. */
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ETERNATUS_DEX, buildHuntMatcher, cupNameFr, entryMatchesLive, inferHuntSource, neutralKey, nextFullMoons, powerUpCost, raidBossSummary, rankCounters, resolveLiveKey, weaknesses, type HuntMatcher, type HuntSource, type MembershipEntry, type PokemonType, type PowerUpKind, type RaidDifficultyTier, type ToolPokemon, type ToolsData } from '@mydexpogo/shared';
+import { ETERNATUS_DEX, buildHuntMatcher, cupNameFr, entryMatchKind, inferHuntSource, neutralKey, nextFullMoons, powerUpCost, raidBossSummary, rankCounters, resolveLiveKey, weaknesses, type HuntMatcher, type HuntSource, type MembershipEntry, type PokemonType, type PowerUpKind, type RaidDifficultyTier, type ToolPokemon, type ToolsData } from '@mydexpogo/shared';
 import { Sprite } from './Sprite.js';
 import { TYPE_COLORS, TypeBadge } from './TypeBadge.js';
 import { Badge, Button, Chip, Empty, Sheet, Spinner } from './ui.js';
@@ -25,6 +25,7 @@ export interface WantedMatchGroup {
   listId: string;
   listName: string;
   exact: boolean;
+  maybe?: boolean;
   shiny: boolean;
   tag: MembershipEntry['tag'];
   entries: MembershipEntry[];
@@ -47,13 +48,16 @@ export function useWantedMatches() {
     const live = { key, source, canBeShiny };
     const groups = new Map<string, WantedMatchGroup>();
     for (const e of missing) {
-      if (!entryMatchesLive(hunt, e, live)) continue;
+      const mKind = entryMatchKind(hunt, e, live);
+      if (!mKind) continue;
       const targetKey = neutralKey(e.variantKey);
-      const exact = targetKey === key || (source === 'megaRaid' && targetKey === key.replace(/\.f(MEGA(?:_[A-Z0-9]+)*|PRIMAL)$/, ''));
-      const gid = `${e.listId}|${targetKey}|${e.shiny ? 1 : 0}|${e.tag}`;
+      const isMaybe = mKind === 'maybe';
+      const exact = !isMaybe && (targetKey === key || (source === 'megaRaid' && targetKey === key.replace(/\.f(MEGA(?:_[A-Z0-9]+)*|PRIMAL)$/, '')));
+      // Group uncertain Minior cores per list/shiny/tag so 7 missing cores don't render 7 duplicate collection pills.
+      const gid = `${e.listId}|${isMaybe ? 'maybe' : targetKey}|${e.shiny ? 1 : 0}|${e.tag}`;
       let g = groups.get(gid);
       if (!g) {
-        g = { listId: e.listId, listName: listNames.get(e.listId) ?? '…', exact, shiny: e.shiny, tag: e.tag, entries: [] };
+        g = { listId: e.listId, listName: listNames.get(e.listId) ?? '…', exact, ...(isMaybe ? { maybe: true } : {}), shiny: e.shiny, tag: e.tag, entries: [] };
         groups.set(gid, g);
       }
       g.entries.push(e);

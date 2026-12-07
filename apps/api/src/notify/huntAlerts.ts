@@ -9,9 +9,12 @@
 import { and, eq, gt, inArray, like } from 'drizzle-orm';
 import {
   candidateTargetKeys,
-  entryMatchesLive,
+  canonicalHuntAlertKey,
+  entryMatchKind,
   eventTitle,
   inferHuntSource,
+  isUnknownMiniorKey,
+  neutralKey,
   researchTaskFr,
   resolveLiveKey,
   type FixContext,
@@ -106,9 +109,24 @@ export interface MissingEntry {
   alertPreEvolutions?: boolean;
 }
 
+export interface HuntHit {
+  mon: Found;
+  listIds: string[];
+  /** True for hidden-form encounters (e.g. Meteor Form Minior) that may turn out to be a missing variant. */
+  maybe?: true;
+  /** Distinct missing core keys that triggered a `maybe` match (sorted). */
+  wantedKeys?: string[];
+}
+
+const foundDedupKey = (mon: Pick<Found, 'key' | 'source'>): string => {
+  const isShadow = mon.source === 'rocket' || mon.source === 'shadowRaid';
+  return `${canonicalHuntAlertKey(mon.key)}${isShadow ? '|shadow' : ''}`;
+};
+
 /**
  * Per player, what they miss among what was found: strict variant & source/tag matching, shiny only when obtainable,
- * and safe pre-evolutions only for collections with `alertPreEvolutions` enabled.
+ * safe pre-evolutions only for collections with `alertPreEvolutions` enabled, and soft `'maybe'` matches for
+ * unspecified Minior encounters (Meteor Form / plain / unknown fix) when a player is missing at least one Core.
  */
 export function matchHunt(
   found: Found[],
@@ -116,30 +134,74 @@ export function matchHunt(
   alreadyAlerted: Set<string>,
   kind: string,
   huntIndex: HuntIndex | null = null,
-): Map<string, { mon: Found; listIds: string[] }[]> {
-  const out = new Map<string, { mon: Found; listIds: string[] }[]>();
+): Map<string, HuntHit[]> {
+  const out = new Map<string, HuntHit[]>();
+  const exactTargetsByUser = new Map<string, Set<string>>();
   for (const mon of found) {
     const source = mon.source ?? 'wild';
-    const isShadow = source === 'rocket' || source === 'shadowRaid';
-    const dedupKey = `${mon.key}${isShadow ? '|shadow' : ''}`;
+    const dedupKey = foundDedupKey({ key: mon.key, source });
     for (const e of missing) {
-      if (!entryMatchesLive(huntIndex, e, { key: mon.key, source, canBeShiny: mon.canBeShiny })) continue;
+      const mKind = entryMatchKind(huntIndex, e, { key: mon.key, source, canBeShiny: mon.canBeShiny });
+      if (!mKind) continue;
+      const targetKey = neutralKey(e.variantKey);
+      if (mKind === 'exact') {
+        (exactTargetsByUser.get(e.userId) ?? exactTargetsByUser.set(e.userId, new Set()).get(e.userId)!).add(targetKey);
+      }
       if (alreadyAlerted.has(`${e.userId}|${kind}|${dedupKey}`)) continue;
       const mine = out.get(e.userId) ?? out.set(e.userId, []).get(e.userId)!;
-      const hit = mine.find((x) => `${x.mon.key}${(x.mon.source === 'rocket' || x.mon.source === 'shadowRaid') ? '|shadow' : ''}` === dedupKey);
-      if (!hit) mine.push({ mon, listIds: [e.listId] });
-      else if (!hit.listIds.includes(e.listId)) hit.listIds.push(e.listId);
+      const hit = mine.find((x) => foundDedupKey(x.mon) === dedupKey);
+      if (!hit) {
+        mine.push(mKind === 'maybe' ? { mon, listIds: [e.listId], maybe: true, wantedKeys: [targetKey] } : { mon, listIds: [e.listId] });
+      } else {
+        if (!hit.listIds.includes(e.listId)) hit.listIds.push(e.listId);
+        if (mKind === 'maybe' && hit.maybe) {
+          if (!hit.wantedKeys) hit.wantedKeys = [];
+          if (!hit.wantedKeys.includes(targetKey)) hit.wantedKeys.push(targetKey);
+        }
+      }
     }
+  }
+  // Drop redundant uncertain Minior alerts when every wanted core already matched explicitly in the same batch.
+  for (const [userId, hits] of out) {
+    const exactSet = exactTargetsByUser.get(userId);
+    const filtered = hits
+      .map((h) => {
+        if (!h.maybe || !h.wantedKeys) return h;
+        const remaining = exactSet ? h.wantedKeys.filter((k) => !exactSet.has(k)) : h.wantedKeys;
+        if (!remaining.length) return null;
+        return { ...h, wantedKeys: [...remaining].sort() };
+      })
+      .filter((h): h is HuntHit => h !== null);
+    if (filtered.length) out.set(userId, filtered);
+    else out.delete(userId);
   }
   return out;
 }
 
-function nameOf(mon: Pick<Found, 'key' | 'source'>, names: Map<number, LocalizedText>, variants: Map<string, Variant> | null): string {
+function coreLabelsFr(keys: string[] | undefined, variants: Map<string, Variant> | null): string {
+  if (!keys?.length) return '';
+  if (keys.length <= 3) {
+    const labels = keys
+      .map((k) => {
+        const raw = variants?.get(k)?.label?.fr ?? variants?.get(k)?.label?.en ?? k.split('.f')[1] ?? '';
+        return raw.replace(/^Noyau\s+/i, '').trim();
+      })
+      .filter(Boolean);
+    if (labels.length) return ` (${labels.join(', ')})`;
+  }
+  return ` (${keys.length} couleurs recherchées)`;
+}
+
+function nameOf(mon: Pick<Found, 'key' | 'source'>, names: Map<number, LocalizedText>, variants: Map<string, Variant> | null, maybe = false): string {
   const dex = Number(mon.key.split('.')[0]);
   const sp = names.get(dex);
-  const label = variants?.get(mon.key)?.label;
+  const base = sp?.fr ?? sp?.en ?? `#${dex}`;
   const shadow = mon.source === 'rocket' || mon.source === 'shadowRaid';
-  return `${sp?.fr ?? sp?.en ?? `#${dex}`}${mon.key.includes('.') && label ? ` ${label.fr ?? label.en}` : ''}${shadow ? ' obscur' : ''}`;
+  if (maybe || isUnknownMiniorKey(mon.key)) {
+    return `${base}${shadow ? ' obscur' : ''} (couleur non précisée)`;
+  }
+  const label = variants?.get(mon.key)?.label;
+  return `${base}${mon.key.includes('.') && label ? ` ${label.fr ?? label.en}` : ''}${shadow ? ' obscur' : ''}`;
 }
 
 async function alert(kind: 'spawn' | 'quest', found: Found[], huntIndex: HuntIndex | null): Promise<number> {
@@ -178,34 +240,54 @@ async function alert(kind: 'spawn' | 'quest', found: Found[], huntIndex: HuntInd
   let sent = 0;
   for (const [userId, hits] of matchHunt(found, missing, alerted, kind, huntIndex)) {
     if (Date.now() - (last.get(userId) ?? 0) < ONE_A_DAY_MS) continue;
-    const monNames = hits.map((h) => nameOf(h.mon, names, variants));
+    const monNames = hits.map((h) => nameOf(h.mon, names, variants, !!h.maybe));
     const listIds = [...new Set(hits.flatMap((h) => h.listIds))];
-    const first = hits[0]!.mon;
+    const firstHit = hits[0]!;
+    const first = firstHit.mon;
+    const singleMaybe = hits.length === 1 && !!firstHit.maybe;
+    const singleSpName = names.get(Number(first.key.split('.')[0]))?.fr ?? names.get(Number(first.key.split('.')[0]))?.en ?? monNames[0];
     const when = first.from ? ` à partir du ${new Date(first.from).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : '';
+    const coresHint = singleMaybe ? coreLabelsFr(firstHit.wantedKeys, variants) : '';
     await notify({
       userId,
       type: kind,
       actorId: null,
       listId: listIds.length === 1 ? listIds[0]! : null,
-      data: { mons: hits.map((h) => ({ key: h.mon.key, where: h.mon.where, whereFr: h.mon.whereFr ?? null, from: h.mon.from ?? null })), names: monNames },
+      data: {
+        mons: hits.map((h) => ({
+          key: h.mon.key,
+          where: h.mon.where,
+          whereFr: h.mon.whereFr ?? null,
+          from: h.mon.from ?? null,
+          ...(h.maybe ? { maybe: true, wantedKeys: h.wantedKeys ?? [] } : {}),
+        })),
+        names: monNames,
+      },
       push: () => ({
         title:
           kind === 'spawn'
-            ? monNames.length > 1 ? `${monNames.length} Pokémon de tes collections dans un événement` : `${monNames[0]} dans un événement`
-            : monNames.length > 1 ? `${monNames.length} Pokémon de tes collections en récompense de quête` : `${monNames[0]} en récompense de quête`,
-        body: monNames.length > 1 ? monNames.join(', ') : `${first.whereFr ?? first.where}${kind === 'spawn' ? when : ''}. Il manque dans une de tes collections.`,
+            ? singleMaybe
+              ? `${singleSpName} dans un événement (peut-être le tien ?)`
+              : monNames.length > 1
+                ? `${monNames.length} Pokémon de tes collections dans un événement`
+                : `${monNames[0]} dans un événement`
+            : singleMaybe
+              ? `${singleSpName} en récompense de quête (peut-être le tien ?)`
+              : monNames.length > 1
+                ? `${monNames.length} Pokémon de tes collections en récompense de quête`
+                : `${monNames[0]} en récompense de quête`,
+        body: singleMaybe
+          ? `${first.whereFr ?? first.where}${kind === 'spawn' ? when : ''}. Couleur non précisée — peut-être celui que tu cherches${coresHint} !`
+          : monNames.length > 1
+            ? monNames.join(', ')
+            : `${first.whereFr ?? first.where}${kind === 'spawn' ? when : ''}. Il manque dans une de tes collections.`,
         url: kind === 'spawn' ? '/game?tab=spawns' : '/game?tab=research',
         tag: kind,
       }),
     });
     await db
       .insert(schema.raidAlerts)
-      .values(
-        hits.map((h) => {
-          const isShadow = h.mon.source === 'rocket' || h.mon.source === 'shadowRaid';
-          return { userId, bossId: `${kind}|${h.mon.key}${isShadow ? '|shadow' : ''}` };
-        }),
-      )
+      .values(hits.map((h) => ({ userId, bossId: `${kind}|${foundDedupKey(h.mon)}` })))
       .onConflictDoUpdate({ target: [schema.raidAlerts.userId, schema.raidAlerts.bossId], set: { alertedAt: new Date() } });
     sent++;
   }
@@ -268,8 +350,12 @@ export async function remindUpcoming(
     const done = new Set((await db.select({ userId: schema.raidAlerts.userId }).from(schema.raidAlerts).where(eq(schema.raidAlerts.bossId, bossId))).map((r) => r.userId));
     for (const [userId, hits] of matchHunt(foundList, missing, new Set(), 'remind', idx)) {
       if (done.has(userId)) continue;
-      const monNames = hits.map((h) => nameOf(h.mon, names, variants));
+      const monNames = hits.map((h) => nameOf(h.mon, names, variants, !!h.maybe));
       const listIds = [...new Set(hits.flatMap((h) => h.listIds))];
+      const firstHit = hits[0]!;
+      const singleMaybe = hits.length === 1 && !!firstHit.maybe;
+      const singleSpName = names.get(Number(firstHit.mon.key.split('.')[0]))?.fr ?? names.get(Number(firstHit.mon.key.split('.')[0]))?.en ?? monNames[0];
+      const coresHint = singleMaybe ? coreLabelsFr(firstHit.wantedKeys, variants) : '';
       const title = eventTitle(e.name, species, 'fr', { eventId: e.eventID });
       // Leek Duck times without zone are already local ("10:00"); UTC/offset timestamps are formatted in Europe/Paris.
       const at = /(?:Z|[+-]\d\d:\d\d)$/i.test(e.start!)
@@ -280,10 +366,25 @@ export async function remindUpcoming(
         type: 'spawn',
         actorId: null,
         listId: listIds.length === 1 ? listIds[0]! : null,
-        data: { remind: true, event: e.name, eventFr: title, start: e.start, mons: hits.map((h) => ({ key: h.mon.key, where: e.name, whereFr: title, from: e.start })), names: monNames },
+        data: {
+          remind: true,
+          event: e.name,
+          eventFr: title,
+          start: e.start,
+          mons: hits.map((h) => ({
+            key: h.mon.key,
+            where: e.name,
+            whereFr: title,
+            from: e.start,
+            ...(h.maybe ? { maybe: true, wantedKeys: h.wantedKeys ?? [] } : {}),
+          })),
+          names: monNames,
+        },
         push: () => ({
           title: `Demain : ${title}`,
-          body: `${monNames.length > 1 ? `${monNames.length} Pokémon de tes collections y seront : ${monNames.join(', ')}` : `${monNames[0]} y sera, il manque dans une de tes collections`}. Début à ${at}.`,
+          body: singleMaybe
+            ? `${singleSpName} (couleur non précisée) y sera — peut-être celui que tu cherches${coresHint} ! Début à ${at}.`
+            : `${monNames.length > 1 ? `${monNames.length} Pokémon de tes collections y seront : ${monNames.join(', ')}` : `${monNames[0]} y sera, il manque dans une de tes collections`}. Début à ${at}.`,
           url: '/game?tab=spawns',
           tag: `remind-${e.eventID}`,
         }),

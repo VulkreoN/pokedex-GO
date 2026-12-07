@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EntryGender, FriendRequest, ListDetail, ListEntry, ListSummary, ListVisibility, MedalTier, MembershipEntry, PostcardFriendSuggestion, PublicUser, SecretMedal, UserPostcard, VivillonPattern } from '@mydexpogo/shared';
+import type { EntryGender, FriendRequest, ListDetail, ListEntry, ListSummary, ListVisibility, MedalTier, MembershipEntry, PostcardFriendSuggestion, PublicUser, SecretMedal, UserPostcard, VivillonPattern, VivillonPinsMap } from '@mydexpogo/shared';
 
 /** What the app sends: no gender = every gender the Pokémon exists in (the server checks against the game master). */
 export type EntryInput = Omit<ListEntry, 'note' | 'gender'> & { gender?: EntryGender; note?: string | null };
@@ -94,7 +94,8 @@ export const useCopyList = () =>
     () => [['lists'], ['lists-membership']],
   );
 
-export const useFriends = () => useQuery({ queryKey: ['friends'], queryFn: () => api<{ friends: Friend[] }>('/friends').then((r) => r.friends) });
+export const useFriends = (enabled = true) =>
+  useQuery({ queryKey: ['friends'], queryFn: () => api<{ friends: Friend[] }>('/friends').then((r) => r.friends), enabled });
 export const useFriendRequests = (enabled = true) =>
   useQuery({ queryKey: ['friend-requests'], queryFn: () => api<{ requests: FriendRequest[] }>('/friends/requests').then((r) => r.requests), enabled });
 export const useFriendLists = (id: string) =>
@@ -124,10 +125,39 @@ export const useDiscoverPostcards = (opts: { patterns?: VivillonPattern[]; all?:
   const query = qs.toString();
   return useQuery({
     queryKey: ['postcards-discover', query],
-    queryFn: () => api<{ wantedPatterns: VivillonPattern[]; suggestions: PostcardFriendSuggestion[] }>(`/friends/postcards/discover${query ? `?${query}` : ''}`),
+    queryFn: () =>
+      api<{
+        wantedPatterns: VivillonPattern[];
+        patternCounts?: Partial<Record<VivillonPattern, number>>;
+        suggestions: PostcardFriendSuggestion[];
+      }>(`/friends/postcards/discover${query ? `?${query}` : ''}`),
     enabled,
   });
 };
+
+export const useVivillonPins = (enabled = true) =>
+  useQuery({
+    queryKey: ['vivillon-pins'],
+    queryFn: () => api<{ pins: VivillonPinsMap }>('/friends/postcards/pins').then((r) => r.pins),
+    enabled,
+  });
+
+export function useSaveVivillonPins() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (pins: VivillonPinsMap) => api<{ pins: VivillonPinsMap }>('/friends/postcards/pins', { method: 'PUT', body: { pins } }),
+    onMutate: async (pins) => {
+      await qc.cancelQueries({ queryKey: ['vivillon-pins'] });
+      const prev = qc.getQueryData<VivillonPinsMap>(['vivillon-pins']);
+      qc.setQueryData(['vivillon-pins'], pins);
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev !== undefined) qc.setQueryData(['vivillon-pins'], ctx.prev);
+    },
+    onSuccess: (r) => qc.setQueryData(['vivillon-pins'], r.pins),
+  });
+}
 
 /** A friend request by friend code, or to a trainer picked in the directory (while it is on). */
 export const useSendFriendRequest = () =>

@@ -46,7 +46,7 @@ export function EventInfographicSheet({
   const idx = useDataset().data;
   const tools = useTools();
   const fromImage = useFromImage(tools.data);
-  const { isWanted } = useMissingHunts();
+  const { matchOf } = useMissingHunts();
   const [exporting, setExporting] = useState<'image' | 'pdf' | 'copy' | 'share' | null>(null);
   const me = useMe();
   const isManager = me.data?.role === 'manager' || me.data?.role === 'admin';
@@ -150,7 +150,7 @@ export function EventInfographicSheet({
   };
 
   const renderMonTile = (m: EventDetailMon, src: HuntSource, asCounter = false, raidTier?: RaidDifficultyTier) => {
-    const wanted = isWanted(m.image, m.name, src, m.canBeShiny);
+    const match = matchOf(m.image, m.name, src, m.canBeShiny);
     const dex = dexFromImage(m.image);
     const label = liveName(m.name, m.image, idx, lang);
     const { main, form } = splitLiveLabel(label);
@@ -162,7 +162,8 @@ export function EventInfographicSheet({
         <span className="relative">
           <img src={m.image} alt="" width={52} height={52} loading="lazy" className="h-[52px] w-[52px] object-contain" />
           {m.canBeShiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
-          {wanted && <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white">★</span>}
+          {match === 'exact' && <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white" title={t.game_wanted_badge}>★</span>}
+          {match === 'maybe' && <span className="absolute -left-1 top-0 rounded-full bg-amber-500 px-1 text-[9px] font-black leading-3.5 text-slate-950" title={t.game_maybe_badge}>?</span>}
           {asCounter && <span className="absolute -bottom-0.5 -right-1 rounded-full bg-card/90 px-0.5 text-[11px] leading-none shadow-sm" aria-hidden="true">⚔️</span>}
         </span>
         {/* Under the picture, not over it. */}
@@ -181,7 +182,9 @@ export function EventInfographicSheet({
         )}
       </span>
     );
-    const cls = `rounded-xl p-1 transition hover:bg-paper-2 ${wanted ? 'bg-go-soft/55 ring-2 ring-go/70' : ''}`;
+    const cls = `rounded-xl p-1 transition hover:bg-paper-2 ${
+      match === 'exact' ? 'bg-go-soft/55 ring-2 ring-go/70' : match === 'maybe' ? 'bg-amber-500/12 ring-2 ring-amber-500/65' : ''
+    }`;
     if (fixing) {
       return (
         <button key={m.image} type="button" onClick={() => setMonToFix({ image: m.image, name: m.name })} className={`${cls} outline-dashed outline-2 outline-sky/60`}>

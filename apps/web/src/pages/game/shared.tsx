@@ -8,7 +8,7 @@ import { Sparkle } from '../../components/Sprite.js';
 import { Badge, Empty } from '../../components/ui.js';
 import { useLang, useT } from '../../lib/i18n.js';
 import { EVENT_MARK } from '../../components/GameTools.js';
-import { cpmAt, cpOf } from '@mydexpogo/shared';
+import { cpmAt, cpOf, type HuntMatchKind } from '@mydexpogo/shared';
 import { countdownOf, dexFromImage, liveName, type LivePokemon } from '../../lib/live.js';
 import { Raids } from './RaidsTab.js';
 
@@ -37,20 +37,27 @@ export function CountdownBadge({ e, now }: { e: { start?: string | null; end?: s
 export const ENDING_SOON_MS = 24 * 3600_000;
 
 /** Small Pokémon picture from Leek Duck, linked to our Pokédex entry when the file name tells us the species. */
-/** A Pokémon from Leek Duck; `event` names the event that brings it (blue), `wanted` highlights missing collection entries (green). */
-export function Mon({ p, size = 56, caption = true, event, wanted = false, regional = false, sub }: { p: LivePokemon; size?: number; caption?: boolean; event?: string; wanted?: boolean; regional?: boolean; sub?: string }) {
+/** A Pokémon from Leek Duck; `event` names the event that brings it (blue), `wanted` highlights missing collection entries (green for confirmed, amber `?` for uncertain hidden forms like Meteor Minior). */
+export function Mon({ p, size = 56, caption = true, event, wanted = false, regional = false, sub }: { p: LivePokemon; size?: number; caption?: boolean; event?: string; wanted?: boolean | HuntMatchKind | null; regional?: boolean; sub?: string }) {
   const t = useT();
   const { lang } = useLang();
   const idx = useDataset().data;
   const dex = dexFromImage(p.image);
+  const isMaybe = wanted === 'maybe';
+  const isExact = wanted === true || wanted === 'exact';
   const body = (
     <span className="flex flex-col items-center text-center">
       <span className="relative">
         <img src={p.image} alt="" width={size} height={size} loading="lazy" className="object-contain" style={{ width: size, height: size }} />
         {p.canBeShiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
-        {wanted && (
+        {isExact && (
           <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white" title={t.game_wanted_badge}>
             ★
+          </span>
+        )}
+        {isMaybe && (
+          <span className="absolute -left-1 top-0 rounded-full bg-amber-500 px-1 text-[9px] font-black leading-3.5 text-slate-950" title={t.game_maybe_badge}>
+            ?
           </span>
         )}
         {regional && (
@@ -63,8 +70,10 @@ export function Mon({ p, size = 56, caption = true, event, wanted = false, regio
       {sub && <span className="tnum w-[4.5rem] truncate text-[11px] font-semibold leading-tight text-ink-3">{sub}</span>}
     </span>
   );
-  const look = `inline-flex flex-col items-center rounded-lg p-0.5 ${wanted ? 'bg-go-soft/50 ring-2 ring-go/70' : event ? EVENT_MARK : ''}`;
-  const title = [wanted ? t.game_wanted_badge : '', regional ? t.egg_regional : '', event ?? ''].filter(Boolean).join(' · ') || undefined;
+  const look = `inline-flex flex-col items-center rounded-lg p-0.5 ${
+    isExact ? 'bg-go-soft/50 ring-2 ring-go/70' : isMaybe ? 'bg-amber-500/12 ring-2 ring-amber-500/65' : event ? EVENT_MARK : ''
+  }`;
+  const title = [isExact ? t.game_wanted_badge : isMaybe ? t.game_maybe_badge : '', regional ? t.egg_regional : '', event ?? ''].filter(Boolean).join(' · ') || undefined;
   return dex ? (
     <Link to={`/dex/${dex}`} title={title} className={`${look} hover:bg-paper-2`}>{body}</Link>
   ) : (

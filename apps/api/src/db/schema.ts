@@ -34,7 +34,7 @@ export const users = pgTable(
     /** Last time an admin reset this account's achievements: devices then drop what they kept (secret themes…). */
     medalsResetAt: timestamp('medals_reset_at', { withTimezone: true }),
     /** Progress of secret multi-step quests, by quest (only ever moves forward). */
-    quests: jsonb('quests').$type<{ viridian?: unknown; johto?: unknown }>().notNull().default({}),
+    quests: jsonb('quests').$type<{ viridian?: unknown; johto?: unknown; vivillonPins?: unknown }>().notNull().default({}),
   },
   (t) => [
     uniqueIndex('users_username_lower_idx').on(sql`lower(${t.username})`),

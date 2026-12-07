@@ -24,7 +24,7 @@ export function Raids({ now }: { now: number }) {
   const fromImage = useFromImage(tools.data);
   const known = useKnownPokemon();
   const eventOf = useEventMarks('raids');
-  const { hasMissing, isWanted } = useMissingHunts();
+  const { hasMissing, isWanted, matchOf } = useMissingHunts();
   const [target, setTarget] = useState<{ mon: ToolPokemon; tier?: RaidDifficultyTier } | null>(null);
   const [tierFilter, setTierFilter] = useState<RaidTier | 'all'>('all');
   const [onlyHunts, setOnlyHunts] = useState(() => params.get('onlyHunts') === '1');
@@ -119,19 +119,22 @@ export function Raids({ now }: { now: number }) {
       <div className="mt-2 flex flex-wrap gap-2">
         {list.map((b, i) => {
           const context = `${e.name} ${b.tierLabel ?? ''}`;
-          const wanted = isWanted(b.image, b.name, upcomingSource(context, b.name), b.canBeShiny);
+          const match = matchOf(b.image, b.name, upcomingSource(context, b.name), b.canBeShiny);
           return (
             <button
               key={`${b.name}-${i}`}
               type="button"
               onClick={() => pickTarget(b.image, b.name, inferRaidTier(`${context} ${b.name}`))}
-              title={wanted ? t.game_wanted_badge : undefined}
-              className={`flex w-24 flex-col items-center rounded-lg p-1 text-center hover:bg-paper-2 ${wanted ? 'bg-go-soft/50 ring-2 ring-go/70' : ''}`}
+              title={match === 'exact' ? t.game_wanted_badge : match === 'maybe' ? t.game_maybe_badge : undefined}
+              className={`flex w-24 flex-col items-center rounded-lg p-1 text-center hover:bg-paper-2 ${
+                match === 'exact' ? 'bg-go-soft/50 ring-2 ring-go/70' : match === 'maybe' ? 'bg-amber-500/12 ring-2 ring-amber-500/65' : ''
+              }`}
             >
               <span className="relative">
                 <img src={b.image} alt="" width={56} height={56} loading="lazy" className="object-contain" />
                 {b.canBeShiny && <Sparkle className="absolute -right-1 top-0 text-shiny" />}
-                {wanted && <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white">★</span>}
+                {match === 'exact' && <span className="absolute -left-1 top-0 rounded-full bg-go px-1 text-[8px] font-bold leading-3.5 text-white">★</span>}
+                {match === 'maybe' && <span className="absolute -left-1 top-0 rounded-full bg-amber-500 px-1 text-[9px] font-black leading-3.5 text-slate-950">?</span>}
               </span>
               <span className="line-clamp-2 text-[11px] font-semibold leading-tight">{name(b.name, b.image)}</span>
               {b.tierLabel && <span className="text-[10px] text-ink-3">{tierBadge(b.tierLabel)}</span>}
@@ -189,7 +192,7 @@ export function Raids({ now }: { now: number }) {
           <Section key={tier} title={t.raid_tier[tier]} count={list.length}>
             <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
               {list.map((b) => {
-                const wanted = isWanted(b.image, b.name, raidSource(b), b.canBeShiny);
+                const match = matchOf(b.image, b.name, raidSource(b), b.canBeShiny);
                 const summary = bossPlayers.get(b.image + b.tier);
                 const playersLabel = summary
                   ? summary.recommendedPlayers === 1
@@ -202,14 +205,17 @@ export function Raids({ now }: { now: number }) {
                       type="button"
                       onClick={() => pickTarget(b.image, b.name, mapRaidTier(b.tier, b.name))}
                       aria-label={t.counters_title(name(b.name, b.image))}
-                      className={`card flex w-full items-center gap-3 p-2 text-left transition active:scale-[0.99] ${wanted ? 'ring-2 ring-go/65' : eventOf(b.image, b.name) ? EVENT_MARK : ''}`}
+                      className={`card flex w-full items-center gap-3 p-2 text-left transition active:scale-[0.99] ${
+                        match === 'exact' ? 'ring-2 ring-go/65' : match === 'maybe' ? 'ring-2 ring-amber-500/65' : eventOf(b.image, b.name) ? EVENT_MARK : ''
+                      }`}
                     >
                       <img src={b.image} alt="" width={56} height={56} loading="lazy" className="shrink-0 object-contain" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 font-semibold">
                           <span className="truncate">{name(b.name, b.image)}</span>
                           {b.canBeShiny && <Sparkle className="shrink-0 text-shiny" />}
-                          {wanted && <Badge tone="grass">{t.game_wanted_badge}</Badge>}
+                          {match === 'exact' && <Badge tone="grass">{t.game_wanted_badge}</Badge>}
+                          {match === 'maybe' && <Badge tone="datamined">? {t.game_maybe_short}</Badge>}
                         </div>
                         {cpLine(b)}
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">

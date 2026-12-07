@@ -7,8 +7,11 @@
 import { and, eq, gt, inArray } from 'drizzle-orm';
 import {
   candidateTargetKeys,
-  entryMatchesLive,
+  canonicalHuntAlertKey,
+  entryMatchKind,
   inferHuntSource,
+  isUnknownMiniorKey,
+  neutralKey,
   resolveLiveKey,
   type HuntIndex,
   type HuntSource,
@@ -39,7 +42,7 @@ export interface Boss {
 export const bossSource = (b: Boss): HuntSource =>
   b.source ?? (b.shadow ? 'shadowRaid' : inferHuntSource('raid', b.key));
 
-export const bossId = (b: { key: string; shadow: boolean }) => `${b.key}${b.shadow ? '|shadow' : ''}`;
+export const bossId = (b: { key: string; shadow: boolean }) => `${canonicalHuntAlertKey(b.key)}${b.shadow ? '|shadow' : ''}`;
 
 /** "pm105.fALOLA.icon.png" -> 105.fALOLA; Mega/Primal keeps its Mega key (matching both Mega & plain); costumes & clones stay strict. */
 export function bossOf(
@@ -63,40 +66,92 @@ export interface MissingEntry {
   alertPreEvolutions?: boolean;
 }
 
+export interface RaidAlertHit {
+  boss: Boss;
+  listIds: string[];
+  maybe?: true;
+  wantedKeys?: string[];
+}
+
 /**
  * Per player, the bosses that would fill one of their missing entries:
  * - Normal raids match plain entries; Mega raids match both the Mega variant AND its plain catch form;
  *   Shadow raids match Shadow (and Purified) entries.
  * - Shinies only when the boss can be shiny.
  * - Safe pre-evolutions only when `alertPreEvolutions` is enabled on the collection (and never for Mega/Gmax/noEvolve).
+ * - Unspecified Minior (Meteor Form / plain / unknown fix) produces a soft `'maybe'` alert when at least one Core is missing.
  */
 export function matchAlerts(
   bosses: Boss[],
   missing: MissingEntry[],
   alreadyAlerted: Set<string>,
   huntIndex: HuntIndex | null = null,
-): Map<string, { boss: Boss; listIds: string[] }[]> {
-  const out = new Map<string, { boss: Boss; listIds: string[] }[]>();
+): Map<string, RaidAlertHit[]> {
+  const out = new Map<string, RaidAlertHit[]>();
+  const exactTargetsByUser = new Map<string, Set<string>>();
   for (const boss of bosses) {
     const source = bossSource(boss);
+    const id = bossId(boss);
     for (const e of missing) {
-      if (!entryMatchesLive(huntIndex, e, { key: boss.key, source, canBeShiny: boss.canBeShiny })) continue;
-      if (alreadyAlerted.has(`${e.userId}|${bossId(boss)}`)) continue;
+      const mKind = entryMatchKind(huntIndex, e, { key: boss.key, source, canBeShiny: boss.canBeShiny });
+      if (!mKind) continue;
+      const targetKey = neutralKey(e.variantKey);
+      if (mKind === 'exact') {
+        (exactTargetsByUser.get(e.userId) ?? exactTargetsByUser.set(e.userId, new Set()).get(e.userId)!).add(targetKey);
+      }
+      if (alreadyAlerted.has(`${e.userId}|${id}`)) continue;
       const mine = out.get(e.userId) ?? out.set(e.userId, []).get(e.userId)!;
-      const found = mine.find((x) => bossId(x.boss) === bossId(boss));
-      if (!found) mine.push({ boss, listIds: [e.listId] });
-      else if (!found.listIds.includes(e.listId)) found.listIds.push(e.listId);
+      const found = mine.find((x) => bossId(x.boss) === id);
+      if (!found) {
+        mine.push(mKind === 'maybe' ? { boss, listIds: [e.listId], maybe: true, wantedKeys: [targetKey] } : { boss, listIds: [e.listId] });
+      } else {
+        if (!found.listIds.includes(e.listId)) found.listIds.push(e.listId);
+        if (mKind === 'maybe' && found.maybe) {
+          if (!found.wantedKeys) found.wantedKeys = [];
+          if (!found.wantedKeys.includes(targetKey)) found.wantedKeys.push(targetKey);
+        }
+      }
     }
+  }
+  for (const [userId, hits] of out) {
+    const exactSet = exactTargetsByUser.get(userId);
+    const filtered = hits
+      .map((h) => {
+        if (!h.maybe || !h.wantedKeys) return h;
+        const remaining = exactSet ? h.wantedKeys.filter((k) => !exactSet.has(k)) : h.wantedKeys;
+        if (!remaining.length) return null;
+        return { ...h, wantedKeys: [...remaining].sort() };
+      })
+      .filter((h): h is RaidAlertHit => h !== null);
+    if (filtered.length) out.set(userId, filtered);
+    else out.delete(userId);
   }
   return out;
 }
 
+function coreLabelsFr(keys: string[] | undefined, variants: Map<string, Variant> | null): string {
+  if (!keys?.length) return '';
+  if (keys.length <= 3) {
+    const labels = keys
+      .map((k) => {
+        const raw = variants?.get(k)?.label?.fr ?? variants?.get(k)?.label?.en ?? k.split('.f')[1] ?? '';
+        return raw.replace(/^Noyau\s+/i, '').trim();
+      })
+      .filter(Boolean);
+    if (labels.length) return ` (${labels.join(', ')})`;
+  }
+  return ` (${keys.length} couleurs recherchées)`;
+}
+
 /** "Ossatueur d'Alola obscur", "Dracaufeu Méga X": the game's French names, as in the app. */
-function nameOf(b: Boss, names: Map<number, LocalizedText>, variants: Map<string, Variant> | null): string {
+function nameOf(b: Boss, names: Map<number, LocalizedText>, variants: Map<string, Variant> | null, maybe = false): string {
   const dex = Number(b.key.split('.')[0]);
   const sp = names.get(dex);
-  const label = variants?.get(b.key)?.label;
   const base = sp?.fr ?? sp?.en ?? `#${dex}`;
+  if (maybe || isUnknownMiniorKey(b.key)) {
+    return `${base}${b.shadow ? ' obscur' : ''} (couleur non précisée)`;
+  }
+  const label = variants?.get(b.key)?.label;
   return `${base}${b.key.includes('.') && label ? ` ${label.fr ?? label.en}` : ''}${b.shadow ? ' obscur' : ''}`;
 }
 
@@ -148,17 +203,36 @@ async function alertOnce(): Promise<number> {
   let sent = 0;
   for (const [userId, found] of matchAlerts(bosses, missing, alerted, huntIndex)) {
     if (Date.now() - (lastAlert.get(userId) ?? 0) < ONE_A_DAY_MS) continue; // tomorrow, with whatever is still in raids
-    const bossNames = found.map((f) => nameOf(f.boss, names, variants));
+    const bossNames = found.map((f) => nameOf(f.boss, names, variants, !!f.maybe));
     const listIds = [...new Set(found.flatMap((f) => f.listIds))];
+    const first = found[0]!;
+    const singleMaybe = found.length === 1 && !!first.maybe;
+    const singleSpName = names.get(Number(first.boss.key.split('.')[0]))?.fr ?? names.get(Number(first.boss.key.split('.')[0]))?.en ?? bossNames[0];
+    const coresHint = singleMaybe ? coreLabelsFr(first.wantedKeys, variants) : '';
     await notify({
       userId,
       type: 'raid',
       actorId: null,
       listId: listIds.length === 1 ? listIds[0]! : null,
-      data: { bosses: found.map((f) => ({ key: f.boss.key, shadow: f.boss.shadow })), names: bossNames },
+      data: {
+        bosses: found.map((f) => ({
+          key: f.boss.key,
+          shadow: f.boss.shadow,
+          ...(f.maybe ? { maybe: true, wantedKeys: f.wantedKeys ?? [] } : {}),
+        })),
+        names: bossNames,
+      },
       push: () => ({
-        title: bossNames.length > 1 ? `${bossNames.length} Pokémon de tes collections sont en raid` : `${bossNames[0]} est en raid`,
-        body: bossNames.length > 1 ? bossNames.join(', ') : 'Il manque dans une de tes collections.',
+        title: singleMaybe
+          ? `${singleSpName}${first.boss.shadow ? ' obscur' : ''} est en raid (peut-être le tien ?)`
+          : bossNames.length > 1
+            ? `${bossNames.length} Pokémon de tes collections sont en raid`
+            : `${bossNames[0]} est en raid`,
+        body: singleMaybe
+          ? `Couleur non précisée — peut-être celui que tu cherches${coresHint} !`
+          : bossNames.length > 1
+            ? bossNames.join(', ')
+            : 'Il manque dans une de tes collections.',
         url: '/game?tab=raids',
         tag: 'raid',
       }),

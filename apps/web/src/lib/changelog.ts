@@ -22,6 +22,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07-v1-10-0',
+    version: '1.10.0',
+    date: '2026-12-07',
+    banner: true,
+    fr: [
+      'Nouvelle carte interactive Prismillon (Jeu → Outils → 🦋 Prismillon et fiche #666) : vraie carte zoomable (claire/sombre) avec le découpage communautaire par cellules S2 (dont France métropolitaine et Outre-Mer sur 7 motifs), recherche de ville mondiale, détection locale « Ma position » et frontières S2 confirmées/probables.',
+      'Suivi complet des 18 motifs Prismillon : progression de la médaille, compteur d’épingles Lépidonille (3 / 9 / 15) synchronisé sur ton compte, amis actuels et nouveaux dresseurs réunis avec compteurs de disponibilité, et bouton rapide −1 sur tes cartes postales de voyage.',
+      'Alertes Météno intelligentes : quand un événement, une quête ou un raid annonce Météno sans préciser sa couleur (Forme Météore), les joueurs qui cherchent un noyau reçoivent désormais une alerte « peut-être » dédiée et un badge ambre « ? » dans l’onglet Jeu.',
+    ],
+    en: [
+      'New interactive Vivillon map (Game → Tools → 🦋 Vivillon and #666 Pokédex page): zoomable light/dark world map with crowdsourced S2-cell boundaries (including detailed France & overseas regions across 7 patterns), worldwide city search, local-only “My position” lookup, and toggleable S2 border lines.',
+      'Full 18-pattern hub: medal progress bar, account-synced Scatterbug postcard-pin counter (3 / 9 / 15 tiers), current friends and new trainers unified with live supply counts, and 1-tap −1 decrement on finite travel postcards.',
+      'Smarter Minior alerts: when an event, research task, or raid lists Meteor Form / unspecified Minior, trainers hunting any Core colour now get a dedicated soft “maybe” alert and an amber “?” badge in the Game tab.',
+    ],
+  },
+  {
     id: '2026-12-07-v1-9-1',
     version: '1.9.1',
     date: '2026-12-07',

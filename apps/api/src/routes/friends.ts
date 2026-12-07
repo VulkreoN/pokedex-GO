@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { MEDAL_MIN_LIST_ENTRIES, VIVILLON_PATTERNS, isVivillonPattern, vivillonPatternFromKey, type PostcardFriendSuggestion, type UserPostcard, type VivillonPattern } from '@mydexpogo/shared';
+import { MEDAL_MIN_LIST_ENTRIES, VIVILLON_PATTERNS, isVivillonPattern, parseVivillonPins, vivillonPatternFromKey, type PostcardFriendSuggestion, type UserPostcard, type VivillonPattern, type VivillonPinsMap } from '@mydexpogo/shared';
 import { and, asc, desc, eq, inArray, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -131,6 +131,39 @@ export const friendRoutes = new Hono<AuthEnv>()
       return c.json({ postcards: next });
     },
   )
+  /** My Scatterbug regional postcard-pin counters (3 / 9 / 15 in-game tiers), stored in users.quests.vivillonPins. */
+  .get('/postcards/pins', async (c) => {
+    const me = c.get('user');
+    const [row] = await db.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, me.id)).limit(1);
+    return c.json({ pins: parseVivillonPins(row?.quests?.vivillonPins) });
+  })
+  /** Replace the signed-in trainer's Scatterbug postcard-pin progress across the 18 regional patterns. */
+  .put(
+    '/postcards/pins',
+    rateLimit({ windowMs: 60_000, max: 60 }),
+    zValidator(
+      'json',
+      z.object({
+        pins: z.record(
+          z.string(),
+          z.object({
+            count: z.number().int().min(0).max(15),
+            tier: z.union([z.literal(3), z.literal(9), z.literal(15)]),
+            encounters: z.number().int().min(0).max(9999),
+          }),
+        ),
+      }),
+    ),
+    async (c) => {
+      const me = c.get('user');
+      const cleaned: VivillonPinsMap = parseVivillonPins(c.req.valid('json').pins);
+      await db
+        .update(schema.users)
+        .set({ quests: sql`${schema.users.quests} || ${JSON.stringify({ vivillonPins: cleaned })}::jsonb` })
+        .where(eq(schema.users.id, me.id));
+      return c.json({ pins: cleaned });
+    },
+  )
   /** Discover non-friend trainers offering Vivillon postcards matching the player's missing patterns (or chosen filters). */
   .get('/postcards/discover', async (c) => {
     const me = c.get('user');
@@ -190,6 +223,13 @@ export const friendRoutes = new Hono<AuthEnv>()
       if (ts > entry.latestUpdated) entry.latestUpdated = ts;
     }
 
+    const patternCounts: Partial<Record<VivillonPattern, number>> = {};
+    for (const u of byUser.values()) {
+      for (const p of u.postcards) {
+        patternCounts[p.pattern] = (patternCounts[p.pattern] ?? 0) + 1;
+      }
+    }
+
     const filterPatterns = allMode ? [] : queryPatterns.length ? queryPatterns : wantedPatterns;
     const filterSet = new Set(filterPatterns);
     const highlightSet = !allMode && queryPatterns.length ? new Set(queryPatterns) : wantedSet;
@@ -244,7 +284,7 @@ export const friendRoutes = new Hono<AuthEnv>()
       };
     });
 
-    return c.json({ wantedPatterns, suggestions });
+    return c.json({ wantedPatterns, patternCounts, suggestions });
   })
   /** Pin a friend to the top of my friends (and of their collections), or unpin them. */
   .put('/:id/favorite', zValidator('json', z.object({ on: z.boolean() })), async (c) => {

@@ -119,7 +119,7 @@ export function MePage() {
                         </Link>
                       )}
                       {postcards.data && (
-                        <Link to="/friends?tab=postcards" className="tnum rounded-full bg-paper-2 px-2.5 py-1 text-ink-2 hover:text-ink">
+                        <Link to="/game?tab=tools&tool=vivillon" className="tnum rounded-full bg-paper-2 px-2.5 py-1 text-ink-2 hover:text-ink">
                           🦋 {t.me_stats_postcards(postcards.data.length)}
                         </Link>
                       )}

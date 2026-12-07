@@ -17,7 +17,7 @@ export function Research() {
   const [params] = useSearchParams();
   const q = useResearch();
   const dataset = useDataset();
-  const { hasMissing, isWanted } = useMissingHunts();
+  const { hasMissing, isWanted, matchOf } = useMissingHunts();
   const [items, setItems] = useState(true);
   const [encountersOnly, setEncountersOnly] = useState(false);
   const [shinyOnly, setShinyOnly] = useState(false);
@@ -66,7 +66,7 @@ export function Research() {
                     p={r}
                     size={48}
                     event={eventOf(r.image, r.name)}
-                    wanted={isWanted(r.image, r.name, 'research', r.canBeShiny)}
+                    wanted={matchOf(r.image, r.name, 'research', r.canBeShiny)}
                     sub={r.combatPower?.max ? `${t.game_hundo} ${r.combatPower.max}` : undefined}
                   />
                 ) : items && !encountersOnly ? (

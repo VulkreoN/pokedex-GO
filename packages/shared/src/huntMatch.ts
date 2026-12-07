@@ -24,6 +24,44 @@ import { houseMon, type FixContext } from './houseFixes.js';
 
 export type HuntSource = 'wild' | 'egg' | 'research' | 'raid' | 'megaRaid' | 'shadowRaid' | 'rocket' | 'max' | 'gmax';
 
+/** `'exact'` = confirmed variant (or safe pre-evo); `'maybe'` = hidden form (e.g. Meteor Form Minior). */
+export type HuntMatchKind = 'exact' | 'maybe';
+
+/** The 7 collectible Minior (#774) Core variant keys hidden beneath its Meteor Form shell. */
+export const MINIOR_CORE_KEYS = [
+  '774.fRED',
+  '774.fORANGE',
+  '774.fYELLOW',
+  '774.fGREEN',
+  '774.fBLUE',
+  '774.fINDIGO',
+  '774.fVIOLET',
+] as const;
+
+/** True when a live encounter is a Minior (#774) whose Core colour is not specified (plain, Meteor Form, or unknown fix). */
+export function isUnknownMiniorKey(key: string): boolean {
+  const k = neutralKey(key);
+  return k === '774' || k === '774.fMETEOR' || k === '774.fUNKNOWN';
+}
+
+/** True when a collection entry key is a specific collectible Minior (#774) Core colour. */
+export function isMiniorCoreKey(key: string): boolean {
+  const k = neutralKey(key);
+  return /^774\.f[A-Z_]+$/.test(k) && !isUnknownMiniorKey(k);
+}
+
+/** Canonical alert-dedup key: unifies `774`, `774.fMETEOR`, and `774.fUNKNOWN` so players aren't alerted twice. */
+export function canonicalHuntAlertKey(key: string): string {
+  const k = neutralKey(key);
+  return isUnknownMiniorKey(k) ? '774.fMETEOR' : k;
+}
+
+function miniorCoreKeysOf(index: HuntIndex | null): string[] {
+  const vs = index?.variantsByDex.get(774)?.filter((v) => v.kind === 'form' && !v.key.endsWith('.g2') && isMiniorCoreKey(v.key));
+  if (vs && vs.length) return vs.map((v) => neutralKey(v.key));
+  return [...MINIOR_CORE_KEYS];
+}
+
 export interface LiveKnown {
   has: (key: string) => boolean;
   dexOf?: (englishName: string) => number | undefined;
@@ -463,6 +501,9 @@ export function candidateTargetKeys(index: HuntIndex | null, lives: Pick<LiveMon
   const keys = new Set<string>();
   const rev = index ? descendantsMap(index) : null;
   for (const live of lives) {
+    if (isUnknownMiniorKey(live.key)) {
+      for (const mk of miniorCoreKeysOf(index)) keys.add(mk);
+    }
     const { exact, catchableForPreEvo } = obtainableKeysFor(live);
     for (const k of exact) keys.add(k);
     if (rev) {
@@ -533,6 +574,11 @@ function canLiveBeShiny(index: HuntIndex | null, live: LiveMonRef): boolean {
   // Unknown shiny status (e.g. Max Battle event card): verify against dataset when available.
   if (!index) return true;
   const k = neutralKey(live.key);
+  if (isUnknownMiniorKey(k)) {
+    const cores = (index.variantsByDex.get(774) ?? []).filter((v) => v.kind === 'form' && isMiniorCoreKey(v.key));
+    if (!cores.length) return false;
+    return cores.some((v) => v.hasShiny && v.shinyReleased !== false);
+  }
   const v = index.variantByKey.get(k) ?? index.variantByKey.get(k.replace(MEGA_SUFFIX_RE, ''));
   if (!v) return true;
   return v.hasShiny && v.shinyReleased !== false;
@@ -581,16 +627,36 @@ export function entryMatchesLive(index: HuntIndex | null, entry: HuntEntry, live
   return false;
 }
 
+/**
+ * Like `entryMatchesLive`, but also returns `'maybe'` when a live encounter is an unspecified Minior (#774 plain,
+ * Meteor Form, or manager `774.fUNKNOWN`) and the player is missing a collectible Minior Core colour with matching
+ * source/tag and shiny availability.
+ */
+export function entryMatchKind(index: HuntIndex | null, entry: HuntEntry, live: LiveMonRef): HuntMatchKind | null {
+  if (entryMatchesLive(index, entry, live)) return 'exact';
+  if (entry.done) return null;
+  if (!isUnknownMiniorKey(live.key)) return null;
+  if (entry.shiny && !canLiveBeShiny(index, live)) return null;
+  const targetKey = neutralKey(entry.variantKey);
+  if (!isMiniorCoreKey(targetKey)) return null;
+  if (!sourceMatchesTag(live.source, entry.tag, false, false)) return null;
+  return 'maybe';
+}
+
 function bucketsForEntry(entry: HuntEntry, isMegaTarget: boolean, isGmaxTarget: boolean): SourceBucket[] {
   return bucketsForTag(entry.tag, isMegaTarget, isGmaxTarget);
 }
 
 export interface HuntMatcher {
   hasMissing: boolean;
-  /** Checks a live Pokémon from its Leek Duck image, English name, source type and shiny flag. */
+  /** Checks a live Pokémon from its Leek Duck image, English name, source type and shiny flag (includes `'maybe'`). */
   isWanted: (image: string, name: string, source: HuntSource, canBeShiny?: boolean) => boolean;
-  /** Checks a pre-resolved variant key directly (useful for Max Battles where no Leek Duck icon URL exists). */
+  /** Checks a pre-resolved variant key directly (includes `'maybe'`). */
   isWantedKey: (key: string, source: HuntSource, canBeShiny?: boolean) => boolean;
+  /** Distinguishes confirmed (`'exact'`) from hidden-core Minior (`'maybe'`) matches. */
+  matchOf: (image: string, name: string, source: HuntSource, canBeShiny?: boolean) => HuntMatchKind | null;
+  /** Pre-resolved variant key version of `matchOf`. */
+  matchOfKey: (key: string, source: HuntSource, canBeShiny?: boolean) => HuntMatchKind | null;
 }
 
 /**
@@ -599,6 +665,8 @@ export interface HuntMatcher {
 export function buildHuntMatcher(index: HuntIndex | null, entries: HuntEntry[]): HuntMatcher {
   const normal = new Map<string, Set<SourceBucket>>();
   const shiny = new Map<string, Set<SourceBucket>>();
+  const miniorNormal = new Set<SourceBucket>();
+  const miniorShiny = new Set<SourceBucket>();
   let hasMissing = false;
 
   const add = (map: Map<string, Set<SourceBucket>>, key: string, buckets: SourceBucket[]) => {
@@ -618,6 +686,10 @@ export function buildHuntMatcher(index: HuntIndex | null, entries: HuntEntry[]):
     hasMissing = true;
     const map = e.shiny ? shiny : normal;
     add(map, targetKey, buckets);
+    if (isMiniorCoreKey(targetKey)) {
+      const mset = e.shiny ? miniorShiny : miniorNormal;
+      for (const b of buckets) mset.add(b);
+    }
     if (e.alertPreEvolutions && index && !isGmax) {
       // Unified across all non-Gigantamax sources (wild, egg, research, raid, max, rocket, shadowRaid).
       const preBuckets: SourceBucket[] = isMega ? ALL_PLAIN_BUCKETS : buckets;
@@ -627,25 +699,36 @@ export function buildHuntMatcher(index: HuntIndex | null, entries: HuntEntry[]):
     }
   }
 
-  const isWantedKey = (rawKey: string, rawSource: HuntSource, canBeShiny?: boolean): boolean => {
+  const matchOfKey = (rawKey: string, rawSource: HuntSource, canBeShiny?: boolean): HuntMatchKind | null => {
     const key = neutralKey(rawKey);
     const source = inferHuntSource(rawSource, key);
     const { exact } = obtainableKeysFor({ key, source });
     const shinyOk = canLiveBeShiny(index, { key, source, canBeShiny });
     for (const k of exact) {
       const bucket = sourceToBucket(source, MEGA_SUFFIX_RE.test(k));
-      if (normal.get(k)?.has(bucket)) return true;
-      if (shinyOk && shiny.get(k)?.has(bucket)) return true;
+      if (normal.get(k)?.has(bucket)) return 'exact';
+      if (shinyOk && shiny.get(k)?.has(bucket)) return 'exact';
     }
-    return false;
+    if (isUnknownMiniorKey(key)) {
+      const bucket = sourceToBucket(source, false);
+      if (miniorNormal.has(bucket)) return 'maybe';
+      if (shinyOk && miniorShiny.has(bucket)) return 'maybe';
+    }
+    return null;
   };
 
-  const isWanted = (image: string, name: string, rawSource: HuntSource, canBeShiny?: boolean): boolean => {
+  const matchOf = (image: string, name: string, rawSource: HuntSource, canBeShiny?: boolean): HuntMatchKind | null => {
     const key = resolveLiveKey(image, name, index ?? undefined);
-    if (!key) return false;
+    if (!key) return null;
     const source = inferHuntSource(rawSource, key, name);
-    return isWantedKey(key, source, canBeShiny);
+    return matchOfKey(key, source, canBeShiny);
   };
 
-  return { hasMissing, isWanted, isWantedKey };
+  const isWantedKey = (rawKey: string, rawSource: HuntSource, canBeShiny?: boolean): boolean =>
+    matchOfKey(rawKey, rawSource, canBeShiny) !== null;
+
+  const isWanted = (image: string, name: string, rawSource: HuntSource, canBeShiny?: boolean): boolean =>
+    matchOf(image, name, rawSource, canBeShiny) !== null;
+
+  return { hasMissing, isWanted, isWantedKey, matchOf, matchOfKey };
 }

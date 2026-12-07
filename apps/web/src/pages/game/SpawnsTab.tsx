@@ -21,7 +21,7 @@ export function EventSpawnsTab({ now: nowMs }: { now: number }) {
   const [params] = useSearchParams();
   const dataset = useDataset();
   const q = useEventSpawns();
-  const { hasMissing, isWanted } = useMissingHunts();
+  const { hasMissing, isWanted, matchOf } = useMissingHunts();
   const [view, setView] = useState<'all' | 'events'>('all');
   const [onlyHunts, setOnlyHunts] = useState(() => params.get('onlyHunts') === '1');
   const [shinyOnly, setShinyOnly] = useState(false);
@@ -65,13 +65,13 @@ export function EventSpawnsTab({ now: nowMs }: { now: number }) {
       {feat.length > 0 && (
         <div className="border-t border-line px-3 py-2">
           <p className="mb-1 text-xs font-semibold text-ink-3">{t.spawns_featured}</p>
-          <div className="flex flex-wrap gap-2">{feat.map((m, i) => <Mon key={`${m.image}-${i}`} p={m} wanted={isWanted(m.image, m.name, 'wild', m.canBeShiny)} />)}</div>
+          <div className="flex flex-wrap gap-2">{feat.map((m, i) => <Mon key={`${m.image}-${i}`} p={m} wanted={matchOf(m.image, m.name, 'wild', m.canBeShiny)} />)}</div>
         </div>
       )}
       {spw.length > 0 && (
         <div className="border-t border-line px-3 py-2">
           <p className="mb-1 text-xs font-semibold text-ink-3">{t.spawns_wild}</p>
-          <div className="flex flex-wrap gap-2">{spw.map((m, i) => <Mon key={`${m.image}-${i}`} p={m} wanted={isWanted(m.image, m.name, 'wild', m.canBeShiny)} />)}</div>
+          <div className="flex flex-wrap gap-2">{spw.map((m, i) => <Mon key={`${m.image}-${i}`} p={m} wanted={matchOf(m.image, m.name, 'wild', m.canBeShiny)} />)}</div>
         </div>
       )}
     </li>
@@ -93,7 +93,7 @@ export function EventSpawnsTab({ now: nowMs }: { now: number }) {
           <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10">
             {grid.map(({ m, event, featured }) => (
               <li key={m.image} className="flex flex-col items-center">
-                <Mon p={m} wanted={isWanted(m.image, m.name, 'wild', m.canBeShiny)} />
+                <Mon p={m} wanted={matchOf(m.image, m.name, 'wild', m.canBeShiny)} />
                 <span className={`mt-0.5 line-clamp-1 w-[4.5rem] text-center text-[11px] leading-tight ${featured ? 'font-semibold text-sky' : 'text-ink-3'}`}>{featured ? `★ ${event}` : event}</span>
               </li>
             ))}

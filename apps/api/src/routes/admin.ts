@@ -333,7 +333,7 @@ export const adminRoutes = new Hono<AuthEnv>()
     const u = await db.transaction(async (tx) => {
       const [u] = await tx
         .update(schema.users)
-        .set(maxed ? { medalsMaxed: true } : { medalsMaxed: false, medalsResetAt: new Date(), quests: {} })
+        .set(maxed ? { medalsMaxed: true } : { medalsMaxed: false, medalsResetAt: new Date(), quests: sql`${schema.users.quests} - 'viridian' - 'johto'` })
         .where(eq(schema.users.id, id))
         .returning({ username: schema.users.username });
       if (u && !maxed) {

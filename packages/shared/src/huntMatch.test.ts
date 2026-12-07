@@ -3,8 +3,11 @@ import {
   buildHuntIndex,
   buildHuntMatcher,
   candidateTargetKeys,
+  canonicalHuntAlertKey,
   entryMatchesLive,
+  entryMatchKind,
   inferHuntSource,
+  isUnknownMiniorKey,
   resolveLiveKey,
   safePreEvolutions,
   type HuntEntry,
@@ -505,5 +508,48 @@ describe('exact & pre-evolution hunt matching (Vipezarre & user regressions)', (
     expect(targets).toContain('863');
     expect(targets).not.toContain('53');
     expect(targets).not.toContain('6.fGIGANTAMAX');
+  });
+
+  it('matches unspecified Minior (Meteor Form / plain / 774.fUNKNOWN) as "maybe" while keeping entryMatchesLive strict', () => {
+    const red = entry('774.fRED');
+    const blueShiny = entry('774.fBLUE', { shiny: true });
+    const bgRed = entry('774.fRED', { tag: 'background' });
+    const shadowRed = entry('774.fRED', { tag: 'shadow' });
+    const doneRed = entry('774.fRED', { done: true });
+
+    expect(isUnknownMiniorKey('774')).toBe(true);
+    expect(isUnknownMiniorKey('774.fMETEOR')).toBe(true);
+    expect(isUnknownMiniorKey('774.fUNKNOWN')).toBe(true);
+    expect(isUnknownMiniorKey('774.fBLUE')).toBe(false);
+    expect(canonicalHuntAlertKey('774')).toBe('774.fMETEOR');
+    expect(canonicalHuntAlertKey('774.fUNKNOWN')).toBe('774.fMETEOR');
+
+    // Strict exact matching stays false for hidden-core Meteor Minior.
+    expect(entryMatchesLive(index, red, { key: '774.fMETEOR', source: 'wild', canBeShiny: false })).toBe(false);
+    // Soft match kind distinguishes `'maybe'` vs `'exact'` and honours shiny + tags.
+    expect(entryMatchKind(index, red, { key: '774.fMETEOR', source: 'wild', canBeShiny: false })).toBe('maybe');
+    expect(entryMatchKind(index, red, { key: '774', source: 'wild', canBeShiny: false })).toBe('maybe');
+    expect(entryMatchKind(index, red, { key: '774.fUNKNOWN', source: 'research', canBeShiny: false })).toBe('maybe');
+    expect(entryMatchKind(index, red, { key: '774.fRED', source: 'wild', canBeShiny: false })).toBe('exact');
+    expect(entryMatchKind(index, red, { key: '774.fBLUE', source: 'wild', canBeShiny: false })).toBeNull();
+    expect(entryMatchKind(index, blueShiny, { key: '774.fMETEOR', source: 'wild', canBeShiny: false })).toBeNull();
+    expect(entryMatchKind(index, blueShiny, { key: '774.fMETEOR', source: 'wild', canBeShiny: true })).toBe('maybe');
+    expect(entryMatchKind(index, bgRed, { key: '774.fMETEOR', source: 'wild', canBeShiny: false })).toBeNull();
+    expect(entryMatchKind(index, shadowRed, { key: '774.fMETEOR', source: 'wild', canBeShiny: false })).toBeNull();
+    expect(entryMatchKind(index, shadowRed, { key: '774.fMETEOR', source: 'rocket', canBeShiny: false })).toBe('maybe');
+    expect(entryMatchKind(index, doneRed, { key: '774.fMETEOR', source: 'wild', canBeShiny: false })).toBeNull();
+
+    // SQL candidateTargetKeys expands Meteor Minior to collectible cores.
+    const targets = candidateTargetKeys(index, [{ key: '774.fMETEOR', source: 'wild' }]);
+    expect(targets).toContain('774.fBLUE');
+    expect(targets).toContain('774.fRED');
+
+    // buildHuntMatcher surfaces `'maybe'` via matchOf while keeping isWanted true so onlyHunts=1 shows it.
+    const capture = 'https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_000_uk_n_00000000_f_n.png';
+    const m = buildHuntMatcher(index, [red]);
+    expect(m.matchOf(capture, 'Minior (Meteor Form)', 'wild', false)).toBe('maybe');
+    expect(m.isWanted(capture, 'Minior (Meteor Form)', 'wild', false)).toBe(true);
+    expect(m.matchOf(capture, 'Minior (Red Core)', 'wild', false)).toBe('exact');
+    expect(m.matchOf(capture, 'Minior (Blue Core)', 'wild', false)).toBeNull();
   });
 });

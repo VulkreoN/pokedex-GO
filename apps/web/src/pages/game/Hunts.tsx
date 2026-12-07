@@ -156,15 +156,18 @@ function HuntLists({
   const [open, setOpen] = useState(false);
   if (!matches.length) return null;
   const shown = compact ? 1 : 2;
-  const key = (m: WantedMatchGroup) => `${m.listId}-${m.shiny ? 1 : 0}-${m.tag}`;
+  const key = (m: WantedMatchGroup) => `${m.listId}-${m.shiny ? 1 : 0}-${m.tag}-${m.maybe ? 1 : 0}`;
   const pill = (m: WantedMatchGroup) => (
     <Link
       key={key(m)}
       to={`/lists/${m.listId}`}
       onClick={(e) => e.stopPropagation()}
-      className="inline-flex min-w-0 max-w-[9.5rem] items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-[11px] font-semibold text-ink-2 hover:text-ink"
-      title={m.listName}
+      className={`inline-flex min-w-0 max-w-[9.5rem] items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold hover:text-ink ${
+        m.maybe ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300' : 'bg-paper-2 text-ink-2'
+      }`}
+      title={m.maybe ? `${m.listName} — ${t.game_maybe_badge}` : m.listName}
     >
+      {m.maybe && <span className="shrink-0 font-black">?</span>}
       {m.shiny && <Sparkle className="h-2.5 w-2.5 shrink-0 text-shiny" />}
       <span className="truncate">{m.listName}</span>
       {m.tag && <span className="shrink-0 opacity-75">· {tagLabel(idx, m.tag, t)}</span>}

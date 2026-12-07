@@ -194,7 +194,7 @@ const GUIDES: Record<Lang, Record<TourPageId, PageTourDef>> = {
         {
           icon: '🦋',
           title: 'Ajouter un ami & cartes Prismillon',
-          where: 'Onglets « Ajouter » et « 🦋 Prismillon » en haut',
+          where: 'Onglet « Ajouter » et Jeu → Outils → 🦋 Prismillon',
           text: 'Ajoute un ami par code ou QR, déclare tes motifs de cartes postales (illimité ou quantité de voyage) et découvre les dresseurs qui ont les Prismillon qu’il te manque !',
         },
       ],
@@ -388,7 +388,7 @@ const GUIDES: Record<Lang, Record<TourPageId, PageTourDef>> = {
         {
           icon: '🦋',
           title: 'Add friends & Vivillon postcards',
-          where: '“Add” and “🦋 Vivillon” tabs at the top',
+          where: '“Add” tab and Game → Tools → 🦋 Vivillon',
           text: 'Add by code or QR, share the regional postcards you can send (unlimited or travel count) and find trainers who have the Vivillon patterns you are missing!',
         },
       ],

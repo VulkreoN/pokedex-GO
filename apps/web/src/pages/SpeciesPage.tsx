@@ -32,6 +32,7 @@ import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
 import { GimmighoulCoinClicker } from '../components/HiddenCoin.js';
 import { ViridianLeafTrigger, ViridianNotebook, useViridianCryHandler } from '../components/ViridianNotebook.js';
 import { AlcremieMatrix, AlcremieMiniGuide } from '../components/AlcremieMatrix.js';
+import { VivillonDexExplorer, VivillonMiniGuide } from '../components/VivillonPostcards.js';
 import { JohtoEchoCard } from '../components/JohtoEchoCard.js';
 import { JohtoScrollCard, JohtoSpeciesStep, JohtoTabletTrigger, useJohtoCryHandler } from '../components/JohtoQuestScroll.js';
 import { UnownText } from '../components/UnownGlyphs.js';
@@ -52,6 +53,7 @@ export function SpeciesPage() {
   const [gender, setGender] = useState<GenderFilter>('all');
   const [multi, setMulti] = useState(false);
   const [alcremieView, setAlcremieView] = useState<'matrix' | 'grid'>('matrix');
+  const [vivillonView, setVivillonView] = useState<'atlas' | 'grid'>('atlas');
   const [unownScript, setUnownScript] = useState(false);
   const team = useTeam();
   const selectedItems = useSelection();
@@ -252,9 +254,12 @@ export function SpeciesPage() {
   };
   const isAlcremie = dex === 869;
   const isAlcremieMatrix = isAlcremie && alcremieView === 'matrix';
+  const isVivillon = dex === 666;
+  const isVivillonAtlas = isVivillon && vivillonView === 'atlas';
+  const isSpecialExplorer = isAlcremieMatrix || isVivillonAtlas;
   const alcremieGroupsByKey = useMemo(() => {
     const map = new Map<string, VariantGroup>();
-    if (dex !== 869) return map;
+    if (dex !== 869 && dex !== 666) return map;
     for (const [, groups] of sections) {
       for (const g of groups) {
         const k = g.variants[0]?.kind;
@@ -416,6 +421,7 @@ export function SpeciesPage() {
           <EvolutionCard dex={dex} />
         )}
         {dex === 868 && <AlcremieMiniGuide idx={idx} shiny={effectiveShiny} targetListId={targetList?.id} />}
+        {(dex === 664 || dex === 665) && <VivillonMiniGuide />}
         <JohtoScrollCard dex={dex} />
         <JohtoSpeciesStep dex={dex} />
         <JohtoEchoCard dex={dex} idx={idx} shiny={effectiveShiny} targetListId={targetList?.id} />
@@ -441,7 +447,7 @@ export function SpeciesPage() {
           </div>
         )}
 
-        {(long || isAlcremie) && (
+        {(long || isAlcremie || isVivillon) && (
           <div className="mb-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               {isAlcremie && (
@@ -459,16 +465,31 @@ export function SpeciesPage() {
                   ))}
                 </span>
               )}
+              {isVivillon && (
+                <span className="inline-flex rounded-full bg-paper-2 p-0.5" role="group" aria-label={t.vivillon_view_label}>
+                  {(['atlas', 'grid'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={vivillonView === mode}
+                      onClick={() => setVivillonView(mode)}
+                      className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold transition ${vivillonView === mode ? 'jelly-on bg-ink text-paper shadow-sm' : 'text-ink-3 hover:text-ink'}`}
+                    >
+                      {mode === 'atlas' ? t.vivillon_view_atlas : t.alcremie_view_grid}
+                    </button>
+                  ))}
+                </span>
+              )}
               <input
                 type="search"
-                placeholder={isAlcremieMatrix ? t.alcremie_search_placeholder : t.variant_search}
-                aria-label={isAlcremieMatrix ? t.alcremie_search_placeholder : t.variant_search}
+                placeholder={isAlcremieMatrix ? t.alcremie_search_placeholder : isVivillonAtlas ? t.vivillon_search_pattern : t.variant_search}
+                aria-label={isAlcremieMatrix ? t.alcremie_search_placeholder : isVivillonAtlas ? t.vivillon_search_pattern : t.variant_search}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="min-h-11 min-w-[200px] flex-1 rounded-xl border border-field bg-card px-3 text-[16px] placeholder:text-ink-3 focus:border-sky"
               />
             </div>
-            {long && !isAlcremieMatrix && (
+            {long && !isSpecialExplorer && (
               <nav className="flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible" aria-label={t.sections}>
                 {shown.map(([title, groups], i) =>
                   groups.length ? (
@@ -498,9 +519,22 @@ export function SpeciesPage() {
             onManage={isManager && !multi ? setManaging : undefined}
           />
         )}
-        {q && !isAlcremieMatrix && shown.every(([, g]) => g.length === 0) && <Empty>{t.nothing_here}</Empty>}
+        {isVivillonAtlas && (
+          <VivillonDexExplorer
+            idx={idx}
+            groupsByKey={alcremieGroupsByKey}
+            shiny={effectiveShiny}
+            variantStatus={variantStatus}
+            multi={multi}
+            selectedKeys={selectedKeySet}
+            searchQuery={query}
+            onAdd={(gr) => (multi ? toggleTick(gr) : oneTapActive ? void quickToggleTarget(gr) : setAdding(gr))}
+            onManage={isManager && !multi ? setManaging : undefined}
+          />
+        )}
+        {q && !isSpecialExplorer && shown.every(([, g]) => g.length === 0) && <Empty>{t.nothing_here}</Empty>}
         {shown.map(([title, groups], i) =>
-          groups.length && (!isAlcremieMatrix || (title !== t.normal && title !== t.filter_forms)) ? (
+          groups.length && (!isSpecialExplorer || (title !== t.normal && title !== t.filter_forms)) ? (
             <section key={title} id={`section-${i}`} className="mb-5 scroll-mt-20">
               <h2 className="mb-2 text-base font-bold">{title} <span className="tnum font-normal text-ink-3">{groups.length}</span></h2>
               <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">

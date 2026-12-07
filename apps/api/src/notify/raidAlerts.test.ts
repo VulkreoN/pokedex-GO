@@ -130,4 +130,23 @@ describe('matchAlerts', () => {
   it('leaves out a boss the player was already told about', () => {
     expect(matchAlerts([marowak], [e('ash', '105.fALOLA')], new Set(['ash|105.fALOLA']), huntIndex).size).toBe(0);
   });
+
+  it('emits a deduplicated "maybe" alert for Meteor Form Minior raids and respects shiny/shadow rules', () => {
+    const meteor = { key: '774.fMETEOR', shadow: false, canBeShiny: false, source: 'raid' as const };
+    const plain = { key: '774', shadow: false, canBeShiny: false, source: 'raid' as const };
+    const got = matchAlerts(
+      [meteor, plain],
+      [
+        e('ash', '774.fRED'),
+        e('ash', '774.fVIOLET', { listId: 'L2' }),
+        e('misty', '774.fRED', { shiny: true }),
+        e('gary', '774.fRED', { tag: 'shadow' }),
+        e('done', '774.fRED'),
+      ],
+      new Set(['done|774.fMETEOR']),
+      huntIndex,
+    );
+    expect([...got.keys()]).toEqual(['ash']);
+    expect(got.get('ash')).toEqual([{ boss: meteor, listIds: ['L1', 'L2'], maybe: true, wantedKeys: ['774.fRED', '774.fVIOLET'] }]);
+  });
 });

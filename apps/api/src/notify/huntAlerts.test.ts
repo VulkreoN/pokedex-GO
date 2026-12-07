@@ -147,4 +147,30 @@ describe('event and quest alerts', () => {
     expect(hits.has('uPlainSnorlax')).toBe(false);
     expect(hits.get('uDmax')?.map((h) => h.mon.key)).toEqual(['4']);
   });
+
+  it('emits deduplicated "maybe" alerts for unspecified Minior, collecting missing cores and skipping redundant ones when explicit core matched', () => {
+    const found: Found[] = [
+      { key: '774.fMETEOR', source: 'wild', canBeShiny: false, where: 'Astral Eclipse' },
+      { key: '774', source: 'wild', canBeShiny: false, where: 'Astral Eclipse' },
+    ];
+    const missing: MissingEntry[] = [
+      { userId: 'hunter', listId: 'l1', variantKey: '774.fRED', shiny: false, tag: '' },
+      { userId: 'hunter', listId: 'l2', variantKey: '774.fBLUE', shiny: false, tag: '' },
+      { userId: 'shinyOnly', listId: 'l3', variantKey: '774.fGREEN', shiny: true, tag: '' },
+      { userId: 'already', listId: 'l4', variantKey: '774.fRED', shiny: false, tag: '' },
+    ];
+    const out = matchHunt(found, missing, new Set(['already|spawn|774.fMETEOR']), 'spawn', huntIndex);
+    expect([...out.keys()]).toEqual(['hunter']);
+    expect(out.get('hunter')).toHaveLength(1);
+    expect(out.get('hunter')![0]).toMatchObject({
+      maybe: true,
+      listIds: ['l1', 'l2'],
+      wantedKeys: ['774.fBLUE', '774.fRED'],
+    });
+
+    // If the same batch already explicitly lists Blue Core, a player who only wants Blue gets only the exact hit.
+    const withBlue: Found[] = [...found, { key: '774.fBLUE', source: 'wild', canBeShiny: false, where: 'Astral Eclipse' }];
+    const outBlue = matchHunt(withBlue, [{ userId: 'onlyBlue', listId: 'l1', variantKey: '774.fBLUE', shiny: false, tag: '' }], new Set(), 'spawn', huntIndex);
+    expect(outBlue.get('onlyBlue')?.map((h) => [h.mon.key, !!h.maybe])).toEqual([['774.fBLUE', false]]);
+  });
 });
