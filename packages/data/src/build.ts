@@ -159,13 +159,13 @@ const SILVALLY_TYPES: readonly (readonly [PokemonType, string, string])[] = [
 ];
 
 const ALCREMIE_CREAMS: readonly (readonly [string, string, string, string])[] = [
-  ['VANILLA_CREAM', 'vanilla-cream', 'Vanilla Cream', 'Crème Vanille'],
-  ['RUBY_CREAM', 'ruby-cream', 'Ruby Cream', 'Crème Fraise'],
-  ['MATCHA_CREAM', 'matcha-cream', 'Matcha Cream', 'Crème Matcha'],
-  ['MINT_CREAM', 'mint-cream', 'Mint Cream', 'Crème Menthe'],
-  ['LEMON_CREAM', 'lemon-cream', 'Lemon Cream', 'Crème Citron'],
-  ['SALTED_CREAM', 'salted-cream', 'Salted Cream', 'Crème Salée'],
-  ['RUBY_SWIRL', 'ruby-swirl', 'Ruby Swirl', 'Mélange Rose'],
+  ['VANILLA_CREAM', 'vanilla-cream', 'Vanilla Cream', 'Lait Vanille'],
+  ['RUBY_CREAM', 'ruby-cream', 'Ruby Cream', 'Lait Ruby'],
+  ['MATCHA_CREAM', 'matcha-cream', 'Matcha Cream', 'Lait Matcha'],
+  ['MINT_CREAM', 'mint-cream', 'Mint Cream', 'Lait Menthe'],
+  ['LEMON_CREAM', 'lemon-cream', 'Lemon Cream', 'Lait Citron'],
+  ['SALTED_CREAM', 'salted-cream', 'Salted Cream', 'Lait Salé'],
+  ['RUBY_SWIRL', 'ruby-swirl', 'Ruby Swirl', 'Mélange Ruby'],
   ['CARAMEL_SWIRL', 'caramel-swirl', 'Caramel Swirl', 'Mélange Caramel'],
   ['RAINBOW_SWIRL', 'rainbow-swirl', 'Rainbow Swirl', 'Mélange Tricolore'],
 ];

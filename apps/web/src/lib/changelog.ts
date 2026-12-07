@@ -22,6 +22,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07-v1-8-7',
+    version: '1.8.7',
+    date: '2026-12-07',
+    banner: true,
+    fr: [
+      'Explorateur interactif Charmilly (#869) : navigue facilement dans les 63 formes (9 crèmes × 7 sucres) par crème ou par sucre sur mobile et en tableau 9×7 sans scroll horizontal, avec icônes de sucres dédiées, suivi X/63, filtres Toutes / Manquantes / Capturées, sélection par ligne/colonne en mode multi-sélection et aperçu relié sur Crèmy (#868).',
+    ],
+    en: [
+      'Interactive Alcremie (#869) explorer: browse all 63 forms (9 creams × 7 sweets) by cream or by sweet on mobile and in a zero-horizontal-scroll 9×7 chart, with dedicated Sweet icons, X/63 progress tracker, All / Missing / Caught filters, row/column toggle in multi-select, and a linked preview on Milcery (#868).',
+    ],
+    fixes: {
+      fr: ['Noms français officiels des formes de Charmilly alignés (Lait Vanille, Lait Ruby, Mélange Ruby, etc.).'],
+      en: ['Aligned official French Alcremie cream names (Lait Vanille, Lait Ruby, Mélange Ruby, etc.).'],
+    },
+  },
+  {
     id: '2026-12-06-v1-8-6',
     version: '1.8.6',
     date: '2026-12-06',

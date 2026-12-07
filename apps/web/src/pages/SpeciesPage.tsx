@@ -31,6 +31,8 @@ import { hasPerFormCriesOnly } from '../lib/cry.js';
 import { useEasterEgg, useTapCount } from '../components/EasterEggs.js';
 import { GimmighoulCoinClicker } from '../components/HiddenCoin.js';
 import { ViridianLeafTrigger, ViridianNotebook, useViridianCryHandler } from '../components/ViridianNotebook.js';
+import { AlcremieMatrix, AlcremieMiniGuide } from '../components/AlcremieMatrix.js';
+import { isCreamId, isSweetId } from '../lib/alcremie.js';
 import { openBirthIsland } from '../lib/eggBus.js';
 import { feedback } from '../lib/feedback.js';
 export { showdownId } from '../lib/cry.js';
@@ -45,6 +47,7 @@ export function SpeciesPage() {
   const [shiny, setShiny] = useState(false);
   const [gender, setGender] = useState<GenderFilter>('all');
   const [multi, setMulti] = useState(false);
+  const [alcremieView, setAlcremieView] = useState<'matrix' | 'grid'>('matrix');
   const selectedItems = useSelection();
   const [adding, setAdding] = useState<VariantGroup | null>(null);
   const [managing, setManaging] = useState<VariantGroup | null>(null);
@@ -225,6 +228,38 @@ export function SpeciesPage() {
     if (was) selection.removeVariant(bk);
     else savePick(g, defaultPick(g, gender, effectiveShiny));
   };
+  const toggleBatch = (groups: VariantGroup[]) => {
+    const allPicked = groups.every((g) => picksMap.has(baseKeyOf(g)));
+    feedback(allPicked ? 'untick' : 'tick');
+    if (allPicked) {
+      for (const g of groups) selection.removeVariant(baseKeyOf(g));
+    } else {
+      const batch = groups.flatMap((g) => {
+        const bk = baseKeyOf(g);
+        if (picksMap.has(bk)) return [];
+        return defaultPick(g, gender, effectiveShiny).combos.map((co) => ({ variantKey: bk, gender: co.sex, shiny: co.shiny, tag: '' as const }));
+      });
+      if (batch.length) selection.add(batch);
+    }
+  };
+  const isAlcremie = dex === 869;
+  const isAlcremieMatrix = isAlcremie && alcremieView === 'matrix';
+  const alcremieGroupsByKey = useMemo(() => {
+    const map = new Map<string, VariantGroup>();
+    if (dex !== 869) return map;
+    for (const [, groups] of sections) {
+      for (const g of groups) {
+        const k = g.variants[0]?.kind;
+        if (k === 'base' || k === 'form') map.set(baseKeyOf(g), g);
+      }
+    }
+    return map;
+  }, [dex, sections]);
+  const selectedKeySet = useMemo(() => new Set(picksMap.keys()), [picksMap]);
+  const rawCream = searchParams.get('cream');
+  const rawSweet = searchParams.get('sweet');
+  const initialCream = isCreamId(rawCream) ? rawCream : undefined;
+  const initialSweet = isSweetId(rawSweet) ? rawSweet : undefined;
 
   if (dataset.isPending) return <Spinner />;
   if (!idx || !species) return <Empty>{t.err_not_found}</Empty>;
@@ -353,6 +388,7 @@ export function SpeciesPage() {
         ) : (
           <EvolutionCard dex={dex} />
         )}
+        {dex === 868 && <AlcremieMiniGuide idx={idx} shiny={effectiveShiny} targetListId={targetList?.id} />}
 
         {multi && visibleGroups.length > 0 && (
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-ink-3">
@@ -375,30 +411,66 @@ export function SpeciesPage() {
           </div>
         )}
 
-        {long && (
+        {(long || isAlcremie) && (
           <div className="mb-3 space-y-2">
-            <input
-              type="search"
-              placeholder={t.variant_search}
-              aria-label={t.variant_search}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-field bg-card px-3 text-[16px] placeholder:text-ink-3 focus:border-sky"
-            />
-            <nav className="flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible" aria-label={t.sections}>
-              {shown.map(([title, groups], i) =>
-                groups.length ? (
-                  <a key={title} href={`#section-${i}`} className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-line bg-card px-3 text-sm font-semibold text-ink-2">
-                    {title} <span className="tnum font-normal text-ink-3">{groups.length}</span>
-                  </a>
-                ) : null,
+            <div className="flex flex-wrap items-center gap-2">
+              {isAlcremie && (
+                <span className="inline-flex rounded-full bg-paper-2 p-0.5" role="group" aria-label={t.alcremie_view_label}>
+                  {(['matrix', 'grid'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={alcremieView === mode}
+                      onClick={() => setAlcremieView(mode)}
+                      className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold transition ${alcremieView === mode ? 'jelly-on bg-ink text-paper shadow-sm' : 'text-ink-3 hover:text-ink'}`}
+                    >
+                      {mode === 'matrix' ? t.alcremie_view_matrix : t.alcremie_view_grid}
+                    </button>
+                  ))}
+                </span>
               )}
-            </nav>
+              <input
+                type="search"
+                placeholder={isAlcremieMatrix ? t.alcremie_search_placeholder : t.variant_search}
+                aria-label={isAlcremieMatrix ? t.alcremie_search_placeholder : t.variant_search}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="min-h-11 min-w-[200px] flex-1 rounded-xl border border-field bg-card px-3 text-[16px] placeholder:text-ink-3 focus:border-sky"
+              />
+            </div>
+            {long && !isAlcremieMatrix && (
+              <nav className="flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible" aria-label={t.sections}>
+                {shown.map(([title, groups], i) =>
+                  groups.length ? (
+                    <a key={title} href={`#section-${i}`} className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-line bg-card px-3 text-sm font-semibold text-ink-2">
+                      {title} <span className="tnum font-normal text-ink-3">{groups.length}</span>
+                    </a>
+                  ) : null,
+                )}
+              </nav>
+            )}
           </div>
         )}
-        {q && shown.every(([, g]) => g.length === 0) && <Empty>{t.nothing_here}</Empty>}
+        {isAlcremieMatrix && (
+          <AlcremieMatrix
+            idx={idx}
+            groupsByKey={alcremieGroupsByKey}
+            shiny={effectiveShiny}
+            variantStatus={variantStatus}
+            multi={multi}
+            selectedKeys={selectedKeySet}
+            quickMode={oneTapActive}
+            searchQuery={query}
+            initialCream={initialCream}
+            initialSweet={initialSweet}
+            onAdd={(gr) => (multi ? toggleTick(gr) : oneTapActive ? void quickToggleTarget(gr) : setAdding(gr))}
+            onToggleBatch={toggleBatch}
+            onManage={isManager && !multi ? setManaging : undefined}
+          />
+        )}
+        {q && !isAlcremieMatrix && shown.every(([, g]) => g.length === 0) && <Empty>{t.nothing_here}</Empty>}
         {shown.map(([title, groups], i) =>
-          groups.length ? (
+          groups.length && (!isAlcremieMatrix || (title !== t.normal && title !== t.filter_forms)) ? (
             <section key={title} id={`section-${i}`} className="mb-5 scroll-mt-20">
               <h2 className="mb-2 text-base font-bold">{title} <span className="tnum font-normal text-ink-3">{groups.length}</span></h2>
               <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
