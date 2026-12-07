@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CONFUSE_DERANGEMENTS,
   MAZE_SIZE,
   bfsPathDistance,
   ZONES,
   generateViridianMaze,
   invertDir,
+  randomConfuseMap,
   stepViridianMaze,
   visionRadius,
+  type MazeDir,
   type ViridianMazeState,
 } from './viridianMaze.js';
 
@@ -41,7 +44,7 @@ function makeOpenTestMaze(): ViridianMazeState {
     maxSteps: 40,
     turn: 0,
     shortestPath: 16,
-    statuses: { confused: 0, paralyzed: 0, blind: 0, paraToggle: false },
+    statuses: { confused: 0, confuseMap: null, paralyzed: 0, blind: 0, paraToggle: false },
     status: 'playing',
     lastEvent: { kind: 'none' },
     flashCount: 0,
@@ -81,20 +84,44 @@ describe('viridianMaze (Fog-of-War labyrinth & wild pest hazards)', () => {
     expect(ZONES[2]!.size).toBeGreaterThan(ZONES[0]!.size);
   });
 
-  it('inverts controls under Venonat Confuse Ray, freezes every other move under Pikachu, and shrinks Fog-of-War under Zubat', () => {
+  it('scrambles controls every turn under Venonat Confuse Ray, freezes every other move under Pikachu, and shrinks Fog-of-War under Zubat', () => {
     expect(invertDir('up')).toBe('down');
     expect(invertDir('left')).toBe('right');
+    // All 9 derangements must be bijections with zero fixed points.
+    expect(CONFUSE_DERANGEMENTS).toHaveLength(9);
+    const dirs: MazeDir[] = ['up', 'down', 'left', 'right'];
+    for (const m of CONFUSE_DERANGEMENTS) {
+      expect(new Set(Object.values(m)).size).toBe(4);
+      for (const d of dirs) expect(m[d]).not.toBe(d);
+    }
 
-    // Step onto Venonat at (6,5) -> confused = 6
+    // Step onto Venonat at (6,5) -> confused = 6 with a valid random derangement
+    const rng = mulberry32(7);
     let state = makeOpenTestMaze();
     state.pests = [{ id: 'v', kind: 'venonat', dex: 48, pos: { x: 6, y: 5 }, cooldown: 0 }];
-    state = stepViridianMaze(state, 'right');
+    state = stepViridianMaze(state, 'right', rng);
     expect(state.lastEvent).toEqual({ kind: 'pest', pest: 'venonat', dex: 48 });
     expect(state.statuses.confused).toBe(6);
+    const firstMap = state.statuses.confuseMap!;
+    expect(firstMap).not.toBeNull();
+    expect(firstMap.up).not.toBe('up');
 
-    // Pressing 'up' while confused moves DOWN (y + 1)!
-    const afterUp = stepViridianMaze(state, 'up');
-    expect(afterUp.player).toEqual({ x: 6, y: 6 });
+    // Pressing 'up' moves according to `firstMap.up` and reshuffles to a DIFFERENT map for the next turn!
+    const delta = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[firstMap.up];
+    const afterUp = stepViridianMaze(state, 'up', rng);
+    expect(afterUp.player).toEqual({ x: 6 + delta[0]!, y: 5 + delta[1]! });
+    expect(afterUp.statuses.confused).toBe(5);
+    expect(afterUp.statuses.confuseMap).not.toEqual(firstMap);
+
+    // Bumping a wall keeps the current turn's scramble so one key cannot be mashed for free.
+    const edge = makeOpenTestMaze();
+    edge.player = { x: 1, y: 1 };
+    const fixedMap = randomConfuseMap(() => 0); // up<->down, left<->right
+    edge.statuses = { confused: 3, confuseMap: fixedMap, paralyzed: 0, blind: 0, paraToggle: false };
+    const bumped = stepViridianMaze(edge, 'down', rng); // maps to 'up' -> wall (1,0)
+    expect(bumped.lastEvent).toEqual({ kind: 'bump' });
+    expect(bumped.statuses.confused).toBe(3);
+    expect(bumped.statuses.confuseMap).toEqual(fixedMap);
 
     // Step onto Pikachu at (6,5) -> paralyzed = 4, next move freezes in place
     let pState = makeOpenTestMaze();
@@ -137,11 +164,17 @@ describe('viridianMaze (Fog-of-War labyrinth & wild pest hazards)', () => {
 
     // Firefly Lantern cures confusion/blind/paralysis, restores +8 steps, and increments flashCount
     let lState = makeOpenTestMaze();
-    lState.statuses = { confused: 5, paralyzed: 3, blind: 4, paraToggle: false };
-    lState.lanterns = [{ x: 4, y: 5 }]; // Input 'right' while confused moves LEFT onto (4,5)!
+    lState.statuses = {
+      confused: 5,
+      confuseMap: { up: 'down', down: 'up', left: 'right', right: 'left' },
+      paralyzed: 3,
+      blind: 4,
+      paraToggle: false,
+    };
+    lState.lanterns = [{ x: 4, y: 5 }]; // Input 'right' maps to LEFT onto (4,5)!
     lState = stepViridianMaze(lState, 'right');
     expect(lState.lastEvent).toEqual({ kind: 'lantern' });
-    expect(lState.statuses).toEqual({ confused: 0, paralyzed: 0, blind: 0, paraToggle: false });
+    expect(lState.statuses).toEqual({ confused: 0, confuseMap: null, paralyzed: 0, blind: 0, paraToggle: false });
     expect(lState.stepsLeft).toBe(47);
     expect(lState.flashCount).toBe(1);
 

@@ -13,25 +13,25 @@ import { useTheme } from '../lib/theme.js';
 
 let washiUrl: string | null = null;
 
-/** Fine mulberry fibres (ivory, warm ochre, raw umber) on a seamless tile. */
+/** Fine mulberry fibres (ivory, warm ochre, raw umber) on a lightweight seamless 180px tile. */
 function washi(): string {
   if (washiUrl) return washiUrl;
-  const size = 240;
+  const size = 180;
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
   if (!g) return '';
   g.lineCap = 'round';
   const colors = ['#fffdf7', '#9c7840', '#fffaf0', '#7c5d32'];
-  for (let i = 0; i < 640; i++) {
+  for (let i = 0; i < 320; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
     const a = Math.random() * Math.PI * 2;
-    const l = 7 + Math.random() * 18;
-    const bend = (Math.random() - 0.5) * 1.3;
+    const l = 6 + Math.random() * 14;
+    const bend = (Math.random() - 0.5) * 1.25;
     g.strokeStyle = colors[i % colors.length]!;
-    g.globalAlpha = 0.032 + Math.random() * 0.075;
-    g.lineWidth = 0.35 + Math.random() * 0.45;
+    g.globalAlpha = 0.03 + Math.random() * 0.068;
+    g.lineWidth = 0.35 + Math.random() * 0.4;
     for (const ox of [-size, 0, size]) {
       for (const oy of [-size, 0, size]) {
         const sx = x + ox;
@@ -53,111 +53,100 @@ function washi(): string {
   return washiUrl;
 }
 
-const HOOH_EMBERS = Array.from({ length: 14 }, (_, i) => {
+const orbGrad = (core: string, halo: string) => `radial-gradient(circle, ${core} 0%, ${core} 26%, ${halo} 52%, transparent 74%)`;
+
+const HOOH_EMBERS = Array.from({ length: 9 }, (_, i) => {
   const hot = i % 3 === 0;
-  const size = 2.4 + (i % 4) * 0.75;
   return {
-    left: (i * 29 + 7) % 94 + 3,
-    dur: 9.5 + ((i * 5) % 7),
-    delay: (i * 1.45) % 13,
+    left: (i * 31 + 7) % 92 + 4,
+    dur: 10 + ((i * 5) % 7),
+    delay: (i * 1.7) % 13,
     dx: ((i % 7) - 3) * 16,
-    size,
-    bg: hot ? '#ff8b57' : '#ffd97d',
-    glow: hot ? '0 0 9px 2.5px rgb(224 77 53 / 0.55)' : '0 0 8px 2px rgb(245 190 72 / 0.52)',
+    size: 8 + (i % 4) * 2.5,
+    bg: hot ? orbGrad('#ff9a66', 'rgb(224 77 53 / 0.42)') : orbGrad('#ffe28f', 'rgb(245 190 72 / 0.4)'),
   };
 });
 
 const HOOH_FEATHERS = [
-  { left: 10, dur: 18, delay: 1, dx: 44, rot: 26, color: '#e5b852' },
-  { left: 28, dur: 22, delay: 8, dx: -36, rot: -22, color: '#d94832' },
-  { left: 52, dur: 20, delay: 14, dx: 48, rot: 18, color: '#4ea87c' },
-  { left: 72, dur: 24, delay: 5, dx: -42, rot: -28, color: '#4fa3d9' },
-  { left: 88, dur: 19, delay: 11, dx: -30, rot: 24, color: '#a87ce6' },
+  { left: 12, dur: 19, delay: 1, dx: 44, rot: 26, color: '#e5b852' },
+  { left: 36, dur: 22, delay: 8, dx: -36, rot: -22, color: '#d94832' },
+  { left: 64, dur: 21, delay: 14, dx: 46, rot: 18, color: '#4ea87c' },
+  { left: 86, dur: 20, delay: 5, dx: -34, rot: -24, color: '#4fa3d9' },
 ];
 
 const LUGIA_FEATHERS = [
-  { left: 12, dur: 21, delay: 2, dx: -46, rot: -24, color: '#e2e8f0' },
-  { left: 34, dur: 24, delay: 9, dx: -38, rot: -18, color: '#cbd5e1' },
-  { left: 58, dur: 19, delay: 15, dx: -52, rot: -28, color: '#bfdbfe' },
-  { left: 78, dur: 23, delay: 6, dx: -40, rot: -20, color: '#f1f5f9' },
-  { left: 91, dur: 20, delay: 12, dx: -34, rot: -26, color: '#94a3b8' },
+  { left: 14, dur: 21, delay: 2, dx: -44, rot: -24, color: '#e2e8f0' },
+  { left: 40, dur: 24, delay: 9, dx: -38, rot: -18, color: '#cbd5e1' },
+  { left: 66, dur: 20, delay: 15, dx: -48, rot: -26, color: '#bfdbfe' },
+  { left: 89, dur: 22, delay: 6, dx: -34, rot: -20, color: '#f1f5f9' },
 ];
 
-const LUGIA_BUBBLES = Array.from({ length: 12 }, (_, i) => ({
-  left: (i * 25 + 6) % 92 + 4,
-  dur: 10 + ((i * 3) % 7),
-  delay: (i * 1.35) % 12,
+const LUGIA_BUBBLES = Array.from({ length: 8 }, (_, i) => ({
+  left: (i * 29 + 6) % 90 + 5,
+  dur: 11 + ((i * 3) % 7),
+  delay: (i * 1.65) % 12,
   dx: ((i % 5) - 2) * 18,
-  size: 4 + (i % 4) * 2.2,
+  size: 4.5 + (i % 4) * 2,
 }));
 
 const CELEBI_PETALS = [
-  { left: 8, dur: 16, delay: 1.5, dx: 46, rot: 48, color: '#f4a7c1' },
-  { left: 22, dur: 20, delay: 7, dx: -38, rot: -54, color: '#8fd4be' },
-  { left: 37, dur: 18, delay: 12, dx: 52, rot: 42, color: '#f8bfd3' },
-  { left: 53, dur: 22, delay: 4, dx: -44, rot: -46, color: '#a7e3cf' },
-  { left: 67, dur: 17, delay: 9.5, dx: 40, rot: 56, color: '#f4a7c1' },
-  { left: 81, dur: 21, delay: 14, dx: -34, rot: -38, color: '#e8d08e' },
-  { left: 92, dur: 19, delay: 5.5, dx: -48, rot: 44, color: '#f8bfd3' },
+  { left: 10, dur: 17, delay: 1.5, dx: 44, rot: 48, color: '#f4a7c1' },
+  { left: 30, dur: 20, delay: 7, dx: -38, rot: -52, color: '#8fd4be' },
+  { left: 52, dur: 19, delay: 12, dx: 48, rot: 42, color: '#f8bfd3' },
+  { left: 72, dur: 21, delay: 4, dx: -42, rot: -44, color: '#e8d08e' },
+  { left: 90, dur: 18, delay: 9.5, dx: -46, rot: 44, color: '#f4a7c1' },
 ];
 
-const CELEBI_FIREFLIES = Array.from({ length: 10 }, (_, i) => {
+const CELEBI_FIREFLIES = Array.from({ length: 7 }, (_, i) => {
   const gold = i % 2 === 0;
   return {
-    left: (i * 31 + 9) % 90 + 5,
-    dur: 9 + ((i * 4) % 6),
-    delay: (i * 1.4) % 11,
+    left: (i * 33 + 9) % 88 + 6,
+    dur: 9.5 + ((i * 4) % 6),
+    delay: (i * 1.6) % 11,
     dx: ((i % 5) - 2) * 22,
-    size: 2.6 + (i % 3) * 0.85,
-    bg: gold ? '#fde68a' : '#a7f3d0',
-    glow: gold ? '0 0 9px 2.5px rgb(245 208 100 / 0.52)' : '0 0 9px 2.5px rgb(110 218 182 / 0.5)',
+    size: 8.5 + (i % 3) * 2.5,
+    bg: gold ? orbGrad('#fef08a', 'rgb(245 208 100 / 0.42)') : orbGrad('#a7f3d0', 'rgb(110 218 182 / 0.4)'),
   };
 });
 
-const RAIKOU_SPARKS = Array.from({ length: 14 }, (_, i) => {
+const RAIKOU_SPARKS = Array.from({ length: 9 }, (_, i) => {
   const cyan = i % 3 === 0;
-  const size = 3 + (i % 3) * 1.1;
   return {
-    left: (i * 27 + 5) % 94 + 3,
-    dur: 5.8 + ((i * 3) % 5) * 0.9,
-    delay: (i * 0.95) % 8,
-    dx: ((i % 5) - 2) * 34,
-    size,
-    bg: cyan ? '#7dd3fc' : '#fde047',
-    glow: cyan ? '0 0 10px 2.5px rgb(56 189 248 / 0.6)' : '0 0 10px 2.5px rgb(250 204 21 / 0.6)',
+    left: (i * 29 + 5) % 92 + 4,
+    dur: 6.2 + ((i * 3) % 5) * 0.9,
+    delay: (i * 1.15) % 8,
+    dx: ((i % 5) - 2) * 32,
+    size: 7.5 + (i % 3) * 2.2,
+    bg: cyan ? orbGrad('#bae6fd', 'rgb(56 189 248 / 0.45)') : orbGrad('#fef08a', 'rgb(250 204 21 / 0.45)'),
   };
 });
 
-const ENTEI_EMBERS = Array.from({ length: 18 }, (_, i) => {
+const ENTEI_EMBERS = Array.from({ length: 11 }, (_, i) => {
   const kind = i % 3;
-  const size = 2.5 + (i % 4) * 0.95;
   return {
-    left: (i * 19 + 4) % 94 + 3,
-    dur: 6.5 + ((i * 4) % 6),
-    delay: (i * 1.05) % 10,
+    left: (i * 23 + 4) % 92 + 4,
+    dur: 7 + ((i * 4) % 6),
+    delay: (i * 1.25) % 10,
     dx: ((i % 7) - 3) * 22,
-    size,
-    bg: kind === 0 ? '#f04832' : kind === 1 ? '#ff8e3c' : '#ffe082',
-    glow:
+    size: 8.5 + (i % 4) * 2.6,
+    bg:
       kind === 0
-        ? '0 0 11px 3px rgb(220 53 34 / 0.6)'
+        ? orbGrad('#f87171', 'rgb(220 53 34 / 0.45)')
         : kind === 1
-          ? '0 0 10px 2.5px rgb(249 115 22 / 0.56)'
-          : '0 0 9px 2px rgb(251 191 36 / 0.55)',
+          ? orbGrad('#fb923c', 'rgb(249 115 22 / 0.42)')
+          : orbGrad('#fde68a', 'rgb(251 191 36 / 0.42)'),
   };
 });
 
-const SUICUNE_MOTES = Array.from({ length: 14 }, (_, i) => {
-  const lotus = i % 4 === 0;
-  const size = 3.2 + (i % 3) * 1.2;
+const SUICUNE_MOTES = Array.from({ length: 9 }, (_, i) => {
+  const lotus = i % 3 === 0;
   return {
-    left: (i * 23 + 6) % 94 + 3,
-    dur: 11 + ((i * 5) % 8),
-    delay: (i * 1.4) % 12,
-    dx: 38 + (i % 4) * 18,
-    size,
-    bg: lotus ? '#d8b4fe' : '#bae6fd',
-    glow: lotus ? '0 0 9px 2px rgb(192 132 252 / 0.45)' : '0 0 9px 2px rgb(56 189 248 / 0.48)',
+    left: (i * 27 + 6) % 92 + 4,
+    dur: 11.5 + ((i * 5) % 7),
+    delay: (i * 1.6) % 12,
+    dx: 38 + (i % 4) * 16,
+    size: 8 + (i % 3) * 2.5,
+    bg: lotus ? orbGrad('#e9d5ff', 'rgb(192 132 252 / 0.36)') : orbGrad('#e0f2fe', 'rgb(56 189 248 / 0.38)'),
   };
 });
 
@@ -238,7 +227,6 @@ export function EstampeAmbience() {
                     width: `${e.size}px`,
                     height: `${e.size}px`,
                     background: e.bg,
-                    boxShadow: e.glow,
                     animationDuration: `${e.dur}s`,
                     animationDelay: `${-e.delay}s`,
                     ['--dx' as string]: `${e.dx}px`,
@@ -260,7 +248,6 @@ export function EstampeAmbience() {
                   width: `${e.size}px`,
                   height: `${e.size}px`,
                   background: e.bg,
-                  boxShadow: dark ? e.glow : 'none',
                   animationDuration: `${e.dur}s`,
                   animationDelay: `${-e.delay}s`,
                   ['--dx' as string]: `${e.dx}px`,
@@ -282,7 +269,6 @@ export function EstampeAmbience() {
                   width: `${m.size}px`,
                   height: `${m.size}px`,
                   background: m.bg,
-                  boxShadow: dark ? m.glow : 'none',
                   animationDuration: `${m.dur}s`,
                   animationDelay: `${-m.delay}s`,
                   ['--dx' as string]: `${m.dx}px`,
@@ -304,7 +290,6 @@ export function EstampeAmbience() {
                   width: `${s.size}px`,
                   height: `${s.size}px`,
                   background: s.bg,
-                  boxShadow: dark ? s.glow : 'none',
                   animationDuration: `${s.dur}s`,
                   animationDelay: `${-s.delay}s`,
                   ['--dx' as string]: `${s.dx}px`,
@@ -344,7 +329,6 @@ export function EstampeAmbience() {
                   width: `${ff.size}px`,
                   height: `${ff.size}px`,
                   background: ff.bg,
-                  boxShadow: dark ? ff.glow : 'none',
                   animationDuration: `${ff.dur}s`,
                   animationDelay: `${-ff.delay}s`,
                   ['--dx' as string]: `${ff.dx}px`,

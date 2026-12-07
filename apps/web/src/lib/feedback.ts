@@ -349,9 +349,25 @@ function spawnFeather(el: HTMLElement, color: string, spine: string, delay: numb
   el.appendChild(f);
 }
 
-/** Johto Legends theme: unique woodblock celebration matching whichever of the 6 guardians is active. */
+let celSeq = 0;
+
+function bokashiArcSvg(
+  id: string,
+  cls: string,
+  cx: number,
+  cy: number,
+  r: number,
+  stops: readonly [string, string, number][],
+  delay = '0s',
+) {
+  const s = stops.map(([off, col, op]) => `<stop offset="${off}" stop-color="${col}" stop-opacity="${op}"/>`).join('');
+  return `<svg class="${cls}" style="animation-delay:${delay}" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="${id}-g" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${r}">${s}</radialGradient><linearGradient id="${id}-f" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="3%" stop-color="white" stop-opacity="0"/><stop offset="22%" stop-color="white" stop-opacity="0.82"/><stop offset="52%" stop-color="white" stop-opacity="1"/><stop offset="82%" stop-color="white" stop-opacity="0.78"/><stop offset="98%" stop-color="white" stop-opacity="0"/></linearGradient><mask id="${id}-m"><rect width="1200" height="600" fill="url(#${id}-f)"/></mask></defs><rect width="1200" height="600" fill="url(#${id}-g)" mask="url(#${id}-m)"/></svg>`;
+}
+
+/** Johto Legends theme: unique bokashi woodblock celebration + signature choreography per guardian. */
 function johtoCelebrate() {
   const g = activeJohto();
+  const uid = `jc${++celSeq}`;
   const W = window.innerWidth;
   const H = window.innerHeight;
   const el = document.createElement('div');
@@ -361,88 +377,159 @@ function johtoCelebrate() {
 
   if (g === 'lugia') {
     const [x0, y0, cx, cy, x1, y1] = [1.1 * W, 0.34 * H, 0.48 * W, 0.08 * H, -0.1 * W, 0.44 * H];
-    el.innerHTML = `<span class="johto-cel-flash" style="background:radial-gradient(circle at 75% 22%,rgb(241 245 249 / 0.42),rgb(59 102 166 / 0.14) 55%,transparent 78%)"></span><svg class="johto-bokashi-rtl" style="animation-delay:0s" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="jc-sil" gradientUnits="userSpaceOnUse" cx="560" cy="1020" r="890"><stop offset="76%" stop-color="#6489c4" stop-opacity="0"/><stop offset="81%" stop-color="#6489c4" stop-opacity="0.34"/><stop offset="85%" stop-color="#93c5fd" stop-opacity="0.4"/><stop offset="88.5%" stop-color="#f8fafc" stop-opacity="0.54"/><stop offset="92%" stop-color="#cbd5e1" stop-opacity="0.34"/><stop offset="96%" stop-color="#cbd5e1" stop-opacity="0"/></radialGradient><linearGradient id="jc-sf" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="4%" stop-color="white" stop-opacity="0"/><stop offset="28%" stop-color="white" stop-opacity="0.85"/><stop offset="56%" stop-color="white" stop-opacity="1"/><stop offset="82%" stop-color="white" stop-opacity="0.75"/><stop offset="97%" stop-color="white" stop-opacity="0"/></linearGradient><mask id="jc-sm"><rect width="1200" height="600" fill="url(#jc-sf)"/></mask></defs><rect width="1200" height="600" fill="url(#jc-sil)" mask="url(#jc-sm)"/></svg><img class="hooh-bird" src="/icons/team-lugia.png" alt="">`;
+    const veil = bokashiArcSvg(`${uid}-l`, 'johto-bokashi-rtl', 560, 1020, 890, [
+      ['76%', '#6489c4', 0],
+      ['81%', '#6489c4', 0.34],
+      ['85%', '#93c5fd', 0.4],
+      ['88.5%', '#f8fafc', 0.54],
+      ['92%', '#cbd5e1', 0.34],
+      ['96%', '#cbd5e1', 0],
+    ]);
+    el.innerHTML = `<span class="johto-cel-flash" style="background:radial-gradient(circle at 75% 22%,rgb(241 245 249 / 0.42),rgb(59 102 166 / 0.14) 55%,transparent 78%)"></span>${veil}<img class="hooh-bird" src="/icons/team-lugia.png" alt="">`;
     el.querySelector('img')?.style.setProperty('offset-path', `path('M${x0} ${y0 - band * 4} Q${cx} ${cy - band * 4} ${x1} ${y1 - band * 4}')`);
     ['#f8fafc', '#e2e8f0', '#cbd5e1', '#bfdbfe', '#f1f5f9', '#cbd5e1', '#e2e8f0'].forEach((c, i) =>
       spawnFeather(el, c, 'rgb(30 53 94 / 0.45)', 0.7 + i * 0.2),
     );
   } else if (g === 'celebi') {
-    const [x0, y0, cx, cy, x1, y1] = [1.08 * W, 0.44 * H, 0.5 * W, 0.1 * H, -0.08 * W, 0.32 * H];
-    const arcs = ['#6ec4aa', '#f0d07a', '#f4a7c1']
-      .map((c, i) => {
-        const o = (i - 1) * band * 1.25;
-        return `<path class="arc" pathLength="1" d="M${x0} ${y0 + o} Q${cx} ${cy + o} ${x1} ${y1 + o}" stroke="${c}" stroke-width="${band}"/>`;
-      })
-      .join('');
-    el.innerHTML = `<span class="johto-cel-ring"></span><span class="johto-cel-ring" style="border-color:#6ec4aa;animation-delay:0.28s"></span><span class="johto-cel-ring" style="border-color:#f4a7c1;animation-delay:0.56s"></span><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${arcs}</svg><img class="hooh-bird" style="width:106px" src="/icons/team-celebi.png" alt="">`;
-    el.querySelector('img')?.style.setProperty('offset-path', `path('M${x0} ${y0 - band * 3} Q${cx} ${cy - band * 3} ${x1} ${y1 - band * 3}')`);
-    ['#f4a7c1', '#8fd4be', '#f8bfd3', '#fde68a', '#f4a7c1', '#a7e3cf', '#f8bfd3', '#8fd4be', '#f4a7c1', '#fde68a'].forEach((c, i) => {
+    // Ilex Shrine time-warp: jade -> sun-gold -> sakura bokashi veil + twin expanding time rings + fluttering loop-glide + petals & fireflies.
+    const veil = bokashiArcSvg(`${uid}-c`, 'johto-bokashi-rtl', 600, 990, 870, [
+      ['72%', '#2dd4bf', 0],
+      ['77%', '#5eead4', 0.36],
+      ['82%', '#a7f3d0', 0.44],
+      ['86.5%', '#fde68a', 0.54],
+      ['91%', '#f4a7c1', 0.46],
+      ['96%', '#f4a7c1', 0],
+    ]);
+    const echoVeil = bokashiArcSvg(`${uid}-c2`, 'johto-bokashi-ltr', 590, 1080, 895, [
+      ['78%', '#f4a7c1', 0],
+      ['84%', '#f9a8d4', 0.24],
+      ['89%', '#fde68a', 0.28],
+      ['95%', '#6ee7b7', 0],
+    ], '0.24s');
+    el.innerHTML = `<span class="johto-cel-flash" style="background:radial-gradient(circle at 50% 42%,rgb(254 240 138 / 0.34),rgb(110 231 183 / 0.16) 46%,transparent 76%)"></span>${veil}${echoVeil}<span class="johto-cel-ring" style="border-color:#fde68a"></span><span class="johto-cel-ring" style="border-color:#5eead4;animation-delay:0.24s"></span><span class="johto-cel-ring" style="border-color:#f4a7c1;animation-delay:0.48s"></span><img class="hooh-bird hooh-bird--grace" style="width:108px" src="/icons/team-celebi.png" alt="">`;
+    el.querySelector('img')?.style.setProperty(
+      'offset-path',
+      `path('M${1.08 * W} ${0.44 * H} C${0.76 * W} ${0.1 * H}, ${0.58 * W} ${0.54 * H}, ${0.44 * W} ${0.26 * H} S${0.16 * W} ${0.14 * H}, ${-0.08 * W} ${0.32 * H}')`,
+    );
+    ['#f4a7c1', '#8fd4be', '#f8bfd3', '#fde68a', '#f4a7c1', '#a7e3cf', '#f8bfd3', '#8fd4be', '#f4a7c1', '#fde68a', '#f8bfd3', '#6ee7b7'].forEach((c, i) => {
       const p = document.createElement('span');
       p.className = 'hooh-feather';
       p.style.left = `${6 + Math.random() * 88}%`;
-      p.style.top = `${8 + Math.random() * 28}%`;
-      p.style.animationDelay = `${0.5 + i * 0.14}s`;
-      p.style.setProperty('--dx', `${(Math.random() - 0.5) * 110}px`);
+      p.style.top = `${8 + Math.random() * 26}%`;
+      p.style.animationDelay = `${0.38 + i * 0.12}s`;
+      p.style.setProperty('--dx', `${(Math.random() - 0.5) * 115}px`);
       p.innerHTML = `<svg viewBox="0 0 14 18" width="14" height="18"><path d="M7 1C12 5 12.5 13 7 17C1.5 13 2 5 7 1Z" fill="${c}"/></svg>`;
       el.appendChild(p);
     });
+    for (let i = 0; i < 8; i++) {
+      const ff = document.createElement('span');
+      ff.className = 'johto-cel-ember';
+      const sz = 10 + (i % 3) * 3;
+      const core = i % 2 === 0 ? '#fef08a' : '#a7f3d0';
+      const halo = i % 2 === 0 ? 'rgb(250 204 21 / 0.42)' : 'rgb(94 234 212 / 0.4)';
+      ff.style.cssText = `left:${10 + Math.random() * 80}%;width:${sz}px;height:${sz}px;background:radial-gradient(circle,${core} 0%,${core} 26%,${halo} 54%,transparent 75%);animation-delay:${0.15 + i * 0.14}s`;
+      ff.style.setProperty('--dx', `${(Math.random() - 0.5) * 90}px`);
+      el.appendChild(ff);
+    }
   } else if (g === 'raikou') {
-    const [x0, y0, cx, cy, x1, y1] = [1.08 * W, 0.36 * H, 0.5 * W, 0.16 * H, -0.08 * W, 0.38 * H];
-    const bolt1 = `M${W * 0.72} 0 L${W * 0.61} ${H * 0.24} L${W * 0.67} ${H * 0.26} L${W * 0.52} ${H * 0.58}`;
-    const bolt2 = `M${W * 0.32} 0 L${W * 0.25} ${H * 0.19} L${W * 0.3} ${H * 0.21} L${W * 0.21} ${H * 0.44}`;
-    el.innerHTML = `<span class="johto-cel-flash" style="background:radial-gradient(circle at 60% 18%,rgb(253 224 71 / 0.52),rgb(56 189 248 / 0.22) 52%,transparent 76%)"></span><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path class="johto-cel-bolt" pathLength="1" d="${bolt1}" stroke="#fde047" stroke-width="6"/><path class="johto-cel-bolt" pathLength="1" d="${bolt2}" stroke="#7dd3fc" stroke-width="4" style="animation-delay:0.16s"/></svg><img class="hooh-bird" src="/icons/team-raikou.png" alt="">`;
-    el.querySelector('img')?.style.setProperty('offset-path', `path('M${x0} ${y0} Q${cx} ${cy} ${x1} ${y1}')`);
-    for (let i = 0; i < 16; i++) {
+    // Raijin thundercloud blitz: violet -> electric-cyan -> lightning-gold bokashi storm arc + triple forked bolts + fast prowling dash + falling sparks.
+    const veil = bokashiArcSvg(`${uid}-r`, 'johto-bokashi-rtl', 620, 960, 860, [
+      ['74%', '#7c3aed', 0],
+      ['79%', '#8b5cf6', 0.34],
+      ['83.5%', '#38bdf8', 0.42],
+      ['87.5%', '#fde047', 0.58],
+      ['91.5%', '#fef9c3', 0.44],
+      ['96%', '#fde047', 0],
+    ]);
+    const b1 = `M${W * 0.78} 0 L${W * 0.67} ${H * 0.21} L${W * 0.72} ${H * 0.23} L${W * 0.57} ${H * 0.56}`;
+    const b2 = `M${W * 0.48} 0 L${W * 0.41} ${H * 0.18} L${W * 0.46} ${H * 0.2} L${W * 0.36} ${H * 0.46}`;
+    const b3 = `M${W * 0.25} 0 L${W * 0.2} ${H * 0.16} L${W * 0.24} ${H * 0.18} L${W * 0.16} ${H * 0.38}`;
+    const bolts = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path class="johto-cel-bolt" pathLength="1" d="${b1}" stroke="rgb(253 224 71 / 0.34)" stroke-width="14"/><path class="johto-cel-bolt" pathLength="1" d="${b1}" stroke="#fef08a" stroke-width="5"/><path class="johto-cel-bolt" pathLength="1" d="${b2}" stroke="rgb(56 189 248 / 0.34)" stroke-width="11" style="animation-delay:0.12s"/><path class="johto-cel-bolt" pathLength="1" d="${b2}" stroke="#bae6fd" stroke-width="3.6" style="animation-delay:0.12s"/><path class="johto-cel-bolt" pathLength="1" d="${b3}" stroke="#fde047" stroke-width="3" style="animation-delay:0.24s"/></svg>`;
+    el.innerHTML = `<span class="johto-cel-flash" style="background:radial-gradient(circle at 66% 16%,rgb(254 240 138 / 0.54),rgb(56 189 248 / 0.22) 48%,transparent 76%)"></span>${veil}${bolts}<img class="hooh-bird hooh-bird--fast" src="/icons/team-raikou.png" alt="">`;
+    el.querySelector('img')?.style.setProperty(
+      'offset-path',
+      `path('M${1.08 * W} ${0.42 * H} L${0.72 * W} ${0.22 * H} L${0.56 * W} ${0.34 * H} L${0.28 * W} ${0.18 * H} L${-0.1 * W} ${0.36 * H}')`,
+    );
+    for (let i = 0; i < 12; i++) {
       const s = document.createElement('span');
-      s.className = 'johto-cel-ember';
-      const sz = 5 + (i % 4) * 2.5;
-      s.style.cssText = `left:${6 + Math.random() * 88}%;width:${sz}px;height:${sz}px;border-radius:1px;rotate:45deg;background:${i % 3 === 0 ? '#7dd3fc' : '#fde047'};animation-delay:${0.1 + i * 0.08}s`;
-      s.style.setProperty('--dx', `${(Math.random() - 0.5) * 140}px`);
+      s.className = 'johto-cel-spark';
+      const sz = 10 + (i % 3) * 3;
+      const core = i % 3 === 0 ? '#bae6fd' : '#fef08a';
+      const halo = i % 3 === 0 ? 'rgb(56 189 248 / 0.48)' : 'rgb(250 204 21 / 0.48)';
+      s.style.cssText = `left:${10 + Math.random() * 82}%;width:${sz}px;height:${sz}px;background:radial-gradient(circle,${core} 0%,${core} 28%,${halo} 54%,transparent 76%);animation-delay:${0.06 + i * 0.08}s`;
+      s.style.setProperty('--dx', `${-60 - Math.random() * 110}px`);
       el.appendChild(s);
     }
   } else if (g === 'entei') {
-    const [x0, y0, cx, cy, x1, y1] = [1.08 * W, 0.44 * H, 0.5 * W, 0.14 * H, -0.08 * W, 0.42 * H];
-    const arcs = ['#dc2626', '#f97316', '#facc15']
-      .map((c, i) => {
-        const o = (i - 1) * band * 1.15;
-        return `<path class="arc" pathLength="1" d="M${x0} ${y0 + o} Q${cx} ${cy + o} ${x1} ${y1 + o}" stroke="${c}" stroke-width="${band + 1}"/>`;
-      })
-      .join('');
-    el.innerHTML = `<span class="johto-cel-flash" style="background:radial-gradient(ellipse at 50% 95%,rgb(224 65 40 / 0.55),rgb(245 158 66 / 0.22) 52%,transparent 76%)"></span><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${arcs}</svg><img class="hooh-bird" src="/icons/team-entei.png" alt="">`;
-    el.querySelector('img')?.style.setProperty('offset-path', `path('M${x0} ${y0 - band * 3} Q${cx} ${cy - band * 3} ${x1} ${y1 - band * 3}')`);
-    for (let i = 0; i < 20; i++) {
+    // Burned Tower volcanic eruption: rising horizon bokashi glow + blazing crimson-amber-gold bokashi arc + shockwave ring + radial-gradient embers.
+    const veil = bokashiArcSvg(`${uid}-e`, 'johto-bokashi-rtl', 580, 1000, 880, [
+      ['72%', '#991b1b', 0],
+      ['77.5%', '#dc2626', 0.42],
+      ['82.5%', '#f97316', 0.48],
+      ['87%', '#facc15', 0.56],
+      ['91%', '#fef08a', 0.4],
+      ['96%', '#fb923c', 0],
+    ]);
+    const plume = `<svg class="johto-bokashi-up" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="${uid}-ep" cx="50%" cy="100%" r="68%"><stop offset="0%" stop-color="#fde047" stop-opacity="0.34"/><stop offset="32%" stop-color="#f97316" stop-opacity="0.28"/><stop offset="62%" stop-color="#dc2626" stop-opacity="0.18"/><stop offset="100%" stop-color="#dc2626" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="600" fill="url(#${uid}-ep)"/></svg>`;
+    el.innerHTML = `<span class="johto-cel-flash" style="background:radial-gradient(ellipse at 50% 96%,rgb(224 65 40 / 0.56),rgb(245 158 66 / 0.24) 50%,transparent 76%)"></span>${plume}${veil}<span class="johto-cel-ring" style="top:68%;border-color:#fb923c;animation-duration:1.55s"></span><img class="hooh-bird" src="/icons/team-entei.png" alt="">`;
+    el.querySelector('img')?.style.setProperty(
+      'offset-path',
+      `path('M${1.08 * W} ${0.52 * H} Q${0.52 * W} ${0.06 * H} ${-0.1 * W} ${0.46 * H}')`,
+    );
+    for (let i = 0; i < 16; i++) {
       const m = document.createElement('span');
       m.className = 'johto-cel-ember';
-      const sz = 4 + (i % 4) * 2.4;
-      const bg = i % 3 === 0 ? '#ef4444' : i % 3 === 1 ? '#fb923c' : '#fde047';
-      m.style.cssText = `left:${4 + Math.random() * 92}%;width:${sz}px;height:${sz}px;background:${bg};box-shadow:0 0 10px ${bg};animation-delay:${i * 0.07}s`;
-      m.style.setProperty('--dx', `${(Math.random() - 0.5) * 110}px`);
+      const sz = 10 + (i % 4) * 3.5;
+      const core = i % 3 === 0 ? '#fca5a5' : i % 3 === 1 ? '#fdba74' : '#fef08a';
+      const halo = i % 3 === 0 ? 'rgb(220 38 38 / 0.5)' : i % 3 === 1 ? 'rgb(249 115 22 / 0.46)' : 'rgb(250 204 21 / 0.46)';
+      m.style.cssText = `left:${4 + Math.random() * 92}%;width:${sz}px;height:${sz}px;background:radial-gradient(circle,${core} 0%,${core} 26%,${halo} 52%,transparent 75%);animation-delay:${i * 0.08}s`;
+      m.style.setProperty('--dx', `${(Math.random() - 0.5) * 120}px`);
       el.appendChild(m);
     }
   } else if (g === 'suicune') {
-    const [x0, y0, cx, cy, x1, y1] = [1.08 * W, 0.4 * H, 0.5 * W, 0.08 * H, -0.08 * W, 0.36 * H];
-    const arcs = ['#0ea5e9', '#2dd4bf', '#bae6fd', '#c084fc']
-      .map((c, i) => {
-        const o = (i - 1.5) * band * 1.15;
-        return `<path class="arc" pathLength="1" d="M${x0} ${y0 + o} Q${cx} ${cy + o} ${x1} ${y1 + o}" stroke="${c}" stroke-width="${band + 0.8}"/>`;
-      })
-      .join('');
-    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${arcs}</svg><img class="hooh-bird" src="/icons/team-suicune.png" alt="">`;
-    el.querySelector('img')?.style.setProperty('offset-path', `path('M${x0} ${y0 - band * 4} Q${cx} ${cy - band * 4} ${x1} ${y1 - band * 4}')`);
-    for (let i = 0; i < 14; i++) {
+    // North Wind aurora borealis: twin overlapping teal -> glacier-cyan -> lotus-violet bokashi ribbons + graceful wave S-curve glide + frost diamonds.
+    const veil1 = bokashiArcSvg(`${uid}-s1`, 'johto-bokashi-rtl', 560, 1020, 895, [
+      ['72%', '#0284c7', 0],
+      ['77%', '#0ea5e9', 0.36],
+      ['82%', '#2dd4bf', 0.44],
+      ['86.5%', '#e0f2fe', 0.5],
+      ['91%', '#c084fc', 0.4],
+      ['96%', '#c084fc', 0],
+    ]);
+    const veil2 = bokashiArcSvg(`${uid}-s2`, 'johto-bokashi-rtl', 650, 940, 840, [
+      ['76%', '#2dd4bf', 0],
+      ['82%', '#5eead4', 0.24],
+      ['88%', '#bae6fd', 0.3],
+      ['94%', '#a855f7', 0],
+    ], '0.2s');
+    el.innerHTML = `<span class="johto-cel-flash" style="background:radial-gradient(circle at 64% 24%,rgb(186 230 253 / 0.38),rgb(45 212 191 / 0.16) 48%,transparent 76%)"></span>${veil1}${veil2}<img class="hooh-bird hooh-bird--grace" src="/icons/team-suicune.png" alt="">`;
+    el.querySelector('img')?.style.setProperty(
+      'offset-path',
+      `path('M${1.08 * W} ${0.42 * H} C${0.8 * W} ${0.14 * H}, ${0.62 * W} ${0.44 * H}, ${0.44 * W} ${0.22 * H} C${0.28 * W} ${0.06 * H}, ${0.14 * W} ${0.38 * H}, ${-0.1 * W} ${0.28 * H}')`,
+    );
+    for (let i = 0; i < 12; i++) {
       const c = document.createElement('span');
       c.className = 'hooh-feather';
       c.style.left = `${6 + Math.random() * 88}%`;
       c.style.top = `${4 + Math.random() * 24}%`;
-      c.style.animationDelay = `${0.4 + i * 0.12}s`;
-      c.style.setProperty('--dx', `${55 + Math.random() * 60}px`);
-      c.innerHTML = `<svg viewBox="0 0 12 12" width="11" height="11"><polygon points="6,0 12,6 6,12 0,6" fill="${i % 3 === 0 ? '#d8b4fe' : '#bae6fd'}"/></svg>`;
+      c.style.animationDelay = `${0.32 + i * 0.12}s`;
+      c.style.setProperty('--dx', `${-65 - Math.random() * 60}px`);
+      c.innerHTML = `<svg viewBox="0 0 14 14" width="12" height="12"><polygon points="7,0 14,7 7,14 0,7" fill="${i % 3 === 0 ? '#d8b4fe' : i % 3 === 1 ? '#5eead4' : '#e0f2fe'}"/></svg>`;
       el.appendChild(c);
     }
   } else {
     const [x0, y0, cx, cy, x1, y1] = [-0.1 * W, 0.42 * H, 0.5 * W, 0.02 * H, 1.1 * W, 0.36 * H];
     const COLORS = ['#f87171', '#f19a3a', '#fcd36a', '#52d1a0', '#4fc3f7', '#5b6bc9', '#b388ff'];
-    el.innerHTML = `<svg class="johto-bokashi-ltr" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="jc-rain" gradientUnits="userSpaceOnUse" cx="620" cy="1020" r="890"><stop offset="71%" stop-color="#c084fc" stop-opacity="0"/><stop offset="76%" stop-color="#b388ff" stop-opacity="0.38"/><stop offset="79.5%" stop-color="#4fc3f7" stop-opacity="0.42"/><stop offset="83.5%" stop-color="#52d1a0" stop-opacity="0.42"/><stop offset="87%" stop-color="#fcd36a" stop-opacity="0.54"/><stop offset="91%" stop-color="#f87171" stop-opacity="0.46"/><stop offset="95.5%" stop-color="#f87171" stop-opacity="0"/></radialGradient><linearGradient id="jc-rf" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="3%" stop-color="white" stop-opacity="0"/><stop offset="22%" stop-color="white" stop-opacity="0.82"/><stop offset="52%" stop-color="white" stop-opacity="1"/><stop offset="82%" stop-color="white" stop-opacity="0.78"/><stop offset="98%" stop-color="white" stop-opacity="0"/></linearGradient><mask id="jc-rm"><rect width="1200" height="600" fill="url(#jc-rf)"/></mask></defs><rect width="1200" height="600" fill="url(#jc-rain)" mask="url(#jc-rm)"/></svg><img class="hooh-bird" src="/icons/team-hooh.png" alt="">`;
+    const veil = bokashiArcSvg(`${uid}-h`, 'johto-bokashi-ltr', 620, 1020, 890, [
+      ['71%', '#c084fc', 0],
+      ['76%', '#b388ff', 0.38],
+      ['79.5%', '#4fc3f7', 0.42],
+      ['83.5%', '#52d1a0', 0.42],
+      ['87%', '#fcd36a', 0.54],
+      ['91%', '#f87171', 0.46],
+      ['95.5%', '#f87171', 0],
+    ]);
+    el.innerHTML = `${veil}<img class="hooh-bird" src="/icons/team-hooh.png" alt="">`;
     const lift = band * 6;
     el.querySelector('img')?.style.setProperty('offset-path', `path('M${x0} ${y0 - lift} Q${cx} ${cy - lift} ${x1} ${y1 - lift}')`);
     [...COLORS, '#e0b94a'].forEach((c, i) => spawnFeather(el, c, 'rgb(60 30 10 / 0.45)', 1 + i * 0.18));

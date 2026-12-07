@@ -3,7 +3,7 @@
  *
  * - Always verified solvable by BFS with rich forest loops and dead ends (never a hopeless prison).
  * - Five wild Kanto pests lurk in the tall grass and patrol every 2 player moves:
- *     * #48 Venonat  -> Confuse Ray: INVERTS controls (Up<->Down, Left<->Right) for 6 turns!
+ *     * #48 Venonat  -> Confuse Ray: SCRAMBLES controls randomly every turn for 6 turns!
  *     * #25 Pikachu  -> Thunder Wave: paralyzes for 4 turns (blocks every other move!).
  *     * #15 Beedrill -> Fury Charge: pushes the player 2-3 open tiles back away from Caterpie!
  *     * #41 Zubat    -> Supersonic Mist: shrinks Fog-of-War vision radius from 2 down to 1 for 5 turns!
@@ -48,8 +48,10 @@ export interface MazePest {
 }
 
 export interface MazeStatuses {
-  /** Inverted directional controls (Venonat). */
+  /** Scrambled directional controls (Venonat), reshuffled after every turn. */
   confused: number;
+  /** Active per-turn bijection of directions while confused (no direction maps to itself). */
+  confuseMap: Record<MazeDir, MazeDir> | null;
   /** Every other move fails in place (Pikachu). */
   paralyzed: number;
   /** Fog-of-War vision shrinks from 2 to 1 (Zubat). */
@@ -101,6 +103,32 @@ const DIRS: readonly { dir: MazeDir; dx: number; dy: number }[] = [
 
 export const mazePosKey = (p: MazePos) => `${p.x},${p.y}`;
 export const sameMazePos = (a: MazePos, b: MazePos) => a.x === b.x && a.y === b.y;
+
+/** All 9 derangements of 4 directions: every input maps bijectively to a different direction. */
+export const CONFUSE_DERANGEMENTS: readonly Record<MazeDir, MazeDir>[] = [
+  { up: 'down', down: 'up', left: 'right', right: 'left' },
+  { up: 'down', down: 'left', left: 'right', right: 'up' },
+  { up: 'down', down: 'right', left: 'up', right: 'left' },
+  { up: 'left', down: 'up', left: 'right', right: 'down' },
+  { up: 'left', down: 'right', left: 'up', right: 'down' },
+  { up: 'left', down: 'right', left: 'down', right: 'up' },
+  { up: 'right', down: 'up', left: 'down', right: 'left' },
+  { up: 'right', down: 'left', left: 'up', right: 'down' },
+  { up: 'right', down: 'left', left: 'down', right: 'up' },
+];
+
+const sameConfuseMap = (a: Record<MazeDir, MazeDir>, b: Record<MazeDir, MazeDir>) =>
+  a.up === b.up && a.down === b.down && a.left === b.left && a.right === b.right;
+
+/** Picks a random derangement, avoiding `prev` so controls visibly re-scramble every turn. */
+export function randomConfuseMap(
+  rand: () => number = Math.random,
+  prev?: Record<MazeDir, MazeDir> | null,
+): Record<MazeDir, MazeDir> {
+  const pool = prev ? CONFUSE_DERANGEMENTS.filter((m) => !sameConfuseMap(m, prev)) : CONFUSE_DERANGEMENTS;
+  const idx = Math.min(pool.length - 1, Math.floor(rand() * pool.length));
+  return { ...pool[idx]! };
+}
 
 export function invertDir(dir: MazeDir): MazeDir {
   if (dir === 'up') return 'down';
@@ -321,7 +349,7 @@ export function generateViridianMaze(rand: () => number = Math.random, zone = 0)
     maxSteps,
     turn: 0,
     shortestPath: bestLen,
-    statuses: { confused: 0, paralyzed: 0, blind: 0, paraToggle: false },
+    statuses: { confused: 0, confuseMap: null, paralyzed: 0, blind: 0, paraToggle: false },
     status: 'playing',
     lastEvent: { kind: 'none' },
     flashCount: 0,
@@ -432,8 +460,10 @@ export function stepViridianMaze(
   // 1. Pikachu's Thunder Wave: blocks every other movement attempt in place (still costs 1 step of stamina).
   if (state.statuses.paralyzed > 0 && state.statuses.paraToggle) {
     const nextSteps = state.stepsLeft - 1;
+    const nextConfused = Math.max(0, state.statuses.confused - 1);
     const nextStatuses: MazeStatuses = {
-      confused: Math.max(0, state.statuses.confused - 1),
+      confused: nextConfused,
+      confuseMap: nextConfused > 0 ? randomConfuseMap(rand, state.statuses.confuseMap) : null,
       paralyzed: Math.max(0, state.statuses.paralyzed - 1),
       blind: Math.max(0, state.statuses.blind - 1),
       paraToggle: false,
@@ -451,20 +481,24 @@ export function stepViridianMaze(
     };
   }
 
-  // 2. Venonat's Confuse Ray: inverts directional input!
-  const effectiveDir = state.statuses.confused > 0 ? invertDir(inputDir) : inputDir;
+  // 2. Venonat's Confuse Ray: scrambles directional input using this turn's random derangement!
+  const activeConfuseMap = state.statuses.confused > 0 ? (state.statuses.confuseMap ?? randomConfuseMap(rand)) : null;
+  const effectiveDir = activeConfuseMap ? activeConfuseMap[inputDir] : inputDir;
   const delta = dirDelta(effectiveDir);
   const dest: MazePos = { x: state.player.x + delta.x, y: state.player.y + delta.y };
 
-  // Bumping into a dense tree wall never drains steps.
+  // Bumping into a dense tree wall never drains steps (and keeps the current turn's scramble until you actually move).
   if (dest.x < 0 || dest.y < 0 || dest.x >= state.walkable.length || dest.y >= state.walkable.length || !state.walkable[dest.y]?.[dest.x]) {
-    return { ...state, lastEvent: { kind: 'bump' } };
+    const statuses = activeConfuseMap && !state.statuses.confuseMap ? { ...state.statuses, confuseMap: activeConfuseMap } : state.statuses;
+    return { ...state, statuses, lastEvent: { kind: 'bump' } };
   }
 
   let nextSteps = state.stepsLeft - 1;
   const nextTurn = state.turn + 1;
+  const nextConfused = Math.max(0, state.statuses.confused - 1);
   const nextStatuses: MazeStatuses = {
-    confused: Math.max(0, state.statuses.confused - 1),
+    confused: nextConfused,
+    confuseMap: nextConfused > 0 ? randomConfuseMap(rand, activeConfuseMap) : null,
     paralyzed: Math.max(0, state.statuses.paralyzed - 1),
     blind: Math.max(0, state.statuses.blind - 1),
     paraToggle: state.statuses.paralyzed > 1 ? !state.statuses.paraToggle : false,
@@ -478,7 +512,7 @@ export function stepViridianMaze(
       stepsLeft: nextSteps,
       turn: nextTurn,
       visited: addVisible(state.visited, state.walkable, dest, visionRadius(state)),
-      statuses: { confused: 0, paralyzed: 0, blind: 0, paraToggle: false },
+      statuses: { confused: 0, confuseMap: null, paralyzed: 0, blind: 0, paraToggle: false },
       status: 'won',
       lastEvent: { kind: 'won' },
     };
@@ -495,6 +529,7 @@ export function stepViridianMaze(
     nextLanterns = nextLanterns.filter((_, i) => i !== lanternIdx);
     nextSteps = Math.min(state.maxSteps + 16, nextSteps + 8);
     nextStatuses.confused = 0;
+    nextStatuses.confuseMap = null;
     nextStatuses.paralyzed = 0;
     nextStatuses.blind = 0;
     nextStatuses.paraToggle = false;
@@ -510,6 +545,7 @@ export function stepViridianMaze(
     lastEvent = { kind: 'pest', pest: hitPest.kind, dex: hitPest.dex };
     if (hitPest.kind === 'venonat') {
       nextStatuses.confused = 6;
+      nextStatuses.confuseMap = randomConfuseMap(rand, activeConfuseMap);
     } else if (hitPest.kind === 'pikachu') {
       nextStatuses.paralyzed = 4;
       nextStatuses.paraToggle = true;

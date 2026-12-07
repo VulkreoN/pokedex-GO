@@ -22,6 +22,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07-v1-9-1',
+    version: '1.9.1',
+    date: '2026-12-07',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: ['Optimisations de fluidité au défilement et petits ajustements internes de textes et d’animations.'],
+      en: ['Scroll performance optimizations and minor internal text and animation tweaks.'],
+    },
+  },
+  {
     id: '2026-12-07-v1-9-0',
     version: '1.9.0',
     date: '2026-12-07',
