@@ -22,6 +22,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07-v1-10-1',
+    version: '1.10.1',
+    date: '2026-12-07',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: ['Carte Prismillon : correction du bouton « Ma position » qui affichait à tort une erreur d’autorisation refusée (la localisation reste 100 % locale sur ton appareil).'],
+      en: ['Vivillon map: fixed the “My position” button falsely reporting a denied permission error (location detection stays 100% local on your device).'],
+    },
+  },
+  {
     id: '2026-12-07-v1-10-0',
     version: '1.10.0',
     date: '2026-12-07',
