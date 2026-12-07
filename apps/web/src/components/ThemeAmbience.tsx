@@ -4,9 +4,12 @@
  * `transform`/`opacity`, and is hidden automatically under `prefers-reduced-motion: reduce`.
  */
 import { useEffect } from 'react';
-import { playGameboyCursor } from '../lib/feedback.js';
+import { playThemeCursor } from '../lib/feedback.js';
 import { useTeam } from '../lib/team.js';
 import { useTheme } from '../lib/theme.js';
+
+const CURSOR_TEAMS = new Set(['arceus', 'gameboy', 'giratina', 'rocket', 'missingno', 'deoxys', 'caterpie', 'hooh']);
+const CURSOR_SELECTOR = 'nav.fixed a, .chip, [role="tab"], [role="switch"], header.topbar button, header.topbar a';
 
 const ARC_RAYS = [-32, -16, 0, 16, 32] as const;
 
@@ -67,13 +70,13 @@ export function ThemeAmbience() {
   const team = useTeam();
   const { dark } = useTheme();
 
-  // Authentic subtle Pokémon Red/Blue menu cursor "pip" on bottom-nav tabs & filter chips when wearing Game Boy.
+  // Subtle themed UI cursor cue on tabs, filter chips, switches & top-bar actions for the 8 secret themes.
   useEffect(() => {
-    if (team !== 'gameboy') return;
+    if (!CURSOR_TEAMS.has(team)) return;
     const onClick = (e: MouseEvent) => {
       const target = e.target as Element | null;
-      if (!target || target.closest('[data-mon]')) return;
-      if (target.closest('nav.fixed a, .chip')) playGameboyCursor();
+      if (!target || target.closest('[data-mon], :disabled')) return;
+      if (target.closest(CURSOR_SELECTOR)) playThemeCursor(team);
     };
     window.addEventListener('click', onClick, { passive: true });
     return () => window.removeEventListener('click', onClick);

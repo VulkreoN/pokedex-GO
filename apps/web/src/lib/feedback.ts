@@ -42,6 +42,7 @@ function audioCtor(): AudioCtxCtor | null {
 let audio: AudioContext | null = null;
 let lastAudioTime = -1;
 let lastPlayWall = 0;
+let lastCueQueuedAt = 0;
 
 function resetAudio() {
   if (audio) {
@@ -52,6 +53,7 @@ function resetAudio() {
   audio = null;
   lastAudioTime = -1;
   lastPlayWall = 0;
+  lastCueQueuedAt = 0;
 }
 
 function getOrCreateCtx(): AudioContext | null {
@@ -349,6 +351,7 @@ export function feedback(kind: FeedbackKind) {
   if (!a) return;
   // Detect a frozen iOS WebKit AudioContext (reports 'running' after app switch, yet currentTime stopped advancing).
   const now = Date.now();
+  lastCueQueuedAt = now;
   if (a.state === 'running' && lastPlayWall > 0 && now - lastPlayWall > 500 && a.currentTime === lastAudioTime) {
     resetAudio();
     a = getOrCreateCtx();
@@ -369,6 +372,7 @@ export function feedback(kind: FeedbackKind) {
 
 /** Three quick bursts of filtered noise: a bite into a leaf. */
 function crunch(a: AudioContext, at: number, volume = 0.3) {
+  if (typeof a.createBiquadFilter !== 'function' || !a.sampleRate) return;
   [0, 0.06, 0.11].forEach((d, i) => {
     const len = Math.ceil(a.sampleRate * 0.05);
     const buf = a.createBuffer(1, len, a.sampleRate);
@@ -411,17 +415,16 @@ function activeJohto(): string {
   return document.documentElement?.dataset?.johto || 'hooh';
 }
 
-/** A wooden "tok" (hyōshigi clapper), tuned softly to the active Johto guardian's pentatonic pitch. */
-function tok(a: AudioContext, at: number) {
-  const [hi, lo] = JOHTO_TOK_PITCH[activeJohto()] ?? JOHTO_TOK_PITCH.hooh!;
+/** Soft Viridian Forest woodwind / dewdrop chirp for the Caterpie theme. */
+function leafVoice(a: AudioContext, at: number, from: number, to: number, dur: number, volume: number, wave: OscillatorType = 'triangle') {
   const osc = a.createOscillator();
   const gain = a.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(hi, at);
-  osc.frequency.exponentialRampToValueAtTime(lo, at + 0.052);
+  osc.type = wave;
+  osc.frequency.setValueAtTime(from, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + dur);
   gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(0.22, at + 0.003);
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.085);
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   osc.connect(gain).connect(a.destination);
   osc.onended = () => {
     try {
@@ -430,48 +433,86 @@ function tok(a: AudioContext, at: number) {
     } catch {}
   };
   osc.start(at);
-  osc.stop(at + 0.105);
+  osc.stop(at + dur + 0.02);
 }
 
-/** Soft Japanese shrine bell (suzu) chime for Johto bell selection and Burned Tower shadow reveals. */
-export function playSuzu(guardian?: string) {
-  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-  if (!read('sounds')) return;
-  const a = getOrCreateCtx();
-  if (!a) return;
-  const ring = (ctx: AudioContext) => {
-    lastAudioTime = ctx.currentTime;
-    lastPlayWall = Date.now();
-    const gKey = guardian || activeJohto();
-    const base = (JOHTO_TOK_PITCH[gKey]?.[0] ?? 880) * 1.5;
-    const at = ctx.currentTime + 0.006;
-    [
-      { freq: base, vol: 0.09, dur: 0.42 },
-      { freq: base * 1.503, vol: 0.045, dur: 0.32 },
-    ].forEach(({ freq, vol, dur }) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, at);
-      gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(vol, at + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-      osc.connect(gain).connect(ctx.destination);
-      osc.onended = () => {
-        try {
-          osc.disconnect();
-          gain.disconnect();
-        } catch {}
-      };
-      osc.start(at);
-      osc.stop(at + dur + 0.02);
-    });
+/** A wooden "tok" (hyōshigi clapper), tuned softly to the active Johto guardian's pentatonic pitch. */
+function tok(a: AudioContext, at: number, volume = 0.22, pitchMult = 1, dur = 0.085) {
+  const [hi, lo] = JOHTO_TOK_PITCH[activeJohto()] ?? JOHTO_TOK_PITCH.hooh!;
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(hi * pitchMult, at);
+  osc.frequency.exponentialRampToValueAtTime(lo * pitchMult, at + dur * 0.62);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.003);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(gain).connect(a.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {}
   };
-  if (a.state !== 'running') {
-    void a.resume().then(() => { if (a.state === 'running') ring(a); }).catch(() => {});
-    return;
-  }
-  ring(a);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+
+/** Plucked Edo koto string voice (warm triangle body + delicate octave overtone). */
+function kotoPluck(a: AudioContext, at: number, freq: number, dur: number, volume: number) {
+  [
+    { mult: 1, wave: 'triangle' as OscillatorType, vol: volume, d: dur },
+    { mult: 2, wave: 'sine' as OscillatorType, vol: volume * 0.24, d: dur * 0.62 },
+  ].forEach(({ mult, wave, vol, d }) => {
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq * mult, at);
+    osc.frequency.exponentialRampToValueAtTime(freq * mult * 0.997, at + d);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(vol, at + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + d);
+    osc.connect(gain).connect(a.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
+    osc.start(at);
+    osc.stop(at + d + 0.025);
+  });
+}
+
+function suzuRing(ctx: AudioContext, at: number, guardian?: string, scale = 1) {
+  const gKey = guardian || activeJohto();
+  const base = (JOHTO_TOK_PITCH[gKey]?.[0] ?? 880) * 1.5;
+  [
+    { freq: base, vol: 0.09 * scale, dur: 0.42 },
+    { freq: base * 1.503, vol: 0.045 * scale, dur: 0.32 },
+  ].forEach(({ freq, vol, dur }) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, at);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(vol, at + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(gain).connect(ctx.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
+    osc.start(at);
+    osc.stop(at + dur + 0.02);
+  });
+}
+
+/** Soft Japanese shrine bell (suzu) chime for Johto bell selection, guardian shifts, and Burned Tower reveals. */
+export function playSuzu(guardian?: string, scale = 1) {
+  runAudioCue((ctx, at) => suzuRing(ctx, at, guardian, scale));
 }
 
 /** A crunch on its own (the Caterpie unlock eats the screen with these), when sounds are on. */
@@ -571,25 +612,13 @@ function cosmicPing(a: AudioContext, at: number, from: number, to: number, dur: 
   });
 }
 
-/** Crystalline meteorite resonance pulse when selecting a Deoxys Forme in Me. */
-export function playDeoxysPulse(form?: string) {
-  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-  if (!read('sounds')) return;
-  const a = getOrCreateCtx();
-  if (!a) return;
-  const pulse = (ctx: AudioContext) => {
-    lastAudioTime = ctx.currentTime;
-    lastPlayWall = Date.now();
+/** Crystalline meteorite resonance pulse when selecting or shifting to a Deoxys Forme. */
+export function playDeoxysPulse(form?: string, scale = 1) {
+  runAudioCue((ctx, at) => {
     const spec = DEOXYS_SYNTH[form || activeDeoxysForm()] ?? DEOXYS_SYNTH.normal!;
-    const at = ctx.currentTime + 0.006;
-    cosmicPing(ctx, at, spec.lo, spec.hi, spec.dur * 1.45, spec.wave, 0.085);
-    cosmicPing(ctx, at + 0.065, spec.hi, spec.hi * 1.01, spec.dur * 1.8, 'sine', 0.055);
-  };
-  if (a.state !== 'running') {
-    void a.resume().then(() => { if (a.state === 'running') pulse(a); }).catch(() => {});
-    return;
-  }
-  pulse(a);
+    cosmicPing(ctx, at, spec.lo, spec.hi, spec.dur * 1.45, spec.wave, 0.085 * scale);
+    cosmicPing(ctx, at + 0.065, spec.hi, spec.hi * 1.01, spec.dur * 1.8, 'sine', 0.055 * scale);
+  });
 }
 
 /** Arceus theme: luminous Azure Flute / celestial harp shimmer (sine + fifth + octave). */
@@ -815,6 +844,7 @@ function runAudioCue(fn: (ctx: AudioContext, at: number) => void) {
   if (!read('sounds')) return;
   const a = getOrCreateCtx();
   if (!a) return;
+  lastCueQueuedAt = Date.now();
   const fire = (ctx: AudioContext) => {
     lastAudioTime = ctx.currentTime;
     lastPlayWall = Date.now();
@@ -827,15 +857,46 @@ function runAudioCue(fn: (ctx: AudioContext, at: number) => void) {
   fire(a);
 }
 
-/** Subtle Pokémon Red/Blue menu cursor "pip" when moving across tabs or filter chips in the Game Boy theme. */
-export function playGameboyCursor() {
-  if (Date.now() - lastPlayWall < 75) return;
-  runAudioCue((ctx, at) => {
-    dmgTone(ctx, at, 1174.66, 0.022, 0.024, 0.125, 2);
-  });
+/** Subtle themed UI cursor tap when navigating tabs, chips, switches, or top-bar controls across the 8 secret themes. */
+export function playThemeCursor(team: string) {
+  if (Date.now() - lastCueQueuedAt < 90) return;
+  if (team === 'gameboy') {
+    runAudioCue((ctx, at) => {
+      dmgTone(ctx, at, 1174.66, 0.022, 0.024, 0.125, 2);
+    });
+  } else if (team === 'arceus') {
+    runAudioCue((ctx, at) => {
+      arceusVoice(ctx, at, 1174.66, 0.075, 0.026);
+    });
+  } else if (team === 'giratina') {
+    runAudioCue((ctx, at) => {
+      giratinaVoice(ctx, at, 207.65, 196.0, 0.068, 0.032, 'triangle');
+    });
+  } else if (team === 'rocket') {
+    runAudioCue((ctx, at) => {
+      rocketBlip(ctx, at, 1108.73, 1244.51, 0.03, 0.032, 'triangle');
+    });
+  } else if (team === 'missingno') {
+    runAudioCue((ctx, at) => {
+      chipNote(ctx, at, [1046.5, 1396.91], 0.014, 0.022);
+    });
+  } else if (team === 'deoxys') {
+    runAudioCue((ctx, at) => {
+      const spec = DEOXYS_SYNTH[activeDeoxysForm()] ?? DEOXYS_SYNTH.normal!;
+      cosmicPing(ctx, at, spec.hi * 0.88, spec.hi, 0.044, 'sine', 0.028);
+    });
+  } else if (team === 'caterpie') {
+    runAudioCue((ctx, at) => {
+      leafVoice(ctx, at, 783.99, 987.77, 0.04, 0.032, 'triangle');
+    });
+  } else if (team === 'hooh') {
+    runAudioCue((ctx, at) => {
+      tok(ctx, at, 0.058, 1.16, 0.042);
+    });
+  }
 }
 
-/** Signature short sound cue when selecting one of the revamped themes in Me. */
+/** Signature short sound cue when selecting any of the 8 unlockable secret themes in Me. */
 export function playThemePreview(team: string) {
   if (team === 'gameboy') {
     runAudioCue((ctx, at) => playDmgBoot(ctx, at));
@@ -852,6 +913,32 @@ export function playThemePreview(team: string) {
   } else if (team === 'rocket') {
     runAudioCue((ctx, at) => {
       [554.37, 830.61, 1108.73].forEach((f, i) => rocketBlip(ctx, at + i * 0.065, f, f * 1.03, 0.1, 0.08));
+    });
+  } else if (team === 'missingno') {
+    runAudioCue((ctx, at) => {
+      chipNote(ctx, at, [659.25, 987.77, 1318.5, 932.33, 1567.98], 0.036, 0.064);
+      glitchStatic(ctx, at + 0.095, 0.065, 0.062);
+    });
+  } else if (team === 'deoxys') {
+    runAudioCue((ctx, at) => {
+      const spec = DEOXYS_SYNTH[activeDeoxysForm()] ?? DEOXYS_SYNTH.normal!;
+      cosmicPing(ctx, at, spec.lo, spec.hi, spec.dur * 1.5, spec.wave, 0.085);
+      cosmicPing(ctx, at + 0.075, spec.hi, spec.hi * 1.25, spec.dur * 2.0, 'sine', 0.06);
+    });
+  } else if (team === 'caterpie') {
+    runAudioCue((ctx, at) => {
+      crunch(ctx, at, 0.24);
+      leafVoice(ctx, at + 0.15, 783.99, 880.0, 0.12, 0.095, 'triangle');
+      leafVoice(ctx, at + 0.23, 1046.5, 1060.0, 0.2, 0.085, 'sine');
+    });
+  } else if (team === 'hooh') {
+    runAudioCue((ctx, at) => {
+      const g = activeJohto();
+      const root = (JOHTO_TOK_PITCH[g]?.[0] ?? 880) * 0.5;
+      tok(ctx, at, 0.19);
+      kotoPluck(ctx, at + 0.06, root, 0.28, 0.075);
+      kotoPluck(ctx, at + 0.125, root * 1.4983, 0.34, 0.068);
+      suzuRing(ctx, at + 0.14, g, 0.92);
     });
   }
 }
@@ -1001,15 +1088,55 @@ function play(a: AudioContext, kind: FeedbackKind) {
     }
     return;
   }
-  // Caterpie theme: every tick is a bite.
-  if (isHungry() && (kind === 'tick' || kind === 'milestone')) crunch(a, t);
-  if (kind === 'tick') {
-    if (isPrint()) tok(a, t);
-    else if (!isHungry()) note(a, t, 880, 1320, 0.09, 0.16);
-  } else if (kind === 'untick') note(a, t, 520, 360, 0.09, 0.13);
+  if (isHungry()) {
+    // Viridian Forest / Caterpie: crispy leaf bites + sunlit woodwind chirps + Butterfree pentatonic flutter.
+    if (kind === 'tick') {
+      crunch(a, t);
+      leafVoice(a, t + 0.02, 659.25, 880.0, 0.068, 0.042, 'sine');
+    } else if (kind === 'untick') {
+      leafVoice(a, t, 587.33, 415.3, 0.095, 0.09, 'triangle');
+    } else if (kind === 'drop') {
+      leafVoice(a, t, 246.94, 130.81, 0.145, 0.135, 'triangle');
+    } else if (kind === 'milestone') {
+      crunch(a, t);
+      [783.99, 880.0, 1046.5].forEach((f, i) => leafVoice(a, t + 0.15 + i * 0.075, f, f * 1.012, 0.17, 0.095, i === 2 ? 'sine' : 'triangle'));
+    } else {
+      crunch(a, t, 0.22);
+      [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1318.51].forEach((f, i) =>
+        leafVoice(a, t + 0.14 + i * 0.068, f, f * 1.01, i === 6 ? 0.46 : 0.2, i === 6 ? 0.11 : 0.085, i % 2 === 0 ? 'triangle' : 'sine'),
+      );
+    }
+    return;
+  }
+  if (isPrint()) {
+    // Johto Legends: wooden hyōshigi clapper, deep taiko thump, Hirajoshi pentatonic koto & shrine suzu bell.
+    const g = activeJohto();
+    const [hi, lo] = JOHTO_TOK_PITCH[g] ?? JOHTO_TOK_PITCH.hooh!;
+    if (kind === 'tick') {
+      tok(a, t);
+    } else if (kind === 'untick') {
+      leafVoice(a, t, lo, lo * 0.76, 0.08, 0.14, 'triangle');
+    } else if (kind === 'drop') {
+      note(a, t, 155, 76, 0.19, 0.18);
+    } else if (kind === 'milestone') {
+      tok(a, t, 0.18);
+      tok(a, t + 0.072, 0.21, 1.12);
+      suzuRing(a, t + 0.095, g, 0.8);
+    } else {
+      const root = hi * 0.5;
+      // Traditional Japanese Hirajoshi pentatonic (1, M2, m3, P5, m6, P8).
+      const ratios = [1, 1.1225, 1.1892, 1.4983, 1.5874, 2.0];
+      tok(a, t, 0.2);
+      ratios.forEach((r, i) => kotoPluck(a, t + 0.06 + i * 0.078, root * r, i === 5 ? 0.54 : 0.3, i === 5 ? 0.1 : 0.082));
+      suzuRing(a, t + 0.46, g, 1.05);
+    }
+    return;
+  }
+  if (kind === 'tick') note(a, t, 880, 1320, 0.09, 0.16);
+  else if (kind === 'untick') note(a, t, 520, 360, 0.09, 0.13);
   else if (kind === 'drop') note(a, t, 220, 140, 0.12, 0.18);
   // Two rising notes: a step taken.
-  else if (kind === 'milestone') [659.25, 987.77].forEach((f, i) => note(a, t + (isHungry() ? 0.16 : 0) + i * 0.09, f, f * 1.01, 0.16, 0.15));
+  else if (kind === 'milestone') [659.25, 987.77].forEach((f, i) => note(a, t + i * 0.09, f, f * 1.01, 0.16, 0.15));
   // C, E, G, high C: a little "done".
   else [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => note(a, t + i * 0.08, f, f * 1.01, 0.22, 0.15));
 }

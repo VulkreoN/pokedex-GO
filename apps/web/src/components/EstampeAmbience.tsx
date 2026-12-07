@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
+import { playSuzu } from '../lib/feedback.js';
 import { useT } from '../lib/i18n.js';
 import { JOHTO_GUARDIAN_META, resolveJohtoGuardian, useJohtoGuardianPref, useTeam, type JohtoGuardian } from '../lib/team.js';
 import { useTheme } from '../lib/theme.js';
@@ -158,6 +159,7 @@ export function EstampeAmbience() {
   const pref = useJohtoGuardianPref();
   const guardian = resolveJohtoGuardian(pathname, pref);
   const prevGuardian = useRef<JohtoGuardian | null>(null);
+  const prevPath = useRef(pathname);
   const [stamp, setStamp] = useState<{ guardian: JohtoGuardian; visible: boolean }>({ guardian, visible: false });
 
   useEffect(() => {
@@ -183,12 +185,17 @@ export function EstampeAmbience() {
     }
     if (prevGuardian.current === guardian) return;
     prevGuardian.current = guardian;
+    if (prevPath.current !== pathname) playSuzu(guardian, 0.52);
     setStamp({ guardian, visible: true });
     const hideId = window.setTimeout(() => {
       setStamp((s) => ({ ...s, visible: false }));
     }, 1150);
     return () => window.clearTimeout(hideId);
   }, [team, guardian]);
+
+  useEffect(() => {
+    prevPath.current = pathname;
+  }, [pathname]);
 
   if (team !== 'hooh') return null;
 

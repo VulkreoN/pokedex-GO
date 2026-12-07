@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { _resetFeedbackAudioForTest, feedback, playDeoxysPulse, playThemePreview, setFeedbackPref, unlockAudio } from './feedback.js';
+import { _resetFeedbackAudioForTest, feedback, playDeoxysPulse, playThemeCursor, playThemePreview, setFeedbackPref, unlockAudio } from './feedback.js';
 
 class FakeAudioContext {
   static instances: FakeAudioContext[] = [];
@@ -198,5 +198,66 @@ describe('feedback audio lifecycle', () => {
     vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'rocket' } } });
     feedback('tick');
     expect(ctx.oscTypes).toEqual(['triangle', 'sine']);
+  });
+
+  it('plays signature previews and debounced cursor cues for all 8 secret themes', async () => {
+    let now = 10_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const secrets = ['arceus', 'gameboy', 'giratina', 'rocket', 'missingno', 'deoxys', 'caterpie', 'hooh'] as const;
+      const ctx = unlockAudio() as unknown as FakeAudioContext;
+      await Promise.resolve();
+
+      for (const tm of secrets) {
+        vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: tm } } });
+        const before = ctx.oscillatorsStarted;
+        now += 200;
+        ctx.currentTime += 0.2;
+        playThemePreview(tm);
+        expect(ctx.oscillatorsStarted, `preview for ${tm}`).toBeGreaterThan(before);
+
+        // Immediately following cursor tap is deduplicated against the richer cue.
+        const afterPreview = ctx.oscillatorsStarted;
+        now += 10;
+        playThemeCursor(tm);
+        expect(ctx.oscillatorsStarted, `cursor debounce for ${tm}`).toBe(afterPreview);
+
+        // After the debounce window, cursor cue fires softly.
+        now += 120;
+        ctx.currentTime += 0.12;
+        playThemeCursor(tm);
+        expect(ctx.oscillatorsStarted, `cursor cue for ${tm}`).toBeGreaterThan(afterPreview);
+      }
+
+      // Standard teams stay silent on cursor taps.
+      const beforeStd = ctx.oscillatorsStarted;
+      now += 200;
+      playThemeCursor('mystic');
+      expect(ctx.oscillatorsStarted).toBe(beforeStd);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('provides full bespoke feedback cues for caterpie and hooh themes', async () => {
+    const ctx = unlockAudio() as unknown as FakeAudioContext;
+    await Promise.resolve();
+
+    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'caterpie' } } });
+    ctx.oscTypes = [];
+    ctx.oscillatorsStarted = 0;
+    feedback('success');
+    expect(ctx.oscillatorsStarted).toBe(7);
+    expect(ctx.oscTypes).toContain('triangle');
+
+    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'hooh', johto: 'suicune' } } });
+    ctx.oscTypes = [];
+    ctx.oscillatorsStarted = 0;
+    ctx.currentTime += 0.5;
+    feedback('success');
+    // 1 tok + 6 Hirajoshi koto plucks (2 oscillators each) + 2 suzu bell harmonics = 15.
+    expect(ctx.oscillatorsStarted).toBe(15);
+    expect(ctx.oscTypes).toContain('triangle');
+    expect(ctx.oscTypes).toContain('sine');
   });
 });

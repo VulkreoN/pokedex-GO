@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
+import { playDeoxysPulse } from '../lib/feedback.js';
 import { useT } from '../lib/i18n.js';
 import { DEOXYS_FORM_META, resolveDeoxysForm, useDeoxysFormPref, useTeam, type DeoxysForm } from '../lib/team.js';
 import { useTheme } from '../lib/theme.js';
@@ -36,6 +37,7 @@ export function DeoxysAmbience() {
   const pref = useDeoxysFormPref();
   const form = resolveDeoxysForm(pathname, pref);
   const prevForm = useRef<DeoxysForm | null>(null);
+  const prevPath = useRef(pathname);
   const [pulseSeq, setPulseSeq] = useState(0);
   const [toast, setToast] = useState<{ form: DeoxysForm; visible: boolean }>({ form, visible: false });
 
@@ -50,6 +52,7 @@ export function DeoxysAmbience() {
     }
     if (prevForm.current === form) return;
     prevForm.current = form;
+    if (prevPath.current !== pathname) playDeoxysPulse(form, 0.55);
     setPulseSeq((n) => n + 1);
     setToast({ form, visible: true });
     const hideId = window.setTimeout(() => {
@@ -63,6 +66,10 @@ export function DeoxysAmbience() {
       window.clearTimeout(waveId);
     };
   }, [team, form]);
+
+  useEffect(() => {
+    prevPath.current = pathname;
+  }, [pathname]);
 
   if (team !== 'deoxys') return null;
 

@@ -22,6 +22,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07-v1-10-2',
+    version: '1.10.2',
+    date: '2026-12-07',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'L’icône d’application affichée dans À propos (et la bannière d’installation) est désormais synchronisée avec celle de l’onglet navigateur pour tous les thèmes.',
+        'Effets sonores complétés et harmonisés sur les thèmes débloquables (aperçu à la sélection, navigation et retours d’action).',
+      ],
+      en: [
+        'The app icon shown in About (and the install banner) now matches the browser tab icon across every theme.',
+        'Expanded and unified sound effects across unlockable themes (selection preview, navigation taps, and action feedback).',
+      ],
+    },
+  },
+  {
     id: '2026-12-07-v1-10-1',
     version: '1.10.1',
     date: '2026-12-07',
