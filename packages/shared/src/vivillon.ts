@@ -1,7 +1,7 @@
 /**
  * The 18 regional Vivillon (Prismillon) postcard patterns obtainable from Pokémon GO gifts,
  * plus exact Scatterbug postcard-pin counter tiers (3 -> 9 -> 15 repeatable).
- * Excludes event-only patterns (Fancy, Poké Ball) that do not come from regional postcards.
+ * Excludes non-regional patterns (Fancy, Poké Ball), currently unreleased in Pokémon GO.
  */
 import type { Lang } from './types.js';
 
@@ -28,7 +28,7 @@ export const VIVILLON_PATTERNS = [
 
 export type VivillonPattern = (typeof VIVILLON_PATTERNS)[number];
 
-/** Event-only Vivillon patterns not tied to regional gift postcards. */
+/** Non-regional Vivillon patterns (Fancy & Poké Ball), not yet released in Pokémon GO. */
 export const VIVILLON_EVENT_KEYS = ['666.fFANCY', '666.fPOKEBALL'] as const;
 
 export const VIVILLON_PATTERN_SET: ReadonlySet<string> = new Set(VIVILLON_PATTERNS);

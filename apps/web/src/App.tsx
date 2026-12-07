@@ -1,6 +1,9 @@
 import { CaterpieAmbience } from './components/CaterpieAmbience.js';
 import { HoloSheen } from './components/HoloSheen.js';
 import { EstampeAmbience } from './components/EstampeAmbience.js';
+import { MissingnoAmbience } from './components/MissingnoAmbience.js';
+import { DeoxysAmbience } from './components/DeoxysAmbience.js';
+import { ThemeAmbience } from './components/ThemeAmbience.js';
 import { EasterEggs } from './components/EasterEggs.js';
 import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { QueryClient } from '@tanstack/react-query';
@@ -211,6 +214,9 @@ export function App() {
             <CaterpieAmbience />
             <HoloSheen />
             <EstampeAmbience />
+            <MissingnoAmbience />
+            <DeoxysAmbience />
+            <ThemeAmbience />
           </BrowserRouter>
         </ToastProvider>
       </LangContext.Provider>

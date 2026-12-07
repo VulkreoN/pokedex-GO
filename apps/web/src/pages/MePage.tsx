@@ -18,7 +18,7 @@ import { useFriends, useLists, useMyPostcards } from '../lib/lists.js';
 import { applyTheme, getTheme, useTheme, type Theme } from '../lib/theme.js';
 import { errorMessage, fmtCode } from '../lib/errors.js';
 import { useAdminStats, useDataStatus } from '../lib/admin.js';
-import { playSuzu, setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
+import { playDeoxysPulse, playSuzu, playThemePreview, setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
 import { DEOXYS_FORM_PREFS, JOHTO_GUARDIAN_META, JOHTO_GUARDIAN_PREFS, SECRET_TEAMS, TEAMS, isReleasedTeam, TEAM_META, setDeoxysFormPref, setJohtoGuardianPref, setTeam, useDeoxysFormPref, useJohtoGuardianPref, useTeam, useUnlockedTeams, type SecretTeam } from '../lib/team.js';
 import { emitEgg, isCryQuizUnlocked, markCryQuizUnlocked, noteThemeChange, onOpenCryQuiz, openCryQuiz } from '../lib/eggBus.js';
 import { START_PAGES, setStartPage, useStartPage, type StartPage } from '../lib/startPage.js';
@@ -204,7 +204,10 @@ export function MePage() {
                           key={tm}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => setTeam(tm)}
+                          onClick={() => {
+                            setTeam(tm);
+                            playThemePreview(tm);
+                          }}
                           title={isPreview ? t.admin_theme_preview : undefined}
                           className={`card flex flex-col overflow-hidden p-0 text-left transition active:scale-[0.98] ${active ? 'ring-2 ring-go' : isSecretTheme ? 'ring-1 ring-amber-400/60 hover:brightness-[0.98]' : isPreview ? 'opacity-80 ring-1 ring-ink-3/40 hover:opacity-100' : 'hover:brightness-[0.98]'}`}
                         >
@@ -234,7 +237,10 @@ export function MePage() {
                           <Chip
                             key={f}
                             active={deoxysForm === f}
-                            onClick={() => setDeoxysFormPref(f)}
+                            onClick={() => {
+                              setDeoxysFormPref(f);
+                              playDeoxysPulse(f === 'auto' ? 'normal' : f);
+                            }}
                             className="min-h-8 px-2.5 text-xs"
                           >
                             {f !== 'auto' ? (

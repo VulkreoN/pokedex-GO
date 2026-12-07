@@ -56,6 +56,14 @@ export function SpeciesPage() {
   const [vivillonView, setVivillonView] = useState<'atlas' | 'grid'>('atlas');
   const [unownScript, setUnownScript] = useState(false);
   const team = useTeam();
+  const unownPageActive = dex === 201 && team === 'hooh' && unownScript;
+  useEffect(() => {
+    if (!unownPageActive) return;
+    document.documentElement.dataset.unownScript = 'true';
+    return () => {
+      delete document.documentElement.dataset.unownScript;
+    };
+  }, [unownPageActive]);
   const selectedItems = useSelection();
   const [adding, setAdding] = useState<VariantGroup | null>(null);
   const [managing, setManaging] = useState<VariantGroup | null>(null);
@@ -291,7 +299,7 @@ export function SpeciesPage() {
           ) : (
             <span className="inline-flex items-baseline gap-2">
               <span><span className="tnum mr-2 opacity-60">#{dex}</span>{' '}{localized(species.name, lang)}</span>
-              {dex === 201 && team === 'hooh' && (
+              {dex === 201 && team === 'hooh' && !unownScript && (
                 <UnownText text={localized(species.name, lang)} size={15} className="hidden opacity-80 sm:inline-block" decorative />
               )}
             </span>
@@ -306,10 +314,7 @@ export function SpeciesPage() {
           </div>
         }
       />
-      <main
-        className="mx-auto max-w-6xl px-3 pb-28 sm:px-5"
-        data-unown-script={dex === 201 && team === 'hooh' && unownScript ? 'true' : undefined}
-      >
+      <main className="mx-auto max-w-6xl px-3 pb-28 sm:px-5">
         {targetList && (
           <div className="mb-3 space-y-1.5 rounded-xl bg-go-soft px-3 py-2 text-xs font-semibold text-go-ink">
             <div className="flex flex-wrap items-center gap-2">
@@ -349,7 +354,7 @@ export function SpeciesPage() {
             <Chip
               active={unownScript}
               onClick={() => setUnownScript((v) => !v)}
-              aria-label={lang === 'fr' ? 'Afficher les formes en écriture Zarbi' : 'Show form names in Unown script'}
+              aria-label={lang === 'fr' ? 'Basculer la page en écriture Zarbi' : 'Switch page to Unown script'}
               className="min-h-8 px-2.5 text-xs"
             >
               <UnownText text="AZ" size={14} decorative />

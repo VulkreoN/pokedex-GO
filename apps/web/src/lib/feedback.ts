@@ -145,10 +145,26 @@ const VIBRATIONS: Record<FeedbackKind, number | number[]> = { tick: 12, untick: 
 
 const isHungry = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'caterpie';
 const isPrint = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'hooh';
+const isGlitch = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'missingno';
+const isCosmic = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'deoxys';
+const isArceus = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'arceus';
+const isGiratina = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'giratina';
+const isRocket = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'rocket';
+const isGameboy = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'gameboy';
+const isDarkMode = () => typeof document !== 'undefined' && !!document.documentElement?.classList?.contains('dark');
+const isFrench = () => typeof document !== 'undefined' && (document.documentElement?.lang || 'fr').startsWith('fr');
+const activeDeoxysForm = () => (typeof document !== 'undefined' && document.documentElement?.dataset?.deoxysForm) || 'normal';
+
+const canBurstAtTap = () =>
+  !!lastTap &&
+  Date.now() - lastTap.at <= 1500 &&
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Caterpie theme: a few crumbs fly off where the player just ticked something. */
 function crumbs() {
-  if (!lastTap || Date.now() - lastTap.at > 1500 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!canBurstAtTap() || !lastTap) return;
   const { x, y } = lastTap;
   for (let i = 0; i < 7; i++) {
     const d = document.createElement('i');
@@ -164,9 +180,169 @@ function crumbs() {
   }
 }
 
+/** MissingNo. theme: stepped 8-bit VRAM pixel blocks glitch out from the tap point. */
+function glitchPixels() {
+  if (!canBurstAtTap() || !lastTap) return;
+  const { x, y } = lastTap;
+  const palette = isDarkMode()
+    ? ['#a855f7', '#f97316', '#e9d5ff', '#ffffff']
+    : ['#2dd4bf', '#e879f9', '#0d1018', '#ffffff'];
+  for (let i = 0; i < 7; i++) {
+    const p = document.createElement('i');
+    const sliver = i % 3 === 0;
+    p.className = 'mno-px';
+    p.setAttribute('aria-hidden', 'true');
+    p.style.left = `${x}px`;
+    p.style.top = `${y}px`;
+    p.style.width = sliver ? `${8 + (i % 2) * 4}px` : `${4 + (i % 3)}px`;
+    p.style.height = sliver ? '3px' : `${4 + (i % 2)}px`;
+    p.style.background = palette[i % palette.length]!;
+    p.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 68)}px`);
+    p.style.setProperty('--dy', `${Math.round((Math.random() - 0.62) * 56)}px`);
+    document.body.appendChild(p);
+    window.setTimeout(() => p.remove(), 620);
+  }
+}
+
+/** Deoxys theme: amethyst & DNA crystal sparks radiate from the tap point (streaks in Speed forme). */
+function cosmicSparks() {
+  if (!canBurstAtTap() || !lastTap) return;
+  const { x, y } = lastTap;
+  const speed = activeDeoxysForm() === 'speed';
+  const palette = isDarkMode()
+    ? ['#c084fc', '#38bdf8', '#f97316', '#e0f2fe']
+    : ['#a855f7', '#10b981', '#eab308', '#fef08a'];
+  for (let i = 0; i < 7; i++) {
+    const s = document.createElement('i');
+    const ang = (Math.PI * 2 * i) / 7 + (Math.random() - 0.5) * 0.45;
+    const dist = (speed ? 32 : 22) + Math.random() * 22;
+    s.className = speed ? 'dx-spark dx-spark--streak' : 'dx-spark';
+    s.setAttribute('aria-hidden', 'true');
+    s.style.left = `${x}px`;
+    s.style.top = `${y}px`;
+    s.style.width = speed ? '11px' : `${5.5 + (i % 3) * 1.5}px`;
+    s.style.height = speed ? '4px' : `${5.5 + (i % 3) * 1.5}px`;
+    s.style.background = palette[i % palette.length]!;
+    s.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+    s.style.setProperty('--dy', `${Math.sin(ang) * dist}px`);
+    s.style.setProperty('--rot', `${Math.round((ang * 180) / Math.PI)}deg`);
+    document.body.appendChild(s);
+    window.setTimeout(() => s.remove(), 680);
+  }
+}
+
+/** Arceus theme: serene ascending golden & emerald 4-point star flecks. */
+function arceusSparks() {
+  if (!canBurstAtTap() || !lastTap) return;
+  const { x, y } = lastTap;
+  const palette = isDarkMode()
+    ? ['#fde047', '#fefce8', '#34d399', '#facc15']
+    : ['#ca8a04', '#eab308', '#059669', '#fde047'];
+  for (let i = 0; i < 7; i++) {
+    const s = document.createElement('i');
+    s.className = 'arc-spark';
+    s.textContent = '✦';
+    s.setAttribute('aria-hidden', 'true');
+    s.style.left = `${x}px`;
+    s.style.top = `${y}px`;
+    s.style.color = palette[i % palette.length]!;
+    s.style.setProperty('--sz', `${8 + (i % 3) * 2.5}px`);
+    s.style.setProperty('--dx', `${(Math.random() - 0.5) * 58}px`);
+    s.style.setProperty('--dy', `${-22 - Math.random() * 34}px`);
+    document.body.appendChild(s);
+    window.setTimeout(() => s.remove(), 740);
+  }
+}
+
+/** Giratina theme: inverted crimson, obsidian & antique-gold rift shards. */
+function giratinaSparks() {
+  if (!canBurstAtTap() || !lastTap) return;
+  const { x, y } = lastTap;
+  const palette = isDarkMode()
+    ? ['#f43f5e', '#fbbf24', '#9333ea', '#e11d48']
+    : ['#be123c', '#b45309', '#6b21a8', '#1d0c24'];
+  for (let i = 0; i < 7; i++) {
+    const s = document.createElement('i');
+    const ang = (Math.PI * 2 * i) / 7 + (Math.random() - 0.5) * 0.4;
+    const dist = 24 + Math.random() * 24;
+    s.className = 'gir-spark';
+    s.setAttribute('aria-hidden', 'true');
+    s.style.left = `${x}px`;
+    s.style.top = `${y}px`;
+    s.style.width = `${5 + (i % 3) * 2}px`;
+    s.style.height = `${8 + (i % 2) * 3}px`;
+    s.style.background = palette[i % palette.length]!;
+    s.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+    s.style.setProperty('--dy', `${Math.sin(ang) * dist + 10}px`);
+    s.style.setProperty('--rot', `${Math.round((ang * 180) / Math.PI)}deg`);
+    document.body.appendChild(s);
+    window.setTimeout(() => s.remove(), 700);
+  }
+}
+
+/** Team GO Rocket theme: Shadow-violet flame wisps & crimson tactical sparks. */
+function rocketSparks() {
+  if (!canBurstAtTap() || !lastTap) return;
+  const { x, y } = lastTap;
+  const palette = isDarkMode()
+    ? ['#ef4444', '#a855f7', '#fca5a5', '#7c3aed']
+    : ['#dc2626', '#7c3aed', '#1a1322', '#ef4444'];
+  for (let i = 0; i < 7; i++) {
+    const s = document.createElement('i');
+    const ang = (Math.PI * 2 * i) / 7 + (Math.random() - 0.5) * 0.4;
+    const dist = 20 + Math.random() * 24;
+    s.className = 'rkt-spark';
+    s.setAttribute('aria-hidden', 'true');
+    s.style.left = `${x}px`;
+    s.style.top = `${y}px`;
+    s.style.width = `${5 + (i % 2) * 2}px`;
+    s.style.height = `${8 + (i % 3) * 2}px`;
+    s.style.background = palette[i % palette.length]!;
+    s.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+    s.style.setProperty('--dy', `${Math.sin(ang) * dist - 8}px`);
+    s.style.setProperty('--rot', `${Math.round((ang * 180) / Math.PI)}deg`);
+    document.body.appendChild(s);
+    window.setTimeout(() => s.remove(), 640);
+  }
+}
+
+/** Game Boy theme: crisp stepped 4-shade DMG pixel dust squares. */
+function gameboySparks() {
+  if (!canBurstAtTap() || !lastTap) return;
+  const { x, y } = lastTap;
+  const palette = isDarkMode()
+    ? ['#9be870', '#4ca83e', '#2f7039', '#b5f58e']
+    : ['#0f380f', '#306230', '#8bac0f', '#0f380f'];
+  for (let i = 0; i < 6; i++) {
+    const s = document.createElement('i');
+    const ang = (Math.PI * 2 * i) / 6 + 0.35;
+    const dist = 18 + (i % 2) * 14;
+    const sz = i % 2 === 0 ? 5 : 4;
+    s.className = 'gb-spark';
+    s.setAttribute('aria-hidden', 'true');
+    s.style.left = `${x}px`;
+    s.style.top = `${y}px`;
+    s.style.width = `${sz}px`;
+    s.style.height = `${sz}px`;
+    s.style.background = palette[i % palette.length]!;
+    s.style.setProperty('--dx', `${Math.round(Math.cos(ang) * dist)}px`);
+    s.style.setProperty('--dy', `${Math.round(Math.sin(ang) * dist)}px`);
+    document.body.appendChild(s);
+    window.setTimeout(() => s.remove(), 540);
+  }
+}
+
 export function feedback(kind: FeedbackKind) {
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-  if ((kind === 'tick' || kind === 'milestone' || kind === 'success') && isHungry()) crumbs();
+  if (kind === 'tick' || kind === 'milestone' || kind === 'success') {
+    if (isHungry()) crumbs();
+    else if (isGlitch()) glitchPixels();
+    else if (isCosmic()) cosmicSparks();
+    else if (isArceus()) arceusSparks();
+    else if (isGiratina()) giratinaSparks();
+    else if (isRocket()) rocketSparks();
+    else if (isGameboy()) gameboySparks();
+  }
   if (read('haptics')) navigator.vibrate?.(VIBRATIONS[kind]);
   if (!read('sounds')) return;
   let a = getOrCreateCtx();
@@ -306,10 +482,525 @@ export function playCrunch(volume = 0.25) {
   crunch(a, a.currentTime + 0.005, volume);
 }
 
+/** MissingNo. theme: stepped 8-bit square-wave chiptune voice (softened so headphones stay comfortable). */
+function chipNote(a: AudioContext, at: number, freqs: readonly number[], stepDur: number, volume: number) {
+  const total = freqs.length * stepDur;
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  osc.type = 'square';
+  freqs.forEach((f, i) => osc.frequency.setValueAtTime(f, at + i * stepDur));
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.004);
+  gain.gain.setValueAtTime(volume * 0.85, at + Math.max(0.008, total - 0.018));
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + total + 0.014);
+  osc.connect(gain).connect(a.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {}
+  };
+  osc.start(at);
+  osc.stop(at + total + 0.03);
+}
+
+/** Tiny bit-crushed static burst for MissingNo. drops and 100% VRAM overflow fanfare. */
+function glitchStatic(a: AudioContext, at: number, dur: number, volume: number) {
+  if (typeof a.createBiquadFilter !== 'function' || !a.sampleRate) return;
+  try {
+    const len = Math.max(1, Math.ceil(a.sampleRate * dur));
+    const buf = a.createBuffer(1, len, a.sampleRate);
+    const ch = buf.getChannelData(0);
+    let hold = 0;
+    for (let i = 0; i < len; i++) {
+      if (i % 6 === 0) hold = Math.random() * 2 - 1;
+      ch[i] = hold * (1 - i / len);
+    }
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    const f = a.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 2100;
+    f.Q.value = 1.6;
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(volume, at + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(f).connect(g).connect(a.destination);
+    src.onended = () => {
+      try {
+        src.disconnect();
+        f.disconnect();
+        g.disconnect();
+      } catch {}
+    };
+    src.start(at);
+  } catch {}
+}
+
+/** Deoxys theme: crystalline cosmic sonar pitched distinctly to each of the 4 Formes. */
+const DEOXYS_SYNTH: Record<string, { hi: number; lo: number; wave: OscillatorType; dur: number; chord: readonly number[] }> = {
+  normal: { hi: 880, lo: 587.33, wave: 'sine', dur: 0.135, chord: [523.25, 659.25, 783.99, 1174.66] },
+  attack: { hi: 1174.66, lo: 698.46, wave: 'triangle', dur: 0.105, chord: [587.33, 880, 1174.66, 1567.98] },
+  defense: { hi: 523.25, lo: 392.0, wave: 'sine', dur: 0.185, chord: [329.63, 440, 523.25, 659.25] },
+  speed: { hi: 1567.98, lo: 987.77, wave: 'triangle', dur: 0.082, chord: [783.99, 1046.5, 1318.5, 1760] },
+};
+
+function cosmicPing(a: AudioContext, at: number, from: number, to: number, dur: number, wave: OscillatorType, volume: number) {
+  [
+    { mult: 1, vol: volume, d: dur },
+    { mult: 1.503, vol: volume * 0.38, d: dur * 0.8 },
+  ].forEach(({ mult, vol, d }) => {
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = mult === 1 ? wave : 'sine';
+    osc.frequency.setValueAtTime(from * mult, at);
+    osc.frequency.exponentialRampToValueAtTime(to * mult, at + d);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(vol, at + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + d);
+    osc.connect(gain).connect(a.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
+    osc.start(at);
+    osc.stop(at + d + 0.025);
+  });
+}
+
+/** Crystalline meteorite resonance pulse when selecting a Deoxys Forme in Me. */
+export function playDeoxysPulse(form?: string) {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  if (!read('sounds')) return;
+  const a = getOrCreateCtx();
+  if (!a) return;
+  const pulse = (ctx: AudioContext) => {
+    lastAudioTime = ctx.currentTime;
+    lastPlayWall = Date.now();
+    const spec = DEOXYS_SYNTH[form || activeDeoxysForm()] ?? DEOXYS_SYNTH.normal!;
+    const at = ctx.currentTime + 0.006;
+    cosmicPing(ctx, at, spec.lo, spec.hi, spec.dur * 1.45, spec.wave, 0.085);
+    cosmicPing(ctx, at + 0.065, spec.hi, spec.hi * 1.01, spec.dur * 1.8, 'sine', 0.055);
+  };
+  if (a.state !== 'running') {
+    void a.resume().then(() => { if (a.state === 'running') pulse(a); }).catch(() => {});
+    return;
+  }
+  pulse(a);
+}
+
+/** Arceus theme: luminous Azure Flute / celestial harp shimmer (sine + fifth + octave). */
+function arceusVoice(a: AudioContext, at: number, freq: number, dur: number, volume: number) {
+  [
+    { mult: 1, vol: volume, d: dur },
+    { mult: 2, vol: volume * 0.28, d: dur * 0.72 },
+    { mult: 1.5, vol: volume * 0.16, d: dur * 0.56 },
+  ].forEach(({ mult, vol, d }) => {
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * mult, at);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(vol, at + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + d);
+    osc.connect(gain).connect(a.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
+    osc.start(at);
+    osc.stop(at + d + 0.025);
+  });
+}
+
+/** Giratina theme: dark filtered Distortion World organ/bell voice (mirrors Arceus with brooding low harmonics). */
+function giratinaVoice(a: AudioContext, at: number, from: number, to: number, dur: number, volume: number, wave: OscillatorType = 'sawtooth') {
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(from, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + dur);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.014);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  let filter: BiquadFilterNode | null = null;
+  if (typeof a.createBiquadFilter === 'function') {
+    filter = a.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1180, at);
+    filter.Q.value = 1.4;
+    osc.connect(filter).connect(gain).connect(a.destination);
+  } else {
+    osc.connect(gain).connect(a.destination);
+  }
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      filter?.disconnect();
+      gain.disconnect();
+    } catch {}
+  };
+  osc.start(at);
+  osc.stop(at + dur + 0.03);
+}
+
+/** Team GO Rocket theme: crisp stealth radar blip / spy-synth pulse. */
+function rocketBlip(a: AudioContext, at: number, from: number, to: number, dur: number, volume: number, wave: OscillatorType = 'triangle') {
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(from, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + dur);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(gain).connect(a.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {}
+  };
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+
+/**
+ * Game Boy DMG-01 (LR35902 APU) pulse-wave cache for authentic 12.5%, 25% & 50% duty cycles.
+ * Pokémon Red/Blue SFX rely heavily on 25% & 12.5% duty waves (not plain 50% square) + 4-bit stepped envelopes.
+ */
+const dmgWaveCache = new WeakMap<AudioContext, Map<number, PeriodicWave>>();
+function dmgPulseWave(a: AudioContext, duty: 0.125 | 0.25 | 0.5): PeriodicWave | null {
+  if (typeof a.createPeriodicWave !== 'function') return null;
+  let map = dmgWaveCache.get(a);
+  if (!map) {
+    map = new Map();
+    dmgWaveCache.set(a, map);
+  }
+  const hit = map.get(duty);
+  if (hit) return hit;
+  const harmonics = 24;
+  const real = new Float32Array(harmonics + 1);
+  const imag = new Float32Array(harmonics + 1);
+  for (let n = 1; n <= harmonics; n++) {
+    real[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty);
+  }
+  const wave = a.createPeriodicWave(real, imag);
+  map.set(duty, wave);
+  return wave;
+}
+
+/** Connects a Game Boy voice through a subtle 5.2 kHz DMG plastic-speaker lowpass when available. */
+function connectDmgOut(a: AudioContext, node: AudioNode): BiquadFilterNode | null {
+  if (typeof a.createBiquadFilter === 'function') {
+    const lp = a.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 5200;
+    lp.Q.value = 0.7;
+    node.connect(lp).connect(a.destination);
+    return lp;
+  }
+  node.connect(a.destination);
+  return null;
+}
+
+/** LR35902 pulse/wave note with discrete 4-bit hardware stepped envelope decay (no smooth analog glide). */
+function dmgTone(
+  a: AudioContext,
+  at: number,
+  freq: number,
+  dur: number,
+  volume: number,
+  duty: 0.125 | 0.25 | 0.5 | 'wave' = 0.25,
+  envSteps = 6,
+  vibratoHz = 0,
+) {
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  if (duty === 'wave') {
+    osc.type = 'triangle';
+  } else {
+    osc.type = 'square';
+    const pw = dmgPulseWave(a, duty);
+    if (pw && typeof osc.setPeriodicWave === 'function') osc.setPeriodicWave(pw);
+  }
+  osc.frequency.setValueAtTime(freq, at);
+  if (vibratoHz > 0 && dur > 0.14) {
+    const step = 1 / (vibratoHz * 2);
+    for (let t = 0.08, flip = 1; t < dur - 0.02; t += step, flip = -flip) {
+      osc.frequency.setValueAtTime(freq * (flip > 0 ? 1.008 : 0.994), at + t);
+    }
+  }
+  const steps = Math.max(1, envSteps);
+  const stepDur = dur / steps;
+  gain.gain.setValueAtTime(0.0001, at);
+  for (let i = 0; i < steps; i++) {
+    const level = Math.max(0.0001, volume * ((steps - i) / steps));
+    gain.gain.setValueAtTime(level, at + 0.002 + i * stepDur);
+  }
+  gain.gain.setValueAtTime(0.0001, at + dur + 0.004);
+  osc.connect(gain);
+  const lp = connectDmgOut(a, gain);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+      lp?.disconnect();
+    } catch {}
+  };
+  osc.start(at);
+  osc.stop(at + dur + 0.018);
+}
+
+/** LR35902 Channel 4 polynomial LFSR noise (authentic R/B wall-bump thud & Poké Ball snap click). */
+function dmgNoise(a: AudioContext, at: number, dur: number, volume: number, clockHz: number, cutoffHz: number, short7Bit = false) {
+  if (!a.sampleRate || typeof a.createBuffer !== 'function') return;
+  try {
+    const len = Math.max(1, Math.ceil(a.sampleRate * dur));
+    const buf = a.createBuffer(1, len, a.sampleRate);
+    const ch = buf.getChannelData(0);
+    const holdSamples = Math.max(1, Math.round(a.sampleRate / clockHz));
+    let lfsr = 0x7fff;
+    let out = 1;
+    for (let i = 0; i < len; i++) {
+      if (i % holdSamples === 0) {
+        const xor = (lfsr & 1) ^ ((lfsr >> 1) & 1);
+        lfsr = (lfsr >> 1) | (xor << 14);
+        if (short7Bit) lfsr = (lfsr & ~(1 << 6)) | (xor << 6);
+        out = (lfsr & 1) === 0 ? 1 : -1;
+      }
+      // 4-bit stepped decay matching NR42 hardware envelope.
+      const env = Math.ceil((1 - i / len) * 6) / 6;
+      ch[i] = out * env;
+    }
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    const gain = a.createGain();
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.setValueAtTime(0.0001, at + dur);
+    let flt: BiquadFilterNode | null = null;
+    if (typeof a.createBiquadFilter === 'function') {
+      flt = a.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.value = cutoffHz;
+      src.connect(flt).connect(gain).connect(a.destination);
+    } else {
+      src.connect(gain).connect(a.destination);
+    }
+    src.onended = () => {
+      try {
+        src.disconnect();
+        flt?.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
+    src.start(at);
+  } catch {}
+}
+
+/** Authentic 1989 Game Boy DMG-01 boot ROM "ba-DING!" (registers 0x783 -> 0x7C1, NR11=0x80, NR12=0xF3). */
+function playDmgBoot(a: AudioContext, at: number) {
+  dmgTone(a, at, 1048.58, 0.095, 0.056, 0.5, 1);
+  dmgTone(a, at + 0.095, 2080.5, 0.54, 0.052, 0.5, 12);
+}
+
+/** Helper to run a one-shot themed cue inside user gesture while respecting `fx-sounds` & visibility. */
+function runAudioCue(fn: (ctx: AudioContext, at: number) => void) {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  if (!read('sounds')) return;
+  const a = getOrCreateCtx();
+  if (!a) return;
+  const fire = (ctx: AudioContext) => {
+    lastAudioTime = ctx.currentTime;
+    lastPlayWall = Date.now();
+    fn(ctx, ctx.currentTime + 0.005);
+  };
+  if (a.state !== 'running') {
+    void a.resume().then(() => { if (a.state === 'running') fire(a); }).catch(() => {});
+    return;
+  }
+  fire(a);
+}
+
+/** Subtle Pokémon Red/Blue menu cursor "pip" when moving across tabs or filter chips in the Game Boy theme. */
+export function playGameboyCursor() {
+  if (Date.now() - lastPlayWall < 75) return;
+  runAudioCue((ctx, at) => {
+    dmgTone(ctx, at, 1174.66, 0.022, 0.024, 0.125, 2);
+  });
+}
+
+/** Signature short sound cue when selecting one of the revamped themes in Me. */
+export function playThemePreview(team: string) {
+  if (team === 'gameboy') {
+    runAudioCue((ctx, at) => playDmgBoot(ctx, at));
+  } else if (team === 'arceus') {
+    runAudioCue((ctx, at) => {
+      [587.33, 739.99, 880, 1174.66].forEach((f, i) => arceusVoice(ctx, at + i * 0.075, f, 0.42, 0.068));
+    });
+  } else if (team === 'giratina') {
+    runAudioCue((ctx, at) => {
+      giratinaVoice(ctx, at, 146.83, 142, 0.48, 0.068, 'sawtooth');
+      giratinaVoice(ctx, at + 0.09, 207.65, 201, 0.46, 0.06, 'triangle');
+      giratinaVoice(ctx, at + 0.19, 293.66, 285, 0.44, 0.048, 'sawtooth');
+    });
+  } else if (team === 'rocket') {
+    runAudioCue((ctx, at) => {
+      [554.37, 830.61, 1108.73].forEach((f, i) => rocketBlip(ctx, at + i * 0.065, f, f * 1.03, 0.1, 0.08));
+    });
+  }
+}
+
 function play(a: AudioContext, kind: FeedbackKind) {
   lastAudioTime = a.currentTime;
   lastPlayWall = Date.now();
   const t = a.currentTime + 0.005;
+  if (isGameboy()) {
+    // Pokémon Red/Blue & DMG-01 hardware-accurate SFX!
+    if (kind === 'tick') {
+      // SFX_PRESS_AB ("pling!" dialogue / Pokédex A-button)
+      dmgTone(a, t, 1318.51, 0.024, 0.056, 0.25, 2);
+      dmgTone(a, t + 0.024, 1760.0, 0.058, 0.054, 0.25, 5);
+    } else if (kind === 'untick') {
+      // Classic B-button cancel blip
+      dmgTone(a, t, 880.0, 0.026, 0.048, 0.25, 2);
+      dmgTone(a, t + 0.026, 659.25, 0.052, 0.046, 0.25, 4);
+    } else if (kind === 'drop') {
+      // SFX_COLLISION (iconic Pokémon Red/Blue walking-into-a-wall thud!)
+      dmgTone(a, t, 158, 0.024, 0.058, 0.5, 1);
+      dmgTone(a, t + 0.024, 112, 0.024, 0.046, 0.5, 1);
+      dmgTone(a, t + 0.048, 74, 0.032, 0.036, 0.5, 2);
+      dmgNoise(a, t, 0.082, 0.075, 1150, 480, false);
+    } else if (kind === 'milestone') {
+      // Exact DMG-01 boot chime ("ba-DING!")
+      playDmgBoot(a, t);
+    } else {
+      // 3-channel Gen 1 Pokémon Caught / Level-Up fanfare + Poké Ball latch click
+      dmgNoise(a, t, 0.018, 0.055, 8800, 3800, true);
+      const lead: readonly [number, number, number, number][] = [
+        [0.02, 783.99, 0.072, 0],
+        [0.098, 987.77, 0.072, 0],
+        [0.176, 1174.66, 0.072, 0],
+        [0.254, 1567.98, 0.136, 0],
+        [0.415, 1318.51, 0.076, 0],
+        [0.498, 1567.98, 0.42, 11],
+      ];
+      const harm: readonly [number, number, number][] = [
+        [0.02, 587.33, 0.068],
+        [0.098, 783.99, 0.068],
+        [0.176, 987.77, 0.068],
+        [0.254, 1174.66, 0.13],
+        [0.415, 1046.5, 0.072],
+        [0.498, 1174.66, 0.39],
+      ];
+      const bass: readonly [number, number, number][] = [
+        [0.02, 196.0, 0.07],
+        [0.098, 196.0, 0.07],
+        [0.176, 246.94, 0.07],
+        [0.254, 293.66, 0.135],
+        [0.415, 261.63, 0.074],
+        [0.498, 392.0, 0.41],
+      ];
+      lead.forEach(([off, f, d, vib]) => dmgTone(a, t + off, f, d, 0.052, 0.25, vib ? 10 : 3, vib));
+      harm.forEach(([off, f, d]) => dmgTone(a, t + off, f, d, 0.026, 0.125, d > 0.2 ? 9 : 3));
+      bass.forEach(([off, f, d]) => dmgTone(a, t + off, f, d, 0.064, 'wave', d > 0.2 ? 8 : 2));
+    }
+    return;
+  }
+  if (isArceus()) {
+    if (kind === 'tick') {
+      arceusVoice(a, t, 587.33, 0.15, 0.085);
+      arceusVoice(a, t + 0.032, 880.0, 0.24, 0.072);
+    } else if (kind === 'untick') {
+      arceusVoice(a, t, 739.99, 0.14, 0.068);
+      arceusVoice(a, t + 0.03, 587.33, 0.19, 0.06);
+    } else if (kind === 'drop') {
+      arceusVoice(a, t, 293.66, 0.22, 0.09);
+      arceusVoice(a, t + 0.04, 220.0, 0.26, 0.078);
+    } else if (kind === 'milestone') {
+      [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => arceusVoice(a, t + i * 0.07, f, 0.34, 0.072));
+    } else {
+      // Hall of Origin celestial Lydian/Major fanfare
+      [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1479.98].forEach((f, i) =>
+        arceusVoice(a, t + i * 0.075, f, i === 6 ? 0.65 : 0.36, i === 6 ? 0.085 : 0.066),
+      );
+    }
+    return;
+  }
+  if (isGiratina()) {
+    // Distortion World: tritone ("Diabolus in Musica") dark counterpoint to Arceus!
+    if (kind === 'tick') {
+      giratinaVoice(a, t, 293.66, 286.0, 0.16, 0.078, 'sawtooth');
+      giratinaVoice(a, t + 0.028, 415.3, 405.0, 0.21, 0.062, 'triangle');
+    } else if (kind === 'untick') {
+      giratinaVoice(a, t, 415.3, 311.13, 0.16, 0.065, 'triangle');
+    } else if (kind === 'drop') {
+      giratinaVoice(a, t, 146.83, 92.5, 0.26, 0.095, 'sawtooth');
+    } else if (kind === 'milestone') {
+      [146.83, 207.65, 220.0, 293.66].forEach((f, i) => giratinaVoice(a, t + i * 0.085, f, f * 0.98, 0.34, 0.068, i % 2 === 0 ? 'sawtooth' : 'triangle'));
+    } else {
+      // Shadow Force diminished-7th abyssal swell resolving on dark D octave
+      [146.83, 174.61, 207.65, 246.94, 293.66, 349.23, 415.3].forEach((f, i) =>
+        giratinaVoice(a, t + i * 0.078, f, f * 0.985, 0.36, 0.06, i % 2 === 0 ? 'sawtooth' : 'triangle'),
+      );
+      giratinaVoice(a, t + 0.56, 146.83, 143.0, 0.65, 0.085, 'sawtooth');
+      giratinaVoice(a, t + 0.56, 293.66, 287.0, 0.62, 0.068, 'triangle');
+    }
+    return;
+  }
+  if (isRocket()) {
+    if (kind === 'tick') {
+      rocketBlip(a, t, 740.0, 1108.73, 0.075, 0.095, 'triangle');
+      rocketBlip(a, t + 0.02, 1480.0, 1480.0, 0.055, 0.04, 'sine');
+    } else if (kind === 'untick') {
+      rocketBlip(a, t, 440.0, 277.18, 0.085, 0.082, 'triangle');
+    } else if (kind === 'drop') {
+      rocketBlip(a, t, 185.0, 92.5, 0.14, 0.115, 'sawtooth');
+    } else if (kind === 'milestone') {
+      [554.37, 830.61, 1108.73].forEach((f, i) => rocketBlip(a, t + i * 0.068, f, f * 1.02, 0.11, 0.085, 'triangle'));
+    } else {
+      // Stealth HQ Takeover minor spy-brass arpeggio + final radar lock ping
+      [329.63, 392.0, 466.16, 493.88, 659.25].forEach((f, i) =>
+        rocketBlip(a, t + i * 0.082, f, f * 1.01, i === 4 ? 0.34 : 0.14, 0.082, i === 0 || i === 4 ? 'sawtooth' : 'triangle'),
+      );
+      rocketBlip(a, t + 0.42, 1479.98, 1520.0, 0.24, 0.058, 'sine');
+    }
+    return;
+  }
+  if (isGlitch()) {
+    if (kind === 'tick') chipNote(a, t, [987.77, 1318.5, 1479.98], 0.022, 0.068);
+    else if (kind === 'untick') chipNote(a, t, [587.33, 440, 349.23], 0.024, 0.055);
+    else if (kind === 'drop') {
+      chipNote(a, t, [220, 146.83, 110], 0.03, 0.068);
+      glitchStatic(a, t, 0.055, 0.06);
+    } else if (kind === 'milestone') {
+      chipNote(a, t, [523.25, 659.25, 783.99, 1046.5], 0.044, 0.068);
+    } else {
+      chipNote(a, t, [523.25, 659.25, 783.99, 740, 1046.5, 1318.5, 1567.98], 0.055, 0.068);
+      glitchStatic(a, t + 0.15, 0.07, 0.075);
+      glitchStatic(a, t + 0.36, 0.09, 0.055);
+    }
+    return;
+  }
+  if (isCosmic()) {
+    const spec = DEOXYS_SYNTH[activeDeoxysForm()] ?? DEOXYS_SYNTH.normal!;
+    if (kind === 'tick') cosmicPing(a, t, spec.lo, spec.hi, spec.dur, spec.wave, 0.095);
+    else if (kind === 'untick') cosmicPing(a, t, spec.hi * 0.7, spec.lo * 0.65, spec.dur * 0.9, 'sine', 0.075);
+    else if (kind === 'drop') cosmicPing(a, t, spec.lo * 0.55, spec.lo * 0.3, 0.16, 'sine', 0.11);
+    else if (kind === 'milestone') {
+      cosmicPing(a, t, spec.lo, spec.hi * 0.92, spec.dur * 1.15, spec.wave, 0.085);
+      cosmicPing(a, t + 0.09, spec.hi, spec.hi * 1.25, spec.dur * 1.35, 'sine', 0.085);
+    } else {
+      cosmicPing(a, t, spec.lo * 0.5, spec.lo, 0.18, 'sine', 0.08);
+      spec.chord.forEach((f, i) => cosmicPing(a, t + 0.09 + i * 0.075, f, f * 1.01, 0.28, i === 3 ? 'sine' : spec.wave, 0.08));
+    }
+    return;
+  }
   // Caterpie theme: every tick is a bite.
   if (isHungry() && (kind === 'tick' || kind === 'milestone')) crunch(a, t);
   if (kind === 'tick') {
@@ -539,6 +1230,380 @@ function johtoCelebrate() {
   window.setTimeout(() => el.remove(), 5200);
 }
 
+/** MissingNo. theme: Gen 1 Cinnabar VRAM glitch burst with rapid sprite swaps, CRT tears, hex tags & pixel rain. */
+function missingnoCelebrate() {
+  const dark = isDarkMode();
+  const cA = dark ? '#a855f7' : '#2dd4bf';
+  const cB = dark ? '#f97316' : '#e879f9';
+  const palette = dark
+    ? ['#a855f7', '#f97316', '#e9d5ff', '#ffffff', '#1a0f2e']
+    : ['#2dd4bf', '#e879f9', '#0d1018', '#ffffff', '#99f6e4'];
+
+  const el = document.createElement('div');
+  el.className = 'mno-cel';
+  el.setAttribute('aria-hidden', 'true');
+
+  const wash = `<span class="mno-cel-wash" style="background:linear-gradient(125deg,${cA}44 0%,transparent 42%,${cB}44 100%),repeating-linear-gradient(0deg,rgb(0 0 0 / 0.18) 0 2px,transparent 2px 5px)"></span>`;
+  const tears = [
+    { top: '14%', h: 8, delay: '0s', bg: `linear-gradient(90deg,transparent,${cA} 22%,#fff 50%,${cB} 78%,transparent)` },
+    { top: '34%', h: 14, delay: '0.1s', bg: `linear-gradient(90deg,transparent,${cB} 18%,transparent 48%,${cA} 80%,transparent)` },
+    { top: '52%', h: 6, delay: '0.24s', bg: `linear-gradient(90deg,transparent,#fff 32%,${cA} 66%,transparent)` },
+    { top: '71%', h: 11, delay: '0.38s', bg: `linear-gradient(90deg,transparent,${cA} 26%,${cB} 70%,transparent)` },
+    { top: '26%', h: 5, delay: '0.72s', bg: `linear-gradient(90deg,transparent,${cB} 30%,#fff 54%,${cA} 76%,transparent)` },
+  ]
+    .map((t) => `<span class="mno-cel-tear" style="top:${t.top};height:${t.h}px;background:${t.bg};animation-delay:${t.delay}"></span>`)
+    .join('');
+
+  const hero = dark ? '/icons/team-missingno-spectre.png' : '/icons/team-missingno.png';
+  const alt = dark ? '/icons/team-missingno.png' : '/icons/team-missingno-spectre.png';
+  const shadow = `filter:drop-shadow(-5px 0 0 ${cA}) drop-shadow(5px 0 0 ${cB})`;
+  const sprites = [
+    `<img class="mno-cel-sprite mno-cel-sprite--px" src="/icons/missingno.png" alt="" style="--delay:0s;--dur:0.46s;--ox:10px;${shadow}">`,
+    `<img class="mno-cel-sprite" src="/icons/team-missingno-kabutops.png" alt="" style="left:30%;top:35%;width:min(28vw,112px);--delay:0.18s;--dur:0.48s;--ox:-12px;${shadow}">`,
+    `<img class="mno-cel-sprite" src="/icons/team-missingno-ptera.png" alt="" style="left:70%;top:35%;width:min(28vw,116px);--delay:0.34s;--dur:0.48s;--ox:12px;${shadow}">`,
+    `<img class="mno-cel-sprite" src="${alt}" alt="" style="--delay:0.5s;--dur:0.4s;--ox:-14px;${shadow}">`,
+    `<img class="mno-cel-sprite" src="${hero}" alt="" style="--delay:0.78s;--dur:1.55s;--ox:6px;${shadow}">`,
+  ].join('');
+
+  const tags = [
+    { txt: '0x00', left: '12%', top: '24%', delay: '0.12s', dx: -10 },
+    { txt: 'OBJ#6 ×128', left: '66%', top: '20%', delay: '0.26s', dx: 12 },
+    { txt: 'BIRD/NORMAL', left: '9%', top: '66%', delay: '0.42s', dx: 10 },
+    { txt: 'VRAM: 0xFF', left: '65%', top: '68%', delay: '0.52s', dx: -12 },
+    { txt: '№000', left: '22%', top: '48%', delay: '0.68s', dx: -8 },
+    { txt: '128%', left: '74%', top: '46%', delay: '0.8s', dx: 8 },
+  ]
+    .map((t) => `<span class="mno-cel-tag" style="left:${t.left};top:${t.top};--delay:${t.delay};--dx:${t.dx}px">${t.txt}</span>`)
+    .join('');
+
+  el.innerHTML = `${wash}${tears}${sprites}<span class="mno-cel-banner">ERR_100% · OBJ#6 ×128 ▒</span>${tags}`;
+
+  for (let i = 0; i < 28; i++) {
+    const bit = document.createElement('span');
+    const bar = i % 4 === 0;
+    const w = bar ? 16 + (i % 3) * 10 : 6 + (i % 3) * 4;
+    const h = bar ? 4 : 6 + (i % 2) * 4;
+    bit.className = 'mno-cel-bit';
+    bit.style.left = `${(i * 19 + Math.random() * 9) % 96}%`;
+    bit.style.width = `${w}px`;
+    bit.style.height = `${h}px`;
+    bit.style.background = palette[i % palette.length]!;
+    bit.style.setProperty('--dur', `${1.45 + (i % 5) * 0.28}s`);
+    bit.style.setProperty('--delay', `${(i % 10) * 0.08}s`);
+    bit.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 48)}px`);
+    el.appendChild(bit);
+  }
+
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 3500);
+}
+
+/** Deoxys theme: Birth Island triangle shatters into 4 distinct Forme choreographies (Shiny in Light, Normal in Dark). */
+function deoxysCelebrate() {
+  const form = activeDeoxysForm();
+  const dark = isDarkMode();
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const sprite = `/icons/team-deoxys-${form}${dark ? '' : '-shiny'}.png`;
+  const cA = dark ? '#f97316' : '#eab308';
+  const cB = dark ? '#38bdf8' : '#10b981';
+  const core = dark ? '#c084fc' : '#9333ea';
+  const hi = dark ? '#e0f2fe' : '#fef9c3';
+  const shardColors = [core, cA, cB, hi, '#ef4444'];
+
+  const el = document.createElement('div');
+  el.className = 'dx-cel';
+  el.setAttribute('aria-hidden', 'true');
+
+  const tri = `<span class="dx-cel-tri" style="background:linear-gradient(180deg,${hi} 0%,#ef4444 52%,${core} 100%)"></span>`;
+  let body = '';
+
+  if (form === 'attack') {
+    // Psycho Boost: blazing diagonal plasma beam + twin impact rings + aggressive diagonal lunge.
+    const beamGrad = `linear-gradient(180deg,transparent 0%,${cA}aa 16%,${hi} 50%,#ef4444cc 84%,transparent 100%)`;
+    const subBeam = `linear-gradient(180deg,transparent 0%,${core}99 35%,${hi} 50%,${cB}99 65%,transparent 100%)`;
+    body =
+      `<span class="dx-cel-wash" style="background:radial-gradient(circle at 50% 42%,${cA}52 0%,#ef44442a 42%,transparent 74%)"></span>` +
+      `<span class="dx-cel-beam" style="background:${beamGrad}"></span>` +
+      `<span class="dx-cel-beam" style="height:18px;animation-delay:0.54s;background:${subBeam}"></span>` +
+      `<span class="dx-cel-ring" style="border-color:#ef4444;border-width:3px;--delay:0.46s"></span>` +
+      `<span class="dx-cel-ring" style="border-color:${cA};--delay:0.62s"></span>` +
+      `<img class="dx-cel-hero dx-cel-hero--atk" src="${sprite}" alt="" style="filter:drop-shadow(0 0 14px ${cA}aa)">`;
+  } else if (form === 'defense') {
+    // Cosmic Aegis: concentric geometric hexagonal crystal dome locking into place around Defense Deoxys.
+    const hex = (r: number) =>
+      Array.from({ length: 6 }, (_, i) => {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        return `${(200 + Math.cos(a) * r).toFixed(1)},${(200 + Math.sin(a) * r).toFixed(1)}`;
+      }).join(' ');
+    const dome =
+      `<svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" style="top:-6%">` +
+      `<polygon class="dx-cel-aegis" pathLength="1" points="${hex(142)}" fill="${cB}14" stroke="${cB}" stroke-width="3" style="--delay:0.42s"/>` +
+      `<polygon class="dx-cel-aegis" pathLength="1" points="${hex(114)}" fill="${core}18" stroke="${core}" stroke-width="2.5" style="--delay:0.54s"/>` +
+      `<polygon class="dx-cel-aegis" pathLength="1" points="${hex(86)}" fill="none" stroke="${cA}" stroke-width="1.8" style="--delay:0.66s"/>` +
+      `<line class="dx-cel-aegis" pathLength="1" x1="200" y1="58" x2="200" y2="342" stroke="${hi}55" stroke-width="1.2" style="--delay:0.6s"/>` +
+      `<line class="dx-cel-aegis" pathLength="1" x1="77" y1="129" x2="323" y2="271" stroke="${hi}55" stroke-width="1.2" style="--delay:0.68s"/>` +
+      `<line class="dx-cel-aegis" pathLength="1" x1="323" y1="129" x2="77" y2="271" stroke="${hi}55" stroke-width="1.2" style="--delay:0.74s"/>` +
+      `</svg>`;
+    body =
+      `<span class="dx-cel-wash" style="background:radial-gradient(circle at 50% 42%,${cB}44 0%,${core}22 46%,transparent 76%)"></span>` +
+      dome +
+      `<span class="dx-cel-ring" style="border-color:${cB};--delay:0.5s"></span>` +
+      `<img class="dx-cel-hero" src="${sprite}" alt="" style="filter:drop-shadow(0 0 14px ${cB}99)">`;
+  } else if (form === 'speed') {
+    // Supersonic Warp: streak trails + Z-zig dash with twin translucent afterimages.
+    const trails = Array.from({ length: 8 }, (_, i) => {
+      const top = 14 + i * 8.5;
+      const col = i % 3 === 0 ? core : i % 2 === 0 ? cB : cA;
+      return `<span class="dx-cel-trail" style="top:${top}%;background:linear-gradient(90deg,transparent,${col} 45%,${hi} 88%,transparent);--delay:${0.34 + i * 0.06}s"></span>`;
+    }).join('');
+    body =
+      `<span class="dx-cel-wash" style="background:radial-gradient(circle at 55% 40%,${cB}40 0%,${cA}26 45%,transparent 76%)"></span>` +
+      trails +
+      `<span class="dx-cel-ring" style="border-color:${core};--delay:0.44s"></span>` +
+      `<img class="dx-cel-dash" src="${sprite}" alt="" style="--delay:0.56s;--max-op:0.24;filter:drop-shadow(0 0 10px ${cB})">` +
+      `<img class="dx-cel-dash" src="${sprite}" alt="" style="--delay:0.48s;--max-op:0.48;filter:drop-shadow(0 0 10px ${core})">` +
+      `<img class="dx-cel-dash" src="${sprite}" alt="" style="--delay:0.4s;--max-op:1;filter:drop-shadow(0 0 12px ${cA})">`;
+  } else {
+    // Normal: twin DNA double-helix curves unspooling across the viewport + amethyst chest-core rings.
+    const s1 = 'M-40 270 C140 130, 260 410, 440 270 C620 130, 740 410, 920 270 C1060 165, 1150 320, 1240 270';
+    const s2 = 'M-40 270 C140 410, 260 130, 440 270 C620 410, 740 130, 920 270 C1060 375, 1150 220, 1240 270';
+    const rungs: readonly [number, number][] = [
+      [74, 52],
+      [130, 34],
+      [270, 34],
+      [326, 52],
+      [554, 52],
+      [610, 34],
+      [750, 34],
+      [806, 52],
+      [1036, 38],
+    ];
+    const rungSvg = rungs
+      .map(([x, half], i) => `<line class="dx-cel-helix" pathLength="1" x1="${x}" y1="${270 - half}" x2="${x}" y2="${270 + half}" stroke="${core}" stroke-width="2.5" stroke-opacity="0.68" style="--delay:${0.42 + i * 0.04}s"/>`)
+      .join('');
+    const helix =
+      `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice">` +
+      `<path class="dx-cel-helix" pathLength="1" d="${s1}" stroke="${cA}44" stroke-width="14" style="--delay:0.36s"/>` +
+      `<path class="dx-cel-helix" pathLength="1" d="${s2}" stroke="${cB}44" stroke-width="14" style="--delay:0.4s"/>` +
+      rungSvg +
+      `<path class="dx-cel-helix" pathLength="1" d="${s1}" stroke="${cA}" stroke-width="4.5" style="--delay:0.36s"/>` +
+      `<path class="dx-cel-helix" pathLength="1" d="${s2}" stroke="${cB}" stroke-width="4.5" style="--delay:0.4s"/>` +
+      `</svg>`;
+    body =
+      `<span class="dx-cel-wash" style="background:radial-gradient(circle at 50% 42%,${core}42 0%,${cB}24 46%,transparent 76%)"></span>` +
+      helix +
+      `<span class="dx-cel-ring" style="border-color:${core};--delay:0.45s"></span>` +
+      `<span class="dx-cel-ring" style="border-color:${cB};--delay:0.65s"></span>` +
+      `<span class="dx-cel-ring" style="border-color:${cA};--delay:0.85s"></span>` +
+      `<img class="dx-cel-hero" src="${sprite}" alt="" style="filter:drop-shadow(0 0 14px ${core}aa)">`;
+  }
+
+  el.innerHTML = `${body}${tri}`;
+
+  if (form === 'speed') {
+    const path = `path('M${1.12 * W} ${0.46 * H} L${0.68 * W} ${0.22 * H} L${0.52 * W} ${0.46 * H} L${0.28 * W} ${0.22 * H} L${-0.14 * W} ${0.38 * H}')`;
+    el.querySelectorAll<HTMLImageElement>('.dx-cel-dash').forEach((img) => img.style.setProperty('offset-path', path));
+  }
+
+  // Birth Island crystal shards bursting when the triangle shatters.
+  const shardCount = form === 'attack' ? 16 : 12;
+  for (let i = 0; i < shardCount; i++) {
+    const sh = document.createElement('span');
+    const ang = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.28;
+    const dist = Math.min(W, H) * (0.28 + Math.random() * 0.28);
+    const sz = 7 + (i % 3) * 4;
+    sh.className = 'dx-cel-shard';
+    sh.style.width = `${sz}px`;
+    sh.style.height = `${sz * 1.25}px`;
+    sh.style.background = shardColors[i % shardColors.length]!;
+    sh.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+    sh.style.setProperty('--dy', `${Math.sin(ang) * dist}px`);
+    sh.style.setProperty('--rot', `${Math.round((Math.random() - 0.5) * 360)}deg`);
+    sh.style.setProperty('--dur', `${1.1 + (i % 4) * 0.2}s`);
+    sh.style.setProperty('--delay', `${0.44 + (i % 3) * 0.04}s`);
+    el.appendChild(sh);
+  }
+
+  // Soft rising DNA aura motes for Normal & Defense (reusing zero-blur radial gradients).
+  if (form === 'normal' || form === 'defense') {
+    for (let i = 0; i < 10; i++) {
+      const m = document.createElement('span');
+      const sz = 9 + (i % 3) * 3.5;
+      const col = i % 3 === 0 ? core : i % 2 === 0 ? cB : cA;
+      m.className = 'dx-cel-mote';
+      m.style.cssText = `left:${12 + Math.random() * 76}%;width:${sz}px;height:${sz}px;background:radial-gradient(circle,${hi} 0%,${col} 36%,transparent 74%);--delay:${0.42 + i * 0.1}s;--dx:${Math.round((Math.random() - 0.5) * 70)}px`;
+      el.appendChild(m);
+    }
+  }
+
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 3600);
+}
+
+/** Arceus theme: Hall of Origin Judgment — top-down sunburst, sacred 1000-Arms wheel & ascending orbs. */
+function arceusCelebrate() {
+  const el = document.createElement('div');
+  el.className = 'arc-cel';
+  el.setAttribute('aria-hidden', 'true');
+  const wheel =
+    `<svg class="arc-cel-svg" viewBox="0 0 260 260">` +
+    `<circle class="arc-cel-stroke" pathLength="1" cx="130" cy="130" r="108" fill="none" stroke="#fef08a" stroke-width="2.5" style="--delay:0.06s"/>` +
+    `<circle class="arc-cel-stroke" pathLength="1" cx="130" cy="130" r="88" fill="none" stroke="#eab308" stroke-width="3.5" style="--delay:0.12s"/>` +
+    `<path class="arc-cel-stroke" pathLength="1" d="M130 10 L142 104 L250 130 L142 156 L130 250 L118 156 L10 130 L118 104 Z" fill="rgb(254 249 195 / 0.14)" stroke="#fde047" stroke-width="3" style="--delay:0.18s"/>` +
+    `<polygon class="arc-cel-stroke" pathLength="1" points="130,36 138,46 130,56 122,46" fill="#10b981" stroke="#fefce8" stroke-width="1.5" style="--delay:0.32s"/>` +
+    `<polygon class="arc-cel-stroke" pathLength="1" points="130,204 138,214 130,224 122,214" fill="#10b981" stroke="#fefce8" stroke-width="1.5" style="--delay:0.34s"/>` +
+    `<polygon class="arc-cel-stroke" pathLength="1" points="36,130 46,122 56,130 46,138" fill="#10b981" stroke="#fefce8" stroke-width="1.5" style="--delay:0.36s"/>` +
+    `<polygon class="arc-cel-stroke" pathLength="1" points="204,130 214,122 224,130 214,138" fill="#10b981" stroke="#fefce8" stroke-width="1.5" style="--delay:0.38s"/>` +
+    `</svg>`;
+  const label = isFrench() ? '✦ Α · JUGEMENT · 100% ✦' : '✦ Α · JUDGMENT · 100% ✦';
+  el.innerHTML =
+    `<span class="arc-cel-wash"></span>` +
+    `<span class="arc-cel-rays"></span>` +
+    wheel +
+    `<span class="dx-cel-ring" style="top:40%;border-color:#fde047;--delay:0.22s"></span>` +
+    `<span class="dx-cel-ring" style="top:40%;border-color:#34d399;--delay:0.44s"></span>` +
+    `<img class="arc-cel-hero" src="/icons/team-arceus.png" alt="">` +
+    `<span class="arc-cel-banner">${label}</span>`;
+
+  for (let i = 0; i < 16; i++) {
+    const o = document.createElement('span');
+    const sz = 10 + (i % 3) * 4;
+    const col = i % 4 === 0 ? '#34d399' : '#facc15';
+    o.className = 'arc-cel-orb';
+    o.style.cssText = `left:${8 + Math.random() * 84}%;width:${sz}px;height:${sz}px;background:radial-gradient(circle,#fefce8 0%,${col} 42%,transparent 76%);--dur:${1.8 + (i % 4) * 0.28}s;--delay:${0.14 + i * 0.07}s;--dx:${Math.round((Math.random() - 0.5) * 80)}px`;
+    el.appendChild(o);
+  }
+  const plateColors = ['#fde047', '#34d399', '#fef9c3', '#93c5fd', '#f9a8d4', '#fdba74', '#c4b5fd'];
+  for (let i = 0; i < 14; i++) {
+    const p = document.createElement('span');
+    p.className = 'arc-cel-plate';
+    p.style.cssText = `left:${6 + (i * 17) % 88}%;width:7px;height:7px;background:${plateColors[i % plateColors.length]};--dur:${1.9 + (i % 4) * 0.3}s;--delay:${0.08 + i * 0.08}s;--dx:${Math.round((Math.random() - 0.5) * 90)}px`;
+    el.appendChild(p);
+  }
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 3500);
+}
+
+/** Giratina theme: Shadow Force — crimson abyssal rift, counter-rotating seal, shadow tendrils & ascending Origin surge. */
+function giratinaCelebrate() {
+  const el = document.createElement('div');
+  el.className = 'gir-cel';
+  el.setAttribute('aria-hidden', 'true');
+  const rift =
+    `<svg class="gir-cel-rift" viewBox="0 0 220 420" preserveAspectRatio="none">` +
+    `<polygon points="110,4 134,88 118,136 168,214 126,286 144,344 110,416 78,340 96,282 52,208 98,132 82,82" fill="#09020f" stroke="#e11d48" stroke-width="6"/>` +
+    `<polygon points="110,18 124,94 112,140 150,214 118,282 130,340 110,400 90,336 104,278 70,208 106,136 94,90" fill="rgb(88 28 135 / 0.32)" stroke="#fbbf24" stroke-width="2.2"/>` +
+    `</svg>`;
+  const seal =
+    `<svg class="arc-cel-svg" style="top:41%" viewBox="0 0 260 260">` +
+    `<circle class="gir-cel-stroke" pathLength="1" cx="130" cy="130" r="106" fill="none" stroke="#f43f5e" stroke-width="2.5" style="--delay:0.08s"/>` +
+    `<polygon class="gir-cel-stroke" pathLength="1" points="130,22 224,184 36,184" fill="none" stroke="#fbbf24" stroke-width="2.8" style="--delay:0.16s"/>` +
+    `<polygon class="gir-cel-stroke" pathLength="1" points="130,238 224,76 36,76" fill="rgb(136 19 55 / 0.16)" stroke="#e11d48" stroke-width="2.8" style="--delay:0.22s"/>` +
+    `</svg>`;
+  const tendrils = [-155, -130, -25, -5, 18, 152]
+    .map((ang, i) => `<span class="gir-cel-tendril" style="--ang:${ang}deg;--delay:${0.18 + i * 0.04}s"></span>`)
+    .join('');
+  const label = isFrench() ? '◈ Ω · REVENANT · 100% ◈' : '◈ Ω · SHADOW FORCE · 100% ◈';
+  el.innerHTML =
+    `<span class="gir-cel-wash"></span>` +
+    rift +
+    seal +
+    tendrils +
+    `<span class="dx-cel-ring" style="top:41%;border-color:#e11d48;--delay:0.24s"></span>` +
+    `<span class="dx-cel-ring" style="top:41%;border-color:#fbbf24;--delay:0.44s"></span>` +
+    `<img class="gir-cel-hero" src="/icons/team-giratina.png" alt="">` +
+    `<span class="gir-cel-banner">${label}</span>`;
+
+  const cols = ['#f43f5e', '#e11d48', '#fbbf24', '#a855f7'];
+  for (let i = 0; i < 18; i++) {
+    const e = document.createElement('span');
+    const sz = 6 + (i % 3) * 3;
+    e.className = 'arc-cel-orb';
+    e.style.cssText = `left:${6 + Math.random() * 88}%;width:${sz}px;height:${sz}px;border-radius:1px;background:${cols[i % cols.length]};--dur:${1.6 + (i % 4) * 0.3}s;--delay:${0.1 + i * 0.06}s;--dx:${Math.round((Math.random() - 0.5) * 110)}px`;
+    el.appendChild(e);
+  }
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 3500);
+}
+
+/** Team GO Rocket theme: PokéStop Takeover stamp slam + radar shockwaves + Shadow wisps. */
+function rocketCelebrate() {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const el = document.createElement('div');
+  el.className = 'rkt-cel';
+  el.setAttribute('aria-hidden', 'true');
+  const label = isFrench() ? 'R · PRISE DE CONTRÔLE · 100%' : 'R · TAKEOVER COMPLETE · 100%';
+  el.innerHTML =
+    `<span class="rkt-cel-wash"></span>` +
+    `<span class="rkt-cel-ring" style="--delay:0.2s"></span>` +
+    `<span class="rkt-cel-ring" style="border-color:#a855f7;border-width:2px;--delay:0.38s"></span>` +
+    `<img class="rkt-cel-stamp" src="/icons/team-rocket.png" alt="">` +
+    `<span class="rkt-cel-banner">${label}</span>`;
+
+  const shardCols = ['#ef4444', '#a855f7', '#dc2626', '#1a1322', '#fca5a5'];
+  for (let i = 0; i < 16; i++) {
+    const sh = document.createElement('span');
+    const ang = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.25;
+    const dist = Math.min(W, H) * (0.26 + Math.random() * 0.28);
+    sh.className = 'rkt-cel-shard';
+    sh.style.cssText = `width:${7 + (i % 3) * 3}px;height:${4 + (i % 2) * 3}px;background:${shardCols[i % shardCols.length]};--dx:${Math.cos(ang) * dist}px;--dy:${Math.sin(ang) * dist}px;--rot:${Math.round((Math.random() - 0.5) * 320)}deg;--dur:${1.05 + (i % 4) * 0.18}s;--delay:${0.2 + (i % 3) * 0.04}s`;
+    el.appendChild(sh);
+  }
+  for (let i = 0; i < 10; i++) {
+    const w = document.createElement('span');
+    w.className = 'arc-cel-orb';
+    w.style.cssText = `left:${8 + Math.random() * 84}%;width:${12 + (i % 3) * 4}px;height:${20 + (i % 3) * 6}px;background:radial-gradient(ellipse at 50% 60%,${i % 3 === 0 ? '#ef4444' : '#a855f7'} 0%,transparent 72%);--dur:${1.6 + (i % 4) * 0.28}s;--delay:${0.16 + i * 0.08}s;--dx:${Math.round((Math.random() - 0.5) * 70)}px`;
+    el.appendChild(w);
+  }
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 3200);
+}
+
+/** Game Boy theme: 8-bit pixel Poké Ball capture wobble + click stars + R/B/Y dialogue box. */
+function gameboyCelebrate() {
+  const dark = isDarkMode();
+  const pDark = dark ? '#9be870' : '#0f380f';
+  const pMid = dark ? '#4ca83e' : '#306230';
+  const pBg = dark ? '#06180b' : '#9bbc0f';
+  const bits = dark ? ['#9be870', '#4ca83e', '#2f7039', '#b5f58e'] : ['#0f380f', '#306230', '#8bac0f', '#c4dc46'];
+  const el = document.createElement('div');
+  el.className = 'gb-cel';
+  el.setAttribute('aria-hidden', 'true');
+  const ballSvg =
+    `<svg class="gb-cel-ball" viewBox="0 0 16 16" shape-rendering="crispEdges">` +
+    `<path fill="${pDark}" d="M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2z"/>` +
+    `<path fill="${pMid}" d="M5 2h6v1h2v2h1v2h-4V6H6v1H2V5h1V3h2z"/>` +
+    `<rect x="4" y="3" width="2" height="1" fill="${pBg}"/>` +
+    `<path fill="${pBg}" d="M2 9h4v1h4V9h4v2h-1v2h-2v1H5v-1H3v-2H2z"/>` +
+    `<rect x="7" y="7" width="2" height="2" fill="${pBg}"/>` +
+    `</svg>`;
+  const stars = [
+    { dx: -42, dy: -36, delay: '1.85s' },
+    { dx: 0, dy: -52, delay: '1.92s' },
+    { dx: 42, dy: -36, delay: '1.99s' },
+  ]
+    .map((s) => `<span class="gb-cel-star" style="color:${pDark};--dx:${s.dx}px;--dy:${s.dy}px;--delay:${s.delay}">★</span>`)
+    .join('');
+  const label = isFrench() ? 'GOTCHA !  100% COMPLÉTÉ ! ▼' : 'GOTCHA!  100% COMPLETE! ▼';
+  el.innerHTML =
+    `<span class="gb-cel-flash" style="background:${pDark}"></span>` +
+    ballSvg +
+    stars +
+    `<span class="gb-cel-box">${label}</span>`;
+
+  for (let i = 0; i < 20; i++) {
+    const b = document.createElement('span');
+    const sz = i % 3 === 0 ? 10 : 7;
+    b.className = 'gb-cel-bit';
+    b.style.cssText = `left:${(i * 19 + 4) % 94}%;width:${sz}px;height:${sz}px;background:${bits[i % bits.length]};--dur:${1.6 + (i % 4) * 0.3}s;--delay:${(i % 8) * 0.09}s;--dx:${Math.round((Math.random() - 0.5) * 44)}px`;
+    el.appendChild(b);
+  }
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 3300);
+}
+
 /** A burst of confetti over the page, gone in about two seconds. */
 export function celebrate() {
   if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -548,6 +1613,30 @@ export function celebrate() {
   }
   if (isPrint()) {
     johtoCelebrate();
+    return;
+  }
+  if (isGlitch()) {
+    missingnoCelebrate();
+    return;
+  }
+  if (isCosmic()) {
+    deoxysCelebrate();
+    return;
+  }
+  if (isArceus()) {
+    arceusCelebrate();
+    return;
+  }
+  if (isGiratina()) {
+    giratinaCelebrate();
+    return;
+  }
+  if (isRocket()) {
+    rocketCelebrate();
+    return;
+  }
+  if (isGameboy()) {
+    gameboyCelebrate();
     return;
   }
   const canvas = document.createElement('canvas');

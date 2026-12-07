@@ -1616,7 +1616,7 @@ export function VivillonDexExplorer({
         )}
       </section>
 
-      {/* Event-only patterns (Fancy & Poké Ball) */}
+      {/* Non-regional patterns (Fancy & Poké Ball — currently unreleased in Pokémon GO) */}
       {eventGroups.length > 0 && (
         <section>
           <h2 className="mb-1 text-sm font-bold text-ink-2">

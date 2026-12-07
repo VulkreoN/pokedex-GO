@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { _resetFeedbackAudioForTest, feedback, setFeedbackPref, unlockAudio } from './feedback.js';
+import { _resetFeedbackAudioForTest, feedback, playDeoxysPulse, playThemePreview, setFeedbackPref, unlockAudio } from './feedback.js';
 
 class FakeAudioContext {
   static instances: FakeAudioContext[] = [];
@@ -7,6 +7,8 @@ class FakeAudioContext {
   currentTime = 0;
   destination = {};
   oscillatorsStarted = 0;
+  oscTypes: string[] = [];
+  oscFreqs: number[] = [];
   resumes = 0;
   closed = false;
 
@@ -35,12 +37,18 @@ class FakeAudioContext {
   createOscillator = vi.fn(() => {
     const osc = {
       type: 'sine',
-      frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      frequency: {
+        setValueAtTime: vi.fn((f: number) => {
+          this.oscFreqs.push(f);
+        }),
+        exponentialRampToValueAtTime: vi.fn(),
+      },
       connect: vi.fn((node: unknown) => node),
       disconnect: vi.fn(),
       onended: null as (() => void) | null,
       start: vi.fn(() => {
         this.oscillatorsStarted++;
+        this.oscTypes.push(osc.type);
       }),
       stop: vi.fn(),
     };
@@ -126,5 +134,69 @@ describe('feedback audio lifecycle', () => {
     await Promise.resolve();
     expect(FakeAudioContext.instances).toHaveLength(1);
     expect(FakeAudioContext.instances[0]!.oscillatorsStarted).toBe(1);
+  });
+
+  it('plays stepped 8-bit square chiptune ticks for the missingno theme', async () => {
+    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'missingno' } } });
+    feedback('tick');
+    await Promise.resolve();
+    const ctx = FakeAudioContext.instances[0]!;
+    expect(ctx.oscTypes).toEqual(['square']);
+    expect(ctx.oscFreqs.length).toBe(3);
+  });
+
+  it('tunes deoxys harmonic sonar pulses distinctly per forme', async () => {
+    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'deoxys', deoxysForm: 'defense' } } });
+    feedback('tick');
+    await Promise.resolve();
+    const ctx = FakeAudioContext.instances[0]!;
+    expect(ctx.oscillatorsStarted).toBe(2);
+    const defBase = ctx.oscFreqs[0]!;
+
+    ctx.oscFreqs = [];
+    ctx.currentTime += 0.2;
+    playDeoxysPulse('speed');
+    expect(ctx.oscFreqs[0]!).toBeGreaterThan(defBase * 2);
+  });
+
+  it('plays authentic DMG-01 / Pokémon Red & Blue pulse SFX and boot chime for gameboy', async () => {
+    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'gameboy' } } });
+    feedback('tick');
+    await Promise.resolve();
+    const ctx = FakeAudioContext.instances[0]!;
+    expect(ctx.oscTypes).toEqual(['square', 'square']);
+    expect(ctx.oscFreqs[0]).toBeCloseTo(1318.51, 1);
+    expect(ctx.oscFreqs[1]).toBeCloseTo(1760.0, 1);
+
+    ctx.oscFreqs = [];
+    ctx.currentTime += 0.2;
+    playThemePreview('gameboy');
+    expect(ctx.oscFreqs[0]).toBeCloseTo(1048.58, 1);
+    expect(ctx.oscFreqs[1]).toBeCloseTo(2080.5, 1);
+  });
+
+  it('contrasts arceus major harp chimes against giratina tritone organ tones and rocket radar blips', async () => {
+    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'arceus' } } });
+    feedback('tick');
+    await Promise.resolve();
+    const ctx = FakeAudioContext.instances[0]!;
+    expect(ctx.oscTypes.every((t) => t === 'sine')).toBe(true);
+    expect(ctx.oscFreqs[0]).toBeCloseTo(587.33, 1);
+
+    ctx.oscTypes = [];
+    ctx.oscFreqs = [];
+    ctx.currentTime += 0.2;
+    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'giratina' } } });
+    feedback('tick');
+    expect(ctx.oscTypes).toEqual(['sawtooth', 'triangle']);
+    // D4 -> Ab4 tritone interval (ratio ≈ sqrt(2)).
+    expect(ctx.oscFreqs[1]! / ctx.oscFreqs[0]!).toBeCloseTo(Math.SQRT2, 2);
+
+    ctx.oscTypes = [];
+    ctx.oscFreqs = [];
+    ctx.currentTime += 0.2;
+    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'rocket' } } });
+    feedback('tick');
+    expect(ctx.oscTypes).toEqual(['triangle', 'sine']);
   });
 });

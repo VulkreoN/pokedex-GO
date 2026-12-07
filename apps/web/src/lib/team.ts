@@ -29,13 +29,13 @@ export const TEAM_META: Record<
   mystic: { lightBar: '#1d63c4', darkBar: '#1b4f9c', preview: { top: '#1d63c4', bottom: '#163d8f', paper: '#eaf1fb', accent: '#1c5ec2', darkPaper: '#131d2c', darkAccent: '#2a74dc' } },
   valor: { lightBar: '#cc2f3b', darkBar: '#a82435', preview: { top: '#cc2f3b', bottom: '#991b2e', paper: '#fbf0ef', accent: '#be2634', darkPaper: '#1f171b', darkAccent: '#d43848' } },
   instinct: { lightBar: '#9a5f00', darkBar: '#9a6508', preview: { top: '#9a5f00', bottom: '#8a4800', paper: '#faf4e4', accent: '#a86800', darkPaper: '#1e1b14', darkAccent: '#9f6a08' } },
-  rocket: { lightBar: '#1b1521', darkBar: '#120d18', preview: { top: '#18141e', bottom: '#b91c1c', paper: '#f3eff5', accent: '#dc2626', darkPaper: '#0f0c14', darkAccent: '#ef4444' } },
+  rocket: { lightBar: '#161020', darkBar: '#0c0912', preview: { top: '#161020', bottom: '#991b1b', darkTop: '#140d1d', darkBottom: '#b91c1c', paper: '#f2eef5', accent: '#dc2626', darkPaper: '#0c0912', darkAccent: '#ef4444' } },
   sakura: { lightBar: '#c43b78', darkBar: '#9c2b63', preview: { top: '#c43b78', bottom: '#8c2463', paper: '#fbf0f5', accent: '#b62d6c', darkPaper: '#1e151d', darkAccent: '#cd3b80' } },
   forest: { lightBar: '#176b49', darkBar: '#1a5c41', preview: { top: '#176b49', bottom: '#104d3b', paper: '#e8f3eb', accent: '#187049', darkPaper: '#131e19', darkAccent: '#238557' } },
   oled: { lightBar: '#262c36', darkBar: '#0c111d', preview: { top: '#262c36', bottom: '#161a22', paper: '#f2f3f5', accent: '#2c3545', darkPaper: '#07090d', darkAccent: '#1e73d8' } },
-  arceus: { lightBar: '#d4a62a', darkBar: '#1b1629', preview: { top: '#f5d261', bottom: '#a67610', paper: '#fdfbf4', accent: '#b8830d', darkPaper: '#0d0c14', darkAccent: '#eab308' } },
-  gameboy: { lightBar: '#306230', darkBar: '#061a0e', preview: { top: '#306230', bottom: '#0f380f', paper: '#9bbc0f', accent: '#0f380f', darkPaper: '#061a0e', darkAccent: '#65b849' } },
-  giratina: { lightBar: '#2a0b24', darkBar: '#16061b', preview: { top: '#2b0a26', bottom: '#be123c', paper: '#f5eef7', accent: '#be123c', darkPaper: '#090512', darkAccent: '#e11d48' } },
+  arceus: { lightBar: '#c7961c', darkBar: '#181123', preview: { top: '#e7bf4a', bottom: '#875c08', darkTop: '#42300b', darkBottom: '#181123', paper: '#fdfbf3', accent: '#a97606', darkPaper: '#0b0a14', darkAccent: '#eab308' } },
+  gameboy: { lightBar: '#306230', darkBar: '#06180b', preview: { top: '#306230', bottom: '#0f380f', darkTop: '#184722', darkBottom: '#06180b', paper: '#9bbc0f', accent: '#0f380f', darkPaper: '#06180b', darkAccent: '#65b849' } },
+  giratina: { lightBar: '#200624', darkBar: '#120418', preview: { top: '#200624', bottom: '#9f1239', darkTop: '#17041c', darkBottom: '#7f0d2f', paper: '#f3ecf6', accent: '#be123c', darkPaper: '#06020b', darkAccent: '#e11d48' } },
   missingno: {
     lightBar: '#1a1c26',
     darkBar: '#150d22',
@@ -162,14 +162,29 @@ export const TEAM_ICON: Record<Team, { bg: string; top: string; bottom: string; 
   hooh: { bg: '#1c2747', top: '#c23b29', bottom: '#f3ead6', sparkle: '#e0b94a' },
 };
 
-/** Returns the icon palette for a team, adapting Deoxys between Shiny (Light) and Normal (Dark). */
+/** Returns the icon palette for a team, adapting MissingNo. and Deoxys between Light and Dark worlds. */
 export function teamIconPalette(team: Team, dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark'), pathname?: string) {
+  if (team === 'missingno' && dark) {
+    return { bg: '#0d0817', top: '#a855f7', bottom: '#f3e8ff', sparkle: '#f97316' };
+  }
   if (team === 'deoxys' && dark) {
     return { bg: '#08101c', top: '#ea580c', bottom: '#bae6fd', sparkle: '#38bdf8' };
   }
   // Caterpie: classic green Caterpie in both day and moonlit Viridian night.
   if (team === 'caterpie' && dark) {
     return { bg: '#0c1f12', top: '#65b339', bottom: '#f4f8ee', sparkle: '#fb7185' };
+  }
+  if (team === 'gameboy' && dark) {
+    return { bg: '#06180b', top: '#4ca83e', bottom: '#9be870', sparkle: '#b5f58e' };
+  }
+  if (team === 'arceus' && !dark) {
+    return { bg: '#2b2008', top: '#eab308', bottom: '#fffdf5', sparkle: '#34d399' };
+  }
+  if (team === 'giratina' && dark) {
+    return { bg: '#09030f', top: '#e11d48', bottom: '#f3e8ff', sparkle: '#fbbf24' };
+  }
+  if (team === 'rocket') {
+    return { bg: '#0e0914', top: '#dc2626', bottom: dark ? '#2a1f36' : '#f3eff5', sparkle: '#a855f7' };
   }
   if (team === 'hooh') {
     const g = resolveJohtoGuardian(pathname);
@@ -188,7 +203,7 @@ export function teamIconSvg(team: Team, rounded = true, dark = typeof document !
   const c = teamIconPalette(team, dark, pathname);
   const glitch =
     team === 'missingno'
-      ? '<rect x="16" y="42" width="22" height="5" fill="#2dd4bf" opacity="0.85"/><rect x="86" y="79" width="24" height="5" fill="#e879f9" opacity="0.85"/><rect x="74" y="46" width="14" height="4" fill="#e879f9" opacity="0.7"/>'
+      ? `<rect x="16" y="42" width="22" height="5" fill="${dark ? '#a855f7' : '#2dd4bf'}" opacity="0.85"/><rect x="86" y="79" width="24" height="5" fill="${dark ? '#f97316' : '#e879f9'}" opacity="0.85"/><rect x="74" y="46" width="14" height="4" fill="${dark ? '#f97316' : '#e879f9'}" opacity="0.7"/>`
       : '';
   const deoxysCore =
     team === 'deoxys'
@@ -206,13 +221,36 @@ export function teamIconSvg(team: Team, rounded = true, dark = typeof document !
     team === 'holo'
       ? '<defs><linearGradient id="holo-foil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff79b0"/><stop offset="0.25" stop-color="#ffd066"/><stop offset="0.5" stop-color="#5eead4"/><stop offset="0.75" stop-color="#60a5fa"/><stop offset="1" stop-color="#b18cff"/></linearGradient></defs>'
       : '';
+  // Game Boy: authentic chunky 8-bit pixel-stepped Poké Ball in 4 DMG LCD shades.
+  if (team === 'gameboy') {
+    const pDark = dark ? '#06180b' : '#0f380f';
+    const pMid = dark ? '#2f7039' : '#306230';
+    const pLit = dark ? '#4ca83e' : '#8bac0f';
+    const pHi = dark ? '#9be870' : '#9bbc0f';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect width="16" height="16"${rounded ? ' rx="3"' : ''} fill="${pDark}"/><path fill="${pMid}" d="M1 1h14v14H1z"/><path fill="${pHi}" d="M2 2h12v12H2z"/><path fill="${pDark}" d="M5 3h6v1h1v1h1v6h-1v1h-1v1H5v-1H4v-1H3V5h1V4h1z"/><path fill="${pLit}" d="M5 4h6v1h1v2H9V6H7v1H4V5h1z"/><path fill="${pHi}" d="M4 9h3v1h2V9h3v2h-1v1H5v-1H4z"/><rect x="7" y="7" width="2" height="2" fill="${pHi}"/><rect x="12" y="2" width="1" height="1" fill="${pDark}"/><rect x="13" y="3" width="1" height="1" fill="${pDark}"/><rect x="12" y="4" width="1" height="1" fill="${pDark}"/><rect x="11" y="3" width="1" height="1" fill="${pDark}"/></svg>`;
+  }
+  // Arceus: golden 1000-Arms halo wheel with 4 emerald jewel nodes + emerald center gem.
+  const arceusWheel =
+    team === 'arceus'
+      ? `<circle cx="64" cy="64" r="44" fill="none" stroke="#facc15" stroke-width="3.2"/><path d="M64 12v12M64 104v12M12 64h12M104 64h12" stroke="#facc15" stroke-width="4" stroke-linecap="round"/><circle cx="64" cy="20" r="3.2" fill="#10b981"/><circle cx="64" cy="108" r="3.2" fill="#10b981"/><circle cx="20" cy="64" r="3.2" fill="#10b981"/><circle cx="108" cy="64" r="3.2" fill="#10b981"/><circle cx="64" cy="64" r="5" fill="#10b981"/>`
+      : '';
+  // Giratina: twin antique-gold horns crowning the ball, jagged lower rift fang & glowing crimson eye slit.
+  const giratinaCrest =
+    team === 'giratina'
+      ? `<path d="M36 39 L20 16 L47 29 Z M92 39 L108 16 L81 29 Z" fill="#fbbf24" stroke="#78350f" stroke-width="1.5"/><path d="M52 99 L64 114 L76 99" fill="none" stroke="#e11d48" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="64" cy="64" r="6.5" fill="#4c0519"/><ellipse cx="64" cy="64" rx="2" ry="5" fill="#fbbf24"/>`
+      : '';
+  // Team GO Rocket: crisp stencil "R" branded onto the crimson top dome.
+  const rocketR =
+    team === 'rocket'
+      ? `<path d="M55 34h12c5.2 0 8.5 2.6 8.5 7 0 3.3-1.9 5.6-5.2 6.4L76 55h-6.4l-4.8-6.8H60.8V55H55zm5.8 4.4v5.6h5.5c2 0 3.2-1 3.2-2.8s-1.2-2.8-3.2-2.8z" fill="#ffffff"/>`
+      : '';
   // Johto Legends: thin outer halo ring matching the active guardian's sparkle + warm center dot.
   const hoohGold =
     team === 'hooh'
       ? `<circle cx="64" cy="64" r="41" fill="none" stroke="${c.sparkle}" stroke-width="2" opacity="0.78"/><circle cx="64" cy="64" r="6" fill="${c.sparkle}"/>`
       : '';
   const top = team === 'holo' ? 'url(#holo-foil)' : c.top;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">${holoDefs}<rect width="128" height="128"${rounded ? ' rx="28"' : ''} fill="${c.bg}"/><circle cx="64" cy="64" r="36" fill="${c.bottom}"/><path d="M28 64a36 36 0 0 1 72 0z" fill="${top}"/><rect x="26" y="60" width="76" height="8" fill="${c.bg}"/><circle cx="64" cy="64" r="11" fill="${c.bg}"/><circle cx="64" cy="64" r="6" fill="${c.bottom}"/>${caterpieBite}<path d="M96 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="${c.sparkle}"/>${glitch}${deoxysCore}${caterpieAntenna}${hoohGold}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">${holoDefs}<rect width="128" height="128"${rounded ? ' rx="28"' : ''} fill="${c.bg}"/><circle cx="64" cy="64" r="36" fill="${c.bottom}"/><path d="M28 64a36 36 0 0 1 72 0z" fill="${top}"/><rect x="26" y="60" width="76" height="8" fill="${c.bg}"/><circle cx="64" cy="64" r="11" fill="${c.bg}"/><circle cx="64" cy="64" r="6" fill="${c.bottom}"/>${caterpieBite}<path d="M96 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="${c.sparkle}"/>${glitch}${deoxysCore}${caterpieAntenna}${arceusWheel}${giratinaCrest}${rocketR}${hoohGold}</svg>`;
 }
 
 /** Syncs the browser tab favicon and iOS pre-install apple-touch-icon to the active theme. */
@@ -287,11 +325,11 @@ export function syncAppIcon(team: Team = getTeam(), pathname?: string) {
         ctx.fillStyle = c.sparkle;
         ctx.fill();
         if (team === 'missingno') {
-          ctx.fillStyle = 'rgba(45, 212, 191, 0.85)';
+          ctx.fillStyle = dark ? 'rgba(168, 85, 247, 0.85)' : 'rgba(45, 212, 191, 0.85)';
           ctx.fillRect(16, 42, 22, 5);
-          ctx.fillStyle = 'rgba(232, 121, 249, 0.85)';
+          ctx.fillStyle = dark ? 'rgba(249, 115, 22, 0.85)' : 'rgba(232, 121, 249, 0.85)';
           ctx.fillRect(86, 79, 24, 5);
-          ctx.fillStyle = 'rgba(232, 121, 249, 0.7)';
+          ctx.fillStyle = dark ? 'rgba(249, 115, 22, 0.7)' : 'rgba(232, 121, 249, 0.7)';
           ctx.fillRect(74, 46, 14, 4);
         }
         if (team === 'deoxys') {
@@ -327,6 +365,92 @@ export function syncAppIcon(team: Team = getTeam(), pathname?: string) {
           ctx.lineTo(71, 9);
           ctx.stroke();
         }
+        if (team === 'arceus') {
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(64, 64, 44, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          for (const [x1, y1, x2, y2] of [[64, 12, 64, 24], [64, 104, 64, 116], [12, 64, 24, 64], [104, 64, 116, 64]] as const) {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#10b981';
+          for (const [gx, gy, gr] of [[64, 20, 3.2], [64, 108, 3.2], [20, 64, 3.2], [108, 64, 3.2], [64, 64, 5]] as const) {
+            ctx.beginPath();
+            ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        if (team === 'giratina') {
+          ctx.fillStyle = '#fbbf24';
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 1.5;
+          for (const pts of [[[36, 39], [20, 16], [47, 29]], [[92, 39], [108, 16], [81, 29]]] as const) {
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            ctx.lineTo(pts[1][0], pts[1][1]);
+            ctx.lineTo(pts[2][0], pts[2][1]);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.strokeStyle = '#e11d48';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(52, 99);
+          ctx.lineTo(64, 114);
+          ctx.lineTo(76, 99);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(64, 64, 6.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#4c0519';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(64, 64, 2, 5, 0, 0, Math.PI * 2);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fill();
+        }
+        if (team === 'rocket') {
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 28px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('R', 65, 45);
+        }
+        if (team === 'gameboy') {
+          const pDark = dark ? '#06180b' : '#0f380f';
+          const pMid = dark ? '#2f7039' : '#306230';
+          const pLit = dark ? '#4ca83e' : '#8bac0f';
+          const pHi = dark ? '#9be870' : '#9bbc0f';
+          const px = (x: number, y: number, w: number, h: number, col: string) => {
+            ctx.fillStyle = col;
+            ctx.fillRect(x * 8, y * 8, w * 8, h * 8);
+          };
+          px(0, 0, 16, 16, pDark);
+          px(1, 1, 14, 14, pMid);
+          px(2, 2, 12, 12, pHi);
+          px(5, 3, 6, 10, pDark);
+          px(4, 4, 8, 8, pDark);
+          px(3, 5, 10, 6, pDark);
+          px(5, 4, 6, 3, pLit);
+          px(4, 5, 8, 2, pLit);
+          px(7, 6, 2, 1, pDark);
+          px(4, 9, 8, 2, pHi);
+          px(5, 11, 6, 1, pHi);
+          px(7, 9, 2, 1, pDark);
+          px(7, 7, 2, 2, pHi);
+          px(12, 2, 1, 1, pDark);
+          px(13, 3, 1, 1, pDark);
+          px(12, 4, 1, 1, pDark);
+          px(11, 3, 1, 1, pDark);
+        }
         if (team === 'hooh') {
           ctx.save();
           ctx.globalAlpha = 0.78;
@@ -352,6 +476,12 @@ export function syncAppIcon(team: Team = getTeam(), pathname?: string) {
 export type DeoxysForm = 'normal' | 'attack' | 'defense' | 'speed';
 export type DeoxysFormPref = 'auto' | DeoxysForm;
 export const DEOXYS_FORM_PREFS: readonly DeoxysFormPref[] = ['auto', 'normal', 'attack', 'defense', 'speed'];
+export const DEOXYS_FORM_META: Record<DeoxysForm, { code: string; symbol: string }> = {
+  normal: { code: 'DNA-00', symbol: '◆' },
+  attack: { code: 'DNA-ATK', symbol: '▲' },
+  defense: { code: 'DNA-DEF', symbol: '⬡' },
+  speed: { code: 'DNA-SPD', symbol: '»' },
+};
 const DEOXYS_FORM_KEY = 'deoxys-form';
 
 export function getDeoxysFormPref(): DeoxysFormPref {
