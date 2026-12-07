@@ -341,18 +341,18 @@ test('friend profile shows their shared collections, badges and postcards withou
   }
 });
 
-test('Lucky Friends toggle persists, postcards edit inline in Vivillon tab, show on Friends & profile, and discover matches Vivillon', async ({ browser }) => {
+test('Lucky Friends toggle persists, postcards edit inline in Game -> Tools -> Vivillon, show on Friends & profile, and discover matches Vivillon', async ({ browser }) => {
   const { owner, uf, close } = await friends(browser, 31);
   const c1 = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.7.32.1' } });
   const c2 = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.7.32.2' } });
   const sender = await c1.newPage();
   const seeker = await c2.newPage();
   try {
-    // 1. Lucky Friends toggle persists on FriendsPage, and global Trades tab is replaced by Add + Vivillon tabs.
+    // 1. Lucky Friends toggle persists on FriendsPage; global Trades is gone and Vivillon now lives under Game -> Tools.
     await owner.goto('/friends');
     await expect(owner.getByRole('tab', { name: /Échanges/ })).toHaveCount(0);
+    await expect(owner.getByRole('tab', { name: /Prismillon/ })).toHaveCount(0);
     await expect(owner.getByRole('tab', { name: 'Ajouter', exact: true })).toBeVisible();
-    await expect(owner.getByRole('tab', { name: /Prismillon/ })).toBeVisible();
     const row = owner.locator('li', { hasText: uf.username });
     await expect(row).toBeVisible();
     await row.getByRole('button', { name: 'Marquer Ami Chanceux' }).click();
@@ -360,7 +360,7 @@ test('Lucky Friends toggle persists, postcards edit inline in Vivillon tab, show
     await owner.reload();
     await expect(owner.locator('li', { hasText: uf.username }).getByText('✨ Ami Chanceux')).toBeVisible();
 
-    // 2. Vivillon postcards: sender declares Ocean (unlimited) + Sandstorm (3) directly in Friends -> Prismillon.
+    // 2. Legacy /friends?tab=postcards redirects to /game?tab=tools&tool=vivillon; sender declares Ocean (unlimited) + Sandstorm (3).
     const uSender = await apiRegister(sender.request, uniq('vivi_send'));
     const uSeeker = await apiRegister(seeker.request, uniq('vivi_seek'));
     const vList = (await (await seeker.request.post('/api/lists', { data: { name: 'Mes Prismillon', visibility: 'friends' } })).json()).list;
@@ -369,20 +369,21 @@ test('Lucky Friends toggle persists, postcards edit inline in Vivillon tab, show
     });
 
     await sender.goto('/friends?tab=postcards');
+    await expect(sender).toHaveURL(/\/game\?tab=tools&tool=vivillon$/);
     await sender.getByRole('button', { name: 'Gérer mes cartes' }).click();
     const sheet = sender.locator('dialog[open]');
     await sheet.getByRole('button', { name: /Soleil Levant/ }).click();
     await sheet.getByRole('button', { name: /Sable/ }).click();
-    await sheet.getByRole('button', { name: 'Quantité' }).last().click();
+    await sheet.getByRole('button', { name: 'Quantité' }).first().click();
     await sheet.getByRole('button', { name: /Enregistrer/ }).click();
     await expect(sender.getByText('Cartes postales enregistrées')).toBeVisible();
     await expect(sender.getByText('Soleil Levant').first()).toBeVisible();
     await expect(sender.getByText('×3').first()).toBeVisible();
 
-    // 3. Seeker visits Friends -> Prismillon, sees inline manage button, Ocean missing & sender suggested, sends request in 1 tap.
-    await seeker.goto('/friends');
-    await seeker.getByRole('tab', { name: /Prismillon/ }).click();
-    await expect(seeker).toHaveURL(/\/friends\?tab=postcards$/);
+    // 3. Seeker opens Game -> Tools -> Prismillon, sees inline manage button, Ocean missing & sender suggested, sends request in 1 tap.
+    await seeker.goto('/game?tab=tools');
+    await seeker.getByRole('button', { name: /Prismillon/ }).click();
+    await expect(seeker).toHaveURL(/\/game\?tab=tools&tool=vivillon$/);
     await expect(seeker.getByRole('button', { name: 'Gérer mes cartes' })).toBeVisible();
     await expect(seeker.getByText('1 motif manquant dans tes collections')).toBeVisible();
     const suggestion = seeker.locator('li', { hasText: uSender.username });
@@ -392,12 +393,16 @@ test('Lucky Friends toggle persists, postcards edit inline in Vivillon tab, show
     await suggestion.getByRole('button', { name: 'Ajouter', exact: true }).click();
     await expect(suggestion.getByText('Demande envoyée')).toBeVisible();
 
-    // 4. Sender accepts; now seeker sees sender's postcards directly on /friends and on sender's /friends/:id profile.
+    // 4. Sender accepts; now sender moves into "Tes amis actuels" in the unified Vivillon hub, and shows on /friends & /friends/:id.
     await sender.goto('/friends');
     await sender.locator('li', { hasText: uSeeker.username }).getByRole('button', { name: 'Accepter' }).click();
     await expect(sender.getByRole('link', { name: new RegExp(uSeeker.username) })).toBeVisible();
     await seeker.goto('/friends?tab=postcards');
-    await expect(seeker.locator('li', { hasText: uSender.username })).toHaveCount(0);
+    await expect(seeker).toHaveURL(/\/game\?tab=tools&tool=vivillon$/);
+    const hubFriend = seeker.locator('li', { hasText: uSender.username });
+    await expect(hubFriend.getByText('Ami', { exact: true })).toBeVisible();
+    await expect(hubFriend).toHaveCount(1);
+    await expect(hubFriend.getByRole('button', { name: 'Ajouter', exact: true })).toHaveCount(0);
 
     await seeker.goto('/friends');
     const friendRow = seeker.locator('li', { hasText: uSender.username });
