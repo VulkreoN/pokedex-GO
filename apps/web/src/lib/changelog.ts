@@ -22,6 +22,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-08-v1-11-1',
+    version: '1.11.1',
+    date: '2026-12-08',
+    banner: true,
+    fr: [
+      'Le PvP part en rework 🛠️ : on refait les classements, le simulateur et les équipes pour les rendre plus justes et plus simples. L’onglet est en pause en attendant, il revient bientôt !',
+    ],
+    en: [
+      'PvP is being reworked 🛠️: we are rebuilding rankings, the simulator and teams to make them more accurate and simpler. The tab is paused in the meantime and will be back soon!',
+    ],
+  },
+  {
     id: '2026-12-08-v1-11-0',
     version: '1.11.0',
     date: '2026-12-08',

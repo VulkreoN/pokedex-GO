@@ -68,7 +68,8 @@ waitfor() {
 step "1/5 Typecheck, unit tests, production build"
 pnpm -r typecheck >"$WORK/typecheck.log" 2>&1 &
 TC_PID=$!
-pnpm --filter @mydexpogo/web build >"$WORK/build.log" 2>&1 &
+# The PvP module is admin-only in production while it is reworked; the e2e build opens it so its tests still run.
+VITE_PVP_OPEN=1 pnpm --filter @mydexpogo/web build >"$WORK/build.log" 2>&1 &
 BUILD_PID=$!
 pnpm -r test
 

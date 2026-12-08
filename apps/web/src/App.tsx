@@ -14,6 +14,7 @@ import type { Lang } from '@mydexpogo/shared';
 import { ToastProvider } from './components/toast.js';
 import { SelectionBar } from './components/SelectionBar.js';
 import { BottomNav, Spinner } from './components/ui.js';
+import { PvpGate } from './components/PvpGate.js';
 import { useMe } from './lib/auth.js';
 import { LangContext, detectLang } from './lib/i18n.js';
 import { applyTheme, getTheme } from './lib/theme.js';
@@ -189,10 +190,10 @@ export function App() {
               <Route path="/lists/:id" element={<RequireAuth><ListPage /></RequireAuth>} />
               <Route path="/s/:token" element={<SharedListPage />} />
               <Route path="/game" element={<GamePage />} />
-              <Route path="/pvp" element={<PvpPage />} />
-              <Route path="/pvp/team" element={<PvpTeamPage />} />
-              <Route path="/pvp/battle" element={<PvpBattlePage />} />
-              <Route path="/pvp/:key" element={<PvpPage />} />
+              <Route path="/pvp" element={<PvpGate><PvpPage /></PvpGate>} />
+              <Route path="/pvp/team" element={<PvpGate><PvpTeamPage /></PvpGate>} />
+              <Route path="/pvp/battle" element={<PvpGate><PvpBattlePage /></PvpGate>} />
+              <Route path="/pvp/:key" element={<PvpGate><PvpPage /></PvpGate>} />
               <Route path="/friends" element={<RequireAuth><FriendsPage /></RequireAuth>} />
               <Route path="/friends/:id" element={<RequireAuth><FriendListsPage /></RequireAuth>} />
               <Route path="/me" element={<MePage />} />
