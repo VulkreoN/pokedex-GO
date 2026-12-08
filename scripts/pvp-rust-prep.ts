@@ -1,0 +1,297 @@
+/**
+ * Exports exact TypeScript-built Top-N fighters (via `@mydexpogo/shared` `buildFighter()`)
+ * and 900+ ground-truth 1v1 parity fixtures (including all 5 in-battle form changers)
+ * into compact zero-dep TSV files consumed by `tools/pvp-rust/`.
+ *
+ * Usage:
+ *   pnpm --filter @mydexpogo/api exec tsx ../../scripts/pvp-rust-prep.ts
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  TYPES,
+  buildFighter,
+  damage,
+  defaultIvs,
+  moveBuffDeltas,
+  rawCmpAtk,
+  simulate,
+  type BattleMove,
+  type Fighter,
+  type PvpokeMove,
+  type PvpokeSpecies,
+} from '../packages/shared/src/index.js';
+
+const BASE = 'https://raw.githubusercontent.com/pvpoke/pvpoke/master/src/data';
+const CACHE_DIR = join(tmpdir(), 'mydexpogo-pvpoke-bench');
+const OUT_DIR = join(tmpdir(), 'mydexpogo-pvp-rust');
+
+const DEFAULT_CPM = [
+  0.094, 0.16639787, 0.21573247, 0.25572005, 0.29024988, 0.3210876, 0.34921268, 0.3752356, 0.39956728, 0.4225,
+  0.44310755, 0.4627984, 0.48168495, 0.49985844, 0.51739395, 0.5343543, 0.5507927, 0.5667545, 0.5822789, 0.5974,
+  0.6121573, 0.6265671, 0.64065295, 0.65443563, 0.667934, 0.6811649, 0.69414365, 0.7068842, 0.7193991, 0.7317,
+  0.7377695, 0.74378943, 0.74976104, 0.7556855, 0.76156384, 0.76739717, 0.7731865, 0.77893275, 0.784637, 0.7903,
+  0.7953, 0.8003, 0.8053, 0.8103, 0.8153, 0.8203, 0.8253, 0.8303, 0.8353, 0.8403, 0.8453,
+];
+
+interface RankEntry {
+  speciesId: string;
+  speciesName: string;
+  score: number;
+  moveset: string[];
+}
+
+function loadCpm(): number[] {
+  for (const rel of ['packages/data/dist/pokedex.json', '../../packages/data/dist/pokedex.json']) {
+    const p = join(process.cwd(), rel);
+    if (existsSync(p)) {
+      try {
+        const j = JSON.parse(readFileSync(p, 'utf8')) as { pvp?: { cpm?: number[] } };
+        if (j.pvp?.cpm?.length) return j.pvp.cpm;
+      } catch {
+        // Fallback below.
+      }
+    }
+  }
+  return DEFAULT_CPM;
+}
+
+async function getJson<T>(rel: string, fresh: boolean): Promise<T> {
+  mkdirSync(CACHE_DIR, { recursive: true });
+  const cf = join(CACHE_DIR, rel.replace(/[^a-zA-Z0-9._-]+/g, '_'));
+  if (!fresh && existsSync(cf)) return JSON.parse(readFileSync(cf, 'utf8')) as T;
+  const res = await fetch(`${BASE}/${rel}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${rel}`);
+  const txt = await res.text();
+  writeFileSync(cf, txt, 'utf8');
+  return JSON.parse(txt) as T;
+}
+
+const typeIdx = (t?: string) => (t ? TYPES.indexOf(t as (typeof TYPES)[number]) : -1);
+
+function encMove(m: BattleMove): string {
+  const { self, opponent, chance } = moveBuffDeltas(m);
+  const sa = self?.[0] ?? 0;
+  const sd = self?.[1] ?? 0;
+  const oa = opponent?.[0] ?? 0;
+  const od = opponent?.[1] ?? 0;
+  return [m.id, typeIdx(m.type), m.power, m.energy, m.energyGain, m.turns, sa, sd, oa, od, chance].join(',');
+}
+
+/**
+ * Form kind encoding:
+ *   0 = none
+ *   1 = mimikyu (Disguise -> mimikyu_busted, protect + permanent -1 DEF)
+ *   2 = cramorant (SURF/DIVE -> gulping/gorging, retaliate 15% maxHP + debuff, resetOnSwitch)
+ *   3 = aegislash (Shield <-> Blade, activate_charged / activate_shield, resetOnSwitch)
+ *   4 = morpeko (Full Belly <-> Hangry, charged_move_toggle after hit, resetOnSwitch)
+ *   5 = minior (starts in Meteor via battle_start, hp < 0.5 -> Core)
+ */
+function encForm(f: Fighter): string {
+  if (!f.forms || !f.form) return '0|0|0|0|0';
+  if (f.form === 'mimikyu') return '1|0|0|0|0';
+  if (f.form === 'cramorant') {
+    const gulpMoves = f.forms.cramorant?.change?.gulpMoves?.join(';') ?? 'DIVE;SURF';
+    return `2|0|0|0|${gulpMoves}`;
+  }
+  if (f.form === 'aegislash_shield' && f.forms.aegislash_blade) {
+    const alt = f.forms.aegislash_blade;
+    return `3|${alt.atk.toPrecision(17)}|${alt.def.toPrecision(17)}|${(alt.cmpAtk ?? alt.atk).toPrecision(17)}|${encMove(alt.fast)}`;
+  }
+  if (f.form === 'morpeko_full_belly' && f.forms.morpeko_hangry) {
+    const alt = f.forms.morpeko_hangry;
+    const altCharged = alt.charged.map(encMove).join(';');
+    return `4|${alt.atk.toPrecision(17)}|${alt.def.toPrecision(17)}|${(alt.cmpAtk ?? alt.atk).toPrecision(17)}|${altCharged}`;
+  }
+  if (f.form === 'minior_core' && f.forms.minior_meteor) {
+    const alt = f.forms.minior_meteor;
+    return `5|${alt.atk.toPrecision(17)}|${alt.def.toPrecision(17)}|${(alt.cmpAtk ?? alt.atk).toPrecision(17)}|0.5`;
+  }
+  return '0|0|0|0|0';
+}
+
+const LEAGUES = [
+  { id: 'great', cp: 1500 },
+  { id: 'ultra', cp: 2500 },
+  { id: 'master', cp: 10000 },
+] as const;
+
+async function main() {
+  const fresh = process.argv.includes('--fresh');
+  const topArg = process.argv.find((a) => a.startsWith('--top='));
+  const minScoreArg = process.argv.find((a) => a.startsWith('--min-score='));
+  const topN = Math.max(20, Math.min(1200, Number(topArg?.split('=')[1]) || 300));
+  const minScore = minScoreArg ? Number(minScoreArg.split('=')[1]) || 0 : 0;
+  mkdirSync(OUT_DIR, { recursive: true });
+  const cpm = loadCpm();
+
+  const [speciesList, moveList] = await Promise.all([
+    getJson<PvpokeSpecies[]>('gamemaster/pokemon.json', fresh),
+    getJson<PvpokeMove[]>('gamemaster/moves.json', fresh),
+  ]);
+  const byId = new Map(speciesList.map((s) => [s.speciesId, s]));
+  const moves = new Map(moveList.map((m) => [m.moveId, m]));
+
+  const LEAGUES = [
+    { id: 'great', cp: 1500, defaultPool: 500 },
+    { id: 'ultra', cp: 2500, defaultPool: 450 },
+    { id: 'master', cp: 10000, defaultPool: 200 },
+  ] as const;
+
+  for (const lg of LEAGUES) {
+    const rankings = await getJson<RankEntry[]>(`rankings/all/overall/rankings-${lg.cp}.json`, fresh);
+    const limit = topArg ? topN : lg.defaultPool;
+    const filtered = minScore > 0 ? rankings.filter((r) => r.score >= minScore) : rankings;
+    const chosen = filtered.slice(0, limit);
+    const chosenIds = new Set(chosen.map((r) => r.speciesId));
+
+    // Ensure all 5 form-changing species appear in Great League extra rows (with rank > topN if outside Top 60)
+    // so Rust differential parity tests 5/5 form mechanics automatically!
+    const extraFormIds = lg.id === 'great' ? ['mimikyu', 'cramorant', 'aegislash_shield', 'morpeko_full_belly', 'minior_core'] : [];
+    const extras: { entry: RankEntry; rank: number }[] = [];
+    for (const id of extraFormIds) {
+      if (chosenIds.has(id)) continue;
+      const rIdx = rankings.findIndex((r) => r.speciesId === id);
+      if (rIdx >= 0) extras.push({ entry: rankings[rIdx]!, rank: rIdx + 1 });
+      else {
+        const sp = byId.get(id);
+        if (sp && sp.fastMoves.length && sp.chargedMoves.length) {
+          extras.push({
+            entry: { speciesId: id, speciesName: sp.speciesName, score: 0, moveset: [sp.fastMoves[0]!, ...sp.chargedMoves.slice(0, 2)] },
+            rank: 999,
+          });
+        }
+      }
+    }
+
+    const builtRows: { idx: number; id: string; rank: number; score: number; fighter: Fighter; isMeta: boolean }[] = [];
+    const fighterLines: string[] = [];
+
+    const pushRow = (entry: RankEntry, rank: number, isMeta: boolean) => {
+      const sp = byId.get(entry.speciesId);
+      if (!sp || !entry.moveset.length) return;
+      const [lv, ia, id, is] = defaultIvs(sp, lg.cp);
+      const f = buildFighter({
+        species: sp,
+        byId,
+        moves,
+        cpm,
+        iv: { atk: ia, def: id, sta: is },
+        level: lv,
+        fast: entry.moveset[0]!,
+        charged: entry.moveset.slice(1, 3),
+        shields: 1,
+        bait: true,
+        strategy: 'optimal',
+      });
+      if (!f) return;
+      const idx = builtRows.length;
+      builtRows.push({ idx, id: entry.speciesId, rank, score: entry.score, fighter: f, isMeta });
+      const t0 = typeIdx(f.types[0]);
+      const t1 = typeIdx(f.types[1]);
+      fighterLines.push(
+        [
+          idx,
+          entry.speciesId,
+          sp.dex,
+          rank,
+          entry.score.toFixed(1),
+          isMeta ? 1 : 0,
+          f.shadow ? 1 : 0,
+          f.cp ?? 0,
+          t0,
+          t1,
+          f.atk.toPrecision(17),
+          f.def.toPrecision(17),
+          rawCmpAtk(f).toPrecision(17),
+          f.hp,
+          encMove(f.fast),
+          f.charged.map(encMove).join(';'),
+          encForm(f),
+        ].join('\t'),
+      );
+    };
+
+    for (let i = 0; i < chosen.length; i++) pushRow(chosen[i]!, i + 1, true);
+    for (const ex of extras) pushRow(ex.entry, ex.rank, false);
+
+    writeFileSync(join(OUT_DIR, `league-${lg.cp}.tsv`), fighterLines.join('\n') + '\n', 'utf8');
+
+    // Generate 300 deterministic 1v1 parity fixtures across 0-0, 1-1, 2-2 + all form changers!
+    const parityLines: string[] = [];
+    const seen = new Set<string>();
+    const addPair = (ai: number, bi: number, sa: number, sb: number, strat: 'optimal' | 'straight') => {
+      const key = `${ai}:${bi}:${sa}:${sb}:${strat}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const a = builtRows[ai]!.fighter;
+      const b = builtRows[bi]!.fighter;
+      const fa: Fighter = { ...a, shields: sa, strategy: strat, bait: strat !== 'straight' };
+      const fb: Fighter = { ...b, shields: sb, strategy: strat, bait: strat !== 'straight' };
+      const res = simulate(fa, fb, { buffMode: 'guaranteed', recordFrames: false });
+      const fdA = damage(fa, 0, fb, 0, fa.fast);
+      const fdB = damage(fb, 0, fa, 0, fb.fast);
+      const cdA = damage(fa, 0, fb, 0, fa.charged[0]!);
+      const cdB = damage(fb, 0, fa, 0, fb.charged[0]!);
+      parityLines.push(
+        [
+          ai,
+          bi,
+          sa,
+          sb,
+          strat === 'optimal' ? 1 : 0,
+          fdA,
+          fdB,
+          cdA,
+          cdB,
+          res.winner === null ? -1 : res.winner,
+          res.rating[0],
+          res.hp[0],
+          res.hp[1],
+          res.energy[0],
+          res.energy[1],
+          res.shieldsUsed[0],
+          res.shieldsUsed[1],
+          res.turns,
+        ].join('\t'),
+      );
+    };
+
+    // Spread deterministic pairs across Top 40 for 0-0, 1-1, 2-2 in straight & optimal!
+    const pool = Math.min(40, builtRows.length);
+    let seed = lg.cp * 17 + 13;
+    const nextInt = (mod: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed % mod;
+    };
+    while (parityLines.length < 300) {
+      const ai = nextInt(pool);
+      const bi = nextInt(pool);
+      if (ai === bi) continue;
+      const sa = parityLines.length % 3;
+      const sb = Math.floor(parityLines.length / 3) % 3;
+      const strat = parityLines.length % 2 === 0 ? 'optimal' : 'straight';
+      addPair(ai, bi, sa, sb, strat);
+    }
+    // Always add all 5 form-changing species explicitly vs Top 4 meta across 0-0 & 1-1!
+    for (const row of builtRows) {
+      if (row.fighter.forms && row.fighter.form) {
+        for (let opp = 0; opp < Math.min(4, builtRows.length); opp++) {
+          if (opp === row.idx) continue;
+          addPair(row.idx, opp, 0, 0, 'optimal');
+          addPair(row.idx, opp, 1, 1, 'optimal');
+          addPair(opp, row.idx, 1, 1, 'optimal');
+        }
+      }
+    }
+
+    writeFileSync(join(OUT_DIR, `parity-${lg.cp}.tsv`), parityLines.join('\n') + '\n', 'utf8');
+    console.log(`[${lg.id}] exported ${builtRows.length} fighters (${builtRows.filter((r) => r.isMeta).length} meta) + ${parityLines.length} parity fixtures -> ${OUT_DIR}`);
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

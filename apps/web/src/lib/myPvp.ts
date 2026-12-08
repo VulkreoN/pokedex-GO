@@ -62,3 +62,58 @@ export function useDeletePvpTeam() {
     onSuccess: () => qc.invalidateQueries({ queryKey: TEAMS_KEY }),
   });
 }
+
+/* ---------- Personal PvP battle logs (also powers anonymized "Méta MyDex") ---------- */
+
+export interface PvpBattleLog {
+  id: string;
+  league: PvpLeague;
+  format: 'gbl' | '3v3' | 's6p3';
+  teamA: string[];
+  teamB: string[];
+  winner: 0 | 1 | null;
+  source: 'live' | 's6p3' | 'manual';
+  note: string | null;
+  createdAt: string;
+}
+
+const LOGS_KEY = ['pvp-logs'];
+
+export function usePvpLogs() {
+  const me = useMe();
+  return useQuery({
+    queryKey: LOGS_KEY,
+    queryFn: () => api<{ logs: PvpBattleLog[] }>('/pvp-logs').then((r) => r.logs),
+    enabled: !!me.data,
+  });
+}
+
+export function useLogPvpBattle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      league: PvpLeague;
+      format: 'gbl' | '3v3' | 's6p3';
+      teamA: string[];
+      teamB: string[];
+      winner: 0 | 1 | null;
+      source: 'live' | 's6p3' | 'manual';
+      note?: string | null;
+    }) => api<{ log: PvpBattleLog }>('/pvp-logs', { body }),
+    onSuccess: (_data, vars) => {
+      void qc.invalidateQueries({ queryKey: LOGS_KEY });
+      void qc.invalidateQueries({ queryKey: ['game', 'pvp-community-meta', vars.league] });
+    },
+  });
+}
+
+export function useDeletePvpLog() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ ok: true }>(`/pvp-logs/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: LOGS_KEY });
+      void qc.invalidateQueries({ queryKey: ['game', 'pvp-community-meta'] });
+    },
+  });
+}

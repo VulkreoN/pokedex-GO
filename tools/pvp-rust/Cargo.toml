@@ -1,0 +1,15 @@
+[package]
+name = "mydexpogo-pvp-rust"
+version = "0.1.0"
+edition = "2021"
+description = "Standalone 12-core Apple Silicon Rust PvP battle engine, AlphaZero DUCT/PUCT self-play trainer, 3v3 meta simulator & Show-6 20x20 Nash solver for MyDexPoGo."
+
+# Zero external dependencies: compiles 100% offline in ~1.5 s with std::thread::scope!
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

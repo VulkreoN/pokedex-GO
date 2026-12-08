@@ -22,6 +22,38 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-08-v1-11-0',
+    version: '1.11.0',
+    date: '2026-12-08',
+    banner: true,
+    fr: [
+      'Nouvelle arène PvP animée (effets d’attaques, boucliers, sons, barre de lecture interactive) avec un mode « Jouer » pour affronter l’IA en direct en 1v1 ou 3v3.',
+      'Nouveaux modes de simulation : 3v3 complet, test face au Top 40, comparateur d’IVs, format tournoi « Show 6, Pick 3 » (BO3 / BO5) et Journal de combats personnel.',
+      'Moteur de combat aux règles actuelles (chrono de switch 45 s, attaques dosées et changements de forme en combat : Mimiqui, Nigosier, Météno, Exagide, Morpeko) épaulé par une IA pour trouver tes meilleures ouvertures et analyser tes IVs face au Rang #1.',
+      'Team Builder amélioré : équipes de 3 (Ligue Combat GO) ou de 6 (tournoi), note globale face à la méta, suggestions de coéquipiers, édition rapide des attaques/IVs et import/export PvPoke.',
+      'Classements PvP enrichis : nouveau « Méta 3v3 IA » (basé sur 6 millions de combats simulés, avec pépites surprises 🌶️ et meilleurs duos), classement communautaire anonyme « Méta MyDex », filtres sur tes Pokémon, coupes du planning cliquables et lexique PvP intégré.',
+    ],
+    en: [
+      'New animated PvP arena (attack effects, shields, sound effects, interactive replay bar) with a “Play” mode to practice live against the AI in 1v1 or 3v3.',
+      'New simulator modes: full 3v3, Top 40 meta check, IV comparison, “Show 6, Pick 3” tournament format (BO3 / BO5), and a personal Battle Log.',
+      'Up-to-date battle engine (45 s switch timer, undercharging, and in-battle form changes: Mimikyu, Cramorant, Minior, Aegislash, Morpeko) backed by an AI advisor to find your best openings and compare your IVs against Rank #1.',
+      'Upgraded Team Builder: 3-Pokémon (GBL) or 6-Pokémon (tournament) teams, meta grades, teammate suggestions, quick move/IV editing, and PvPoke import/export.',
+      'Richer PvP rankings & pages: new “AI 3v3 Meta” (based on 6 million simulated matches, with sleeper picks 🌶️ and top duos), anonymous community “MyDex Meta”, box filters, clickable schedule cups, and a built-in PvP glossary.',
+    ],
+    fixes: {
+      fr: [
+        'Priorité des attaques chargées (CMP) corrigée : comparée sur l’Attaque de base réelle, sans bonus/malus de stats ni bonus Obscur.',
+        'Choisir un de « Mes Pokémon » (ou charger une équipe populaire) conserve désormais bien ses IVs, son niveau et son statut Obscur.',
+        'Les cases de la matrice de boucliers sont maintenant cliquables pour changer de scénario en un geste.',
+      ],
+      en: [
+        'Fixed Charged Move Priority (CMP) to compare raw Attack without stat buffs/debuffs or the Shadow bonus.',
+        'Picking a saved Pokémon from “My Pokémon” (or loading a popular team) now keeps its IVs, level, and Shadow status.',
+        'The shield matrix cells are now clickable to jump straight to any shield scenario.',
+      ],
+    },
+  },
+  {
     id: '2026-12-07-v1-10-2',
     version: '1.10.2',
     date: '2026-12-07',

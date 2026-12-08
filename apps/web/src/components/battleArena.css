@@ -1,0 +1,232 @@
+/* Scoped GPU-composited animations & stadium skins for the PvP Battle Arena */
+
+.pvp-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  color: #ffffff;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 14px 36px -14px rgb(15 23 42 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.14) inset;
+}
+
+.pvp-stage[data-league='little'] {
+  background:
+    radial-gradient(ellipse 85% 48% at 50% 0%, rgb(186 230 253 / 0.42), transparent 65%),
+    linear-gradient(180deg, #0284c7 0%, #0ea5e9 42%, #15803d 48%, #166534 76%, #052e16 100%);
+}
+.pvp-stage[data-league='great'] {
+  background:
+    radial-gradient(ellipse 85% 50% at 50% 0%, rgb(96 165 250 / 0.4), transparent 65%),
+    radial-gradient(ellipse 60% 35% at 85% 12%, rgb(239 68 68 / 0.24), transparent 60%),
+    linear-gradient(180deg, #0f172a 0%, #1d4ed8 38%, #1e3a8a 50%, #172554 78%, #090d1a 100%);
+}
+.pvp-stage[data-league='ultra'] {
+  background:
+    radial-gradient(ellipse 85% 50% at 50% 0%, rgb(251 191 36 / 0.34), transparent 62%),
+    radial-gradient(ellipse 50% 35% at 18% 12%, rgb(245 158 11 / 0.2), transparent 60%),
+    linear-gradient(180deg, #09090b 0%, #27272a 42%, #1c1917 52%, #18181b 78%, #09090b 100%);
+}
+.pvp-stage[data-league='master'] {
+  background:
+    radial-gradient(ellipse 85% 52% at 50% 0%, rgb(232 121 249 / 0.34), transparent 64%),
+    radial-gradient(ellipse 55% 36% at 82% 14%, rgb(168 85 247 / 0.28), transparent 60%),
+    linear-gradient(180deg, #120624 0%, #4c1d95 40%, #3b0764 52%, #1e1b4b 78%, #090617 100%);
+}
+
+/* Secret retro theme compatibility: classic 4-shade DMG olive pixel stadium */
+[data-team='gameboy'] .pvp-stage {
+  background:
+    repeating-linear-gradient(0deg, rgb(15 56 15 / 0.08) 0px, rgb(15 56 15 / 0.08) 2px, transparent 2px, transparent 4px),
+    linear-gradient(180deg, #9bbc0f 0%, #8bac0f 48%, #306230 50%, #0f380f 100%) !important;
+  box-shadow: 0 0 0 2px #0f380f inset;
+}
+
+.pvp-stage-shake {
+  animation: pvp-shake 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-4px, 2px, 0); }
+  45% { transform: translate3d(4px, -2px, 0); }
+  70% { transform: translate3d(-2px, 1px, 0); }
+}
+
+.pvp-fighter-idle {
+  animation: pvp-idle 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+.pvp-fighter-idle-b {
+  animation: pvp-idle 2.6s ease-in-out 0.6s infinite;
+  will-change: transform;
+}
+@keyframes pvp-idle {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, -4px, 0) scale(1.018); }
+}
+
+.pvp-lunge-a {
+  animation: pvp-lunge-a 210ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-lunge-a {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  38% { transform: translate3d(26px, -8px, 0) scale(1.07); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.pvp-lunge-b {
+  animation: pvp-lunge-b 210ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-lunge-b {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  38% { transform: translate3d(-26px, 8px, 0) scale(1.07); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.pvp-charge-a {
+  animation: pvp-charge-a 380ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-charge-a {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  28% { transform: translate3d(-12px, 4px, 0) scale(1.13); }
+  58% { transform: translate3d(42px, -14px, 0) scale(1.16); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.pvp-charge-b {
+  animation: pvp-charge-b 380ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-charge-b {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  28% { transform: translate3d(12px, -4px, 0) scale(1.13); }
+  58% { transform: translate3d(-42px, 14px, 0) scale(1.16); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.pvp-hit-a {
+  animation: pvp-hit-a 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-hit-a {
+  0% { transform: translate3d(0, 0, 0); filter: brightness(1); }
+  25% { transform: translate3d(-10px, 3px, 0) scale(0.95); filter: brightness(2.1) saturate(0.4); }
+  65% { transform: translate3d(3px, -1px, 0); filter: brightness(1.25); }
+  100% { transform: translate3d(0, 0, 0); filter: brightness(1); }
+}
+
+.pvp-hit-b {
+  animation: pvp-hit-b 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-hit-b {
+  0% { transform: translate3d(0, 0, 0); filter: brightness(1); }
+  25% { transform: translate3d(10px, -3px, 0) scale(0.95); filter: brightness(2.1) saturate(0.4); }
+  65% { transform: translate3d(-3px, 1px, 0); filter: brightness(1.25); }
+  100% { transform: translate3d(0, 0, 0); filter: brightness(1); }
+}
+
+.pvp-enter {
+  animation: pvp-enter 280ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-enter {
+  0% { opacity: 0; transform: translate3d(0, -18px, 0) scale(0.86); filter: brightness(2.2); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: brightness(1); }
+}
+
+.pvp-faint {
+  opacity: 0.22;
+  transform: translate3d(0, 22px, 0) scale(0.88);
+  filter: grayscale(0.85) brightness(0.65);
+  transition: transform 320ms cubic-bezier(0.23, 1, 0.32, 1), opacity 320ms ease-out, filter 320ms ease-out;
+}
+
+.pvp-shadow-aura {
+  animation: pvp-shadow-pulse 1.9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+@keyframes pvp-shadow-pulse {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.96); opacity: 0.62; }
+  50% { transform: translate3d(0, -5px, 0) scale(1.08); opacity: 0.92; }
+}
+
+.pvp-shield-pop {
+  animation: pvp-shield-pop 440ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+@keyframes pvp-shield-pop {
+  0% { opacity: 0; transform: scale(0.88); }
+  22% { opacity: 1; transform: scale(1.06); }
+  72% { opacity: 0.95; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.16); }
+}
+
+.pvp-vfx-burst {
+  animation: pvp-vfx-burst 420ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+@keyframes pvp-vfx-burst {
+  0% { opacity: 0.1; transform: scale(0.82) rotate(-6deg); }
+  28% { opacity: 1; transform: scale(1.08) rotate(2deg); }
+  100% { opacity: 0; transform: scale(1.32) rotate(8deg); }
+}
+
+.pvp-float-text {
+  animation: pvp-float 760ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+@keyframes pvp-float {
+  0% { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(0.9); }
+  18% { opacity: 1; transform: translate3d(-50%, -6px, 0) scale(1.06); }
+  75% { opacity: 1; transform: translate3d(-50%, -22px, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -34px, 0) scale(0.96); }
+}
+
+.pvp-callout {
+  animation: pvp-callout 560ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+@keyframes pvp-callout {
+  0% { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(0.94); }
+  18% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  85% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -4px, 0) scale(0.98); }
+}
+
+.pvp-orb-ready {
+  animation: pvp-orb-pulse 1.2s ease-in-out infinite;
+}
+@keyframes pvp-orb-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85), 0 0 14px var(--orb-glow, rgb(255 255 255 / 0.55)); }
+  50% { box-shadow: 0 0 0 3px #ffffff, 0 0 22px var(--orb-glow, rgb(255 255 255 / 0.85)); }
+}
+
+.pvp-hp-actual {
+  transition: width 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 220ms ease;
+}
+.pvp-hp-trail {
+  transition: width 480ms cubic-bezier(0.23, 1, 0.32, 1) 110ms;
+}
+
+.pvp-press {
+  transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms ease;
+}
+.pvp-press:active {
+  transform: scale(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pvp-stage-shake,
+  .pvp-fighter-idle,
+  .pvp-fighter-idle-b,
+  .pvp-lunge-a,
+  .pvp-lunge-b,
+  .pvp-charge-a,
+  .pvp-charge-b,
+  .pvp-hit-a,
+  .pvp-hit-b,
+  .pvp-shadow-aura,
+  .pvp-orb-ready {
+    animation: none !important;
+  }
+  .pvp-float-text,
+  .pvp-callout,
+  .pvp-shield-pop,
+  .pvp-vfx-burst {
+    animation-duration: 180ms !important;
+  }
+}

@@ -15,3 +15,5 @@ packages/data/dist/
 apps/api/.data/
 e2e/test-results/
 e2e/playwright-report/
+# standalone native Rust M2 Pro trainer build output
+tools/pvp-rust/target/

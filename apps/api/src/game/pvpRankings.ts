@@ -32,6 +32,12 @@ export interface RankedPokemon extends FormRef {
   score: number;
   /** Change in rank vs current season (only on next-season preview: +N = climbed N places, null = new). */
   delta?: number | null;
+  /** Optional role scores for filtering the Top 100 by lead / closer / switch / charger / attacker / consistency. */
+  scores?: Partial<Record<(typeof ROLES)[number], number>>;
+  /** Optional species types for fast Top 100 type filtering. */
+  types?: string[];
+  /** Real-world share of played games (0..100 %) computed from PvPoke training team logs. */
+  usage?: number;
 }
 export interface Move {
   id: string;
@@ -41,6 +47,17 @@ export interface Move {
   energy: number;
   energyGain: number;
   turns?: number;
+  buffs?: [number, number];
+  buffTarget?: 'self' | 'opponent' | 'both';
+  buffsSelf?: [number, number];
+  buffsOpponent?: [number, number];
+  buffApplyChance?: number;
+  legacy?: boolean;
+}
+export interface PvpCupInfo {
+  name: string;
+  title: string;
+  league?: number;
 }
 export interface RankedDetail extends RankedPokemon {
   league: League;
@@ -64,11 +81,41 @@ export interface PvpRankings {
   great: RankedPokemon[];
   ultra: RankedPokemon[];
   master: RankedPokemon[];
+  cups?: PvpCupInfo[];
   preview?: PreviewRankings;
 }
 
-type GmPokemon = { speciesId: string; speciesName: string; dex: number; baseStats: { atk: number; def: number; hp: number }; tags?: string[]; types: string[]; fastMoves: string[]; chargedMoves: string[]; formChange?: { alternativeFormId?: string } };
-type GmMove = { moveId: string; name: string; type: string; power: number; energy: number; energyGain: number; turns?: number; abbreviation?: string };
+type GmPokemon = {
+  speciesId: string;
+  speciesName: string;
+  dex: number;
+  baseStats: { atk: number; def: number; hp: number };
+  tags?: string[];
+  types: string[];
+  fastMoves: string[];
+  chargedMoves: string[];
+  eliteMoves?: string[];
+  legacyMoves?: string[];
+  defaultIVs?: Record<string, [number, number, number, number]>;
+  formChange?: { type?: string; trigger?: string; effect?: string; alternativeFormId?: string };
+};
+type GmMove = {
+  moveId: string;
+  name: string;
+  type: string;
+  power: number;
+  energy: number;
+  energyGain: number;
+  turns?: number;
+  cooldown?: number;
+  buffs?: [number, number];
+  buffTarget?: 'self' | 'opponent' | 'both';
+  buffsSelf?: [number, number];
+  buffsOpponent?: [number, number];
+  buffApplyChance?: string | number;
+  abbreviation?: string;
+};
+type GmCup = { name: string; title: string; league?: number; include?: unknown[]; exclude?: unknown[]; live?: boolean };
 type Analysis = { properties?: { lastUpdated?: string }; teams?: { team: string; teamScore: number; games: number }[] };
 type Ranking = {
   speciesId: string;
@@ -92,11 +139,16 @@ interface Loaded {
   gm: GmPokemon[];
   byId: Map<string, GmPokemon>;
   moves: Map<string, GmMove>;
+  cups: PvpCupInfo[];
   analysis: Record<League, Analysis>;
 }
 let cache: { at: number; data: Loaded } | null = null;
+const cupCache = new Map<string, { at: number; list: RankedDetail[] }>();
 /** Admin: download again on the next request. */
-export const resetPvpokeCache = () => void (cache = null);
+export const resetPvpokeCache = () => {
+  cache = null;
+  cupCache.clear();
+};
 
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}/${path}`, { headers: { 'user-agent': 'mydexpogo/1.0' }, signal: AbortSignal.timeout(20_000) });
@@ -122,20 +174,43 @@ export function rankLeague(league: League, rankings: Ranking[], byId: Map<string
       const p = byId.get(m.opponent);
       return p ? [{ ...refOf(p), rating: m.rating }] : [];
     }).slice(0, MATCHUPS);
-  return known.map((r, i) => ({
-    ...refOf(byId.get(r.speciesId)!, r.speciesName),
-    league,
-    rank: i + 1,
-    of: known.length,
-    score: r.score,
-    scores: Object.fromEntries(ROLES.flatMap((role, k) => (r.scores?.[k] !== undefined ? [[role, r.scores[k]]] : []))),
-    moveset: (r.moveset ?? []).flatMap((id) => {
-      const m = moves.get(id);
-      return m ? [{ id, name: m.name, type: m.type, power: m.power, energy: m.energy, energyGain: m.energyGain, ...(m.turns ? { turns: m.turns } : {}) }] : [];
-    }),
-    wins: opponents(r.matchups),
-    losses: opponents(r.counters),
-  }));
+  return known.map((r, i) => {
+    const sp = byId.get(r.speciesId)!;
+    const isLegacy = (id: string) => !!(sp.eliteMoves?.includes(id) || sp.legacyMoves?.includes(id));
+    return {
+      ...refOf(sp, r.speciesName),
+      league,
+      rank: i + 1,
+      of: known.length,
+      score: r.score,
+      scores: Object.fromEntries(ROLES.flatMap((role, k) => (r.scores?.[k] !== undefined ? [[role, r.scores[k]]] : []))),
+      types: sp.types.filter((ty) => ty !== 'none'),
+      moveset: (r.moveset ?? []).flatMap((id) => {
+        const m = moves.get(id);
+        if (!m) return [];
+        const turns = m.turns ?? (m.cooldown && m.energyGain > 0 ? Math.max(1, Math.round(m.cooldown / 500)) : undefined);
+        return [
+          {
+            id,
+            name: m.name,
+            type: m.type,
+            power: m.power,
+            energy: m.energy,
+            energyGain: m.energyGain,
+            ...(turns ? { turns } : {}),
+            ...(m.buffs ? { buffs: m.buffs } : {}),
+            ...(m.buffTarget ? { buffTarget: m.buffTarget } : {}),
+            ...(m.buffsSelf ? { buffsSelf: m.buffsSelf } : {}),
+            ...(m.buffsOpponent ? { buffsOpponent: m.buffsOpponent } : {}),
+            ...(m.buffApplyChance !== undefined ? { buffApplyChance: Number(m.buffApplyChance) } : {}),
+            ...(isLegacy(id) ? { legacy: true } : {}),
+          },
+        ];
+      }),
+      wins: opponents(r.matchups),
+      losses: opponents(r.counters),
+    };
+  });
 }
 
 /** One download at a time: pages opened while it runs wait for it instead of each starting their own. */
@@ -219,9 +294,10 @@ async function downloadPreview(baseById: Map<string, GmPokemon>, baseMoves: Map<
 }
 
 async function download(now: number): Promise<Loaded> {
-  const [gm, moveList, analyses, ...lists] = await Promise.all([
+  const [gm, moveList, cupList, analyses, ...lists] = await Promise.all([
     getJson<GmPokemon[]>('gamemaster/pokemon.json'),
     getJson<GmMove[]>('gamemaster/moves.json'),
+    getJson<GmCup[]>('gamemaster/cups.json').catch(() => [] as GmCup[]),
     // Most played teams on PvPoke's training mode: check both `all/` and `mega/` and keep whichever was updated last.
     Promise.all(
       LEAGUES.map(async (l) => {
@@ -237,26 +313,71 @@ async function download(now: number): Promise<Loaded> {
   ]);
   const byId = new Map(gm.map((p) => [p.speciesId, p]));
   const moves = new Map(moveList.map((m) => [m.moveId, m]));
+  const cups: PvpCupInfo[] = cupList
+    .filter((c) => c?.name && c?.title && /^[a-z0-9_-]{1,40}$/.test(c.name))
+    .map((c) => ({ name: c.name, title: c.title, ...(c.league ? { league: c.league } : {}) }));
   const leagues = Object.fromEntries(LEAGUES.map((l, i) => [l, rankLeague(l, lists[i] as Ranking[], byId, moves)])) as Record<League, RankedDetail[]>;
   if (LEAGUES.some((l) => !leagues[l].length)) throw new Error('pvpoke: empty rankings, format changed?');
   const preview = await downloadPreview(byId, moves, leagues);
-  const data: Loaded = { leagues, preview, gm, byId, moves, analysis: Object.fromEntries(LEAGUES.map((l, i) => [l, analyses[i]!])) as Record<League, Analysis> };
+  const data: Loaded = { leagues, preview, gm, byId, moves, cups, analysis: Object.fromEntries(LEAGUES.map((l, i) => [l, analyses[i]!])) as Record<League, Analysis> };
   cache = { at: now, data };
   return data;
 }
 
-const slim = ({ rank, speciesId, name, dex, atk, def, hp, shadow, score, delta }: RankedDetail): RankedPokemon => ({
-  rank, speciesId, name, dex, atk, def, hp, shadow, score, ...(delta !== undefined ? { delta } : {}),
+/** Compute real usage % (share of played team games, 0..100) for each species in a league's training logs. */
+function usageShare(a: Analysis | undefined): Map<string, number> {
+  const counts = new Map<string, number>();
+  let totalGames = 0;
+  for (const t of a?.teams ?? []) {
+    const games = Math.max(0, Number(t.games) || 0);
+    if (!games) continue;
+    totalGames += games;
+    const seen = new Set<string>();
+    for (const part of t.team.split('|')) {
+      const id = part.trim().split(' ')[0];
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      counts.set(id, (counts.get(id) ?? 0) + games);
+    }
+  }
+  const out = new Map<string, number>();
+  if (totalGames <= 0) return out;
+  for (const [id, g] of counts) {
+    const pct = Math.round((g / totalGames) * 1000) / 10;
+    if (pct > 0) out.set(id, pct);
+  }
+  return out;
+}
+
+const slim = ({ rank, speciesId, name, dex, atk, def, hp, shadow, score, delta, scores, types, usage }: RankedDetail): RankedPokemon => ({
+  rank,
+  speciesId,
+  name,
+  dex,
+  atk,
+  def,
+  hp,
+  shadow,
+  score,
+  ...(delta !== undefined ? { delta } : {}),
+  ...(scores && Object.keys(scores).length ? { scores } : {}),
+  ...(types?.length ? { types } : {}),
+  ...(usage !== undefined ? { usage } : {}),
 });
 
 /** The top of each league, for the PvP start page (plus next-season preview when PvPoke publishes one). */
 export async function getPvpRankings(now = Date.now()): Promise<PvpRankings> {
   const d = await loadAll(now);
   const l = d.leagues;
+  const attachUsage = (lg: League, list: RankedDetail[]) => {
+    const u = usageShare(d.analysis[lg]);
+    return list.slice(0, TOP).map((r) => slim({ ...r, ...(u.has(r.speciesId) ? { usage: u.get(r.speciesId) } : {}) }));
+  };
   return {
-    great: l.great.slice(0, TOP).map(slim),
-    ultra: l.ultra.slice(0, TOP).map(slim),
-    master: l.master.slice(0, TOP).map(slim),
+    great: attachUsage('great', l.great),
+    ultra: attachUsage('ultra', l.ultra),
+    master: attachUsage('master', l.master),
+    ...(d.cups.length ? { cups: d.cups } : {}),
     ...(d.preview
       ? {
           preview: {
@@ -269,6 +390,87 @@ export async function getPvpRankings(now = Date.now()): Promise<PvpRankings> {
           },
         }
       : {}),
+  };
+}
+
+export const VALID_CPS = new Set([500, 1500, 2500, 10000]);
+
+/** On-demand PvPoke rankings for any themed GBL cup (or Little Cup at 500 CP), cached 12 hours. */
+async function loadCup(cup: string, cp: number, now: number): Promise<{ d: Loaded; list: RankedDetail[] }> {
+  const d = await loadAll(now);
+  if (cup === 'all') {
+    if (cp === 1500) return { d, list: d.leagues.great };
+    if (cp === 2500) return { d, list: d.leagues.ultra };
+    if (cp === 10000) return { d, list: d.leagues.master };
+  }
+  const key = `${cup}:${cp}`;
+  const hit = cupCache.get(key);
+  if (hit && now - hit.at < 12 * 3600_000) return { d, list: hit.list };
+  const leagueTag: League = cp >= 10000 ? 'master' : cp >= 2500 ? 'ultra' : 'great';
+  // Try requested cup first; for Little Cup `all:500` fall back to `little` if PvPoke hosts it there.
+  const candidates = cup === 'all' && cp === 500 ? ['all', 'little'] : [cup];
+  let raw: Ranking[] | null = null;
+  for (const slug of candidates) {
+    raw = await getJson<Ranking[]>(`rankings/${slug}/overall/rankings-${cp}.json`).catch(() => null);
+    if (raw?.length) break;
+  }
+  const list = raw ? rankLeague(leagueTag, raw, d.byId, d.moves) : [];
+  if (list.length) {
+    if (cupCache.size > 30) cupCache.clear();
+    cupCache.set(key, { at: now, list });
+  }
+  return { d, list };
+}
+
+export async function getCupRankings(cup: string, cp: number, now = Date.now()): Promise<{ cup: string; cp: number; rankings: RankedPokemon[] }> {
+  if (!/^[a-z0-9_-]{1,40}$/.test(cup) || !VALID_CPS.has(cp)) {
+    return { cup, cp, rankings: [] };
+  }
+  const { list } = await loadCup(cup, cp, now);
+  return { cup, cp, rankings: list.slice(0, TOP).map(slim) };
+}
+
+/** Top meta slice with full species + move stats for instant client-side Multi-Battle, IV Matrix & Team Builder sims. */
+export async function getPvpMeta(cup: string, cp: number, limit = 40, now = Date.now()) {
+  const safeLimit = Math.max(10, Math.min(60, Math.floor(limit) || 40));
+  if (!/^[a-z0-9_-]{1,40}$/.test(cup) || !VALID_CPS.has(cp)) {
+    return { cup, cp, entries: [], species: [] as GmPokemon[], moves: [] as GmMove[] };
+  }
+  const { d, list } = await loadCup(cup, cp, now);
+  const top = list.slice(0, safeLimit);
+  const species = new Map<string, GmPokemon>();
+  const add = (p: GmPokemon | undefined) => {
+    if (!p || species.has(p.speciesId)) return;
+    species.set(p.speciesId, p);
+    add(p.formChange?.alternativeFormId ? d.byId.get(p.formChange.alternativeFormId) : undefined);
+  };
+  for (const r of top) add(d.byId.get(r.speciesId));
+  const moveIds = new Set<string>();
+  for (const p of species.values()) {
+    for (const id of p.fastMoves) moveIds.add(id);
+    for (const id of p.chargedMoves) moveIds.add(id);
+  }
+  const lgTag: League | null = cup === 'all' ? (cp === 1500 ? 'great' : cp === 2500 ? 'ultra' : cp === 10000 ? 'master' : null) : null;
+  const uMap = lgTag ? usageShare(d.analysis[lgTag]) : new Map<string, number>();
+  const entries = top.map((r) => ({
+    rank: r.rank,
+    score: r.score,
+    speciesId: r.speciesId,
+    name: r.name,
+    dex: r.dex,
+    atk: r.atk,
+    def: r.def,
+    hp: r.hp,
+    shadow: r.shadow,
+    moveset: r.moveset.map((m) => m.id),
+    ...(uMap.has(r.speciesId) ? { usage: uMap.get(r.speciesId) } : {}),
+  }));
+  return {
+    cup,
+    cp,
+    entries,
+    species: [...species.values()],
+    moves: [...moveIds].flatMap((id) => d.moves.get(id) ?? []),
   };
 }
 

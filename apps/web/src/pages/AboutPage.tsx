@@ -178,7 +178,7 @@ export function AboutPage() {
 
         <section id="news" className="card scroll-mt-20 p-4">
           <h2 className="mb-3 text-base font-bold">{t.whats_new_history}</h2>
-          <Changelog showToggle />
+          <Changelog showToggle initialLimit={1} />
         </section>
 
         <section className="card p-4 text-sm text-ink-2">

@@ -11,7 +11,7 @@ const memberKey = z.string().min(1).max(40).regex(/^\d+(\.f[A-Z0-9_]+)?$/);
 const body = z.object({
   name: z.string().trim().min(1).max(60),
   league: z.enum(['great', 'ultra', 'master']),
-  members: z.array(memberKey).min(1).max(3),
+  members: z.array(memberKey).min(1).max(6),
   note: z.string().trim().max(200).nullable().optional(),
 });
 

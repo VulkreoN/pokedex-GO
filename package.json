@@ -15,6 +15,13 @@
     "test": "pnpm -r test",
     "db:migrate": "pnpm --filter @mydexpogo/api db:migrate",
     "data:build": "pnpm --filter @mydexpogo/data build",
+    "bench:pvpoke": "pnpm --filter @mydexpogo/api exec tsx ../../scripts/bench-pvpoke.ts",
+    "rust:prep": "pnpm --filter @mydexpogo/api exec tsx ../../scripts/pvp-rust-prep.ts",
+    "rust:build": "cargo build --release --manifest-path tools/pvp-rust/Cargo.toml",
+    "rust:verify": "tools/pvp-rust/target/release/mydexpogo-pvp-rust verify",
+    "rust:train": "tools/pvp-rust/target/release/mydexpogo-pvp-rust train --gens 5 --games-per-gen 3000 --iters 96 --arena 400 --out packages/shared/src/data/pvpNnWeights.ts",
+    "rust:meta": "tools/pvp-rust/target/release/mydexpogo-pvp-rust meta --games 2000000 --keep 150 --zipf 0.85 --spice 0.20 --nn packages/shared/src/data/pvpNnWeights.ts --out packages/shared/src/data/pvpMeta3v3.ts",
+    "rust:audit": "tools/pvp-rust/target/release/mydexpogo-pvp-rust audit --league 1500 --species skeledirge,jirachi,clefable --games 100 --nn packages/shared/src/data/pvpNnWeights.ts",
     "test:all": "scripts/test-all.sh"
   },
   "devDependencies": {

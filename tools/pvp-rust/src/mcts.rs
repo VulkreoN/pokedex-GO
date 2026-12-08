@@ -1,0 +1,1448 @@
+//! Blazing-fast Simultaneous-Move DUCT / AlphaZero-Hybrid MCTS 3v3 engine in Rust
+//! plus Show-6 `20×20` Regret-Matching Nash equilibrium solver.
+use crate::engine::{
+    buff_score, damage, decide_charged_move, decide_shield, resolve_charged_move, static_matchup,
+    tactical_undercharge, MoveSpec, PendingShield, SideState, SimState3, SpeciesSpec,
+};
+use crate::features::{encode_state, N_FEATURES};
+use crate::nn::ValueNet;
+use crate::types::{Rng, MAX_BATTLE_TURNS};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    Fast,
+    Charged(u8),
+    Switch(u8),
+    Shield(bool),
+}
+
+impl Act {
+    #[inline(always)]
+    pub fn code(self) -> u8 {
+        match self {
+            Act::Fast => 0,
+            Act::Charged(i) => 1 + i,
+            Act::Switch(i) => 4 + i,
+            Act::Shield(false) => 7,
+            Act::Shield(true) => 8,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ActStat {
+    act: Act,
+    n: u32,
+    w: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Simul,
+    Shield(u8),
+    Forced,
+}
+
+struct Node {
+    phase: Phase,
+    visits: u32,
+    sa: [ActStat; 6],
+    na: u8,
+    sb: [ActStat; 6],
+    nb: u8,
+    /// Small flat child list (`joint_code = code_a * 9 + code_b`, `node_idx`) — faster than HashMap for small branching!
+    children: Vec<(u8, u32)>,
+}
+
+impl Node {
+    fn new(phase: Phase, a_acts: &[Act], b_acts: &[Act]) -> Self {
+        let dummy = ActStat { act: Act::Fast, n: 0, w: 0.0 };
+        let mut sa = [dummy; 6];
+        let mut sb = [dummy; 6];
+        let na = a_acts.len().min(6);
+        let nb = b_acts.len().min(6);
+        for i in 0..na {
+            sa[i].act = a_acts[i];
+        }
+        for i in 0..nb {
+            sb[i].act = b_acts[i];
+        }
+        Self {
+            phase,
+            visits: 0,
+            sa,
+            na: na as u8,
+            sb,
+            nb: nb as u8,
+            children: Vec::new(),
+        }
+    }
+
+    #[inline(always)]
+    fn find_child(&self, joint: u8) -> Option<u32> {
+        for &(k, idx) in &self.children {
+            if k == joint {
+                return Some(idx);
+            }
+        }
+        None
+    }
+}
+
+#[inline]
+fn resolve_pending(st: &mut SimState3, specs: &[SpeciesSpec], use_shield: bool) {
+    let Some(ps) = st.pending.take() else {
+        return;
+    };
+    let atk = ps.attacker as usize;
+    let def = ps.defender as usize;
+    let atk_slot = st.tr[atk].active as usize;
+    let def_slot = st.tr[def].active as usize;
+    let mut m_atk = st.tr[atk].team[atk_slot];
+    let mut m_def = st.tr[def].team[def_slot];
+    m_atk.shields = st.tr[atk].shields;
+    m_def.shields = st.tr[def].shields;
+    let sp_atk = &specs[m_atk.spec_idx as usize];
+    let sp_def = &specs[m_def.spec_idx as usize];
+
+    let def_has_bench = st.tr[def].bench_alive().1 > 0;
+    let uc = if use_shield {
+        1.0
+    } else {
+        tactical_undercharge(&m_atk, sp_atk, &m_def, sp_def, &ps.mv, def_has_bench)
+    };
+    let sh_ov = use_shield && m_def.shields > 0;
+    resolve_charged_move(
+        &mut m_atk,
+        sp_atk,
+        &mut m_def,
+        sp_def,
+        &ps.mv,
+        Some(sh_ov),
+        uc,
+    );
+
+    if !ps.cmp && m_def.hp > 0 && m_def.busy > 0 {
+        let df = *m_def.cur_fast(sp_def);
+        let fd = damage(&m_def, sp_def, &m_atk, sp_atk, &df, 1.0);
+        m_atk.hp = (m_atk.hp - fd).max(0);
+        m_def.energy = (m_def.energy + df.energy_gain).min(100);
+        m_def.busy = 0;
+        m_atk.check_hp_form_change(sp_atk);
+    } else if m_def.hp <= 0 {
+        m_def.busy = 0;
+    }
+
+    st.tr[atk].shields = m_atk.shields;
+    st.tr[def].shields = m_def.shields;
+    st.tr[atk].team[atk_slot] = m_atk;
+    st.tr[def].team[def_slot] = m_def;
+    st.turn += 1;
+    st.tick_timers(true);
+
+    if ps.has_queued && m_atk.hp > 0 && m_def.hp > 0 && st.turn < MAX_BATTLE_TURNS {
+        let can_sh2 = st.tr[atk].shields > 0 && !m_atk.has_disguise(sp_atk);
+        st.pending = Some(PendingShield {
+            attacker: ps.defender,
+            defender: ps.attacker,
+            mv: ps.queued_mv,
+            energy_before: m_def.energy,
+            cmp: true,
+            has_queued: false,
+            queued_mv: MoveSpec::default(),
+        });
+        if !can_sh2 {
+            resolve_pending(st, specs, false);
+        }
+    }
+}
+
+#[inline]
+fn step_fast_tick(st: &mut SimState3, specs: &[SpeciesSpec], sw0: bool, sw1: bool) {
+    let s0 = st.tr[0].active as usize;
+    let s1 = st.tr[1].active as usize;
+    let mut p0 = st.tr[0].team[s0];
+    let mut p1 = st.tr[1].team[s1];
+    let sp0 = &specs[p0.spec_idx as usize];
+    let sp1 = &specs[p1.spec_idx as usize];
+    if !sw0 && p0.busy == 0 {
+        p0.busy = p0.cur_fast(sp0).turns.max(1);
+    }
+    if !sw1 && p1.busy == 0 {
+        p1.busy = p1.cur_fast(sp1).turns.max(1);
+    }
+    let l0 = !sw0 && p0.busy > 0 && { p0.busy -= 1; p0.busy == 0 };
+    let l1 = !sw1 && p1.busy > 0 && { p1.busy -= 1; p1.busy == 0 };
+    let d0 = if l0 { damage(&p0, sp0, &p1, sp1, p0.cur_fast(sp0), 1.0) } else { 0 };
+    let d1 = if l1 { damage(&p1, sp1, &p0, sp0, p1.cur_fast(sp1), 1.0) } else { 0 };
+    if l0 {
+        p1.hp = (p1.hp - d0).max(0);
+        p0.energy = (p0.energy + p0.cur_fast(sp0).energy_gain).min(100);
+    }
+    if l1 {
+        p0.hp = (p0.hp - d1).max(0);
+        p1.energy = (p1.energy + p1.cur_fast(sp1).energy_gain).min(100);
+    }
+    p0.check_hp_form_change(sp0);
+    p1.check_hp_form_change(sp1);
+    st.tr[0].team[s0] = p0;
+    st.tr[1].team[s1] = p1;
+    st.turn += 1;
+    st.tick_timers(false);
+}
+
+#[inline]
+pub fn legal_turn_actions(st: &SimState3, specs: &[SpeciesSpec], side: usize) -> ([Act; 6], usize) {
+    let mut out = [Act::Fast; 6];
+    let mut n = 1usize;
+    let me = &st.tr[side];
+    let op = &st.tr[1 - side];
+    let act = &me.team[me.active as usize];
+    if act.busy > 0 {
+        return (out, n);
+    }
+    let sp_a = &specs[act.spec_idx as usize];
+    let opp = &op.team[op.active as usize];
+    let sp_o = &specs[opp.spec_idx as usize];
+
+    for (ci, m) in act.cur_charged(sp_a).iter().enumerate() {
+        if m.energy <= act.energy && n < 6 {
+            out[n] = Act::Charged(ci as u8);
+            n += 1;
+        }
+    }
+
+    if me.switch_cd == 0 {
+        let (bench, nb) = me.bench_alive();
+        if nb > 0 {
+            let mut opp_min = 100i32;
+            for c in opp.cur_charged(sp_o) {
+                if c.energy < opp_min {
+                    opp_min = c.energy;
+                }
+            }
+            let opp_eg = opp.cur_fast(sp_o).energy_gain;
+            let open = st.turn == 0;
+            let counter = op.just_switched_in == 1;
+            let debuffed = act.atk_stage <= -2 || act.def_stage <= -2;
+            let catch_win = opp.busy == 0 && opp.energy >= opp_min && opp.energy - opp_eg < opp_min;
+            let bad_chk = st.turn > 0
+                && st.turn % 12 == 0
+                && static_matchup(act, sp_a, opp, sp_o, me.shields, op.shields) < -0.1;
+            if open || counter || debuffed || catch_win || bad_chk {
+                for &bi in &bench[..nb] {
+                    if n < 6 {
+                        out[n] = Act::Switch(bi);
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
+    (out, n)
+}
+
+#[inline]
+pub fn fast_forward(st: &mut SimState3, specs: &[SpeciesSpec]) {
+    while !st.is_terminal() {
+        if let Some(ps) = st.pending {
+            let def = &st.tr[ps.defender as usize];
+            let def_act = &def.team[def.active as usize];
+            if def.shields > 0 && !def_act.has_disguise(&specs[def_act.spec_idx as usize]) {
+                return;
+            }
+            resolve_pending(st, specs, false);
+            continue;
+        }
+        let d0 = st.tr[0].team[st.tr[0].active as usize].hp <= 0;
+        let d1 = st.tr[1].team[st.tr[1].active as usize].hp <= 0;
+        if d0 || d1 {
+            let (b0, n0) = if d0 { st.tr[0].bench_alive() } else { ([0; 2], 0) };
+            let (b1, n1) = if d1 { st.tr[1].bench_alive() } else { ([0; 2], 0) };
+            if n0 > 1 || n1 > 1 {
+                return;
+            }
+            if d0 && n0 == 1 {
+                st.tr[0].switch_to(specs, b0[0], true);
+            }
+            if d1 && n1 == 1 {
+                st.tr[1].switch_to(specs, b1[0], true);
+            }
+            continue;
+        }
+        let (_, n0) = legal_turn_actions(st, specs, 0);
+        let (_, n1) = legal_turn_actions(st, specs, 1);
+        if n0 > 1 || n1 > 1 {
+            return;
+        }
+        step_fast_tick(st, specs, false, false);
+    }
+}
+
+#[inline]
+fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng: &mut Rng) {
+    let mut sw = [false, false];
+    for (i, a) in [(0usize, a0), (1usize, a1)] {
+        if let Act::Switch(to) = a {
+            if st.tr[i].switch_cd == 0 && to != st.tr[i].active && st.tr[i].team[to as usize].hp > 0 {
+                st.tr[i].switch_to(specs, to, false);
+                sw[i] = true;
+            }
+        }
+    }
+    let p0 = st.tr[0].team[st.tr[0].active as usize];
+    let p1 = st.tr[1].team[st.tr[1].active as usize];
+    let sp0 = &specs[p0.spec_idx as usize];
+    let sp1 = &specs[p1.spec_idx as usize];
+
+    let m0 = if !sw[0] && p0.busy == 0 {
+        if let Act::Charged(ci) = a0 {
+            let cs = p0.cur_charged(sp0);
+            if (ci as usize) < cs.len() && cs[ci as usize].energy <= p0.energy {
+                Some(cs[ci as usize])
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let m1 = if !sw[1] && p1.busy == 0 {
+        if let Act::Charged(ci) = a1 {
+            let cs = p1.cur_charged(sp1);
+            if (ci as usize) < cs.len() && cs[ci as usize].energy <= p1.energy {
+                Some(cs[ci as usize])
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let _ = rng;
+    match (m0, m1) {
+        (Some(mv0), Some(mv1)) => {
+            let ca = p0.cur_cmp_atk(sp0);
+            let cb = p1.cur_cmp_atk(sp1);
+            let first: u8 = if (ca - cb).abs() < 1e-6 {
+                (st.turn & 1) as u8
+            } else if cb > ca {
+                1
+            } else {
+                0
+            };
+            let second = 1 - first;
+            let (fm, sm, fe) = if first == 0 { (mv0, mv1, p0.energy) } else { (mv1, mv0, p1.energy) };
+            let (sec_p, sec_sp) = if second == 0 { (&p0, sp0) } else { (&p1, sp1) };
+            st.pending = Some(PendingShield {
+                attacker: first,
+                defender: second,
+                mv: fm,
+                energy_before: fe,
+                cmp: true,
+                has_queued: true,
+                queued_mv: sm,
+            });
+            if st.tr[second as usize].shields == 0 || sec_p.has_disguise(sec_sp) {
+                resolve_pending(st, specs, false);
+            }
+        }
+        (Some(mv), None) => {
+            let s1 = st.tr[1].active as usize;
+            if !sw[1] && st.tr[1].team[s1].busy == 0 {
+                st.tr[1].team[s1].busy = p1.cur_fast(sp1).turns.max(1);
+            }
+            st.pending = Some(PendingShield {
+                attacker: 0,
+                defender: 1,
+                mv,
+                energy_before: p0.energy,
+                cmp: false,
+                has_queued: false,
+                queued_mv: MoveSpec::default(),
+            });
+            if st.tr[1].shields == 0 || p1.has_disguise(sp1) {
+                resolve_pending(st, specs, false);
+            }
+        }
+        (None, Some(mv)) => {
+            let s0 = st.tr[0].active as usize;
+            if !sw[0] && st.tr[0].team[s0].busy == 0 {
+                st.tr[0].team[s0].busy = p0.cur_fast(sp0).turns.max(1);
+            }
+            st.pending = Some(PendingShield {
+                attacker: 1,
+                defender: 0,
+                mv,
+                energy_before: p1.energy,
+                cmp: false,
+                has_queued: false,
+                queued_mv: MoveSpec::default(),
+            });
+            if st.tr[0].shields == 0 || p0.has_disguise(sp0) {
+                resolve_pending(st, specs, false);
+            }
+        }
+        (None, None) => step_fast_tick(st, specs, sw[0], sw[1]),
+    }
+}
+
+/// 100% NON-PEEKING public bait-vs-nuke distribution derived purely from `atk_energy_before`
+/// and the attacker's known moveset. Returns `Some((bait_idx, nuke_idx, p_bait))` when both a
+/// cheaper non-suicidal bait and a noticeably stronger nuke are affordable simultaneously.
+#[inline]
+pub fn public_bait_nuke_dist(
+    atk: &SideState,
+    sp_a: &SpeciesSpec,
+    def: &SideState,
+    sp_d: &SpeciesSpec,
+    atk_energy_before: i32,
+) -> Option<(usize, usize, f64)> {
+    let cs = atk.cur_charged(sp_a);
+    let mut aff = [0usize; 3];
+    let mut na = 0usize;
+    for (i, m) in cs.iter().enumerate() {
+        if m.energy <= atk_energy_before {
+            aff[na] = i;
+            na += 1;
+        }
+    }
+    if na < 2 {
+        return None;
+    }
+    let mut nuke = aff[0];
+    let mut nuke_dmg = damage(atk, sp_a, def, sp_d, &cs[nuke], 1.0);
+    for &i in &aff[1..na] {
+        let d = damage(atk, sp_a, def, sp_d, &cs[i], 1.0);
+        if d > nuke_dmg {
+            nuke = i;
+            nuke_dmg = d;
+        }
+    }
+    let mut bait: Option<usize> = None;
+    for &i in &aff[..na] {
+        if i == nuke {
+            continue;
+        }
+        let m = &cs[i];
+        let harsh = m.buff_chance >= 1.0 && (m.self_atk <= -2 || m.self_def <= -2);
+        if !harsh && m.energy + 5 <= cs[nuke].energy {
+            if bait.map_or(true, |b| m.energy < cs[b].energy) {
+                bait = Some(i);
+            }
+        }
+    }
+    let bi = bait?;
+    let bait_dmg = damage(atk, sp_a, def, sp_d, &cs[bi], 1.0);
+    if (nuke_dmg as f64) < (bait_dmg as f64) * 1.12 {
+        return None;
+    }
+    let (_, _, is_util) = buff_score(&cs[bi], 30.0);
+    let nuke_harsh = cs[nuke].buff_chance >= 1.0 && (cs[nuke].self_atk <= -2 || cs[nuke].self_def <= -2);
+    let p_bait = if is_util && nuke_harsh {
+        0.74
+    } else if is_util || nuke_harsh {
+        0.64
+    } else {
+        0.54
+    };
+    Some((bi, nuke, p_bait))
+}
+
+/// 100% NON-PEEKING 2×2 game-theory shield decision: stops defenders from blindly shielding
+/// 100% of baits when both a cheap bait and a nuke are affordable (`atk_energy_before`).
+#[inline]
+pub fn decide_shield_mixed(
+    def: &SideState,
+    sp_d: &SpeciesSpec,
+    atk: &SideState,
+    sp_a: &SpeciesSpec,
+    incoming: &MoveSpec,
+    atk_energy_before: i32,
+    rng: &mut Rng,
+    mix: bool,
+) -> bool {
+    if def.shields == 0 || def.has_disguise(sp_d) {
+        return false;
+    }
+    let base_max = decide_shield(def, sp_d, atk, sp_a, incoming, atk_energy_before);
+    if !mix {
+        return base_max;
+    }
+    if let Some((bi, ni, p_bait)) = public_bait_nuke_dist(atk, sp_a, def, sp_d, atk_energy_before) {
+        let cs = atk.cur_charged(sp_a);
+        let bait_dmg = damage(atk, sp_a, def, sp_d, &cs[bi], 1.0) as f64;
+        let nuke_dmg = damage(atk, sp_a, def, sp_d, &cs[ni], 1.0) as f64;
+        // Genuine bait-vs-nuke ambiguity: nuke merits a shield, cheap bait does NOT threaten KO or heavy damage.
+        let bait_hurts = bait_dmg >= def.hp as f64
+            || bait_dmg >= (def.hp_max as f64) * 0.34
+            || bait_dmg >= (def.hp as f64) * 0.45;
+        if base_max && !bait_hurts {
+            let nuke_lethal = nuke_dmg >= def.hp as f64;
+            let mut p_call = if nuke_lethal {
+                if def.shields >= 2 { 0.24 } else { 0.30 }
+            } else if def.shields >= 2 {
+                0.38
+            } else {
+                0.46
+            };
+            // Call slightly more often when attacker is incentivized to bait (e.g. +1 ATK buff or harsh nuke debuff).
+            p_call = (p_call + (p_bait - 0.54) * 0.45).clamp(0.18, 0.58);
+            return rng.f64() >= p_call;
+        }
+    }
+    base_max
+}
+
+#[inline]
+fn nn_value_for(net: &ValueNet, st: &SimState3, specs: &[SpeciesSpec], side: usize) -> f64 {
+    let v0 = if st.is_terminal() {
+        st.eval_terminal().3
+    } else {
+        net.predict(&encode_state(st, specs))
+    };
+    if side == 0 { v0 } else { 1.0 - v0 }
+}
+
+/// Evaluate expected `ValueNet` outcome after switching `side` to `to`, accounting for
+/// an unlocked opponent's best counter-swap response (`op.switch_cd == 0`).
+#[inline]
+fn eval_switch_nn(net: &ValueNet, st: &SimState3, specs: &[SpeciesSpec], side: usize, to: u8) -> f64 {
+    let mut sim = *st;
+    sim.tr[side].switch_to(specs, to, false);
+    sim.turn += 1;
+    sim.tick_timers(false);
+    let opp = 1 - side;
+    let mut worst = nn_value_for(net, &sim, specs, side);
+    if sim.tr[opp].switch_cd == 0 {
+        let (ob, nb) = sim.tr[opp].bench_alive();
+        for &obi in &ob[..nb] {
+            let mut resp = sim;
+            resp.tr[opp].switch_to(specs, obi, false);
+            let v = nn_value_for(net, &resp, specs, side);
+            if v < worst {
+                worst = v;
+            }
+        }
+    }
+    worst
+}
+
+/// 100% NON-PEEKING 1-ply AlphaZero `ValueNet` shield policy: evaluates expected `V_NN`
+/// over the attacker's public affordable moves `(bait, nuke)` weighted by `(p_bait, 1 - p_bait)`,
+/// then mixes sharply on razor-close deltas (`tau = 0.018`).
+#[inline]
+fn nn_decide_shield(
+    net: &ValueNet,
+    st: &SimState3,
+    specs: &[SpeciesSpec],
+    ps: PendingShield,
+    rng: &mut Rng,
+    stochastic: bool,
+) -> bool {
+    let def = ps.defender as usize;
+    let atk = ps.attacker as usize;
+    let def_tr = &st.tr[def];
+    let atk_tr = &st.tr[atk];
+    let mut d = def_tr.team[def_tr.active as usize];
+    d.shields = def_tr.shields;
+    let sp_d = &specs[d.spec_idx as usize];
+    if d.shields == 0 || d.has_disguise(sp_d) {
+        return false;
+    }
+    let a = &atk_tr.team[atk_tr.active as usize];
+    let sp_a = &specs[a.spec_idx as usize];
+    let cs = a.cur_charged(sp_a);
+
+    let probe = |mv: MoveSpec, use_sh: bool| -> f64 {
+        let mut sim = *st;
+        if let Some(ref mut p) = sim.pending {
+            p.mv = mv;
+        }
+        resolve_pending(&mut sim, specs, use_sh);
+        // Resolve second move of a CMP tie deterministically without peeking.
+        if let Some(p2) = sim.pending {
+            let dt = &sim.tr[p2.defender as usize];
+            let at = &sim.tr[p2.attacker as usize];
+            let mut dd = dt.team[dt.active as usize];
+            dd.shields = dt.shields;
+            let aa = &at.team[at.active as usize];
+            let sh2 = decide_shield(&dd, &specs[dd.spec_idx as usize], aa, &specs[aa.spec_idx as usize], &p2.mv, p2.energy_before);
+            resolve_pending(&mut sim, specs, sh2);
+        }
+        nn_value_for(net, &sim, specs, def)
+    };
+
+    let (ev_sh, ev_no) = if let Some((bi, ni, p_bait)) = public_bait_nuke_dist(a, sp_a, &d, sp_d, ps.energy_before) {
+        let p_nuke = 1.0 - p_bait;
+        let v_sh = p_bait * probe(cs[bi], true) + p_nuke * probe(cs[ni], true);
+        let v_no = p_bait * probe(cs[bi], false) + p_nuke * probe(cs[ni], false);
+        (v_sh, v_no)
+    } else {
+        // Pick strongest publicly affordable move (still non-peeking!).
+        let mut best_m = ps.mv;
+        let mut best_d = -1;
+        for m in cs {
+            if m.energy <= ps.energy_before {
+                let dm = damage(a, sp_a, &d, sp_d, m, 1.0);
+                if dm > best_d {
+                    best_d = dm;
+                    best_m = *m;
+                }
+            }
+        }
+        (probe(best_m, true), probe(best_m, false))
+    };
+
+    let dv = ev_sh - ev_no;
+    if !stochastic {
+        return dv > 0.0;
+    }
+    let p_sh = 1.0 / (1.0 + (-dv / 0.018).clamp(-14.0, 14.0).exp());
+    rng.f64() < p_sh
+}
+
+#[inline]
+pub fn rollout_action_with_nn(
+    st: &SimState3,
+    specs: &[SpeciesSpec],
+    side: usize,
+    legal: &[Act],
+    nn: Option<&ValueNet>,
+    rng: &mut Rng,
+    eps: f64,
+) -> Act {
+    if legal.len() <= 1 {
+        return Act::Fast;
+    }
+    let me = &st.tr[side];
+    let op = &st.tr[1 - side];
+    let act = &me.team[me.active as usize];
+    let opp = &op.team[op.active as usize];
+    let sp_a = &specs[act.spec_idx as usize];
+    let sp_o = &specs[opp.spec_idx as usize];
+
+    let mut sw_buf = [0u8; 2];
+    let mut nsw = 0usize;
+    for &a in legal {
+        if let Act::Switch(to) = a {
+            if nsw < 2 {
+                sw_buf[nsw] = to;
+                nsw += 1;
+            }
+        }
+    }
+    if nsw > 0 {
+        if let Some(net) = nn {
+            // Check emergency sac-swap first, then 2-ply counter-swap-aware AlphaZero ValueNet switch check.
+            if me.shields == 0 && opp.busy == 0 {
+                let mut thr = 0;
+                for c in opp.cur_charged(sp_o) {
+                    if c.energy <= opp.energy {
+                        thr = thr.max(damage(opp, sp_o, act, sp_a, c, 1.0));
+                    }
+                }
+                if thr >= act.hp && ((act.hp as f64) > (act.hp_max as f64) * 0.25 || act.energy >= 35) {
+                    for &bi in &sw_buf[..nsw] {
+                        let bm = &me.team[bi as usize];
+                        if (bm.hp as f64) <= (bm.hp_max as f64) * 0.18 {
+                            return Act::Switch(bi);
+                        }
+                    }
+                }
+            }
+            let stay_v = nn_value_for(net, st, specs, side);
+            let mut best_to = sw_buf[0];
+            let mut best_v = f64::NEG_INFINITY;
+            for &to in &sw_buf[..nsw] {
+                let v = eval_switch_nn(net, st, specs, side, to);
+                if v > best_v {
+                    best_v = v;
+                    best_to = to;
+                }
+            }
+            let debuffed = (act.atk_stage <= -2 || act.def_stage <= -2)
+                && (act.hp as f64) > (act.hp_max as f64) * 0.2
+                && act.energy < 45;
+            // Require clear advantage (+0.035, or +0.015 on counter-swap / debuff exit) to spend the 45s switch clock.
+            let margin = if debuffed || op.switch_cd > 40 { 0.015 } else { 0.042 };
+            if best_v > stay_v + margin {
+                return Act::Switch(best_to);
+            }
+        } else {
+            let mut best_sw: Option<(u8, f64)> = None;
+            for &to in &sw_buf[..nsw] {
+                let sc = static_matchup(
+                    &me.team[to as usize],
+                    &specs[me.team[to as usize].spec_idx as usize],
+                    opp,
+                    sp_o,
+                    me.shields,
+                    op.shields,
+                );
+                if best_sw.map_or(true, |b| sc > b.1) {
+                    best_sw = Some((to, sc));
+                }
+            }
+            if let Some((to, best_sc)) = best_sw {
+                if (act.atk_stage <= -2 || act.def_stage <= -2)
+                    && (act.hp as f64) > (act.hp_max as f64) * 0.2
+                    && act.energy < 45
+                {
+                    return Act::Switch(to);
+                }
+                let cur_sc = static_matchup(act, sp_a, opp, sp_o, me.shields, op.shields);
+                if op.switch_cd > 40 && cur_sc < -0.08 && best_sc > cur_sc + 0.28 {
+                    return Act::Switch(to);
+                }
+                if st.turn == 0 && cur_sc < -0.22 && best_sc > cur_sc + 0.25 {
+                    return Act::Switch(to);
+                }
+                if me.shields == 0 && opp.busy == 0 {
+                    let mut thr = 0;
+                    for c in opp.cur_charged(sp_o) {
+                        if c.energy <= opp.energy {
+                            thr = thr.max(damage(opp, sp_o, act, sp_a, c, 1.0));
+                        }
+                    }
+                    if thr >= act.hp && ((act.hp as f64) > (act.hp_max as f64) * 0.25 || act.energy >= 35) {
+                        for &bi in &sw_buf[..nsw] {
+                            let bm = &me.team[bi as usize];
+                            if (bm.hp as f64) <= (bm.hp_max as f64) * 0.18 {
+                                return Act::Switch(bi);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut nc = 0usize;
+    for &a in legal {
+        if matches!(a, Act::Charged(_)) {
+            nc += 1;
+        }
+    }
+    if nc == 0 {
+        return Act::Fast;
+    }
+
+    // Exact optimal-timing & buff-aware `decide_charged_move` AI (zero 4t/5t free-turn leakage,
+    // full valuation of guaranteed buff/debuff moves, farm-down & self-debuff overfarm).
+    let mut me_s = *act;
+    me_s.shields = me.shields;
+    let mut op_s = *opp;
+    op_s.shields = op.shields;
+    let Some(pick) = decide_charged_move(&me_s, sp_a, &op_s, sp_o) else {
+        return Act::Fast;
+    };
+
+    // Turn-count-neutral 2×2 Nash bait/nuke mix when throwing into shields (never penalizes 1t/2t fast moves!).
+    if eps > 0.0 && op.shields > 0 && nc >= 2 && !opp.has_disguise(sp_o) {
+        if let Some((bi, ni, p_bait)) = public_bait_nuke_dist(&me_s, sp_a, &op_s, sp_o, act.energy) {
+            let chosen = if rng.f64() < p_bait { bi } else { ni };
+            return Act::Charged(chosen as u8);
+        }
+    }
+    Act::Charged(pick as u8)
+}
+
+/// Full 3v3 rollout supporting both fast Nash-mixed heuristic (`nn = None`) and 1-ply AlphaZero
+/// `ValueNet` policy (`nn = Some(net)`), including asymmetric head-to-head Arena evaluation!
+#[inline]
+pub fn play_policy_match(
+    mut st: SimState3,
+    specs: &[SpeciesSpec],
+    nn0: Option<&ValueNet>,
+    nn1: Option<&ValueNet>,
+    rng: &mut Rng,
+    eps: f64,
+) -> (i8, i32, f64, f64) {
+    let nns = [nn0, nn1];
+    fast_forward(&mut st, specs);
+    while !st.is_terminal() {
+        if let Some(ps) = st.pending {
+            let def = ps.defender as usize;
+            let use_sh = if let Some(net) = nns[def] {
+                nn_decide_shield(net, &st, specs, ps, rng, eps > 0.0)
+            } else {
+                let def_tr = &st.tr[def];
+                let atk_tr = &st.tr[ps.attacker as usize];
+                let mut d = def_tr.team[def_tr.active as usize];
+                d.shields = def_tr.shields;
+                let a = &atk_tr.team[atk_tr.active as usize];
+                let sh = decide_shield_mixed(
+                    &d,
+                    &specs[d.spec_idx as usize],
+                    a,
+                    &specs[a.spec_idx as usize],
+                    &ps.mv,
+                    ps.energy_before,
+                    rng,
+                    eps > 0.0,
+                );
+                if eps > 0.0 && rng.f64() < eps * 0.25 { !sh } else { sh }
+            };
+            resolve_pending(&mut st, specs, use_sh);
+        } else {
+            let d0 = st.tr[0].team[st.tr[0].active as usize].hp <= 0;
+            let d1 = st.tr[1].team[st.tr[1].active as usize].hp <= 0;
+            if d0 || d1 {
+                for (side, dead) in [(0usize, d0), (1usize, d1)] {
+                    if !dead {
+                        continue;
+                    }
+                    let (b, nb) = st.tr[side].bench_alive();
+                    if nb == 0 {
+                        continue;
+                    }
+                    let pick = if nb == 1 {
+                        b[0]
+                    } else if let Some(net) = nns[side] {
+                        let mut s0 = st;
+                        s0.tr[side].switch_to(specs, b[0], true);
+                        let mut s1 = st;
+                        s1.tr[side].switch_to(specs, b[1], true);
+                        if nn_value_for(net, &s0, specs, side) >= nn_value_for(net, &s1, specs, side) {
+                            b[0]
+                        } else {
+                            b[1]
+                        }
+                    } else if eps > 0.0 && rng.f64() < eps * 0.35 {
+                        b[rng.usize(nb)]
+                    } else {
+                        let opp_tr = &st.tr[1 - side];
+                        let oa = &opp_tr.team[opp_tr.active as usize];
+                        let osp = &specs[oa.spec_idx as usize];
+                        let m0 = &st.tr[side].team[b[0] as usize];
+                        let m1 = &st.tr[side].team[b[1] as usize];
+                        if static_matchup(m0, &specs[m0.spec_idx as usize], oa, osp, st.tr[side].shields, opp_tr.shields)
+                            >= static_matchup(m1, &specs[m1.spec_idx as usize], oa, osp, st.tr[side].shields, opp_tr.shields)
+                        {
+                            b[0]
+                        } else {
+                            b[1]
+                        }
+                    };
+                    st.tr[side].switch_to(specs, pick, true);
+                }
+            } else {
+                let (l0, n0) = legal_turn_actions(&st, specs, 0);
+                let (l1, n1) = legal_turn_actions(&st, specs, 1);
+                let a0 = rollout_action_with_nn(&st, specs, 0, &l0[..n0], nns[0], rng, eps);
+                let a1 = rollout_action_with_nn(&st, specs, 1, &l1[..n1], nns[1], rng, eps);
+                apply_simul(&mut st, specs, a0, a1, rng);
+            }
+        }
+        fast_forward(&mut st, specs);
+    }
+    st.eval_terminal()
+}
+
+#[inline]
+pub fn play_fast_rollout(st: SimState3, specs: &[SpeciesSpec], rng: &mut Rng, eps: f64) -> (i8, i32, f64, f64) {
+    play_policy_match(st, specs, None, None, rng, eps)
+}
+
+#[derive(Default)]
+pub struct AuditSummary {
+    pub games: usize,
+    pub wins: usize,
+    pub draws: usize,
+    pub opp_throws_into_target: usize,
+    pub opp_throws_align0: usize,
+    pub opp_throws_mid_bad: usize,
+    pub opp_throws_optimal1: usize,
+    pub free_turns_gifted: usize,
+    pub free_dmg_gifted: i64,
+    pub free_energy_gifted: i64,
+    pub opp_shields_on_bait: usize,
+    pub opp_shields_on_nuke: usize,
+    pub target_shields_on_bait: usize,
+    pub target_shields_on_nuke: usize,
+    pub eps_blunders_opp: usize,
+    pub samples: Vec<String>,
+}
+
+/// Legacy buggy `rollout_action` kept solely for side-by-side 100-match diagnostic auditing (`cmd_audit`).
+fn legacy_rollout_action(st: &SimState3, specs: &[SpeciesSpec], side: usize, legal: &[Act], rng: &mut Rng, eps: f64) -> (Act, bool) {
+    if legal.len() <= 1 {
+        return (Act::Fast, false);
+    }
+    if eps > 0.0 && rng.f64() < eps {
+        return (legal[rng.usize(legal.len())], true);
+    }
+    let me = &st.tr[side];
+    let op = &st.tr[1 - side];
+    let act = &me.team[me.active as usize];
+    let opp = &op.team[op.active as usize];
+    let sp_a = &specs[act.spec_idx as usize];
+    let sp_o = &specs[opp.spec_idx as usize];
+    let mut best_sw: Option<(u8, f64)> = None;
+    for &a in legal {
+        if let Act::Switch(to) = a {
+            let sc = static_matchup(&me.team[to as usize], &specs[me.team[to as usize].spec_idx as usize], opp, sp_o, me.shields, op.shields);
+            if best_sw.map_or(true, |b| sc > b.1) {
+                best_sw = Some((to, sc));
+            }
+        }
+    }
+    if let Some((to, best_sc)) = best_sw {
+        if (act.atk_stage <= -2 || act.def_stage <= -2) && (act.hp as f64) > (act.hp_max as f64) * 0.2 && act.energy < 45 {
+            return (Act::Switch(to), false);
+        }
+        let cur_sc = static_matchup(act, sp_a, opp, sp_o, me.shields, op.shields);
+        if op.switch_cd > 40 && cur_sc < -0.08 && best_sc > cur_sc + 0.28 {
+            return (Act::Switch(to), false);
+        }
+        if st.turn == 0 && cur_sc < -0.22 && best_sc > cur_sc + 0.25 {
+            return (Act::Switch(to), false);
+        }
+    }
+    let cs = act.cur_charged(sp_a);
+    let mut c_idx = [0u8; 3];
+    let mut nc = 0usize;
+    for &a in legal {
+        if let Act::Charged(ci) = a {
+            c_idx[nc] = ci;
+            nc += 1;
+        }
+    }
+    if nc == 0 {
+        return (Act::Fast, false);
+    }
+    if damage(act, sp_a, opp, sp_o, act.cur_fast(sp_a), 1.0) >= opp.hp {
+        return (Act::Fast, false);
+    }
+    if op.shields == 0 && !opp.has_disguise(sp_o) {
+        for &ci in &c_idx[..nc] {
+            if damage(act, sp_a, opp, sp_o, &cs[ci as usize], 1.0) >= opp.hp {
+                return (Act::Charged(ci), false);
+            }
+        }
+    }
+    if opp.busy >= 2 && act.energy + act.cur_fast(sp_a).energy_gain <= 100 && (act.hp as f64) > (act.hp_max as f64) * 0.3 && rng.f64() < 0.7 {
+        return (Act::Fast, false);
+    }
+    let mut best_c = c_idx[0];
+    let mut best_v = -1.0_f64;
+    for &ci in &c_idx[..nc] {
+        let m = &cs[ci as usize];
+        let v = damage(act, sp_a, opp, sp_o, m, 1.0) as f64 / m.energy.max(1) as f64;
+        if v > best_v {
+            best_v = v;
+            best_c = ci;
+        }
+    }
+    (Act::Charged(best_c), false)
+}
+
+/// Audit `target_id` across matched 3v3 pairings: tracks exact fast-move alignment errors,
+/// free turns / dmg / energy gifted, and shield calls on baits vs nukes.
+pub fn audit_species_matches(
+    specs: &[SpeciesSpec],
+    names: &[String],
+    target_idx: usize,
+    pairs: &[([usize; 3], [usize; 3])],
+    mode: u8, // 0 = legacy buggy, 1 = fixed Nash bait/shield, 2 = AlphaZero 1-ply NN
+    nn: Option<&ValueNet>,
+    seed: u64,
+) -> AuditSummary {
+    let mut out = AuditSummary::default();
+    let mut rng = Rng::new(seed);
+    for (gi, &(ta, tb)) in pairs.iter().enumerate() {
+        let mut st = SimState3::new(specs, ta, tb, [2, 2]);
+        let mut log_buf: Vec<String> = Vec::new();
+        fast_forward(&mut st, specs);
+        while !st.is_terminal() {
+            if let Some(ps) = st.pending {
+                let def = ps.defender as usize;
+                let atk = ps.attacker as usize;
+                let d_act = st.tr[def].team[st.tr[def].active as usize];
+                let a_act = st.tr[atk].team[st.tr[atk].active as usize];
+                let sp_d = &specs[d_act.spec_idx as usize];
+                let sp_a = &specs[a_act.spec_idx as usize];
+                let use_sh = match mode {
+                    0 => {
+                        if rng.f64() < 0.14 * 0.8 {
+                            rng.f64() < 0.5
+                        } else {
+                            let mut dd = d_act;
+                            dd.shields = st.tr[def].shields;
+                            decide_shield(&dd, sp_d, &a_act, sp_a, &ps.mv, ps.energy_before)
+                        }
+                    }
+                    1 => {
+                        let mut dd = d_act;
+                        dd.shields = st.tr[def].shields;
+                        decide_shield_mixed(&dd, sp_d, &a_act, sp_a, &ps.mv, ps.energy_before, &mut rng, true)
+                    }
+                    _ => nn.map_or(false, |net| nn_decide_shield(net, &st, specs, ps, &mut rng, true)),
+                };
+                if use_sh && st.tr[def].shields > 0 {
+                    let is_bait = public_bait_nuke_dist(&a_act, sp_a, &d_act, sp_d, ps.energy_before)
+                        .map_or(false, |(bi, _, _)| a_act.cur_charged(sp_a)[bi].energy == ps.mv.energy && (a_act.cur_charged(sp_a)[bi].power - ps.mv.power).abs() < 1e-6);
+                    if a_act.spec_idx as usize == target_idx {
+                        if is_bait { out.opp_shields_on_bait += 1; } else { out.opp_shields_on_nuke += 1; }
+                    } else if d_act.spec_idx as usize == target_idx {
+                        if is_bait { out.target_shields_on_bait += 1; } else { out.target_shields_on_nuke += 1; }
+                    }
+                }
+                resolve_pending(&mut st, specs, use_sh);
+            } else {
+                let d0 = st.tr[0].team[st.tr[0].active as usize].hp <= 0;
+                let d1 = st.tr[1].team[st.tr[1].active as usize].hp <= 0;
+                if d0 || d1 {
+                    for (side, dead) in [(0usize, d0), (1usize, d1)] {
+                        if !dead { continue; }
+                        let (b, nb) = st.tr[side].bench_alive();
+                        if nb == 0 { continue; }
+                        let pick = if nb == 1 {
+                            b[0]
+                        } else if mode == 2 && nn.is_some() {
+                            let net = nn.unwrap();
+                            let mut s0 = st; s0.tr[side].switch_to(specs, b[0], true);
+                            let mut s1 = st; s1.tr[side].switch_to(specs, b[1], true);
+                            if nn_value_for(net, &s0, specs, side) >= nn_value_for(net, &s1, specs, side) { b[0] } else { b[1] }
+                        } else {
+                            let opp_tr = &st.tr[1 - side];
+                            let oa = &opp_tr.team[opp_tr.active as usize];
+                            let osp = &specs[oa.spec_idx as usize];
+                            let m0 = &st.tr[side].team[b[0] as usize];
+                            let m1 = &st.tr[side].team[b[1] as usize];
+                            if static_matchup(m0, &specs[m0.spec_idx as usize], oa, osp, st.tr[side].shields, opp_tr.shields)
+                                >= static_matchup(m1, &specs[m1.spec_idx as usize], oa, osp, st.tr[side].shields, opp_tr.shields) { b[0] } else { b[1] }
+                        };
+                        st.tr[side].switch_to(specs, pick, true);
+                    }
+                } else {
+                    let (l0, n0) = legal_turn_actions(&st, specs, 0);
+                    let (l1, n1) = legal_turn_actions(&st, specs, 1);
+                    let (a0, a1) = match mode {
+                        0 => {
+                            let (x, _) = legacy_rollout_action(&st, specs, 0, &l0[..n0], &mut rng, 0.14);
+                            let (y, bl) = legacy_rollout_action(&st, specs, 1, &l1[..n1], &mut rng, 0.14);
+                            if bl { out.eps_blunders_opp += 1; }
+                            (x, y)
+                        }
+                        1 => (
+                            rollout_action_with_nn(&st, specs, 0, &l0[..n0], None, &mut rng, 0.14),
+                            rollout_action_with_nn(&st, specs, 1, &l1[..n1], None, &mut rng, 0.14),
+                        ),
+                        _ => (
+                            rollout_action_with_nn(&st, specs, 0, &l0[..n0], nn, &mut rng, 0.14),
+                            rollout_action_with_nn(&st, specs, 1, &l1[..n1], nn, &mut rng, 0.14),
+                        ),
+                    };
+                    // Record opponent charged move timing thrown into our target species!
+                    let p0 = st.tr[0].team[st.tr[0].active as usize];
+                    let p1 = st.tr[1].team[st.tr[1].active as usize];
+                    if p0.spec_idx as usize == target_idx && matches!(a1, Act::Charged(_)) && !matches!(a0, Act::Charged(_) | Act::Switch(_)) {
+                        let sp0 = &specs[p0.spec_idx as usize];
+                        let sp1 = &specs[p1.spec_idx as usize];
+                        let ft = sp0.fast.turns.max(1);
+                        let rem = if p0.busy == 0 { ft } else { p0.busy };
+                        let free = (rem - 1) as usize;
+                        out.opp_throws_into_target += 1;
+                        if p0.busy == 0 {
+                            out.opp_throws_align0 += 1;
+                        } else if p0.busy == 1 {
+                            out.opp_throws_optimal1 += 1;
+                        } else {
+                            out.opp_throws_mid_bad += 1;
+                        }
+                        out.free_turns_gifted += free;
+                        let fd = damage(&p0, sp0, &p1, sp1, &sp0.fast, 1.0) as f64;
+                        out.free_dmg_gifted += ((fd * free as f64) / ft as f64).round() as i64;
+                        out.free_energy_gifted += ((sp0.fast.energy_gain as f64 * free as f64) / ft as f64).round() as i64;
+                        if gi < 3 && log_buf.len() < 4 {
+                            log_buf.push(format!(
+                                "t={}: {}({}t) threw into busy={} -> +{} free turns",
+                                st.turn, names[p1.spec_idx as usize], sp1.fast.turns, p0.busy, free
+                            ));
+                        }
+                    }
+                    apply_simul(&mut st, specs, a0, a1, &mut rng);
+                }
+            }
+            fast_forward(&mut st, specs);
+        }
+        let (w, r0, _, _) = st.eval_terminal();
+        out.games += 1;
+        if w == 0 { out.wins += 1; } else if w == -1 { out.draws += 1; }
+        if gi < 3 {
+            let res = if w == 0 { "WIN" } else if w == 1 { "LOSS" } else { "DRAW" };
+            out.samples.push(format!(
+                "M{} {res} (r={r0}) vs [{},{},{}]: {}",
+                gi + 1,
+                names[tb[0]], names[tb[1]], names[tb[2]],
+                if log_buf.is_empty() { "no opp charged into target".into() } else { log_buf.join(" | ") }
+            ));
+        }
+    }
+    out
+}
+
+fn make_node(st: &SimState3, specs: &[SpeciesSpec]) -> Node {
+    if let Some(ps) = st.pending {
+        let sh = [Act::Shield(true), Act::Shield(false)];
+        let no = [Act::Fast];
+        return if ps.defender == 0 {
+            Node::new(Phase::Shield(0), &sh, &no)
+        } else {
+            Node::new(Phase::Shield(1), &no, &sh)
+        };
+    }
+    let d0 = st.tr[0].team[st.tr[0].active as usize].hp <= 0;
+    let d1 = st.tr[1].team[st.tr[1].active as usize].hp <= 0;
+    if d0 || d1 {
+        let mut a0 = [Act::Fast; 2];
+        let mut n0 = 1usize;
+        if d0 {
+            let (b, nb) = st.tr[0].bench_alive();
+            n0 = nb;
+            for i in 0..nb {
+                a0[i] = Act::Switch(b[i]);
+            }
+        }
+        let mut a1 = [Act::Fast; 2];
+        let mut n1 = 1usize;
+        if d1 {
+            let (b, nb) = st.tr[1].bench_alive();
+            n1 = nb;
+            for i in 0..nb {
+                a1[i] = Act::Switch(b[i]);
+            }
+        }
+        return Node::new(Phase::Forced, &a0[..n0], &a1[..n1]);
+    }
+    let (l0, n0) = legal_turn_actions(st, specs, 0);
+    let (l1, n1) = legal_turn_actions(st, specs, 1);
+    Node::new(Phase::Simul, &l0[..n0], &l1[..n1])
+}
+
+#[inline]
+fn select_ucb(stats: &[ActStat], parent_visits: u32, is_max: bool, c: f64, rng: &mut Rng) -> usize {
+    if stats.len() <= 1 {
+        return 0;
+    }
+    let mut unvis = [0usize; 6];
+    let mut nu = 0usize;
+    for (i, s) in stats.iter().enumerate() {
+        if s.n == 0 {
+            unvis[nu] = i;
+            nu += 1;
+        }
+    }
+    if nu > 0 {
+        return unvis[rng.usize(nu)];
+    }
+    let log_n = (parent_visits.max(1) as f64).ln();
+    let mut best = 0usize;
+    let mut best_u = f64::NEG_INFINITY;
+    for (i, s) in stats.iter().enumerate() {
+        let mean = s.w / s.n as f64;
+        let exploit = if is_max { mean } else { 1.0 - mean };
+        let u = exploit + c * (log_n / s.n as f64).sqrt();
+        if u > best_u {
+            best_u = u;
+            best = i;
+        }
+    }
+    best
+}
+
+#[inline]
+fn step_node(st: &mut SimState3, specs: &[SpeciesSpec], phase: Phase, a0: Act, a1: Act, rng: &mut Rng) {
+    match phase {
+        Phase::Shield(def) => {
+            let use_sh = matches!(if def == 0 { a0 } else { a1 }, Act::Shield(true));
+            resolve_pending(st, specs, use_sh);
+        }
+        Phase::Forced => {
+            if let Act::Switch(to) = a0 {
+                if st.tr[0].team[st.tr[0].active as usize].hp <= 0 {
+                    st.tr[0].switch_to(specs, to, true);
+                }
+            }
+            if let Act::Switch(to) = a1 {
+                if st.tr[1].team[st.tr[1].active as usize].hp <= 0 {
+                    st.tr[1].switch_to(specs, to, true);
+                }
+            }
+        }
+        Phase::Simul => apply_simul(st, specs, a0, a1, rng),
+    }
+}
+
+/// Run DUCT / AlphaZero-hybrid MCTS from `root_state`, returning `(best_act_0, best_act_1, root_value_0)`.
+pub fn mcts_search(
+    root_state: &SimState3,
+    specs: &[SpeciesSpec],
+    iterations: u32,
+    nn: Option<&ValueNet>,
+    nn_alpha: f64,
+    exploration: f64,
+    rng: &mut Rng,
+) -> (Act, Act, f64, f64) {
+    let mut base = *root_state;
+    fast_forward(&mut base, specs);
+    if base.is_terminal() {
+        let (_, _, w0, r0) = base.eval_terminal();
+        return (Act::Fast, Act::Fast, r0, w0);
+    }
+
+    let mut nodes = Vec::with_capacity((iterations as usize).min(4096) + 1);
+    nodes.push(make_node(&base, specs));
+    let mut path: Vec<(u32, usize, usize)> = Vec::with_capacity(24);
+    let mut win_sum = 0.0_f64;
+    let mut val_sum = 0.0_f64;
+
+    for _ in 0..iterations {
+        let mut st = base;
+        path.clear();
+        let mut nid: u32 = 0;
+        let mut depth = 0u8;
+
+        while !st.is_terminal() && depth < 16 {
+            let (phase, ia, ib, aa, ab, joint) = {
+                let nd = &nodes[nid as usize];
+                let ia = select_ucb(&nd.sa[..nd.na as usize], nd.visits, true, exploration, rng);
+                let ib = select_ucb(&nd.sb[..nd.nb as usize], nd.visits, false, exploration, rng);
+                let aa = nd.sa[ia].act;
+                let ab = nd.sb[ib].act;
+                (nd.phase, ia, ib, aa, ab, aa.code() * 9 + ab.code())
+            };
+            path.push((nid, ia, ib));
+            step_node(&mut st, specs, phase, aa, ab, rng);
+            fast_forward(&mut st, specs);
+            if st.is_terminal() {
+                break;
+            }
+            if let Some(child) = nodes[nid as usize].find_child(joint) {
+                nid = child;
+                depth += 1;
+            } else {
+                if nodes.len() < 16384 {
+                    let cid = nodes.len() as u32;
+                    nodes.push(make_node(&st, specs));
+                    nodes[nid as usize].children.push((joint, cid));
+                }
+                break;
+            }
+        }
+
+        let (val, w0) = if st.is_terminal() {
+            let (_, _, w, r) = st.eval_terminal();
+            (r, w)
+        } else if let Some(net) = nn {
+            if nn_alpha >= 0.999 {
+                let v = net.predict(&encode_state(&st, specs));
+                (v, v)
+            } else {
+                let v_nn = net.predict(&encode_state(&st, specs));
+                let (_, _, w_ro, r_ro) = play_fast_rollout(st, specs, rng, 0.22);
+                (nn_alpha * v_nn + (1.0 - nn_alpha) * r_ro, w_ro)
+            }
+        } else {
+            let (_, _, w_ro, r_ro) = play_fast_rollout(st, specs, rng, 0.22);
+            (r_ro, w_ro)
+        };
+
+        win_sum += w0;
+        val_sum += val;
+        for &(pn, ia, ib) in &path {
+            let nd = &mut nodes[pn as usize];
+            nd.visits += 1;
+            nd.sa[ia].n += 1;
+            nd.sa[ia].w += val;
+            nd.sb[ib].n += 1;
+            nd.sb[ib].w += val;
+        }
+    }
+
+    let root = &nodes[0];
+    let best_a = root.sa[..root.na as usize]
+        .iter()
+        .max_by(|x, y| x.n.cmp(&y.n).then_with(|| (x.w / x.n.max(1) as f64).total_cmp(&(y.w / y.n.max(1) as f64))))
+        .map(|s| s.act)
+        .unwrap_or(Act::Fast);
+    let best_b = root.sb[..root.nb as usize]
+        .iter()
+        .max_by(|x, y| x.n.cmp(&y.n).then_with(|| (y.w / y.n.max(1) as f64).total_cmp(&(x.w / x.n.max(1) as f64))))
+        .map(|s| s.act)
+        .unwrap_or(Act::Fast);
+    let it = iterations.max(1) as f64;
+    (best_a, best_b, val_sum / it, win_sum / it)
+}
+
+/// Play one full AlphaZero self-play game using DUCT/PUCT at every decision node, returning
+/// `(features, blended_target_reward)` training positions sampled across the game.
+pub fn self_play_game(
+    specs: &[SpeciesSpec],
+    team_a: [usize; 3],
+    team_b: [usize; 3],
+    iters_per_move: u32,
+    nn: Option<&ValueNet>,
+    nn_alpha: f64,
+    rng: &mut Rng,
+) -> Vec<([f32; N_FEATURES], f32)> {
+    let mut st = SimState3::new(specs, team_a, team_b, [2, 2]);
+    let mut trace: Vec<([f32; N_FEATURES], f64)> = Vec::with_capacity(32);
+    fast_forward(&mut st, specs);
+
+    let mut plies = 0u16;
+    while !st.is_terminal() && plies < 90 {
+        let (a0, a1, root_val, _) = mcts_search(&st, specs, iters_per_move, nn, nn_alpha, 0.95, rng);
+        // Record every simultaneous/shield/forced state with its MCTS search value.
+        if st.pending.is_none() || plies % 2 == 0 {
+            trace.push((encode_state(&st, specs), root_val));
+        }
+        let phase = if let Some(ps) = st.pending {
+            Phase::Shield(ps.defender)
+        } else if st.tr[0].team[st.tr[0].active as usize].hp <= 0 || st.tr[1].team[st.tr[1].active as usize].hp <= 0 {
+            Phase::Forced
+        } else {
+            Phase::Simul
+        };
+        // Slight early-game temperature (`12%`) for diverse opening exploration!
+        let (m0, m1) = if plies < 4 && phase == Phase::Simul && rng.f64() < 0.12 {
+            let (l0, n0) = legal_turn_actions(&st, specs, 0);
+            let (l1, n1) = legal_turn_actions(&st, specs, 1);
+            (l0[rng.usize(n0)], l1[rng.usize(n1)])
+        } else {
+            (a0, a1)
+        };
+        step_node(&mut st, specs, phase, m0, m1, rng);
+        fast_forward(&mut st, specs);
+        plies += 1;
+    }
+
+    let (_, _, _, z) = if st.is_terminal() {
+        st.eval_terminal()
+    } else {
+        play_fast_rollout(st, specs, rng, 0.0)
+    };
+    // TD(λ)-style target: 70 % true terminal outcome + 30 % MCTS root value (dramatically lowers variance!).
+    trace
+        .into_iter()
+        .map(|(feat, rv)| (feat, (0.70 * z + 0.30 * rv) as f32))
+        .collect()
+}
+
+/// Play a head-to-head Arena Gate match between Agent 0 and Agent 1 (each running its own independent MCTS).
+pub fn arena_game(
+    specs: &[SpeciesSpec],
+    team_a: [usize; 3],
+    team_b: [usize; 3],
+    iters: u32,
+    nn0: Option<&ValueNet>,
+    alpha0: f64,
+    nn1: Option<&ValueNet>,
+    alpha1: f64,
+    rng: &mut Rng,
+) -> (i8, i32) {
+    let mut st = SimState3::new(specs, team_a, team_b, [2, 2]);
+    fast_forward(&mut st, specs);
+    let mut plies = 0u16;
+    while !st.is_terminal() && plies < 100 {
+        let (a0, _, _, _) = mcts_search(&st, specs, iters, nn0, alpha0, 0.90, rng);
+        let (_, a1, _, _) = mcts_search(&st, specs, iters, nn1, alpha1, 0.90, rng);
+        let phase = if let Some(ps) = st.pending {
+            Phase::Shield(ps.defender)
+        } else if st.tr[0].team[st.tr[0].active as usize].hp <= 0 || st.tr[1].team[st.tr[1].active as usize].hp <= 0 {
+            Phase::Forced
+        } else {
+            Phase::Simul
+        };
+        step_node(&mut st, specs, phase, a0, a1, rng);
+        fast_forward(&mut st, specs);
+        plies += 1;
+    }
+    let (w, r0, _, _) = if st.is_terminal() {
+        st.eval_terminal()
+    } else {
+        play_fast_rollout(st, specs, rng, 0.0)
+    };
+    (w, r0)
+}
+
+/// Exact Regret-Matching Nash equilibrium solver for any `M × N` zero-sum payoff matrix (e.g. Show 6 `20×20` trios!).
+/// Returns `(prob_row, prob_col, expected_value)`.
+pub fn solve_nash_matrix(payoff: &[Vec<f64>], steps: usize) -> (Vec<f64>, Vec<f64>, f64) {
+    let m = payoff.len();
+    let n = payoff[0].len();
+    let mut reg_r = vec![0.0_f64; m];
+    let mut reg_c = vec![0.0_f64; n];
+    let mut sum_r = vec![0.0_f64; m];
+    let mut sum_c = vec![0.0_f64; n];
+    let mut p = vec![1.0 / m as f64; m];
+    let mut q = vec![1.0 / n as f64; n];
+
+    for _ in 0..steps {
+        let sr: f64 = reg_r.iter().map(|&x| x.max(0.0)).sum();
+        if sr > 0.0 {
+            for i in 0..m {
+                p[i] = reg_r[i].max(0.0) / sr;
+            }
+        } else {
+            p.fill(1.0 / m as f64);
+        }
+        let sc: f64 = reg_c.iter().map(|&x| x.max(0.0)).sum();
+        if sc > 0.0 {
+            for j in 0..n {
+                q[j] = reg_c[j].max(0.0) / sc;
+            }
+        } else {
+            q.fill(1.0 / n as f64);
+        }
+        for i in 0..m {
+            sum_r[i] += p[i];
+        }
+        for j in 0..n {
+            sum_c[j] += q[j];
+        }
+        let mut ev_r = vec![0.0_f64; m];
+        let mut v = 0.0_f64;
+        for i in 0..m {
+            let mut s = 0.0;
+            for j in 0..n {
+                s += payoff[i][j] * q[j];
+            }
+            ev_r[i] = s;
+            v += p[i] * s;
+        }
+        for i in 0..m {
+            reg_r[i] += ev_r[i] - v;
+        }
+        for j in 0..n {
+            let mut s = 0.0;
+            for i in 0..m {
+                s += p[i] * payoff[i][j];
+            }
+            reg_c[j] += v - s; // Column player minimizes payoff!
+        }
+    }
+
+    let tr: f64 = sum_r.iter().sum::<f64>().max(1e-12);
+    let tc: f64 = sum_c.iter().sum::<f64>().max(1e-12);
+    for x in &mut sum_r {
+        *x /= tr;
+    }
+    for x in &mut sum_c {
+        *x /= tc;
+    }
+    let mut val = 0.0;
+    for i in 0..m {
+        for j in 0..n {
+            val += sum_r[i] * sum_c[j] * payoff[i][j];
+        }
+    }
+    (sum_r, sum_c, val)
+}

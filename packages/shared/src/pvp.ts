@@ -19,6 +19,7 @@ export interface RankInfo extends LeagueResult {
   best: LeagueResult;
 }
 
+export const LITTLE_CAP = 500;
 export const LEAGUES = { great: 1500, ultra: 2500 } as const;
 
 /** CP multiplier of a level in half steps; half levels are the quadratic mean of their neighbours, as in game. */

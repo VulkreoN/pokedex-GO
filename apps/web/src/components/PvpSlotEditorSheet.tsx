@@ -1,0 +1,383 @@
+import { useMemo, useState } from 'react';
+import {
+  bestUnderCap,
+  cpOf,
+  cpmAt,
+  defaultIvs,
+  exportPvpokeCsv,
+  isLegacyMove,
+  moveCounts,
+  parsePvpokeCsv,
+  rankTable,
+  toBattleMove,
+  type PvpData,
+  type PvpPokemon,
+} from '@mydexpogo/shared';
+import { normalize } from '../lib/dataset.js';
+import { localized, useLang, useT } from '../lib/i18n.js';
+import {
+  LEAGUE_CP,
+  moveName,
+  speciesFor,
+  useBattleData,
+  type League,
+  type SimLeague,
+} from '../lib/pvpoke.js';
+import type { ArenaFighterMeta } from './BattleArena.js';
+import type { SlotSpec } from './BattleTeamArenaPanel.js';
+import { Button, CopyButton, Sheet, Spinner } from './ui.js';
+
+/** Modal sheet for customizing a single team slot's Shadow flag, Fast/Charged moves, IVs & level. */
+export function SlotEditorSheet({
+  open,
+  slot,
+  form,
+  league,
+  pvp,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  slot: SlotSpec | null;
+  form: PvpPokemon | undefined;
+  league: SimLeague;
+  pvp: PvpData;
+  onClose: () => void;
+  onSave: (next: SlotSpec) => void;
+}) {
+  const t = useT();
+  const { lang } = useLang();
+  const dataQ = useBattleData(open ? form?.dex : undefined);
+  const shadow = !!slot?.shadow;
+  const sp = useMemo(
+    () => (dataQ.data && form ? speciesFor(dataQ.data.species, form, shadow) : undefined),
+    [dataQ.data, form, shadow],
+  );
+  const movesMap = useMemo(
+    () => new Map((dataQ.data?.moves ?? []).map((m) => [m.moveId, m])),
+    [dataQ.data],
+  );
+  const recLeague: League = league === 'little' ? 'great' : league;
+  const cap = LEAGUE_CP[league] >= 10000 ? Infinity : LEAGUE_CP[league];
+
+  const hasShadow = !!(dataQ.data && form && dataQ.data.species.some((p) => p.dex === form.dex && p.tags?.includes('shadow')));
+  const rec = sp && dataQ.data ? dataQ.data.recommended[sp.speciesId]?.[recLeague] : undefined;
+  const currentMoves = slot?.moves?.length
+    ? slot.moves
+    : sp
+      ? (rec ?? [sp.fastMoves[0]!, ...sp.chargedMoves.slice(0, 2)])
+      : [];
+  const [dl, da, dd, ds] = sp ? defaultIvs(sp, LEAGUE_CP[league]) : [40, 15, 15, 15];
+  const iv = slot?.iv ?? { atk: da, def: dd, sta: ds };
+  const level = slot?.level ?? dl;
+  const base = sp ? { atk: sp.baseStats.atk, def: sp.baseStats.def, sta: sp.baseStats.hp } : null;
+  const liveCp = base ? cpOf(base, iv, cpmAt(pvp.cpm, level)) : null;
+  const overCap = liveCp !== null && Number.isFinite(cap) && liveCp > cap;
+
+  const mvLabel = (id: string) => {
+    const raw = movesMap.get(id);
+    const lbl = raw ? moveName(pvp, { id, name: raw.name }, lang) : id;
+    return sp && isLegacyMove(sp, id) ? `${lbl} *` : lbl;
+  };
+  const fastGain = movesMap.get(currentMoves[0] ?? '')?.energyGain ?? 0;
+
+  const patch = (p: Partial<SlotSpec>) => {
+    if (!slot) return;
+    onSave({ ...slot, ...p });
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title={form ? `${localized(form.name, lang)} · ${t.battle_slot_edit}` : t.battle_slot_edit}>
+      {!slot || !form ? null : dataQ.isPending ? (
+        <Spinner />
+      ) : !sp ? (
+        <p className="text-sm text-ink-3">{t.pvp_unavailable}</p>
+      ) : (
+        <div className="space-y-3 text-xs">
+          <div className="flex items-center justify-between rounded-xl bg-paper-2/70 px-3 py-2">
+            <span className={`tnum text-sm font-black ${overCap ? 'text-berry' : 'text-ink'}`}>
+              {liveCp} {lang === 'fr' ? 'PC' : 'CP'}
+              {overCap && ` (> ${cap} !)`}
+            </span>
+            {hasShadow && (
+              <label className="inline-flex items-center gap-1.5 font-semibold">
+                <input
+                  type="checkbox"
+                  checked={shadow}
+                  onChange={(e) => patch({ shadow: e.target.checked, moves: undefined })}
+                  className="h-4 w-4 accent-go"
+                />
+                🔥 {t.tag_shadow}
+              </label>
+            )}
+          </div>
+
+          <label className="block">
+            <span className="mb-1 block font-semibold text-ink-2">{t.move_fast}</span>
+            <select
+              value={currentMoves[0] ?? ''}
+              onChange={(e) => patch({ moves: [e.target.value, ...currentMoves.slice(1)].filter(Boolean) })}
+              className="min-h-10 w-full rounded-xl border border-field bg-card px-2.5 text-sm text-ink"
+            >
+              {sp.fastMoves.map((id) => {
+                const raw = movesMap.get(id);
+                const bm = raw ? toBattleMove(raw) : null;
+                return (
+                  <option key={id} value={id}>
+                    {mvLabel(id)}
+                    {bm ? ` · ${bm.turns}t (+${bm.energyGain}E)` : ''}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+
+          {[1, 2].map((ci) => (
+            <label key={ci} className="block">
+              <span className="mb-1 block font-semibold text-ink-2">
+                {t.battle_charged} {ci}
+              </span>
+              <select
+                value={currentMoves[ci] ?? ''}
+                onChange={(e) => {
+                  const next = [currentMoves[0] ?? sp.fastMoves[0]!, currentMoves[1] ?? '', currentMoves[2] ?? ''];
+                  next[ci] = e.target.value;
+                  patch({ moves: [next[0]!, ...next.slice(1).filter(Boolean)] });
+                }}
+                className="min-h-10 w-full rounded-xl border border-field bg-card px-2.5 text-sm text-ink"
+              >
+                {ci === 2 && <option value="">—</option>}
+                {sp.chargedMoves.map((id) => {
+                  const raw = movesMap.get(id);
+                  const cnt = raw && fastGain > 0 ? moveCounts(fastGain, raw.energy, 1)[0] : undefined;
+                  return (
+                    <option key={id} value={id}>
+                      {mvLabel(id)} ({raw?.energy}E{cnt ? ` · ${cnt}×` : ''})
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+          ))}
+
+          {/* IVs & presets */}
+          <div className="rounded-xl bg-paper-2/60 p-2.5">
+            <div className="mb-2 flex flex-wrap items-center gap-1">
+              <span className="mr-auto font-semibold text-ink-2">IVs & {t.pvp_level}</span>
+              <button
+                type="button"
+                onClick={() => patch({ iv: undefined, level: undefined })}
+                className="rounded bg-card px-2 py-0.5 text-[11px] font-bold ring-1 ring-line"
+              >
+                {t.battle_iv_default}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!base) return;
+                  const r1 = rankTable(pvp, base, cap, pvp.maxLevel)[0]!;
+                  patch({ iv: r1.ivs, level: r1.level });
+                }}
+                className="rounded bg-card px-2 py-0.5 text-[11px] font-bold ring-1 ring-line"
+              >
+                {t.pvp_rank1_preset}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!base) return;
+                  const fit = bestUnderCap(pvp, base, { atk: 15, def: 15, sta: 15 }, cap, pvp.maxLevel);
+                  patch({ iv: { atk: 15, def: 15, sta: 15 }, level: fit.level });
+                }}
+                className="rounded bg-card px-2 py-0.5 text-[11px] font-bold ring-1 ring-line"
+              >
+                15/15/15
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(['atk', 'def', 'sta'] as const).map((k) => (
+                <label key={k} className="block">
+                  <span className="block text-[10px] text-ink-3">{k === 'atk' ? 'ATK' : k === 'def' ? 'DEF' : 'PV'}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={15}
+                    value={iv[k]}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.min(15, Number(e.target.value) || 0));
+                      const nextIv = { ...iv, [k]: val };
+                      const fit = base ? bestUnderCap(pvp, base, nextIv, cap, pvp.maxLevel) : null;
+                      patch({ iv: nextIv, level: fit?.level ?? level });
+                    }}
+                    className="tnum min-h-9 w-full rounded-lg border border-field bg-card px-1 text-center font-bold text-ink"
+                  />
+                </label>
+              ))}
+              <label className="block">
+                <span className="block text-[10px] text-ink-3">{t.pvp_level}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={pvp.maxLevel + 1}
+                  step={0.5}
+                  value={level}
+                  onChange={(e) => patch({ level: Math.max(1, Math.min(pvp.maxLevel + 1, Number(e.target.value) || level)) })}
+                  className="tnum min-h-9 w-full rounded-lg border border-field bg-card px-1 text-center font-bold text-ink"
+                />
+              </label>
+            </div>
+          </div>
+
+          <Button tone="primary" className="w-full" onClick={onClose}>
+            OK
+          </Button>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/** Match a PvPoke speciesId (e.g. `marowak_alolan_shadow`, `stunfisk_galarian`, `azumarill`) to our `PvpPokemon`. */
+export function matchPvpPokemonBySlug(pvp: PvpData, rawId: string): PvpPokemon | undefined {
+  const clean = rawId.toLowerCase().replace(/_shadow$/, '').replace(/_shadow_/, '_').trim();
+  const regionMap: [string, string][] = [
+    ['_alolan', 'ALOLA'],
+    ['_galarian', 'GALARIAN'],
+    ['_hisuian', 'HISUIAN'],
+    ['_paldean', 'PALDEA'],
+    ['_origin', 'ORIGIN'],
+    ['_altered', 'ALTERED'],
+    ['_therian', 'THERIAN'],
+    ['_incarnate', 'INCARNATE'],
+    ['_defense', 'DEFENSE'],
+    ['_attack', 'ATTACK'],
+    ['_speed', 'SPEED'],
+    ['_armored', '.fA'],
+    ['_crowned_sword', 'CROWNED_SWORD'],
+    ['_crowned_shield', 'CROWNED_SHIELD'],
+  ];
+  let baseSlug = clean;
+  let formHint = '';
+  for (const [suf, tok] of regionMap) {
+    if (baseSlug.endsWith(suf)) {
+      baseSlug = baseSlug.slice(0, -suf.length);
+      formHint = tok;
+      break;
+    }
+  }
+  const nb = normalize(baseSlug.replace(/_/g, ' '));
+  const candidates = pvp.pokemon.filter((p) => {
+    const enBase = normalize(p.name.en.replace(/ \(.*\)$/, ''));
+    const frBase = normalize((p.name.fr ?? '').replace(/ \(.*\)$/, ''));
+    return enBase === nb || frBase === nb || enBase.replace(/[^a-z0-9]/g, '') === baseSlug.replace(/[^a-z0-9]/g, '');
+  });
+  if (!candidates.length) {
+    const full = normalize(clean.replace(/_/g, ' '));
+    return pvp.pokemon.find((p) => normalize(`${p.name.en} ${p.name.fr ?? ''}`).includes(full));
+  }
+  if (formHint) {
+    const hit = candidates.find((p) => p.key.toUpperCase().includes(formHint.replace(/^\./, '')));
+    if (hit) return hit;
+  }
+  return candidates.find((p) => !p.key.includes('.f')) ?? candidates[0];
+}
+
+/** Modal sheet to import or export PvPoke / GO Battle Log CSV team strings (3 or 6 Pokémon). */
+export function PvpokeCsvSheet({
+  open,
+  maxSlots,
+  currentResolved,
+  pvp,
+  onClose,
+  onImport,
+}: {
+  open: boolean;
+  maxSlots: 3 | 6;
+  currentResolved: ArenaFighterMeta[];
+  pvp: PvpData;
+  onClose: () => void;
+  onImport: (slots: (SlotSpec | null)[]) => void;
+}) {
+  const t = useT();
+  const [text, setText] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+
+  const exportText = useMemo(
+    () =>
+      exportPvpokeCsv(
+        currentResolved.map((m) => ({
+          speciesId: m.speciesId,
+          fast: m.fighter.fast.id,
+          charged: m.fighter.charged.map((c) => c.id),
+          level: m.fighter.level,
+          iv: m.fighter.iv,
+        })),
+      ),
+    [currentResolved],
+  );
+
+  const handleImport = () => {
+    const parsed = parsePvpokeCsv(text);
+    if (!parsed.length) {
+      setErr(t.battle_csv_empty);
+      return;
+    }
+    const matched: (SlotSpec | null)[] = Array.from({ length: maxSlots }, () => null);
+    let count = 0;
+    for (const line of parsed.slice(0, maxSlots)) {
+      const p = matchPvpPokemonBySlug(pvp, line.speciesId);
+      if (!p) continue;
+      matched[count++] = {
+        key: p.key,
+        shadow: line.shadow,
+        ...(line.fast && line.charged?.length ? { moves: [line.fast, ...line.charged] } : {}),
+        ...(line.iv ? { iv: line.iv } : {}),
+        ...(line.level ? { level: line.level } : {}),
+      };
+    }
+    if (count === 0) {
+      setErr(t.battle_csv_nomatch);
+      return;
+    }
+    setErr(null);
+    setText('');
+    onImport(matched);
+    onClose();
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title={t.battle_csv_title}>
+      <div className="space-y-3 text-xs">
+        {exportText && (
+          <div className="rounded-xl bg-paper-2/70 p-2.5">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="font-bold text-ink-2">{t.battle_csv_export}</span>
+              <CopyButton text={exportText} label={t.copy} className="min-h-7 px-2.5 text-[11px]" />
+            </div>
+            <pre className="tnum max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-card p-2 text-[10px] text-ink-2">
+              {exportText}
+            </pre>
+          </div>
+        )}
+        <div>
+          <label className="mb-1 block font-bold text-ink-2">{t.battle_csv_import}</label>
+          <p className="mb-1.5 text-[11px] text-ink-3">{t.battle_csv_hint}</p>
+          <textarea
+            rows={5}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setErr(null);
+            }}
+            placeholder={'azumarill,BUBBLE,ICE_BEAM,PLAY_ROUGH\nmedicham,COUNTER,ICE_PUNCH,PSYCHIC\nskarmory,STEEL_WING,SKY_ATTACK,BRAVE_BIRD'}
+            className="tnum w-full rounded-xl border border-field bg-card p-2.5 text-[12px] text-ink placeholder:text-ink-3"
+          />
+          {err && <p className="mt-1 font-semibold text-berry">{err}</p>}
+        </div>
+        <Button tone="primary" className="w-full" onClick={handleImport} disabled={!text.trim()}>
+          {t.battle_csv_apply}
+        </Button>
+      </div>
+    </Sheet>
+  );
+}

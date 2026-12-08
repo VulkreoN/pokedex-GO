@@ -390,7 +390,7 @@ export const pvpPokemon = pgTable(
   (t) => [index('pvp_pokemon_user_idx').on(t.userId)],
 );
 
-/** A player's saved PvP teams of up to 3 Pokémon per league. */
+/** A player's saved PvP teams of up to 6 Pokémon per league (GBL 3 or Play! Pokémon Show 6). */
 export const pvpTeams = pgTable(
   'pvp_teams',
   {
@@ -398,13 +398,36 @@ export const pvpTeams = pgTable(
     userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     league: text('league', { enum: ['great', 'ultra', 'master'] }).notNull(),
-    /** Up to 3 PvP form keys ("184", "105.fALOLA"). */
+    /** Up to 6 PvP form keys ("184", "105.fALOLA"). */
     members: jsonb('members').$type<string[]>().notNull(),
     note: text('note'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('pvp_teams_user_idx').on(t.userId)],
+);
+
+/** Logged PvP matches (GBL / 3v3 / Show 6) — private journal per user + anonymized aggregate "Méta MyDex". */
+export const pvpBattleLogs = pgTable(
+  'pvp_battle_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    league: text('league', { enum: ['great', 'ultra', 'master'] }).notNull(),
+    format: text('format', { enum: ['gbl', '3v3', 's6p3'] }).notNull(),
+    /** PvPoke speciesIds (1–3 played in order, lead first), e.g. ["azumarill", "medicham", "skarmory"]. */
+    teamA: jsonb('team_a').$type<string[]>().notNull(),
+    teamB: jsonb('team_b').$type<string[]>().notNull(),
+    /** 0 = player won, 1 = opponent won, null = draw. */
+    winner: integer('winner'),
+    source: text('source', { enum: ['live', 's6p3', 'manual'] }).notNull().default('manual'),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('pvp_battle_logs_user_idx').on(t.userId),
+    index('pvp_battle_logs_league_created_idx').on(t.league, t.createdAt),
+  ],
 );
 
 /** Regional Vivillon (Prismillon) gift postcards a trainer has available to share with new friends. */

@@ -1,86 +1,260 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { bestUnderCap, buildFighter, defaultIvs, shieldMatrix, simulate, type BattleResult, type Fighter, type PvpData, type PvpPokemon, type PvpokeMove, type PvpokeSpecies } from '@mydexpogo/shared';
+import {
+  analyzeBreakpoints,
+  baitScenarios,
+  bestUnderCap,
+  buildFighter,
+  defaultIvs,
+  findBestMoveset,
+  hasChanceBuffMoves,
+  isLegacyMove,
+  monteCarlo,
+  moveCounts,
+  moveDpt,
+  moveEpt,
+  rankTable,
+  shieldMatrix,
+  simulate,
+  solveNash1v1,
+  toBattleMove,
+  type BaitScenarios,
+  type BattleResult,
+  type BattleStrategy,
+  type BuffMode,
+  type Fighter,
+  type NashResult,
+  type PvpData,
+  type PvpPokemon,
+  type PvpokeMove,
+  type PvpokeSpecies,
+  type SandboxOverride,
+} from '@mydexpogo/shared';
+import { BattleArena, toTeamFrames, type ArenaFighterMeta } from '../components/BattleArena.js';
+import { IvMatrixPanel, MultiBattlePanel } from '../components/BattleMetaPanels.js';
+import { BattleShow6Panel } from '../components/BattleShow6Panel.js';
+import { BattleTeamArenaPanel } from '../components/BattleTeamArenaPanel.js';
+import { BattleTimeline } from '../components/BattleTimeline.js';
+import { PvpBattleLogPanel } from '../components/PvpBattleLogPanel.js';
+import { PickSheet, type PickedPokemon } from '../components/PvpPickSheet.js';
+import { PvpGlossaryButton } from '../components/PvpGlossarySheet.js';
 import { LeagueIcon } from '../components/PvpTops.js';
 import { Sprite } from '../components/Sprite.js';
 import { TypeBadge } from '../components/TypeBadge.js';
+import { useToast } from '../components/toast.js';
 import { Chip, CopyButton, Empty, Spinner, TopBar } from '../components/ui.js';
+import { useViridianPageFound } from '../components/ViridianNotebook.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { LEAGUE_CP, LEAGUE_LIST, leagueName, moveName, speciesFor, useBattleData, type BattleData, type League } from '../lib/pvpoke.js';
-import { useViridianPageFound } from '../components/ViridianNotebook.js';
+import {
+  LEAGUE_CP,
+  LEAGUE_LIST,
+  leagueName,
+  moveName,
+  speciesFor,
+  useBattleData,
+  type BattleData,
+  type League,
+} from '../lib/pvpoke.js';
 import { noteViridianRivalBattle } from '../lib/viridianQuest.js';
 import { picture, usePvp } from './PvpPage.js';
-import { PickSheet } from './PvpTeamPage.js';
 
 type SideKey = 'a' | 'b';
+type BattleMode = '1v1' | '3v3' | 's6p3' | 'multi' | 'iv' | 'logs';
 
-/** The URL holds everything (league, both Pokémon, Shadow, moves, IVs and level, shields, bait), so a battle can be shared. */
+const MODES: BattleMode[] = ['1v1', '3v3', 's6p3', 'multi', 'iv', 'logs'];
+
+/** The URL holds everything (league, mode, both Pokémon, Shadow, moves, IVs, level, shields, strategy, start energy/HP/buffs). */
 function useSideParams(side: SideKey) {
   const [params, setParams] = useSearchParams();
   const get = (k: string) => params.get(`${side}${k}`);
   const set = (patch: Record<string, string | null>) =>
-    setParams((prev) => {
-      const n = new URLSearchParams(prev);
-      for (const [k, v] of Object.entries(patch)) (v === null ? n.delete(`${side}${k}`) : n.set(`${side}${k}`, v));
-      return n;
-    }, { replace: true });
+    setParams(
+      (prev) => {
+        const n = new URLSearchParams(prev);
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null) n.delete(`${side}${k}`);
+          else n.set(`${side}${k}`, v);
+        }
+        return n;
+      },
+      { replace: true },
+    );
   return { get, set };
 }
 
-interface Built { fighter: Fighter; species: PvpokeSpecies; form: PvpPokemon }
+interface Built {
+  fighter: Fighter;
+  species: PvpokeSpecies;
+  form: PvpPokemon;
+  shadow: boolean;
+  data: BattleData;
+  strategy: BattleStrategy;
+  iv: { atk: number; def: number; sta: number };
+  level: number;
+  startEnergy: number;
+  startHpPct: number;
+  startBuffs: [number, number];
+}
 
-/** One side as set in the URL, with PvPoke's recommended moveset and default IVs for the league where not chosen. */
 function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byKey: Map<string, PvpPokemon>) {
   const p = useSideParams(side);
   const form = byKey.get(p.get('') ?? '');
   const shadow = p.get('sh') === '1';
   const data = useBattleData(form?.dex);
-  const built = useMemo((): (Built & { data: BattleData }) | null => {
+  const rawMoves = p.get('m');
+  const rawIv = p.get('iv');
+  const rawLv = p.get('lv');
+  const rawS = p.get('s');
+  const rawBait = p.get('bait');
+  const rawStrat = p.get('st');
+  const rawEn = p.get('en');
+  const rawHp = p.get('hp');
+  const rawBf = p.get('bf');
+
+  const built = useMemo((): Built | null => {
     if (!form || !pvp || !data.data) return null;
     const species = speciesFor(data.data.species, form, shadow);
     if (!species) return null;
     const byId = new Map(data.data.species.map((s) => [s.speciesId, s]));
     const moves = new Map(data.data.moves.map((m) => [m.moveId, m]));
     const rec = data.data.recommended[species.speciesId]?.[league];
-    const chosen = p.get('m')?.split(',').filter(Boolean);
+    const chosen = rawMoves?.split(',').filter(Boolean);
     const set = chosen?.length ? chosen : (rec ?? [species.fastMoves[0]!, ...species.chargedMoves.slice(0, 2)]);
     const [fast, ...charged] = set;
-    const [dl, da, dd, ds] = defaultIvs(species, LEAGUE_CP[league]);
-    const iv = p.get('iv')?.split('-').map(Number);
-    const ivs = iv?.length === 3 && iv.every((x) => x >= 0 && x <= 15) ? { atk: iv[0]!, def: iv[1]!, sta: iv[2]! } : null;
-    // Own IVs without a level: as high as the league's CP cap allows.
-    const capLevel = ivs ? bestUnderCap(pvp, { atk: species.baseStats.atk, def: species.baseStats.def, sta: species.baseStats.hp }, ivs, LEAGUE_CP[league] >= 10000 ? Infinity : LEAGUE_CP[league], pvp.maxLevel).level : dl;
-    const level = Number(p.get('lv')) || capLevel;
-    const fighter = buildFighter({
+    const cpCap = LEAGUE_CP[league];
+    const [dl, da, dd, ds] = defaultIvs(species, cpCap);
+    const ivParts = rawIv?.split('-').map(Number);
+    const parsedIv = ivParts?.length === 3 && ivParts.every((x) => Number.isFinite(x) && x >= 0 && x <= 15)
+      ? { atk: ivParts[0]!, def: ivParts[1]!, sta: ivParts[2]! }
+      : null;
+    const iv = parsedIv ?? { atk: da, def: dd, sta: ds };
+    const base = { atk: species.baseStats.atk, def: species.baseStats.def, sta: species.baseStats.hp };
+    const capLevel = parsedIv ? bestUnderCap(pvp, base, iv, cpCap >= 10000 ? Infinity : cpCap, pvp.maxLevel).level : dl;
+    const level = Math.max(1, Math.min(pvp.maxLevel + 1, Number(rawLv) || capLevel));
+    const strategy: BattleStrategy =
+      rawStrat === 'bait' || rawStrat === 'straight' || rawStrat === 'optimal'
+        ? rawStrat
+        : rawBait === '0'
+          ? 'straight'
+          : 'optimal';
+    const startEnergy = Math.max(0, Math.min(100, Number(rawEn) || 0));
+    const startHpPct = rawHp ? Math.max(5, Math.min(100, Number(rawHp) || 100)) : 100;
+    const bfParts = rawBf?.split(',').map(Number);
+    const startBuffs: [number, number] =
+      bfParts?.length === 2 && bfParts.every((x) => Number.isFinite(x))
+        ? [Math.max(-4, Math.min(4, bfParts[0]!)), Math.max(-4, Math.min(4, bfParts[1]!))]
+        : [0, 0];
+
+    const preview = buildFighter({
       species,
       byId,
       moves,
       cpm: pvp.cpm,
-      iv: ivs ?? { atk: da, def: dd, sta: ds },
+      iv,
       level,
       fast: fast!,
       charged,
-      shields: Number(p.get('s') ?? 1),
-      bait: p.get('bait') !== '0',
+      shields: Math.max(0, Math.min(2, Number(rawS ?? 1))),
+      bait: strategy !== 'straight',
+      strategy,
+      ...(startEnergy > 0 ? { startEnergy } : {}),
+      ...(startBuffs[0] !== 0 || startBuffs[1] !== 0 ? { startBuffs } : {}),
     });
-    return fighter ? { fighter, species, form, data: data.data } : null;
-  }, [form, pvp, data.data, shadow, league, p.get('m'), p.get('iv'), p.get('lv'), p.get('s'), p.get('bait')]);
+    if (!preview) return null;
+    const fighter: Fighter =
+      startHpPct < 100 ? { ...preview, startHp: Math.max(1, Math.round((preview.hp * startHpPct) / 100)) } : preview;
+
+    return { fighter, species, form, shadow, data: data.data, strategy, iv, level, startEnergy, startHpPct, startBuffs };
+  }, [form, pvp, data.data, shadow, league, rawMoves, rawIv, rawLv, rawS, rawBait, rawStrat, rawEn, rawHp, rawBf]);
+
   return { built, loading: !!form && data.isPending, form, shadow, set: p.set, get: p.get };
 }
 
 export function PvpBattlePage() {
   const t = useT();
   const { lang } = useLang();
+  const toast = useToast();
   const { ds, pvp, byKey } = usePvp();
   const [params, setParams] = useSearchParams();
   const league: League = LEAGUE_LIST.find((l) => l === params.get('l')) ?? 'great';
+  const mode: BattleMode = MODES.find((m) => m === params.get('mode')) ?? '1v1';
+  const cup = params.get('cup') ?? 'all';
+  const [buffMode, setBuffMode] = useState<BuffMode>('guaranteed');
+  const [picking, setPicking] = useState<SideKey | null>(null);
+  const [frameIdx, setFrameIdx] = useState(0);
+  const [overrides, setOverrides] = useState<SandboxOverride[]>([]);
+  const [nash, setNash] = useState<NashResult | null>(null);
+
   const a = useFighter('a', league, pvp, byKey);
   const b = useFighter('b', league, pvp, byKey);
-  const [picking, setPicking] = useState<SideKey | null>(null);
 
-  const result = useMemo(() => (a.built && b.built ? simulate(a.built.fighter, b.built.fighter) : null), [a.built, b.built]);
-  const matrix = useMemo(() => (a.built && b.built ? shieldMatrix(a.built.fighter, b.built.fighter) : null), [a.built, b.built]);
+  const duelSig = [
+    league,
+    buffMode,
+    a.built?.species.speciesId ?? '',
+    a.built?.fighter.fast.id ?? '',
+    a.built?.fighter.charged.map((c) => c.id).join(',') ?? '',
+    a.built?.fighter.shields ?? '',
+    a.built?.level ?? '',
+    a.built ? `${a.built.iv.atk}-${a.built.iv.def}-${a.built.iv.sta}` : '',
+    a.built?.strategy ?? '',
+    a.built?.startEnergy ?? '',
+    a.built?.startHpPct ?? '',
+    a.built?.startBuffs.join(',') ?? '',
+    b.built?.species.speciesId ?? '',
+    b.built?.fighter.fast.id ?? '',
+    b.built?.fighter.charged.map((c) => c.id).join(',') ?? '',
+    b.built?.fighter.shields ?? '',
+    b.built?.level ?? '',
+    b.built ? `${b.built.iv.atk}-${b.built.iv.def}-${b.built.iv.sta}` : '',
+    b.built?.strategy ?? '',
+    b.built?.startEnergy ?? '',
+    b.built?.startHpPct ?? '',
+    b.built?.startBuffs.join(',') ?? '',
+  ].join('|');
+
+  useEffect(() => {
+    setOverrides([]);
+    setNash(null);
+  }, [duelSig]);
+
+  const result = useMemo(
+    () =>
+      mode === '1v1' && a.built && b.built
+        ? simulate(a.built.fighter, b.built.fighter, { buffMode, ...(overrides.length ? { overrides } : {}) })
+        : null,
+    [mode, a.built, b.built, buffMode, overrides],
+  );
+  const baitCheck = useMemo<BaitScenarios | null>(
+    () => (mode === '1v1' && a.built && b.built ? baitScenarios(a.built.fighter, b.built.fighter, { buffMode }) : null),
+    [mode, a.built, b.built, buffMode],
+  );
+  const matrix = useMemo(
+    () => (mode === '1v1' && a.built && b.built ? shieldMatrix(a.built.fighter, b.built.fighter, { buffMode }) : null),
+    [mode, a.built, b.built, buffMode],
+  );
+  const teamFrames = useMemo(
+    () => (result ? toTeamFrames(result.frames, result.hpMax) : []),
+    [result],
+  );
+  const breakpoints = useMemo(
+    () => (mode === '1v1' && a.built && b.built ? analyzeBreakpoints(a.built.fighter, b.built.fighter) : null),
+    [mode, a.built, b.built],
+  );
+  const showBuffControl = useMemo(
+    () => !!(a.built && hasChanceBuffMoves(a.built.fighter)) || !!(b.built && hasChanceBuffMoves(b.built.fighter)),
+    [a.built, b.built],
+  );
+  const mc = useMemo(
+    () => (mode === '1v1' && a.built && b.built && showBuffControl ? monteCarlo(a.built.fighter, b.built.fighter, 400) : null),
+    [mode, a.built, b.built, showBuffControl],
+  );
+
+  useEffect(() => {
+    setFrameIdx(0);
+  }, [result]);
+
   // Viridian Forest hunt, page 4: #010 Caterpie vs #013 Weedle in a 0-shield 1v1 duel (Game Boy theme).
   const viridianPage = useViridianPageFound();
   const aDex = a.form?.dex;
@@ -89,94 +263,432 @@ export function PvpBattlePage() {
   const bShields = b.built?.fighter.shields ?? -1;
   useEffect(() => {
     if (noteViridianRivalBattle(aDex, bDex, aShields, bShields)) viridianPage();
-  }, [aDex, bDex, aShields, bShields]);
+  }, [aDex, bDex, aShields, bShields, viridianPage]);
 
   if (ds.isPending) return <Spinner />;
   if (!pvp || !ds.data) return <Empty>{t.pvp_unavailable}</Empty>;
   const idx = ds.data;
+
+  const setRoot = (patch: Record<string, string | null>) =>
+    setParams(
+      (prev) => {
+        const n = new URLSearchParams(prev);
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null) n.delete(k);
+          else n.set(k, v);
+        }
+        return n;
+      },
+      { replace: true },
+    );
+
   const nameOf = (s: ReturnType<typeof useFighter>) => {
     if (!s.form) return '';
     const base = localized(s.form.name, lang);
     if (!s.shadow) return base;
     return lang === 'fr' ? `${base} ${t.tag_shadow.toLowerCase()}` : `${t.tag_shadow} ${base}`;
   };
-  const pvpokeLink = a.built && b.built ? `https://pvpoke.com/battle/${LEAGUE_CP[league]}/${a.built.species.speciesId}/${b.built.species.speciesId}/${a.built.fighter.shields}${b.built.fighter.shields}/` : null;
+  const shortOf = (s: ReturnType<typeof useFighter>) => (s.form ? localized(s.form.name, lang).replace(/ \(.*\)$/, '') : '');
+
+  const pvpokeLink =
+    a.built && b.built
+      ? `https://pvpoke.com/battle/${LEAGUE_CP[league]}/${a.built.species.speciesId}/${b.built.species.speciesId}/${a.built.fighter.shields}${b.built.fighter.shields}/`
+      : null;
 
   const swapSides = () => {
-    const suffixKeys = ['', 'sh', 'm', 'iv', 'lv', 's', 'bait'];
-    setParams((prev) => {
-      const next = new URLSearchParams(prev);
-      for (const k of suffixKeys) {
-        const va = prev.get(`a${k}`);
-        const vb = prev.get(`b${k}`);
-        if (vb === null) next.delete(`a${k}`);
-        else next.set(`a${k}`, vb);
-        if (va === null) next.delete(`b${k}`);
-        else next.set(`b${k}`, va);
-      }
-      return next;
-    }, { replace: true });
+    const suffixKeys = ['', 'sh', 'm', 'iv', 'lv', 's', 'bait', 'st', 'en', 'hp', 'bf'];
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const k of suffixKeys) {
+          const va = prev.get(`a${k}`);
+          const vb = prev.get(`b${k}`);
+          if (vb === null) next.delete(`a${k}`);
+          else next.set(`a${k}`, vb);
+          if (va === null) next.delete(`b${k}`);
+          else next.set(`b${k}`, va);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const applyBestMoves = (side: SideKey) => {
+    const mine = side === 'a' ? a : b;
+    const opp = side === 'a' ? b : a;
+    if (!mine.built || !opp.built) return;
+    const movesMap = new Map(mine.built.data.moves.map((m) => [m.moveId, m]));
+    const fastPool = mine.built.species.fastMoves.flatMap((id) => {
+      const m = movesMap.get(id);
+      return m ? [toBattleMove(m, isLegacyMove(mine.built!.species, id))] : [];
+    });
+    const chargedPool = mine.built.species.chargedMoves.flatMap((id) => {
+      const m = movesMap.get(id);
+      return m ? [toBattleMove(m, isLegacyMove(mine.built!.species, id))] : [];
+    });
+    const best = findBestMoveset(mine.built.fighter, opp.built.fighter, fastPool, chargedPool, 1)[0];
+    if (!best) return;
+    mine.set({ m: [best.fast, ...best.charged].join(',') });
+    toast(t.battle_best_moves_applied(best.rating));
+  };
+
+  const moveLabel1v1 = (side: 0 | 1, _slot: number, id: string) => {
+    const built = side === 0 ? a.built : b.built;
+    const raw = built?.data.moves.find((m) => m.moveId === id);
+    const fallback = id.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+    return moveName(pvp, { id, name: raw?.name ?? fallback }, lang);
+  };
+
+  const rosterA: ArenaFighterMeta[] = a.built
+    ? [
+        {
+          fighter: a.built.fighter,
+          name: nameOf(a),
+          shortName: shortOf(a),
+          variant: picture(idx, a.built.form),
+          shadow: a.shadow,
+          speciesId: a.built.species.speciesId,
+        },
+      ]
+    : [];
+  const rosterB: ArenaFighterMeta[] = b.built
+    ? [
+        {
+          fighter: b.built.fighter,
+          name: nameOf(b),
+          shortName: shortOf(b),
+          variant: picture(idx, b.built.form),
+          shadow: b.shadow,
+          speciesId: b.built.species.speciesId,
+        },
+      ]
+    : [];
+
+  const upsertOverride = (ov: SandboxOverride) => {
+    setOverrides((prev) => {
+      const isShield = ov.shield !== undefined && ov.action === undefined;
+      const filtered = prev.filter((item) => {
+        if (item.turn !== ov.turn || item.side !== ov.side) return true;
+        const itemIsShield = item.shield !== undefined && item.action === undefined;
+        return itemIsShield !== isShield;
+      });
+      return [...filtered, ov].sort((x, y) => x.turn - y.turn || x.side - y.side);
+    });
+  };
+
+  const modeLabel: Record<BattleMode, string> = {
+    '1v1': '1v1',
+    '3v3': '3v3',
+    s6p3: '🏆 Show 6',
+    multi: t.battle_tab_multi,
+    iv: t.battle_tab_iv,
+    logs: `📓 ${t.battle_tab_logs}`,
   };
 
   return (
     <>
-      <TopBar title={t.battle_title} back />
+      <TopBar title={t.battle_title} back actions={<PvpGlossaryButton />} />
       <main className="mx-auto max-w-6xl px-3 pb-24 pt-3 sm:px-5">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+        {/* Mode Switcher */}
+        <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]" role="tablist" aria-label={t.battle_title}>
+          {MODES.map((m) => (
+            <Chip
+              key={m}
+              role="tab"
+              aria-selected={mode === m}
+              active={mode === m}
+              onClick={() => setRoot({ mode: m === '1v1' ? null : m })}
+              className="min-h-9 shrink-0 px-3 text-xs font-bold"
+            >
+              {modeLabel[m]}
+            </Chip>
+          ))}
+        </div>
+
+        {/* League Selector + Quick actions */}
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
           {LEAGUE_LIST.map((l) => (
-            <Chip key={l} active={league === l} onClick={() => setParams((prev) => { const n = new URLSearchParams(prev); n.set('l', l); return n; }, { replace: true })}>
-              <LeagueIcon league={l} size={16} />
+            <Chip
+              key={l}
+              active={league === l}
+              onClick={() => setRoot({ l, cup: null })}
+              className="min-h-8 px-2.5 text-xs"
+            >
+              <LeagueIcon league={l} size={15} />
               {leagueName(t, l)}
             </Chip>
           ))}
-          {(a.form || b.form) && (
+          {cup !== 'all' && (
+            <Chip active onClick={() => setRoot({ cup: null })} className="min-h-8 px-2.5 text-xs">
+              🏆 {cup} ✕
+            </Chip>
+          )}
+          {mode === '1v1' && (a.form || b.form) && (
             <div className="ml-auto flex items-center gap-1.5">
-              <Chip onClick={swapSides} className="min-h-8 px-2.5 text-xs">⇄ {t.battle_swap}</Chip>
+              <Chip onClick={swapSides} className="min-h-8 px-2.5 text-xs">
+                ⇄ {t.battle_swap}
+              </Chip>
               {a.form && b.form && <CopyButton text={window.location.href} label={t.battle_share} className="min-h-8 px-2.5 text-xs" />}
             </div>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {([a, b] as const).map((s, i) => (
-            <FighterCard key={i} side={i === 0 ? 'a' : 'b'} s={s} idx={idx} pvp={pvp} name={nameOf(s)} onPick={() => setPicking(i === 0 ? 'a' : 'b')} />
-          ))}
-        </div>
-
-        {(a.loading || b.loading) && <Spinner />}
-        {!a.form || !b.form ? <p className="mt-6 text-center text-sm text-ink-2">{t.battle_intro}</p> : null}
-
-        {result && a.built && b.built && (
+        {/* MODE: 1v1 */}
+        {mode === '1v1' && (
           <>
-            <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)] lg:items-start lg:gap-4">
-              <ResultCard r={result} names={[nameOf(a), nameOf(b)]} pvp={pvp} fighters={[a.built.fighter, b.built.fighter]} />
-              {matrix && <Matrix m={matrix} names={[nameOf(a), nameOf(b)]} />}
+            <div className="grid grid-cols-2 gap-2">
+              {([a, b] as const).map((s, i) => (
+                <FighterCard
+                  key={i}
+                  side={i === 0 ? 'a' : 'b'}
+                  league={league}
+                  s={s}
+                  hasOpponent={i === 0 ? !!b.built : !!a.built}
+                  idx={idx}
+                  pvp={pvp}
+                  name={nameOf(s)}
+                  onPick={() => setPicking(i === 0 ? 'a' : 'b')}
+                  onAutoMoves={() => applyBestMoves(i === 0 ? 'a' : 'b')}
+                />
+              ))}
             </div>
-            <p className="mt-3 text-xs text-ink-3">
-              {t.battle_disclaimer}{' '}
-              {pvpokeLink && <a href={pvpokeLink} target="_blank" rel="noreferrer" className="font-semibold text-sky">{t.battle_check_pvpoke}</a>}
-            </p>
+
+            {(a.loading || b.loading) && <Spinner />}
+            {!a.form || !b.form ? (
+              <div className="card mt-4 p-5 text-center">
+                <p className="text-sm text-ink-2">{t.battle_intro}</p>
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRoot({ l: 'great', a: '184', b: '308', as: '1', bs: '1' })}
+                    className="rounded-xl bg-paper-2 px-3 py-1.5 text-xs font-bold hover:brightness-95"
+                  >
+                    ⚔️ Azumarill vs Médicham
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRoot({ l: 'great', a: '260', b: '227', as: '1', bs: '1' })}
+                    className="rounded-xl bg-paper-2 px-3 py-1.5 text-xs font-bold hover:brightness-95"
+                  >
+                    ⚔️ Laggron vs Airmure
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {result && a.built && b.built && (
+              <>
+                {/* Live Pokémon GO-style Animated Battle Arena + Interactive Play Mode */}
+                <BattleArena
+                  league={league}
+                  rosterA={rosterA}
+                  rosterB={rosterB}
+                  frames={teamFrames}
+                  winner={result.winner}
+                  rating={result.rating}
+                  frameIdx={frameIdx}
+                  onFrameChange={setFrameIdx}
+                  idx={idx}
+                  moveLabel={moveLabel1v1}
+                  shields={[a.built.fighter.shields, b.built.fighter.shields]}
+                  buffMode={buffMode}
+                />
+
+                {/* Dual-Rail Interactive Timeline Scrubber */}
+                <BattleTimeline
+                  frames={teamFrames}
+                  frameIdx={frameIdx}
+                  onSeek={setFrameIdx}
+                  names={[shortOf(a), shortOf(b)]}
+                  moveLabel={moveLabel1v1}
+                />
+
+                {/* Triple Bait Verdict + Game-Theory 1v1 Nash Equilibrium Solver (non-table grids!) */}
+                <div className={`mt-3 grid gap-3 ${baitCheck?.applicable ? 'md:grid-cols-2' : ''}`}>
+                  {baitCheck?.applicable && (
+                    <BaitCheckCard check={baitCheck} />
+                  )}
+                  <NashSolverCard
+                    nash={nash}
+                    names={[shortOf(a), shortOf(b)]}
+                    moveLabel={(side, id) => moveLabel1v1(side, 0, id)}
+                    onRun={() => setNash(solveNash1v1(a.built!.fighter, b.built!.fighter, { buffMode }))}
+                  />
+                </div>
+
+                {/* Probabilistic buff mode + Monte-Carlo readout when either Pokémon has <100% buff moves */}
+                {showBuffControl && mc && (
+                  <section className="card mt-3 p-3">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="mr-auto font-bold text-ink">🎲 {t.battle_buff_rng}</span>
+                      {(['guaranteed', 'always', 'never', 'random'] as const).map((bm) => (
+                        <Chip key={bm} active={buffMode === bm} onClick={() => setBuffMode(bm)} className="min-h-7 px-2 text-[11px]">
+                          {t.battle_buff_mode[bm]}
+                        </Chip>
+                      ))}
+                    </div>
+                    <div className="tnum mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper-2/60 px-2.5 py-2 text-xs">
+                      <span>
+                        <strong>{t.battle_mc_title(mc.runs)}</strong> :{' '}
+                        <span className="font-extrabold text-go-ink">{shortOf(a)} {mc.winRate[0]} %</span>
+                        {' · '}
+                        <span className="font-extrabold text-berry">{shortOf(b)} {mc.winRate[1]} %</span>
+                        {mc.drawRate > 0 ? ` · = ${mc.drawRate} %` : ''}
+                      </span>
+                      <span className="text-ink-3">
+                        {t.battle_mc_median} <strong className="text-ink">{mc.medianRating[0]}</strong> ({mc.p10}–{mc.p90})
+                      </span>
+                    </div>
+                  </section>
+                )}
+
+                {/* Result + Interactive 3×3 Shield Matrix (single <table> on 1v1!) + CMP/Breakpoints */}
+                <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,350px)] lg:items-start lg:gap-4">
+                  <ResultCard
+                    r={result}
+                    names={[nameOf(a), nameOf(b)]}
+                    shortNames={[shortOf(a), shortOf(b)]}
+                    fighters={[a.built.fighter, b.built.fighter]}
+                    overrides={overrides}
+                    onAddOverride={upsertOverride}
+                    onRemoveOverride={(index) => setOverrides((prev) => prev.filter((_, idxRm) => idxRm !== index))}
+                    onClearOverrides={() => setOverrides([])}
+                    moveLabel={(side, id) => moveLabel1v1(side, 0, id)}
+                    onJumpTurn={(trn) => {
+                      const found = teamFrames.findIndex((f) => f.turn >= trn);
+                      if (found >= 0) setFrameIdx(found);
+                    }}
+                  />
+                  <div className="space-y-3">
+                    {matrix && (
+                      <Matrix
+                        m={matrix}
+                        names={[shortOf(a), shortOf(b)]}
+                        activeShields={[a.built.fighter.shields, b.built.fighter.shields]}
+                        onSelect={(sa, sb) => setRoot({ as: String(sa), bs: String(sb) })}
+                      />
+                    )}
+                    {breakpoints && (
+                      <BreakpointsCard
+                        bp={breakpoints}
+                        r={result}
+                        names={[shortOf(a), shortOf(b)]}
+                        fighters={[a.built.fighter, b.built.fighter]}
+                        moveLabel={(side, id) => moveLabel1v1(side, 0, id)}
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <p className="mt-3 text-xs text-ink-3">
+                  {t.battle_disclaimer}{' '}
+                  {pvpokeLink && (
+                    <a href={pvpokeLink} target="_blank" rel="noreferrer" className="font-semibold text-sky">
+                      {t.battle_check_pvpoke}
+                    </a>
+                  )}
+                </p>
+              </>
+            )}
           </>
         )}
+
+        {/* MODE: 3v3 */}
+        {mode === '3v3' && <BattleTeamArenaPanel league={league} pvp={pvp} byKey={byKey} idx={idx} buffMode={buffMode} />}
+
+        {/* MODE: Show 6, Pick 3 (Play! Pokémon Regional BO3 / BO5) */}
+        {mode === 's6p3' && <BattleShow6Panel league={league} pvp={pvp} byKey={byKey} idx={idx} buffMode={buffMode} />}
+
+        {/* MODE: Multi-Battle vs Top Meta */}
+        {mode === 'multi' && (
+          <MultiBattlePanel
+            league={league}
+            cup={cup}
+            built={a.built}
+            name={nameOf(a)}
+            idx={idx}
+            pvp={pvp}
+            onPickFighter={() => setPicking('a')}
+          />
+        )}
+
+        {/* MODE: IV Matrix Comparer */}
+        {mode === 'iv' && (
+          <IvMatrixPanel
+            league={league}
+            cup={cup}
+            built={a.built}
+            name={nameOf(a)}
+            idx={idx}
+            pvp={pvp}
+            onPickFighter={() => setPicking('a')}
+          />
+        )}
+
+        {/* MODE: Personal Battle Log & Community MyDex Meta */}
+        {mode === 'logs' && <PvpBattleLogPanel league={league} pvp={pvp} byKey={byKey} idx={idx} />}
       </main>
+
       <PickSheet
         open={picking !== null}
         league={league}
         onClose={() => setPicking(null)}
-        onPick={(k) => { (picking === 'a' ? a : b).set({ '': k, m: null, iv: null, lv: null }); setPicking(null); }}
+        onPick={(k) => {
+          (picking === 'a' ? a : b).set({ '': k, m: null, iv: null, lv: null, sh: null, en: null, hp: null, bf: null });
+          setPicking(null);
+        }}
+        onPickDetail={(picked: PickedPokemon) => {
+          const target = picking === 'a' ? a : b;
+          target.set({
+            '': picked.key,
+            sh: picked.shadow ? '1' : null,
+            iv: picked.iv ? `${picked.iv.atk}-${picked.iv.def}-${picked.iv.sta}` : null,
+            lv: picked.level ? String(picked.level) : null,
+            m: null,
+            en: null,
+            hp: null,
+            bf: null,
+          });
+          setPicking(null);
+        }}
       />
     </>
   );
 }
 
-function FighterCard({ side, s, idx, pvp, name, onPick }: { side: SideKey; s: ReturnType<typeof useFighter>; idx: DatasetIndex; pvp: PvpData; name: string; onPick: () => void }) {
+function FighterCard({
+  side,
+  league,
+  s,
+  hasOpponent,
+  idx,
+  pvp,
+  name,
+  onPick,
+  onAutoMoves,
+}: {
+  side: SideKey;
+  league: League;
+  s: ReturnType<typeof useFighter>;
+  hasOpponent: boolean;
+  idx: DatasetIndex;
+  pvp: PvpData;
+  name: string;
+  onPick: () => void;
+  onAutoMoves: () => void;
+}) {
   const t = useT();
   const { lang } = useLang();
   const v = s.form && picture(idx, s.form);
   const built = s.built;
   const species = built?.species;
   const moves = built ? new Map(built.data.moves.map((m) => [m.moveId, m])) : new Map<string, PvpokeMove>();
-  const mv = (id: string) => (moves.get(id) ? moveName(pvp, { id, name: moves.get(id)!.name, type: moves.get(id)!.type, power: 0, energy: 0, energyGain: 0 }, lang) : id);
+  const mv = (id: string) => {
+    const raw = moves.get(id);
+    const label = raw ? moveName(pvp, { id, name: raw.name }, lang) : id;
+    return species && isLegacyMove(species, id) ? `${label} *` : label;
+  };
   const current = built ? [built.fighter.fast.id, ...built.fighter.charged.map((c) => c.id)] : [];
   const setMove = (slot: number, id: string) => {
     const next = [...current];
@@ -184,41 +696,319 @@ function FighterCard({ side, s, idx, pvp, name, onPick }: { side: SideKey; s: Re
     s.set({ m: next.filter(Boolean).join(',') });
   };
   const hasShadow = !!(built && built.data.species.some((p) => p.dex === s.form?.dex && p.tags?.includes('shadow')));
+  const cap = LEAGUE_CP[league] >= 10000 ? Infinity : LEAGUE_CP[league];
+  const hasAdvanced = !!(built && (s.get('iv') || s.get('lv') || built.startEnergy > 0 || built.startHpPct < 100 || built.startBuffs[0] !== 0 || built.startBuffs[1] !== 0));
+
+  const setIvPreset = (kind: 'default' | 'rank1' | 'hundo') => {
+    if (!species) return;
+    if (kind === 'default') {
+      s.set({ iv: null, lv: null });
+      return;
+    }
+    const base = { atk: species.baseStats.atk, def: species.baseStats.def, sta: species.baseStats.hp };
+    if (kind === 'rank1') {
+      const r1 = rankTable(pvp, base, cap, pvp.maxLevel)[0]!;
+      s.set({ iv: `${r1.ivs.atk}-${r1.ivs.def}-${r1.ivs.sta}`, lv: String(r1.level) });
+      return;
+    }
+    const fit = bestUnderCap(pvp, base, { atk: 15, def: 15, sta: 15 }, cap, pvp.maxLevel);
+    s.set({ iv: '15-15-15', lv: String(fit.level) });
+  };
+
   return (
     <section className="card p-2.5" aria-label={side === 'a' ? t.battle_you : t.battle_opponent}>
-      <button type="button" onClick={onPick} className="flex w-full flex-col items-center rounded-lg pb-1 hover:bg-paper-2" aria-label={s.form ? `${t.team_change} ${name}` : t.battle_pick}>
-        {v ? <Sprite idx={idx} variant={v} size={64} /> : <span className="flex h-16 items-center text-3xl text-ink-3">+</span>}
+      <button
+        type="button"
+        onClick={onPick}
+        className="flex w-full flex-col items-center rounded-lg pb-1 transition hover:bg-paper-2 active:scale-[0.98]"
+        aria-label={s.form ? `${t.team_change} ${name}` : t.battle_pick}
+      >
+        <div className="relative">
+          {v ? <Sprite idx={idx} variant={v} size={60} /> : <span className="flex h-[60px] items-center text-3xl text-ink-3">+</span>}
+          {s.shadow && <span className="absolute -right-1 top-0 text-xs" aria-hidden="true">🔥</span>}
+        </div>
         <span className="w-full truncate text-center text-sm font-bold">{s.form ? name : t.battle_pick}</span>
-        {s.form && <span className="mt-0.5 flex gap-0.5">{s.form.types.map((ty) => <TypeBadge key={ty} type={ty} small />)}</span>}
+        {s.form && (
+          <span className="mt-0.5 flex flex-wrap justify-center gap-0.5">
+            {s.form.types.map((ty) => (
+              <TypeBadge key={ty} type={ty} small />
+            ))}
+          </span>
+        )}
+        {built && (
+          <span className="tnum mt-0.5 text-[11px] font-semibold text-ink-3">
+            {built.fighter.cp} {lang === 'fr' ? 'PC' : 'CP'} · N.{built.level} ({built.iv.atk}/{built.iv.def}/{built.iv.sta})
+          </span>
+        )}
       </button>
+
       {built && species && (
         <div className="mt-2 space-y-1.5 text-xs">
-          {hasShadow && (
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={s.shadow} onChange={(e) => s.set({ sh: e.target.checked ? '1' : null, m: null })} className="h-4 w-4 accent-go" />
-              {t.tag_shadow}
-            </label>
-          )}
-          <select aria-label={t.move_fast} value={current[0]} onChange={(e) => setMove(0, e.target.value)} className="w-full rounded-lg border border-field bg-card px-1.5 py-1 text-ink">
-            {species.fastMoves.map((id) => <option key={id} value={id}>{mv(id)}</option>)}
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            {hasShadow && (
+              <label className="inline-flex items-center gap-1 font-medium">
+                <input
+                  type="checkbox"
+                  checked={s.shadow}
+                  onChange={(e) => s.set({ sh: e.target.checked ? '1' : null, m: null })}
+                  className="h-4 w-4 accent-go"
+                />
+                {t.tag_shadow}
+              </label>
+            )}
+            {hasOpponent && (
+              <button
+                type="button"
+                onClick={onAutoMoves}
+                className="ml-auto rounded-md bg-paper-2 px-1.5 py-0.5 text-[10px] font-bold text-sky hover:brightness-95"
+                title={t.battle_best_moves_hint}
+              >
+                ⚡ {t.battle_best_moves}
+              </button>
+            )}
+          </div>
+
+          <select
+            aria-label={t.move_fast}
+            value={current[0]}
+            onChange={(e) => setMove(0, e.target.value)}
+            className="w-full rounded-lg border border-field bg-card px-1.5 py-1 text-ink"
+          >
+            {species.fastMoves.map((id) => {
+              const raw = moves.get(id);
+              const bm = raw ? toBattleMove(raw) : null;
+              const meta = bm ? ` · ${bm.turns}t` : '';
+              return (
+                <option key={id} value={id}>
+                  {mv(id)}
+                  {meta}
+                </option>
+              );
+            })}
           </select>
+
           {[1, 2].map((slot) => (
-            <select key={slot} aria-label={`${t.battle_charged} ${slot}`} value={current[slot] ?? ''} onChange={(e) => setMove(slot, e.target.value)} className="w-full rounded-lg border border-field bg-card px-1.5 py-1 text-ink">
+            <select
+              key={slot}
+              aria-label={`${t.battle_charged} ${slot}`}
+              value={current[slot] ?? ''}
+              onChange={(e) => setMove(slot, e.target.value)}
+              className="w-full rounded-lg border border-field bg-card px-1.5 py-1 text-ink"
+            >
               {slot === 2 && <option value="">—</option>}
-              {species.chargedMoves.map((id) => <option key={id} value={id}>{mv(id)} ({moves.get(id)?.energy})</option>)}
+              {species.chargedMoves.map((id) => {
+                const raw = moves.get(id);
+                const cnt = raw ? moveCounts(built.fighter.fast.energyGain, raw.energy, 1)[0] : undefined;
+                return (
+                  <option key={id} value={id}>
+                    {mv(id)} ({raw?.energy}E{cnt ? ` · ${cnt}×` : ''})
+                  </option>
+                );
+              })}
             </select>
           ))}
+
+          {/* Fast move DPT / EPT micro-line */}
+          <p className="tnum text-[10px] text-ink-3">
+            {moveDpt(built.fighter.fast, built.fighter.types, built.shadow).toFixed(1)} DPT · {moveEpt(built.fighter.fast).toFixed(1)} EPT · {built.fighter.fast.turns}t
+          </p>
+
+          {/* Shields */}
           <div className="flex items-center gap-1">
-            <span className="text-ink-3">{t.battle_shields}</span>
+            <span className="truncate text-ink-3">{t.battle_shields}</span>
             {[0, 1, 2].map((n) => (
-              <button key={n} type="button" aria-pressed={built.fighter.shields === n} onClick={() => s.set({ s: String(n) })} className={`h-9 w-9 rounded-full border text-xs font-bold ${built.fighter.shields === n ? 'border-ink bg-ink text-card' : 'border-line'}`}>{n}</button>
+              <button
+                key={n}
+                type="button"
+                aria-pressed={built.fighter.shields === n}
+                onClick={() => s.set({ s: String(n) })}
+                className={`h-8 w-8 shrink-0 rounded-full border text-xs font-bold transition active:scale-95 ${
+                  built.fighter.shields === n ? 'border-ink bg-ink text-card' : 'border-line'
+                }`}
+              >
+                {n}
+              </button>
             ))}
           </div>
-          <label className="flex items-center gap-1.5">
-            <input type="checkbox" checked={built.fighter.bait} onChange={(e) => s.set({ bait: e.target.checked ? null : '0' })} className="h-4 w-4 accent-go" />
-            {t.battle_bait}
-          </label>
-          <p className="tnum text-ink-3">
+
+          {/* Strategy pills: Optimal (sans triche) / Bait / Straight */}
+          <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-paper-2 p-0.5 text-[10px] font-bold">
+            {(['optimal', 'bait', 'straight'] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                aria-pressed={built.strategy === st}
+                onClick={() => s.set({ st: st === 'optimal' ? null : st, bait: st === 'straight' ? '0' : null })}
+                className={`truncate rounded-md py-1 transition ${built.strategy === st ? 'bg-card text-ink shadow-xs' : 'text-ink-3'}`}
+              >
+                {t.battle_strat[st]}
+              </button>
+            ))}
+          </div>
+
+          {/* Expandable IVs / Level / Safe-Swap Energy Lead / Start HP & Buffs */}
+          <details className="rounded-lg bg-paper-2/60 px-2 py-1.5" open={hasAdvanced}>
+            <summary className="cursor-pointer text-[11px] font-semibold text-sky">
+              {t.battle_advanced_opts}
+              {built.startEnergy > 0 ? ` · +${built.startEnergy}E` : ''}
+              {built.startHpPct < 100 ? ` · ${built.startHpPct}%` : ''}
+            </summary>
+            <div className="mt-2 space-y-2 text-[11px]">
+              {/* Presets */}
+              <div className="flex flex-wrap gap-1">
+                <button type="button" onClick={() => setIvPreset('default')} className="rounded bg-card px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-line">
+                  {t.battle_iv_default}
+                </button>
+                <button type="button" onClick={() => setIvPreset('rank1')} className="rounded bg-card px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-line">
+                  {t.pvp_rank1_preset}
+                </button>
+                <button type="button" onClick={() => setIvPreset('hundo')} className="rounded bg-card px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-line">
+                  15/15/15
+                </button>
+              </div>
+              {/* A / D / S inputs */}
+              <div className="grid grid-cols-3 gap-1">
+                {(['atk', 'def', 'sta'] as const).map((k) => (
+                  <label key={k} className="block">
+                    <span className="block text-[9px] text-ink-3">{k === 'atk' ? 'ATK' : k === 'def' ? 'DEF' : 'PV'}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={15}
+                      value={built.iv[k]}
+                      onChange={(e) => {
+                        const val = Math.max(0, Math.min(15, Number(e.target.value) || 0));
+                        const nextIv = { ...built.iv, [k]: val };
+                        const fit = bestUnderCap(pvp, { atk: species.baseStats.atk, def: species.baseStats.def, sta: species.baseStats.hp }, nextIv, cap, pvp.maxLevel);
+                        s.set({ iv: `${nextIv.atk}-${nextIv.def}-${nextIv.sta}`, lv: String(fit.level) });
+                      }}
+                      className="tnum w-full rounded border border-field bg-card px-1 py-0.5 text-center font-bold text-ink"
+                    />
+                  </label>
+                ))}
+              </div>
+              {/* Level + 1-tap Best Buddy (+1 N.) toggle */}
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5">
+                  <span className="text-ink-3">{t.pvp_level}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={pvp.maxLevel + 1}
+                    step={0.5}
+                    value={built.level}
+                    onChange={(e) => {
+                      const lv = Math.max(1, Math.min(pvp.maxLevel + 1, Number(e.target.value) || built.level));
+                      s.set({ lv: String(lv) });
+                    }}
+                    className="tnum w-14 rounded border border-field bg-card px-1 py-0.5 text-right font-bold text-ink"
+                  />
+                </label>
+                {(() => {
+                  const baseStats = { atk: species.baseStats.atk, def: species.baseStats.def, sta: species.baseStats.hp };
+                  const bbFit = bestUnderCap(pvp, baseStats, built.iv, cap, pvp.maxLevel + 1);
+                  if (bbFit.level <= pvp.maxLevel) return null;
+                  const isBb = built.level > pvp.maxLevel;
+                  return (
+                    <button
+                      type="button"
+                      aria-pressed={isBb}
+                      onClick={() => {
+                        const target = isBb ? bestUnderCap(pvp, baseStats, built.iv, cap, pvp.maxLevel).level : bbFit.level;
+                        s.set({ lv: String(target) });
+                      }}
+                      title={`${t.battle_best_buddy} (N.${bbFit.level})`}
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 transition ${
+                        isBb ? 'bg-shiny-soft text-shiny-ink ring-shiny/60' : 'bg-card text-ink-3 ring-line hover:text-ink'
+                      }`}
+                    >
+                      🏅 BB
+                    </button>
+                  );
+                })()}
+              </div>
+              {/* Safe-swap fast-move energy advantage presets */}
+              <div>
+                <div className="flex items-center justify-between text-ink-3">
+                  <span>{t.battle_start_energy}</span>
+                  <span className="tnum font-bold text-ink">{built.startEnergy} / 100</span>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {[0, 1, 2, 3].map((fn) => {
+                    const targetE = Math.min(100, fn * built.fighter.fast.energyGain);
+                    return (
+                      <button
+                        key={fn}
+                        type="button"
+                        onClick={() => s.set({ en: targetE > 0 ? String(targetE) : null })}
+                        className={`tnum rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ${
+                          built.startEnergy === targetE ? 'bg-ink text-card ring-ink' : 'bg-card text-ink-2 ring-line'
+                        }`}
+                      >
+                        {fn === 0 ? '0' : `+${fn}×`}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={built.startEnergy}
+                  onChange={(e) => {
+                    const vNum = Number(e.target.value);
+                    s.set({ en: vNum > 0 ? String(vNum) : null });
+                  }}
+                  className="mt-1 h-5 w-full accent-go"
+                />
+              </div>
+              {/* Start HP % */}
+              <div>
+                <div className="flex items-center justify-between text-ink-3">
+                  <span>{t.battle_start_hp}</span>
+                  <span className="tnum font-bold text-ink">{built.startHpPct} %</span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  step={5}
+                  value={built.startHpPct}
+                  onChange={(e) => {
+                    const vNum = Number(e.target.value);
+                    s.set({ hp: vNum < 100 ? String(vNum) : null });
+                  }}
+                  className="h-5 w-full accent-go"
+                />
+              </div>
+              {/* Starting ATK / DEF stage */}
+              <div className="grid grid-cols-2 gap-1">
+                {(['atk', 'def'] as const).map((stKey, si) => (
+                  <label key={stKey} className="block">
+                    <span className="block text-[9px] text-ink-3">{stKey === 'atk' ? 'Stage ATK' : 'Stage DEF'}</span>
+                    <select
+                      value={built.startBuffs[si]}
+                      onChange={(e) => {
+                        const next: [number, number] = [...built.startBuffs];
+                        next[si] = Number(e.target.value);
+                        s.set({ bf: next[0] === 0 && next[1] === 0 ? null : `${next[0]},${next[1]}` });
+                      }}
+                      className="tnum w-full rounded border border-field bg-card px-1 py-0.5 text-ink"
+                    >
+                      {[-4, -3, -2, -1, 0, 1, 2, 3, 4].map((vStage) => (
+                        <option key={vStage} value={vStage}>
+                          {vStage > 0 ? `+${vStage}` : vStage}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </details>
+
+          <p className="tnum text-[11px] text-ink-3">
             {t.battle_stats(Math.round(built.fighter.atk), Math.round(built.fighter.def), built.fighter.hp)}
           </p>
         </div>
@@ -227,55 +1017,466 @@ function FighterCard({ side, s, idx, pvp, name, onPick }: { side: SideKey; s: Re
   );
 }
 
-function ResultCard({ r, names, pvp, fighters }: { r: BattleResult; names: [string, string]; pvp: PvpData; fighters: [Fighter, Fighter] }) {
+function ratingTone(val: number): string {
+  if (val >= 600) return 'bg-go text-white';
+  if (val > 500) return 'bg-go-soft text-go-ink';
+  if (val <= 400) return 'bg-berry text-white';
+  if (val < 500) return 'bg-berry/15 text-berry';
+  return 'bg-paper-2 text-ink-2';
+}
+
+/** Instant 3-scenario bait readout (works / called / straight) replacing PvPoke's binary bait trap. */
+function BaitCheckCard({ check }: { check: BaitScenarios }) {
   const t = useT();
-  const { lang } = useLang();
-  const verdict = r.winner === null ? t.battle_draw : t.battle_wins(names[r.winner]);
-  const moveLabel = (side: 0 | 1, id: string) => {
-    const m = fighters[side].charged.find((c) => c.id === id) ?? Object.values(fighters[side].forms ?? {}).flatMap((f) => f.charged).find((c) => c.id === id);
-    const fallback = id.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-    return m ? moveName(pvp, { id, name: fallback, type: m.type, power: 0, energy: 0, energyGain: 0 }, lang) : fallback;
-  };
+  const cols = [
+    { label: t.battle_bait_works, val: check.baitWorks },
+    { label: t.battle_bait_called, val: check.baitCalled },
+    { label: t.battle_bait_straight, val: check.straight },
+  ];
   return (
-    <section className="card mt-4 p-3" aria-label={t.battle_result}>
-      <h2 className={`text-center text-lg font-extrabold ${r.winner === 0 ? 'text-go-ink' : r.winner === 1 ? 'text-berry' : ''}`}>{verdict}</h2>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        {([0, 1] as const).map((i) => (
-          <div key={i}>
-            <div className="flex items-baseline justify-between text-xs">
-              <span className="truncate font-semibold">{names[i]}</span>
-              <span className="tnum text-ink-3">{r.hp[i]}/{r.hpMax[i]} {lang === 'fr' ? 'PV' : 'HP'}</span>
-            </div>
-            <div className="track mt-1 h-2 overflow-hidden rounded-full bg-paper-2">
-              <div className={`h-full rounded-full ${r.hp[i] / r.hpMax[i] > 0.5 ? 'bg-go' : r.hp[i] / r.hpMax[i] > 0.2 ? 'bg-shiny' : 'bg-berry'}`} style={{ width: `${(100 * r.hp[i]) / r.hpMax[i]}%` }} />
-            </div>
-            <div className="tnum mt-1 text-xs text-ink-2">{t.battle_rating} <span className="font-bold">{r.rating[i]}</span></div>
+    <section className="card p-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <h2 className="text-sm font-bold">🎭 {t.battle_bait_check_title}</h2>
+        {check.baitDependent && (
+          <span className="rounded-full bg-shiny-soft px-2 py-0.5 text-[10px] font-extrabold text-shiny-ink">
+            ⚠️ {t.battle_bait_dependent}
+          </span>
+        )}
+      </div>
+      <div className="tnum mt-2 grid grid-cols-3 gap-1.5 text-center">
+        {cols.map((c) => (
+          <div key={c.label} className={`rounded-xl px-2 py-2 ${ratingTone(c.val)}`}>
+            <div className="text-[10px] font-semibold opacity-90">{c.label}</div>
+            <div className="mt-0.5 text-base font-extrabold">{c.val}</div>
           </div>
         ))}
       </div>
-      <h3 className="mt-4 text-sm font-semibold text-ink-2">{t.battle_timeline}</h3>
-      <ol className="mt-1 space-y-1 text-sm">
-        {r.events.map((e, k) => (
-          <li key={k} className="flex gap-2">
-            <span className="tnum w-10 shrink-0 text-right text-xs text-ink-3">{(e.turn / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s</span>
-            {e.kind === 'charged' ? (
-              <span className="min-w-0">
-                <span className="font-semibold">{names[e.side]}</span> · {moveLabel(e.side, e.move)}
-                {e.shielded ? <span className="text-ink-3"> — {t.battle_shielded}</span> : <span className="tnum text-ink-3"> — {e.damage} {t.battle_damage}</span>}
-              </span>
-            ) : (
-              <span className="font-semibold text-berry">{t.battle_fainted(names[e.side])}</span>
-            )}
-          </li>
-        ))}
-      </ol>
-      <p className="tnum mt-2 text-xs text-ink-3">{t.battle_summary(r.turns / 2, r.fastHits[0], r.fastHits[1])}</p>
     </section>
   );
 }
 
-/** Battle ratings for every shield scenario, from the first fighter's side: green wins, red losses. */
-function Matrix({ m, names }: { m: BattleResult[][]; names: [string, string] }) {
+/** Exact Minimax / 2×2 imperfect-information Nash equilibrium 1v1 solver card (uses CSS grid, never <table>). */
+function NashSolverCard({
+  nash,
+  names,
+  moveLabel,
+  onRun,
+}: {
+  nash: NashResult | null;
+  names: [string, string];
+  moveLabel: (side: 0 | 1, id: string) => string;
+  onRun: () => void;
+}) {
+  const t = useT();
+  const { lang } = useLang();
+  const spot = nash?.keyBluff ?? null;
+
+  return (
+    <section className="card p-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-bold">🧠 {t.battle_nash_title}</h2>
+        <button
+          type="button"
+          onClick={onRun}
+          className="rounded-lg bg-ink px-2.5 py-1 text-[11px] font-bold text-card transition hover:brightness-110 active:scale-95"
+        >
+          {nash ? t.battle_nash_rerun : t.battle_nash_run}
+        </button>
+      </div>
+
+      {!nash ? (
+        <p className="mt-1.5 text-[11px] text-ink-3">{t.battle_nash_hint}</p>
+      ) : (
+        <div className="mt-2 space-y-2">
+          <div className="tnum flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-paper-2/70 px-2.5 py-1.5">
+            <span>
+              {t.battle_nash_value} :{' '}
+              <strong className={nash.rating[0] > 500 ? 'text-go-ink' : nash.rating[0] < 500 ? 'text-berry' : 'text-ink'}>
+                {nash.rating[0]}
+              </strong>
+              {nash.deltaVsHeuristic !== 0 && (
+                <span className={`ml-1.5 text-[11px] font-bold ${nash.deltaVsHeuristic > 0 ? 'text-go-ink' : 'text-berry'}`}>
+                  ({nash.deltaVsHeuristic > 0 ? `+${nash.deltaVsHeuristic}` : nash.deltaVsHeuristic} vs IA)
+                </span>
+              )}
+            </span>
+            <span className="text-[10px] text-ink-3">
+              {nash.nodesExplored} {lang === 'fr' ? 'nœuds' : 'nodes'} · {Math.max(1, Math.round(nash.elapsedMs))} ms
+            </span>
+          </div>
+
+          {spot ? (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                <span className="font-semibold text-ink">
+                  {(spot.turn / 2).toFixed(1)} s · {names[spot.attacker]}
+                </span>
+                <span className="rounded-full bg-info-soft px-2 py-0.5 text-[10px] font-bold text-info-ink">
+                  {spot.pure ? t.battle_nash_pure : t.battle_nash_mixed}
+                </span>
+              </div>
+              <div className="tnum space-y-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-go-ink">
+                    {moveLabel(spot.attacker, spot.cheapMoveId)} {spot.baitPct}%
+                  </span>
+                  <span className="truncate font-semibold text-sky">
+                    {moveLabel(spot.attacker, spot.nukeMoveId)} {spot.nukePct}%
+                  </span>
+                </div>
+                <div className="flex h-2 overflow-hidden rounded-full bg-paper-2">
+                  <div className="bg-go transition-all" style={{ width: `${spot.baitPct}%` }} />
+                  <div className="bg-sky transition-all" style={{ width: `${spot.nukePct}%` }} />
+                </div>
+                <p className="text-[10px] text-ink-3">
+                  🛡️ {names[spot.attacker === 0 ? 1 : 0]} : <strong>{spot.shieldPct}%</strong> shield /{' '}
+                  <strong>{100 - spot.shieldPct}%</strong> call
+                </p>
+              </div>
+              {/* 2×2 payoff matrix rendered as semantic CSS grid (keeps <table> count strictly at 1 on 1v1) */}
+              <div className="tnum grid grid-cols-3 gap-1 text-center text-[10px]">
+                <div className="p-1 text-left font-semibold text-ink-3">{names[0]}</div>
+                <div className="rounded bg-paper-2 px-1 py-0.5 font-bold text-ink-2">🛡️ Shield</div>
+                <div className="rounded bg-paper-2 px-1 py-0.5 font-bold text-ink-2">Call</div>
+                <div className="truncate rounded bg-paper-2/60 px-1 py-1 text-left font-semibold text-ink">
+                  {moveLabel(spot.attacker, spot.cheapMoveId)}
+                </div>
+                <div className={`rounded py-1 font-extrabold ${ratingTone(Math.round(spot.matrix.cheapShield))}`}>
+                  {Math.round(spot.matrix.cheapShield)}
+                </div>
+                <div className={`rounded py-1 font-extrabold ${ratingTone(Math.round(spot.matrix.cheapCall))}`}>
+                  {Math.round(spot.matrix.cheapCall)}
+                </div>
+                <div className="truncate rounded bg-paper-2/60 px-1 py-1 text-left font-semibold text-ink">
+                  {moveLabel(spot.attacker, spot.nukeMoveId)}
+                </div>
+                <div className={`rounded py-1 font-extrabold ${ratingTone(Math.round(spot.matrix.nukeShield))}`}>
+                  {Math.round(spot.matrix.nukeShield)}
+                </div>
+                <div className={`rounded py-1 font-extrabold ${ratingTone(Math.round(spot.matrix.nukeCall))}`}>
+                  {Math.round(spot.matrix.nukeCall)}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-[11px] text-ink-3">{t.battle_nash_no_bluff}</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const UNDERCHARGE_STEPS = [1, 0.75, 0.5, 0.25] as const;
+
+function ResultCard({
+  r,
+  names,
+  shortNames,
+  fighters,
+  overrides,
+  onAddOverride,
+  onRemoveOverride,
+  onClearOverrides,
+  moveLabel,
+  onJumpTurn,
+}: {
+  r: BattleResult;
+  names: [string, string];
+  shortNames: [string, string];
+  fighters: [Fighter, Fighter];
+  overrides: SandboxOverride[];
+  onAddOverride: (ov: SandboxOverride) => void;
+  onRemoveOverride: (index: number) => void;
+  onClearOverrides: () => void;
+  moveLabel: (side: 0 | 1, id: string) => string;
+  onJumpTurn: (turn: number) => void;
+}) {
+  const t = useT();
+  const { lang } = useLang();
+  const [sandboxOpen, setSandboxOpen] = useState(false);
+  const [sbTurn, setSbTurn] = useState(10);
+  const [sbSide, setSbSide] = useState<0 | 1>(0);
+  const [sbKind, setSbKind] = useState<'fast' | 'charged' | 'shield_on' | 'shield_off'>('charged');
+  const [sbMove, setSbMove] = useState(fighters[0].charged[0]?.id ?? '');
+  const [sbCharge, setSbCharge] = useState<number>(1);
+  const verdict = r.winner === null ? t.battle_draw : t.battle_wins(names[r.winner]);
+
+  const sideCharged = fighters[sbSide].charged;
+  const activeSbMove = sideCharged.some((c) => c.id === sbMove) ? sbMove : (sideCharged[0]?.id ?? '');
+
+  const commitSandbox = () => {
+    const turn = Math.max(0, Math.min(480, Math.round(sbTurn)));
+    if (sbKind === 'fast') onAddOverride({ turn, side: sbSide, action: 'fast' });
+    else if (sbKind === 'shield_on') onAddOverride({ turn, side: sbSide, shield: true });
+    else if (sbKind === 'shield_off') onAddOverride({ turn, side: sbSide, shield: false });
+    else if (activeSbMove) {
+      onAddOverride({
+        turn,
+        side: sbSide,
+        action: 'charged',
+        moveId: activeSbMove,
+        ...(sbCharge < 1 ? { chargeMult: sbCharge } : {}),
+      });
+    }
+  };
+
+  const describeOv = (ov: SandboxOverride) => {
+    const who = shortNames[ov.side];
+    const sec = `${(ov.turn / 2).toFixed(1)}s`;
+    if (ov.shield !== undefined && ov.action === undefined) {
+      return `${sec} · ${who} · ${ov.shield ? '+🛡️' : '✕🛡️'}`;
+    }
+    if (ov.action === 'fast') return `${sec} · ${who} · ${t.battle_sb_fast}`;
+    const mv = ov.moveId ? moveLabel(ov.side, ov.moveId) : t.battle_charged;
+    const pct = ov.chargeMult && ov.chargeMult < 1 ? ` ${Math.round(ov.chargeMult * 100)}%` : '';
+    return `${sec} · ${who} · ${mv}${pct}`;
+  };
+
+  return (
+    <section className="card mt-3 p-3" aria-label={t.battle_result}>
+      <h2 className={`text-center text-lg font-extrabold ${r.winner === 0 ? 'text-go-ink' : r.winner === 1 ? 'text-berry' : ''}`}>
+        {verdict}
+      </h2>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {([0, 1] as const).map((i) => (
+          <div key={i}>
+            <div className="flex items-baseline justify-between gap-1 text-xs">
+              <span className="truncate font-semibold">{names[i]}</span>
+              <span className="tnum shrink-0 text-ink-3">
+                {r.hp[i]}/{r.hpMax[i]} {lang === 'fr' ? 'PV' : 'HP'}
+              </span>
+            </div>
+            <div className="track mt-1 h-2 overflow-hidden rounded-full bg-paper-2">
+              <div
+                className={`h-full rounded-full ${r.hp[i] / r.hpMax[i] > 0.5 ? 'bg-go' : r.hp[i] / r.hpMax[i] > 0.2 ? 'bg-shiny' : 'bg-berry'}`}
+                style={{ width: `${(100 * r.hp[i]) / r.hpMax[i]}%` }}
+              />
+            </div>
+            <div className="tnum mt-1 flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-ink-2">
+              <span>
+                {t.battle_rating} <strong className={r.rating[i] > 500 ? 'text-go-ink' : r.rating[i] < 500 ? 'text-berry' : ''}>{r.rating[i]}</strong>
+              </span>
+              <span className="text-[11px] text-ink-3">
+                ⚡ {r.energy[i]} E · 🛡️ {r.shieldsUsed[i]}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-ink-2">{t.battle_timeline}</h3>
+        <button
+          type="button"
+          aria-pressed={sandboxOpen}
+          onClick={() => setSandboxOpen((v) => !v)}
+          className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition ${
+            sandboxOpen || overrides.length > 0 ? 'bg-info-soft text-info-ink' : 'bg-paper-2 text-ink-2 hover:brightness-95'
+          }`}
+        >
+          🧪 Sandbox{overrides.length > 0 ? ` (${overrides.length})` : ''}
+        </button>
+      </div>
+
+      {overrides.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px]">
+          {overrides.map((ov, i) => (
+            <button
+              key={`${ov.turn}-${ov.side}-${i}`}
+              type="button"
+              onClick={() => onRemoveOverride(i)}
+              className="tnum rounded-full bg-info-soft px-2 py-0.5 font-bold text-info-ink hover:brightness-95"
+              title="Retirer"
+            >
+              {describeOv(ov)} ✕
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={onClearOverrides}
+            className="rounded-full bg-paper-2 px-2 py-0.5 font-semibold text-ink-3 hover:text-ink"
+          >
+            {t.pvp_weight_reset}
+          </button>
+        </div>
+      )}
+
+      {sandboxOpen && (
+        <div className="mt-2 space-y-2 rounded-xl border border-line bg-paper-2/60 p-2.5 text-[11px]">
+          <p className="text-ink-3">{t.battle_sandbox_hint}</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <label className="tnum inline-flex items-center gap-1">
+              <span className="text-ink-3">T</span>
+              <input
+                type="number"
+                min={0}
+                max={480}
+                value={sbTurn}
+                onChange={(e) => setSbTurn(Math.max(0, Math.min(480, Number(e.target.value) || 0)))}
+                className="w-14 rounded border border-field bg-card px-1 py-0.5 text-center font-bold text-ink"
+              />
+              <span className="text-[10px] text-ink-3">({(sbTurn / 2).toFixed(1)}s)</span>
+            </label>
+            <select
+              value={sbSide}
+              onChange={(e) => setSbSide(Number(e.target.value) as 0 | 1)}
+              className="rounded border border-field bg-card px-1.5 py-0.5 font-semibold text-ink"
+            >
+              <option value={0}>{shortNames[0]}</option>
+              <option value={1}>{shortNames[1]}</option>
+            </select>
+            <select
+              value={sbKind}
+              onChange={(e) => setSbKind(e.target.value as 'fast' | 'charged' | 'shield_on' | 'shield_off')}
+              className="rounded border border-field bg-card px-1.5 py-0.5 font-semibold text-ink"
+            >
+              <option value="charged">⚡ {t.battle_charged}</option>
+              <option value="fast">👊 {t.battle_sb_fast}</option>
+              <option value="shield_on">🛡️ Shield ON</option>
+              <option value="shield_off">✕🛡️ Shield OFF</option>
+            </select>
+            {sbKind === 'charged' && sideCharged.length > 0 && (
+              <>
+                <select
+                  value={activeSbMove}
+                  onChange={(e) => setSbMove(e.target.value)}
+                  className="rounded border border-field bg-card px-1.5 py-0.5 text-ink"
+                >
+                  {sideCharged.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {moveLabel(sbSide, c.id)}
+                    </option>
+                  ))}
+                </select>
+                <div className="inline-flex rounded bg-card p-0.5 ring-1 ring-line">
+                  {UNDERCHARGE_STEPS.map((mult) => (
+                    <button
+                      key={mult}
+                      type="button"
+                      onClick={() => setSbCharge(mult)}
+                      className={`tnum rounded px-1 py-px text-[10px] font-bold ${
+                        sbCharge === mult ? 'bg-ink text-card' : 'text-ink-3'
+                      }`}
+                    >
+                      {Math.round(mult * 100)}%
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={commitSandbox}
+              className="ml-auto rounded-lg bg-ink px-2.5 py-1 text-[11px] font-bold text-card hover:brightness-110 active:scale-95"
+            >
+              +
+            </button>
+          </div>
+        </div>
+      )}
+
+      <ol className="mt-1 space-y-0.5 text-sm">
+        {r.events.map((e, k) => (
+          <li key={k} className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onJumpTurn(e.turn + 1)}
+              className="flex min-w-0 flex-1 items-baseline gap-2 rounded-lg px-1.5 py-1 text-left transition hover:bg-paper-2"
+            >
+              <span className="tnum w-11 shrink-0 text-right text-xs text-ink-3">
+                {(e.turn / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s
+              </span>
+              {e.kind === 'charged' ? (
+                <span className="min-w-0 flex-1 text-xs sm:text-sm">
+                  <span className={`font-semibold ${e.side === 0 ? 'text-go-ink' : 'text-berry'}`}>{names[e.side]}</span> ·{' '}
+                  {moveLabel(e.side, e.move)}
+                  {e.chargeMult !== undefined && e.chargeMult < 1 && (
+                    <span className="tnum ml-1 rounded bg-paper-2 px-1 text-[10px] font-bold text-ink-2">
+                      {Math.round(e.chargeMult * 100)}%
+                    </span>
+                  )}
+                  {e.absorbed ? (
+                    <span className="text-ink-3"> — {lang === 'fr' ? 'Déguisement' : 'Disguise'}</span>
+                  ) : e.shielded ? (
+                    <span className="text-ink-3"> — {t.battle_shielded}</span>
+                  ) : (
+                    <span className="tnum text-ink-3">
+                      {' '}
+                      — {e.damage} {t.battle_damage}
+                      {e.effTag === 'super' ? ' ▲' : e.effTag === 'resisted' ? ' ▼' : ''}
+                    </span>
+                  )}
+                  {e.cmp && <span className="ml-1.5 rounded bg-shiny-soft px-1 text-[10px] font-bold text-shiny-ink">CMP</span>}
+                  {e.freeTurns ? (
+                    <span className="tnum ml-1.5 rounded bg-paper-2 px-1 text-[10px] font-semibold text-ink-3">
+                      +{e.freeTurns}t
+                    </span>
+                  ) : null}
+                  {e.buffs?.map((b, bi) => {
+                    const txt = [b.atk ? `A${b.atk > 0 ? `+${b.atk}` : b.atk}` : '', b.def ? `D${b.def > 0 ? `+${b.def}` : b.def}` : '']
+                      .filter(Boolean)
+                      .join(' ');
+                    return (
+                      <span key={bi} className="tnum ml-1 rounded bg-info-soft px-1 text-[10px] font-bold text-info-ink">
+                        {txt}
+                      </span>
+                    );
+                  })}
+                </span>
+              ) : e.kind === 'form' ? (
+                <span className="text-xs font-semibold text-sky">
+                  ✨ {names[e.side]} — {lang === 'fr' ? 'Changement de forme' : 'Form change'}
+                </span>
+              ) : (
+                <span className="text-xs font-semibold text-berry sm:text-sm">{t.battle_fainted(names[e.side])}</span>
+              )}
+            </button>
+            {sandboxOpen && e.kind === 'charged' && (
+              <div className="flex shrink-0 items-center gap-0.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => onAddOverride({ turn: e.turn, side: e.side === 0 ? 1 : 0, shield: !e.shielded })}
+                  className="rounded bg-paper-2 px-1.5 py-0.5 font-bold hover:brightness-95"
+                  title={e.shielded ? 'Ne pas shield' : 'Forcer shield'}
+                >
+                  {e.shielded ? '✕🛡️' : '+🛡️'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAddOverride({ turn: e.turn, side: e.side, action: 'fast' })}
+                  className="tnum rounded bg-paper-2 px-1.5 py-0.5 font-bold hover:brightness-95"
+                  title="Retarder (immédiate)"
+                >
+                  +1t
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <p className="tnum mt-2 text-xs text-ink-3">
+        {t.battle_summary(r.turns / 2, r.fastHits[0], r.fastHits[1])}
+        {(r.freeTurnsGiven[0] > 0 || r.freeTurnsGiven[1] > 0) && (
+          <> · {t.battle_free_turns(r.freeTurnsGiven[0], r.freeTurnsGiven[1])}</>
+        )}
+      </p>
+    </section>
+  );
+}
+
+/** Interactive 3×3 shield matrix — click any cell to switch directly to that scenario. */
+function Matrix({
+  m,
+  names,
+  activeShields,
+  onSelect,
+}: {
+  m: BattleResult[][];
+  names: [string, string];
+  activeShields: [number, number];
+  onSelect: (sa: number, sb: number) => void;
+}) {
   const t = useT();
   return (
     <section className="card mt-3 p-3">
@@ -285,22 +1486,128 @@ function Matrix({ m, names }: { m: BattleResult[][]; names: [string, string] }) 
         <thead>
           <tr>
             <th className="w-16 text-left text-[11px] font-normal text-ink-3">{t.battle_shields}</th>
-            {[0, 1, 2].map((sb) => <th key={sb} className="text-xs font-semibold text-ink-2">{sb}</th>)}
+            {[0, 1, 2].map((sb) => (
+              <th key={sb} className="text-xs font-semibold text-ink-2">
+                {sb}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {m.map((row, sa) => (
             <tr key={sa}>
               <th className="text-left text-xs font-semibold text-ink-2">{sa}</th>
-              {row.map((r, sb) => (
-                <td key={sb} className="p-0.5">
-                  <span className={`block rounded-md py-1.5 font-bold ${r.rating[0] > 500 ? 'bg-go-soft text-go-ink' : r.rating[0] < 500 ? 'bg-berry/15 text-berry' : 'bg-paper-2'}`}>{r.rating[0]}</span>
-                </td>
-              ))}
+              {row.map((r, sb) => {
+                const isActive = activeShields[0] === sa && activeShields[1] === sb;
+                return (
+                  <td key={sb} className="p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onSelect(sa, sb)}
+                      aria-pressed={isActive}
+                      className={`block w-full rounded-md py-1.5 font-bold transition hover:brightness-95 active:scale-95 ${
+                        r.rating[0] >= 600
+                          ? 'bg-go text-white'
+                          : r.rating[0] > 500
+                            ? 'bg-go-soft text-go-ink'
+                            : r.rating[0] <= 400
+                              ? 'bg-berry text-white'
+                              : r.rating[0] < 500
+                                ? 'bg-berry/15 text-berry'
+                                : 'bg-paper-2 text-ink-2'
+                      } ${isActive ? 'ring-2 ring-ink ring-offset-1 ring-offset-card' : ''}`}
+                    >
+                      {r.rating[0]}
+                    </button>
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+/** Semantic non-table card displaying CMP winner, exact Breakpoints/Bulkpoints & fast-move count cadence. */
+function BreakpointsCard({
+  bp,
+  r,
+  names,
+  fighters,
+  moveLabel,
+}: {
+  bp: ReturnType<typeof analyzeBreakpoints>;
+  r: BattleResult;
+  names: [string, string];
+  fighters: [Fighter, Fighter];
+  moveLabel: (side: 0 | 1, id: string) => string;
+}) {
+  const t = useT();
+  const { lang } = useLang();
+  return (
+    <section className="card p-3 text-xs">
+      <h2 className="text-sm font-bold">{t.battle_bp_title}</h2>
+      {/* CMP bar */}
+      <div className="mt-2 rounded-xl bg-paper-2/70 px-2.5 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-semibold text-ink-2">CMP ({t.battle_cmp_raw})</span>
+          <span className={`font-extrabold ${bp.cmpWinner === 0 ? 'text-go-ink' : bp.cmpWinner === 1 ? 'text-berry' : 'text-ink'}`}>
+            {bp.cmpWinner === null ? t.battle_draw : names[bp.cmpWinner]}
+          </span>
+        </div>
+        <p className="tnum mt-0.5 text-[11px] text-ink-3">
+          {names[0]} {bp.cmpAtk[0].toLocaleString(lang, { maximumFractionDigits: 1 })} vs {names[1]}{' '}
+          {bp.cmpAtk[1].toLocaleString(lang, { maximumFractionDigits: 1 })}
+        </p>
+      </div>
+
+      {/* Fast move dmg, breakpoint (+1) & bulkpoint (-1) */}
+      <dl className="tnum mt-2 grid grid-cols-2 gap-2">
+        {([0, 1] as const).map((i) => (
+          <div key={i} className="rounded-xl border border-line/70 p-2">
+            <dt className="truncate font-bold text-ink">{names[i]}</dt>
+            <dd className="mt-1 space-y-0.5 text-[11px] text-ink-2">
+              <div>
+                {t.move_fast} : <strong>{bp.fastDmg[i]}</strong> {t.battle_damage}
+              </div>
+              {bp.nextAtkBreakpoint[i] !== null && (
+                <div className="text-ink-3">
+                  +1 ATK : <strong>{bp.nextAtkBreakpoint[i]!.toFixed(1)}</strong>{' '}
+                  <span className="text-[10px]">(+{Math.max(0, bp.atkDelta[i] ?? 0).toFixed(1)})</span>
+                </div>
+              )}
+              {bp.nextDefBulkpoint[i] !== null && (
+                <div className="text-ink-3">
+                  −1 DEF : <strong>{bp.nextDefBulkpoint[i]!.toFixed(1)}</strong>{' '}
+                  <span className="text-[10px]">(+{Math.max(0, bp.defDelta[i] ?? 0).toFixed(1)})</span>
+                </div>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      {/* Move count cadences (e.g. 5-4-5) */}
+      <div className="mt-2.5 space-y-1 border-t border-line pt-2">
+        <p className="text-[11px] font-bold text-ink-2">{t.battle_move_counts}</p>
+        {([0, 1] as const).map((i) => (
+          <div key={i} className="tnum flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+            <span className="font-semibold text-ink">{names[i]} :</span>
+            {fighters[i].charged.map((c) => (
+              <span key={c.id} className="rounded bg-paper-2 px-1.5 py-px text-ink-2">
+                {moveLabel(i, c.id)} <strong>{moveCounts(fighters[i].fast.energyGain, c.energy, 3).join('-')}</strong>
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      {/* Timing note */}
+      <p className="tnum mt-2 text-[10px] text-ink-3">
+        {t.battle_timing_summary(r.freeTurnsGiven[0], r.freeTurnsGiven[1])}
+      </p>
     </section>
   );
 }

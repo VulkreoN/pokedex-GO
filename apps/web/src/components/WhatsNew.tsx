@@ -77,10 +77,19 @@ export function UpdateBanner() {
 }
 
 /** Updates, newest first, viewable by version (with date) or grouped by day (with version badges). */
-export function Changelog({ entries = CHANGELOG, showToggle = false }: { entries?: ChangelogEntry[]; showToggle?: boolean }) {
+export function Changelog({
+  entries = CHANGELOG,
+  showToggle = false,
+  initialLimit,
+}: {
+  entries?: ChangelogEntry[];
+  showToggle?: boolean;
+  initialLimit?: number;
+}) {
   const t = useT();
   const { lang } = useLang();
   const [mode, setMode] = useState<'version' | 'date'>('version');
+  const [expanded, setExpanded] = useState(false);
   const fmtDate = (iso: string) =>
     new Date(`${iso}T12:00:00`).toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -96,6 +105,12 @@ export function Changelog({ entries = CHANGELOG, showToggle = false }: { entries
     }
     return [...days.entries()];
   };
+  const dayList = mode === 'date' ? byDay() : [];
+  const totalCount = mode === 'version' ? entries.length : dayList.length;
+  const canCollapse = initialLimit !== undefined && totalCount > initialLimit;
+  const visibleEntries = canCollapse && !expanded ? entries.slice(0, initialLimit) : entries;
+  const visibleDays = canCollapse && !expanded ? dayList.slice(0, initialLimit) : dayList;
+  const hiddenCount = canCollapse ? totalCount - initialLimit : 0;
   // What is new, then what was fixed, each under its own small title when both are there.
   const Lines = ({ features, fixes }: { features: string[]; fixes: string[] }) => (
     <div className="space-y-2">
@@ -123,7 +138,7 @@ export function Changelog({ entries = CHANGELOG, showToggle = false }: { entries
         </div>
       )}
       {mode === 'version'
-        ? entries.map((e) => (
+        ? visibleEntries.map((e) => (
             <section key={e.id}>
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <Badge tone="grass">v{e.version}</Badge>
@@ -132,7 +147,7 @@ export function Changelog({ entries = CHANGELOG, showToggle = false }: { entries
               <Lines features={featuresOf(e)} fixes={fixesOf(e)} />
             </section>
           ))
-        : byDay().map(([date, { versions, features, fixes }]) => (
+        : visibleDays.map(([date, { versions, features, fixes }]) => (
             <section key={date}>
               <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                 <h3 className="text-sm font-bold capitalize text-ink-3">{fmtDate(date)}</h3>
@@ -141,6 +156,36 @@ export function Changelog({ entries = CHANGELOG, showToggle = false }: { entries
               <Lines features={features} fixes={fixes} />
             </section>
           ))}
+      {canCollapse && (
+        <Button
+          tone="ghost"
+          className="min-h-9 w-full justify-center gap-1.5 border border-line/70 text-xs font-semibold"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <span>
+            {expanded
+              ? t.whats_new_show_less
+              : mode === 'version'
+                ? t.whats_new_older_versions(hiddenCount)
+                : t.whats_new_older_days(hiddenCount)}
+          </span>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className={`transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </Button>
+      )}
       {showToggle && <HiddenGsBall />}
     </div>
   );
