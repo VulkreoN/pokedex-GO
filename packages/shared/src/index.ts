@@ -11,6 +11,8 @@ export * from './battleData.js';
 export * from './battleTeam.js';
 export * from './battleSolver.js';
 export * from './battleNn.js';
+export * from './battleShow6.js';
+export * from './battleRust.js';
 export * from './data/pvpNnWeights.js';
 export * from './data/pvpMeta3v3.js';
 export * from './battleMcts.js';

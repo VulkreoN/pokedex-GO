@@ -13,6 +13,19 @@ pub const CHARGED_ANIM_SWITCH_TICKS: u16 = 18; // ~9 s tick during charged anima
 
 pub const NUM_TYPES: usize = 18;
 
+/// Default seed of CMP coin flips, identical to `CMP_TIE_SEED` in `packages/shared/src/battle.ts`.
+pub const CMP_TIE_SEED: u32 = 1337;
+
+/// Coin flip of an exact CMP tie (the game picks either side): bit-for-bit mirror of `cmpTieCoin()` in battle.ts.
+#[inline]
+pub fn cmp_tie_coin(seed: u32, turn: u16) -> u8 {
+    let mut h = seed ^ (turn as u32).wrapping_add(1).wrapping_mul(0x9e37_79b1);
+    h = (h ^ (h >> 16)).wrapping_mul(0x85eb_ca6b);
+    h = (h ^ (h >> 13)).wrapping_mul(0xc2b2_ae35);
+    h ^= h >> 16;
+    (h >> 31) as u8
+}
+
 // Type order matching `packages/shared/src/typeChart.ts`:
 // 0:normal 1:fire 2:water 3:electric 4:grass 5:ice 6:fighting 7:poison 8:ground
 // 9:flying 10:psychic 11:bug 12:rock 13:ghost 14:dragon 15:dark 16:steel 17:fairy
@@ -155,5 +168,25 @@ impl Rng {
     #[inline(always)]
     pub fn usize(&mut self, bound: usize) -> usize {
         ((self.next_u64() as u128 * bound as u128) >> 64) as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cmp_tie_coin;
+
+    /// Reference flips from `cmpTieCoin(seed, t * 7)` in packages/shared/src/battle.ts (t = 0..63).
+    #[test]
+    fn cmp_tie_coin_matches_typescript() {
+        let cases: [(u32, &str); 4] = [
+            (0, "0111100000001101101001010100010110110100010011110010010111010011"),
+            (1337, "1101001100110101100011101000001100100000110101001110101010010101"),
+            (0xffff_ffff, "0101100000000010011100100011000101110100011011010011001101011001"),
+            (42, "0101000101100010001000000001001111110000111101001000101000000000"),
+        ];
+        for (seed, expected) in cases {
+            let got: String = (0..64u16).map(|t| char::from(b'0' + cmp_tie_coin(seed, t * 7))).collect();
+            assert_eq!(got, expected, "seed {seed}");
+        }
     }
 }

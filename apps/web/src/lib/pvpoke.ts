@@ -9,15 +9,14 @@ import {
   type PvpPokemon,
   type PvpokeMove as GameMove,
   type PvpokeSpecies,
+  type WeightMode,
 } from '@mydexpogo/shared';
 import { localized } from './i18n.js';
 
 export const PVPOKE_URL = 'https://pvpoke.com/rankings/';
 export type League = 'great' | 'ultra' | 'master';
-export type SimLeague = 'little' | League;
 export const LEAGUE_LIST: League[] = ['great', 'ultra', 'master'];
-export const SIM_LEAGUE_LIST: SimLeague[] = ['little', 'great', 'ultra', 'master'];
-export const LEAGUE_CP: Record<SimLeague, number> = { little: 500, great: 1500, ultra: 2500, master: 10000 };
+export const LEAGUE_CP: Record<League, number> = { great: 1500, ultra: 2500, master: 10000 };
 
 export interface FormRef {
   speciesId: string;
@@ -107,7 +106,7 @@ export const usePvpDetails = (dex: number) =>
     retry: 1,
   });
 
-/** On-demand Top 100 rankings for a themed GBL cup or Little Cup (500 CP). */
+/** On-demand Top 100 rankings for a themed GBL cup. */
 export const useCupRankings = (cup: string | null, cp: number) =>
   useQuery({
     queryKey: ['game', 'pvp-cup', cup, cp],
@@ -147,27 +146,26 @@ export const pvpokeUrl = (r: { league: League; speciesId: string }, previewSlug?
 export const pvpokeCupUrl = (cup: string, cp: number) => `https://pvpoke.com/rankings/${cup}/${cp}/overall/`;
 
 export const leagueName = (
-  t: { league_little?: string; league_great: string; league_ultra: string; league_master: string },
-  l: SimLeague,
-) => (l === 'little' ? (t.league_little ?? 'Little Cup') : l === 'great' ? t.league_great : l === 'ultra' ? t.league_ultra : t.league_master);
+  t: { league_great: string; league_ultra: string; league_master: string },
+  l: League,
+) => (l === 'great' ? t.league_great : l === 'ultra' ? t.league_ultra : t.league_master);
 
-/** Match a GBL schedule event cup string (e.g. "Retro Cup: Great League Edition") to a PvPoke cup slug + CP cap. */
-export function resolveGblCup(raw: string, cups: PvpCupInfo[] | undefined): { cup: string; cp: number; league: SimLeague } | null {
+/**
+ * Match a GBL schedule event cup string (e.g. "Retro Cup: Great League Edition") to a PvPoke cup slug + CP cap.
+ * Little Cup (500 CP) is not covered by the PvP module: no match.
+ */
+export function resolveGblCup(raw: string, cups: PvpCupInfo[] | undefined): { cup: string; cp: number; league: League } | null {
   const low = raw.toLowerCase();
-  const cp = low.includes('little') || low.includes('mini') || low.includes('500')
-    ? 500
-    : low.includes('master')
+  if (low.includes('little') || low.includes('mini') || low.includes('500')) return null;
+  const cp = low.includes('master')
       ? 10000
       : low.includes('ultra') || low.includes('hyper')
         ? 2500
         : 1500;
-  const league: SimLeague = cp === 500 ? 'little' : cp === 10000 ? 'master' : cp === 2500 ? 'ultra' : 'great';
+  const league: League = cp === 10000 ? 'master' : cp === 2500 ? 'ultra' : 'great';
 
   if (/^(great|ultra|master)\s+league$/i.test(raw.trim())) {
     return { cup: 'all', cp, league };
-  }
-  if (/^little\s+cup$/i.test(raw.trim())) {
-    return { cup: 'little', cp: 500, league: 'little' };
   }
   if (low.includes('premier')) {
     return { cup: 'premier', cp, league };
@@ -175,11 +173,12 @@ export function resolveGblCup(raw: string, cups: PvpCupInfo[] | undefined): { cu
   if (low.includes('remix')) {
     return { cup: 'remix', cp, league };
   }
-  if (low.includes('mega') && cp === 10000) {
-    return { cup: 'mega', cp: 10000, league: 'master' };
+  // GBL's "Great League: Mega Edition" and the like: PvPoke's `mega` cup at the league's cap.
+  if (low.includes('mega')) {
+    return { cup: 'mega', cp, league };
   }
   const clean = low
-    .replace(/:\s*(great|ultra|master|little)\s+league\s+edition/g, '')
+    .replace(/:\s*(great|ultra|master)\s+league\s+edition/g, '')
     .replace(/\b(great|ultra|master)\s+league\b/g, '')
     .replace(/\bcup\b/g, '')
     .replace(/[^a-z0-9]+/g, '')
@@ -187,7 +186,8 @@ export function resolveGblCup(raw: string, cups: PvpCupInfo[] | undefined): { cu
   if (!clean) return { cup: 'all', cp, league };
   if (cups?.length) {
     const exact = cups.find((c) => c.name === clean || c.title.toLowerCase().replace(/\bcup\b/g, '').replace(/[^a-z0-9]+/g, '') === clean);
-    if (exact) return { cup: exact.name, cp: exact.league ?? cp, league: (exact.league ?? cp) === 500 ? 'little' : (exact.league ?? cp) === 10000 ? 'master' : (exact.league ?? cp) === 2500 ? 'ultra' : 'great' };
+    if (exact?.league === 500) return null;
+    if (exact) return { cup: exact.name, cp: exact.league ?? cp, league: (exact.league ?? cp) === 10000 ? 'master' : (exact.league ?? cp) === 2500 ? 'ultra' : 'great' };
     const partial = cups.find((c) => c.name.length >= 3 && (clean.includes(c.name) || c.name.includes(clean)));
     if (partial) return { cup: partial.name, cp, league };
   }
@@ -203,14 +203,16 @@ export interface BattleData {
 }
 
 /** PvPoke's data to battle with one species: its forms (and the ones it changes into), moves, recommended movesets. */
-export const useBattleData = (dex: number | undefined) =>
-  useQuery({
-    queryKey: ['game', 'pvp-battle', dex],
-    queryFn: () => getJson<BattleData>(`/api/game/pvp-battle/${dex}`),
-    enabled: !!dex,
-    staleTime: 3600_000,
-    retry: 1,
-  });
+/** The one query for a species family's battle data, shared by single fighters and whole rosters (same cache entry). */
+export const battleDataQuery = (dex: number | undefined) => ({
+  queryKey: ['game', 'pvp-battle', dex],
+  queryFn: () => getJson<BattleData>(`/api/game/pvp-battle/${dex}`),
+  enabled: !!dex,
+  staleTime: 3600_000,
+  retry: 1,
+});
+
+export const useBattleData = (dex: number | undefined) => useQuery(battleDataQuery(dex));
 
 export interface PvpMetaEntry extends FormRef {
   rank: number;
@@ -219,58 +221,21 @@ export interface PvpMetaEntry extends FormRef {
   usage?: number;
 }
 
-export interface CommunitySpeciesStat {
-  speciesId: string;
-  games: number;
-  wins: number;
-  losses: number;
-  draws: number;
-  leadGames: number;
-  usagePct: number;
-  winRatePct: number;
-  smoothedWinPct: number;
-}
-
-export interface CommunityMetaData {
-  league: League;
-  windowDays: number;
-  totalGames: number;
-  species: CommunitySpeciesStat[];
-}
-
-/** Anonymized community meta built from matches logged by MyDexPoGo trainers ("Méta MyDex"). */
-export const useCommunityMeta = (league: SimLeague, enabled = true) => {
-  const l: League = league === 'little' ? 'great' : league;
-  return useQuery({
-    queryKey: ['game', 'pvp-community-meta', l],
-    queryFn: () => getJson<CommunityMetaData>(`/api/game/pvp-community-meta/${l}`),
-    enabled,
-    staleTime: 180_000,
-    retry: 1,
-  });
-};
-
 /**
- * Build opponent weights map for unbiased / usage-weighted / rank-weighted / community simulations,
+ * Build opponent weights map for unbiased / usage-weighted / rank-weighted simulations,
  * combined with optional per-species custom multipliers (`0` = ignore, `1` = normal, `2` = ×2, `3` = ×3).
  */
 export function buildMetaWeights(
   entries: PvpMetaEntry[],
-  mode: 'equal' | 'usage' | 'rank' | 'community',
+  mode: WeightMode,
   custom?: Record<string, number>,
-  community?: CommunityMetaData,
 ): Map<string, number> {
   const m = new Map<string, number>();
   const hasUsage = entries.some((e) => (e.usage ?? 0) > 0);
-  const commMap = new Map((community?.species ?? []).map((s) => [s.speciesId, s]));
-  const hasComm = (community?.totalGames ?? 0) > 0 && commMap.size > 0;
   const total = entries.length || 1;
   for (const e of entries) {
     let base = 1;
-    if (mode === 'community' && hasComm) {
-      const cs = commMap.get(e.speciesId);
-      base = cs ? Math.max(0.4, cs.usagePct * (cs.smoothedWinPct / 50)) : 0.25;
-    } else if (mode === 'usage' && hasUsage) {
+    if (mode === 'usage' && hasUsage) {
       base = Math.max(0.25, e.usage ?? 0.25);
     } else if (mode === 'rank') {
       base = 0.5 + 1.5 * Math.pow(1 - (e.rank - 1) / total, 1.8);
@@ -288,10 +253,13 @@ export interface PvpMetaData {
   moves: GameMove[];
 }
 
+/** How many meta Pokémon every PvP tool measures against: one size, so two panels never disagree on « the meta ». */
+export const PVP_META_SIZE = 40;
+
 /** Top meta Pokémon with full species & moves for instant client-side Multi-Battle, IV Matrix & Team Builder sims. */
-export const usePvpMeta = (league: SimLeague, options?: { cup?: string; limit?: number; enabled?: boolean }) => {
+export const usePvpMeta = (league: League, options?: { cup?: string; enabled?: boolean }) => {
   const cup = options?.cup ?? 'all';
-  const limit = options?.limit ?? 36;
+  const limit = PVP_META_SIZE;
   const cp = LEAGUE_CP[league];
   return useQuery({
     queryKey: ['game', 'pvp-meta', league, cup, cp, limit],
@@ -323,7 +291,7 @@ export function buildMetaOpponents(meta: PvpMetaData | undefined, pvp: PvpData |
     const set = e.moveset.length >= 2 ? e.moveset : [sp.fastMoves[0]!, ...sp.chargedMoves.slice(0, 2)];
     const [fast, ...charged] = set;
     if (!fast || !charged.length) continue;
-    const [level, atk, def, sta] = defaultIvs(sp, meta.cp);
+    const [level, atk, def, sta] = defaultIvs(sp, meta.cp, pvp.cpm);
     const fighter = buildFighter({
       species: sp,
       byId: speciesMap,
@@ -343,10 +311,23 @@ export function buildMetaOpponents(meta: PvpMetaData | undefined, pvp: PvpData |
 }
 
 /** PvPoke's species for one of our forms: same dex and base stats, Shadow or not. */
-export function speciesFor(list: PvpokeSpecies[], form: PvpPokemon, shadow: boolean): PvpokeSpecies | undefined {
-  const same = list.filter((p) => p.dex === form.dex && !!p.tags?.includes('shadow') === shadow && !p.speciesId.endsWith('_xs'));
+export function speciesFor(list: PvpokeSpecies[], form: PvpPokemon, shadow: boolean, mega?: string | null): PvpokeSpecies | undefined {
+  if (mega) {
+    const m = list.find((p) => p.speciesId === mega && p.dex === form.dex && p.tags?.includes('mega'));
+    if (m) return m;
+  }
+  const same = list.filter(
+    (p) => p.dex === form.dex && !!p.tags?.includes('shadow') === shadow && !p.speciesId.endsWith('_xs') && !p.tags?.includes('mega'),
+  );
   return same.find((p) => p.baseStats.atk === form.atk && p.baseStats.def === form.def && p.baseStats.hp === form.sta) ?? same[0];
 }
+
+/** The Mega Evolutions PvPoke has for a form (X and Y apart): only legal in GBL's Mega Edition (`mega` cup). */
+export const megasOf = (list: PvpokeSpecies[], form: Pick<PvpPokemon, 'dex'>) =>
+  list.filter((p) => p.dex === form.dex && p.tags?.includes('mega'));
+
+/** "X" or "Y" for Megas that have two (PvPoke's "Charizard (Mega Y)"), "" otherwise. */
+export const megaVariant = (p: PvpokeSpecies) => p.speciesName.match(/\(Mega ([XY])\)/)?.[1] ?? '';
 
 export interface PopularTeam {
   members: (FormRef & { fast: string; charged: string[] })[];

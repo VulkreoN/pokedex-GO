@@ -11,7 +11,6 @@ import { dataService } from '../data/service.js';
 import { getResearch } from '../game/research.js';
 import { itemFr, questFr } from '../lib/gameTexts.js';
 import { LEAGUES, VALID_CPS, getBattleData, getCupRankings, getPopularTeams, getPvpDetails, getPvpMeta, getPvpRankings, type League } from '../game/pvpRankings.js';
-import { getCommunityMeta } from './pvpLogs.js';
 import { rateLimit } from '../lib/ratelimit.js';
 
 // An event Leek Duck lists without its dates any more keeps the ones the archive saw.
@@ -236,7 +235,7 @@ export const gameRoutes = new Hono<AuthEnv>()
   })
   .get('/pvp-meta/:league', async (c) => {
     const rawLeague = c.req.param('league');
-    const defaultCp = rawLeague === 'little' ? 500 : rawLeague === 'great' ? 1500 : rawLeague === 'ultra' ? 2500 : rawLeague === 'master' ? 10000 : 0;
+    const defaultCp = rawLeague === 'great' ? 1500 : rawLeague === 'ultra' ? 2500 : rawLeague === 'master' ? 10000 : 0;
     const cup = c.req.query('cup') ?? 'all';
     const cp = Number(c.req.query('cp') ?? defaultCp);
     const limit = Number(c.req.query('limit') ?? 40);
@@ -246,15 +245,5 @@ export const gameRoutes = new Hono<AuthEnv>()
       return c.json(await getPvpMeta(cup, cp, limit));
     } catch (e) {
       return c.json({ cup, cp, entries: [], species: [], moves: [], error: (e as Error).message }, 502);
-    }
-  })
-  .get('/pvp-community-meta/:league', async (c) => {
-    const league = c.req.param('league') as League;
-    if (!LEAGUES.includes(league)) return c.json({ error: 'not_found' }, 404);
-    try {
-      c.header('cache-control', 'public, max-age=180');
-      return c.json(await getCommunityMeta(league));
-    } catch (e) {
-      return c.json({ league, windowDays: 90, totalGames: 0, species: [], error: (e as Error).message }, 502);
     }
   });

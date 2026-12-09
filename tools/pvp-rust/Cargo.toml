@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2021"
 description = "Standalone 12-core Apple Silicon Rust PvP battle engine, AlphaZero DUCT/PUCT self-play trainer, 3v3 meta simulator & Show-6 20x20 Nash solver for MyDexPoGo."
 
+# The engine and the strong bot as a library: WebAssembly for the web app (`pnpm rust:wasm`), rlib for tests.
+[lib]
+name = "pvp"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
 # Zero external dependencies: compiles 100% offline in ~1.5 s with std::thread::scope!
 [dependencies]
 

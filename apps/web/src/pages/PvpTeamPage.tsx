@@ -11,6 +11,7 @@ import {
   type PokemonType,
   type PvpPokemon,
   type TeamGrade,
+  type WeightMode,
 } from '@mydexpogo/shared';
 import { useResolvedRoster, type SlotSpec } from '../components/BattleTeamArenaPanel.js';
 import { PvpGlossaryButton } from '../components/PvpGlossarySheet.js';
@@ -34,11 +35,11 @@ import {
   formOf,
   leagueName,
   moveName,
-  useCommunityMeta,
   usePopularTeams,
   usePvpMeta,
   type League,
 } from '../lib/pvpoke.js';
+import { writeSlots } from '../lib/pvpSlotsUrl.js';
 import { noteViridianPatrolTeam } from '../lib/viridianQuest.js';
 import { picture, usePvp } from './PvpPage.js';
 
@@ -80,9 +81,8 @@ export function PvpTeamPage() {
   const [savingOpen, setSavingOpen] = useState(false);
   const [teamName, setTeamName] = useState('');
   const [metaShields, setMetaShields] = useState<0 | 1 | 2>(1);
-  const [weightMode, setWeightMode] = useState<'equal' | 'usage' | 'rank' | 'community'>('equal');
+  const [weightMode, setWeightMode] = useState<WeightMode>('equal');
   const [customWeights, setCustomWeights] = useState<Record<string, number>>({});
-  const commQ = useCommunityMeta(league);
 
   const setTeam = (next: (string | undefined)[], nextSh?: boolean[], forceFmt6?: boolean) =>
     setParams(
@@ -119,14 +119,14 @@ export function PvpTeamPage() {
   }, [patrolSig, viridianPage]);
 
   // Real live meta simulation against the league's Top 30 meta!
-  const metaQ = usePvpMeta(league, { limit: 30, enabled: members.length > 0 });
+  const metaQ = usePvpMeta(league, { enabled: members.length > 0 });
   const roster = useResolvedRoster(slots, league, pvp, byKey, ds.data, lang, t.tag_shadow, metaShields);
   const validResolved = useMemo(() => roster.resolved.filter((x): x is NonNullable<typeof x> => !!x), [roster.resolved]);
   const { opponents, bySpecies } = useMemo(() => buildMetaOpponents(metaQ.data, pvp, metaShields), [metaQ.data, pvp, metaShields]);
 
   const weights = useMemo(
-    () => buildMetaWeights(metaQ.data?.entries ?? [], weightMode, customWeights, commQ.data),
-    [metaQ.data?.entries, weightMode, customWeights, commQ.data],
+    () => buildMetaWeights(metaQ.data?.entries ?? [], weightMode, customWeights),
+    [metaQ.data?.entries, weightMode, customWeights],
   );
 
   const report = useMemo(() => {
@@ -188,15 +188,15 @@ export function PvpTeamPage() {
   const shared = types.filter((x) => x.weak >= 2 && x.resist === 0);
   const uncovered = types.filter((x) => x.weak >= 1 && x.resist === 0 && x.weak < 2);
 
-  const battleUrl = isShow6
-    ? `/pvp/battle?mode=s6p3&l=${league}&s6a=${encodeURIComponent(members.map((m) => m.key).join(','))}${
-        shadows.some(Boolean) ? `&s6ash=${team.flatMap((m, i) => (m ? [shadows[i] ? '1' : '0'] : [])).join(',')}` : ''
-      }`
-    : members.length >= 2
-      ? `/pvp/battle?mode=3v3&l=${league}&ta=${encodeURIComponent(members.map((m) => m.key).join(','))}${
-          shadows.some(Boolean) ? `&tash=${team.flatMap((m, i) => (m ? [shadows[i] ? '1' : '0'] : [])).join(',')}` : ''
-        }`
-      : `/pvp/battle?l=${league}&a=${encodeURIComponent(members[0]?.key ?? '')}${shadows[0] ? '&ash=1' : ''}`;
+  const battleUrl = (() => {
+    const slots = team.flatMap((m, i) => (m ? [{ key: m.key, shadow: !!shadows[i] }] : []));
+    if (!isShow6 && members.length < 2) {
+      return `/pvp/battle?l=${league}&a=${encodeURIComponent(members[0]?.key ?? '')}${slots[0]?.shadow ? '&ash=1' : ''}`;
+    }
+    const q = new URLSearchParams({ mode: isShow6 ? 's6p3' : '3v3', l: league });
+    writeSlots(q, isShow6 ? 's6a' : 'ta', slots);
+    return `/pvp/battle?${q.toString()}`;
+  })();
 
   const addSuggested = (speciesId: string) => {
     const entry = bySpecies.get(speciesId);
@@ -418,7 +418,7 @@ export function PvpTeamPage() {
             {/* Transparent meta weight selector (equal 1× by default — zero circular PvPoke bias!) */}
             <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
               <span className="mr-0.5 text-[11px] font-semibold text-ink-3">{t.pvp_weight_label} :</span>
-              {(['equal', 'usage', ...((commQ.data?.totalGames ?? 0) > 0 ? (['community'] as const) : []), 'rank'] as const).map((wm) => (
+              {(['equal', 'usage', 'rank'] as const).map((wm) => (
                 <Chip key={wm} active={weightMode === wm} onClick={() => setWeightMode(wm)} className="min-h-7 px-2 text-[11px]">
                   {t.pvp_weight_mode[wm]}
                 </Chip>

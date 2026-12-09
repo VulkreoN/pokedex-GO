@@ -24,7 +24,7 @@ import {
   effTagOf,
   initSide,
   moveBuffDeltas,
-  rawCmpAtk,
+  cmpFirst,
   resetFormOnSwitch,
   resolveChargedMove,
   tacticalUndercharge,
@@ -640,9 +640,8 @@ function applySimultaneous(
 
   // 2. CMP tie: raw effective Attack decides priority; second queued move executes right after.
   if (m0 && m1) {
-    const ca = rawCmpAtk(pair[0].f);
-    const cb = rawCmpAtk(pair[1].f);
-    const first: 0 | 1 = Math.abs(ca - cb) < 1e-6 ? ((st.turn & 1) as 0 | 1) : cb > ca ? 1 : 0;
+    // An exact tie is the game's coin flip (pure in the turn, so every rollout of a line agrees).
+    const first = cmpFirst(pair[0].f, pair[1].f, st.turn).first;
     const second: 0 | 1 = (1 - first) as 0 | 1;
     const firstMove = first === 0 ? m0 : m1;
     const secondMove = second === 0 ? m0 : m1;

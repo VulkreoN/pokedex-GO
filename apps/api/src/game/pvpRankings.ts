@@ -13,6 +13,7 @@ const MATCHUPS = 5;
 
 export type League = 'great' | 'ultra' | 'master';
 export const LEAGUES: League[] = ['great', 'ultra', 'master'];
+const LEAGUE_CPS: Record<League, number> = { great: 1500, ultra: 2500, master: 10000 };
 const FILES: Record<League, string> = { great: 'rankings-1500.json', ultra: 'rankings-2500.json', master: 'rankings-10000.json' };
 /** Order of PvPoke's role scores. */
 export const ROLES = ['lead', 'closer', 'switch', 'charger', 'attacker', 'consistency'] as const;
@@ -94,6 +95,8 @@ type GmPokemon = {
   types: string[];
   fastMoves: string[];
   chargedMoves: string[];
+  /** A Super Mega's "+" move (or Cramorant's Gulp Missiles). */
+  extraChargedMoves?: string[];
   eliteMoves?: string[];
   legacyMoves?: string[];
   defaultIVs?: Record<string, [number, number, number, number]>;
@@ -393,9 +396,9 @@ export async function getPvpRankings(now = Date.now()): Promise<PvpRankings> {
   };
 }
 
-export const VALID_CPS = new Set([500, 1500, 2500, 10000]);
+export const VALID_CPS = new Set([1500, 2500, 10000]);
 
-/** On-demand PvPoke rankings for any themed GBL cup (or Little Cup at 500 CP), cached 12 hours. */
+/** On-demand PvPoke rankings for any themed GBL cup, cached 12 hours. */
 async function loadCup(cup: string, cp: number, now: number): Promise<{ d: Loaded; list: RankedDetail[] }> {
   const d = await loadAll(now);
   if (cup === 'all') {
@@ -407,13 +410,7 @@ async function loadCup(cup: string, cp: number, now: number): Promise<{ d: Loade
   const hit = cupCache.get(key);
   if (hit && now - hit.at < 12 * 3600_000) return { d, list: hit.list };
   const leagueTag: League = cp >= 10000 ? 'master' : cp >= 2500 ? 'ultra' : 'great';
-  // Try requested cup first; for Little Cup `all:500` fall back to `little` if PvPoke hosts it there.
-  const candidates = cup === 'all' && cp === 500 ? ['all', 'little'] : [cup];
-  let raw: Ranking[] | null = null;
-  for (const slug of candidates) {
-    raw = await getJson<Ranking[]>(`rankings/${slug}/overall/rankings-${cp}.json`).catch(() => null);
-    if (raw?.length) break;
-  }
+  const raw = await getJson<Ranking[]>(`rankings/${cup}/overall/rankings-${cp}.json`).catch(() => null);
   const list = raw ? rankLeague(leagueTag, raw, d.byId, d.moves) : [];
   if (list.length) {
     if (cupCache.size > 30) cupCache.clear();
@@ -447,8 +444,7 @@ export async function getPvpMeta(cup: string, cp: number, limit = 40, now = Date
   for (const r of top) add(d.byId.get(r.speciesId));
   const moveIds = new Set<string>();
   for (const p of species.values()) {
-    for (const id of p.fastMoves) moveIds.add(id);
-    for (const id of p.chargedMoves) moveIds.add(id);
+    for (const id of [...p.fastMoves, ...p.chargedMoves, ...(p.extraChargedMoves ?? [])]) moveIds.add(id);
   }
   const lgTag: League | null = cup === 'all' ? (cp === 1500 ? 'great' : cp === 2500 ? 'ultra' : cp === 10000 ? 'master' : null) : null;
   const uMap = lgTag ? usageShare(d.analysis[lgTag]) : new Map<string, number>();
@@ -495,10 +491,19 @@ export async function getBattleData(dex: number, now = Date.now()) {
     add(p.formChange?.alternativeFormId ? d.byId.get(p.formChange.alternativeFormId) : undefined);
   };
   for (const p of d.gm) if (p.dex === dex) add(p);
-  const moveIds = new Set([...species.values()].flatMap((p) => [...p.fastMoves, ...p.chargedMoves]));
+  const moveIds = new Set([...species.values()].flatMap((p) => [...p.fastMoves, ...p.chargedMoves, ...(p.extraChargedMoves ?? [])]));
   const recommended: Record<string, Partial<Record<League, string[]>>> = {};
   for (const league of LEAGUES)
     for (const r of d.leagues[league]) if (species.has(r.speciesId)) (recommended[r.speciesId] ??= {})[league] = r.moveset.map((m) => m.id);
+  // Megas are only ranked in GBL's Mega Edition (PvPoke's `mega` cup): their movesets come from there.
+  if ([...species.values()].some((p) => p.tags?.includes('mega'))) {
+    for (const league of LEAGUES) {
+      const { list } = await loadCup('mega', LEAGUE_CPS[league], now).catch(() => ({ list: [] as typeof d.leagues.great }));
+      for (const r of list) {
+        if (species.get(r.speciesId)?.tags?.includes('mega')) (recommended[r.speciesId] ??= {})[league] = r.moveset.map((m) => m.id);
+      }
+    }
+  }
   return { species: [...species.values()], moves: [...moveIds].flatMap((id) => d.moves.get(id) ?? []), recommended };
 }
 

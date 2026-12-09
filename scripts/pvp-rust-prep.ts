@@ -10,13 +10,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  TYPES,
   buildFighter,
   damage,
   defaultIvs,
-  moveBuffDeltas,
-  rawCmpAtk,
+  megaLevelOf,
+  rustLeagueRow,
+  scriptedDecider,
   simulate,
+  simulateTeam,
   type BattleMove,
   type Fighter,
   type PvpokeMove,
@@ -68,49 +69,6 @@ async function getJson<T>(rel: string, fresh: boolean): Promise<T> {
   return JSON.parse(txt) as T;
 }
 
-const typeIdx = (t?: string) => (t ? TYPES.indexOf(t as (typeof TYPES)[number]) : -1);
-
-function encMove(m: BattleMove): string {
-  const { self, opponent, chance } = moveBuffDeltas(m);
-  const sa = self?.[0] ?? 0;
-  const sd = self?.[1] ?? 0;
-  const oa = opponent?.[0] ?? 0;
-  const od = opponent?.[1] ?? 0;
-  return [m.id, typeIdx(m.type), m.power, m.energy, m.energyGain, m.turns, sa, sd, oa, od, chance].join(',');
-}
-
-/**
- * Form kind encoding:
- *   0 = none
- *   1 = mimikyu (Disguise -> mimikyu_busted, protect + permanent -1 DEF)
- *   2 = cramorant (SURF/DIVE -> gulping/gorging, retaliate 15% maxHP + debuff, resetOnSwitch)
- *   3 = aegislash (Shield <-> Blade, activate_charged / activate_shield, resetOnSwitch)
- *   4 = morpeko (Full Belly <-> Hangry, charged_move_toggle after hit, resetOnSwitch)
- *   5 = minior (starts in Meteor via battle_start, hp < 0.5 -> Core)
- */
-function encForm(f: Fighter): string {
-  if (!f.forms || !f.form) return '0|0|0|0|0';
-  if (f.form === 'mimikyu') return '1|0|0|0|0';
-  if (f.form === 'cramorant') {
-    const gulpMoves = f.forms.cramorant?.change?.gulpMoves?.join(';') ?? 'DIVE;SURF';
-    return `2|0|0|0|${gulpMoves}`;
-  }
-  if (f.form === 'aegislash_shield' && f.forms.aegislash_blade) {
-    const alt = f.forms.aegislash_blade;
-    return `3|${alt.atk.toPrecision(17)}|${alt.def.toPrecision(17)}|${(alt.cmpAtk ?? alt.atk).toPrecision(17)}|${encMove(alt.fast)}`;
-  }
-  if (f.form === 'morpeko_full_belly' && f.forms.morpeko_hangry) {
-    const alt = f.forms.morpeko_hangry;
-    const altCharged = alt.charged.map(encMove).join(';');
-    return `4|${alt.atk.toPrecision(17)}|${alt.def.toPrecision(17)}|${(alt.cmpAtk ?? alt.atk).toPrecision(17)}|${altCharged}`;
-  }
-  if (f.form === 'minior_core' && f.forms.minior_meteor) {
-    const alt = f.forms.minior_meteor;
-    return `5|${alt.atk.toPrecision(17)}|${alt.def.toPrecision(17)}|${(alt.cmpAtk ?? alt.atk).toPrecision(17)}|0.5`;
-  }
-  return '0|0|0|0|0';
-}
-
 const LEAGUES = [
   { id: 'great', cp: 1500 },
   { id: 'ultra', cp: 2500 },
@@ -133,14 +91,20 @@ async function main() {
   const byId = new Map(speciesList.map((s) => [s.speciesId, s]));
   const moves = new Map(moveList.map((m) => [m.moveId, m]));
 
+  // The open leagues, then their GBL "Mega Edition" (PvPoke's `mega` cup: Mega Evolutions allowed), in their own
+  // files (`league-1500-mega.tsv`…) so the open leagues' files never change meaning.
   const LEAGUES = [
-    { id: 'great', cp: 1500, defaultPool: 500 },
-    { id: 'ultra', cp: 2500, defaultPool: 450 },
-    { id: 'master', cp: 10000, defaultPool: 200 },
+    { id: 'great', cp: 1500, cup: 'all', defaultPool: 500 },
+    { id: 'ultra', cp: 2500, cup: 'all', defaultPool: 450 },
+    { id: 'master', cp: 10000, cup: 'all', defaultPool: 200 },
+    { id: 'great_mega', cp: 1500, cup: 'mega', defaultPool: 500 },
+    { id: 'ultra_mega', cp: 2500, cup: 'mega', defaultPool: 450 },
+    { id: 'master_mega', cp: 10000, cup: 'mega', defaultPool: 200 },
   ] as const;
+  const suffix = (lg: (typeof LEAGUES)[number]) => (lg.cup === 'all' ? `${lg.cp}` : `${lg.cp}-${lg.cup}`);
 
   for (const lg of LEAGUES) {
-    const rankings = await getJson<RankEntry[]>(`rankings/all/overall/rankings-${lg.cp}.json`, fresh);
+    const rankings = await getJson<RankEntry[]>(`rankings/${lg.cup}/overall/rankings-${lg.cp}.json`, fresh);
     const limit = topArg ? topN : lg.defaultPool;
     const filtered = minScore > 0 ? rankings.filter((r) => r.score >= minScore) : rankings;
     const chosen = filtered.slice(0, limit);
@@ -171,7 +135,7 @@ async function main() {
     const pushRow = (entry: RankEntry, rank: number, isMeta: boolean) => {
       const sp = byId.get(entry.speciesId);
       if (!sp || !entry.moveset.length) return;
-      const [lv, ia, id, is] = defaultIvs(sp, lg.cp);
+      const [lv, ia, id, is] = defaultIvs(sp, lg.cp, cpm);
       const f = buildFighter({
         species: sp,
         byId,
@@ -180,7 +144,8 @@ async function main() {
         iv: { atk: ia, def: id, sta: is },
         level: lv,
         fast: entry.moveset[0]!,
-        charged: entry.moveset.slice(1, 3),
+        // A Super Mega's "+" move comes third in PvPoke's moveset.
+        charged: entry.moveset.slice(1, megaLevelOf(sp) > 0 ? 4 : 3),
         shields: 1,
         bait: true,
         strategy: 'optimal',
@@ -188,35 +153,13 @@ async function main() {
       if (!f) return;
       const idx = builtRows.length;
       builtRows.push({ idx, id: entry.speciesId, rank, score: entry.score, fighter: f, isMeta });
-      const t0 = typeIdx(f.types[0]);
-      const t1 = typeIdx(f.types[1]);
-      fighterLines.push(
-        [
-          idx,
-          entry.speciesId,
-          sp.dex,
-          rank,
-          entry.score.toFixed(1),
-          isMeta ? 1 : 0,
-          f.shadow ? 1 : 0,
-          f.cp ?? 0,
-          t0,
-          t1,
-          f.atk.toPrecision(17),
-          f.def.toPrecision(17),
-          rawCmpAtk(f).toPrecision(17),
-          f.hp,
-          encMove(f.fast),
-          f.charged.map(encMove).join(';'),
-          encForm(f),
-        ].join('\t'),
-      );
+      fighterLines.push(rustLeagueRow(f, { idx, id: entry.speciesId, dex: sp.dex, rank, score: entry.score, isMeta }));
     };
 
     for (let i = 0; i < chosen.length; i++) pushRow(chosen[i]!, i + 1, true);
     for (const ex of extras) pushRow(ex.entry, ex.rank, false);
 
-    writeFileSync(join(OUT_DIR, `league-${lg.cp}.tsv`), fighterLines.join('\n') + '\n', 'utf8');
+    writeFileSync(join(OUT_DIR, `league-${suffix(lg)}.tsv`), fighterLines.join('\n') + '\n', 'utf8');
 
     // Generate 300 deterministic 1v1 parity fixtures across 0-0, 1-1, 2-2 + all form changers!
     const parityLines: string[] = [];
@@ -260,7 +203,7 @@ async function main() {
 
     // Spread deterministic pairs across Top 40 for 0-0, 1-1, 2-2 in straight & optimal!
     const pool = Math.min(40, builtRows.length);
-    let seed = lg.cp * 17 + 13;
+    let seed = lg.cp * 17 + 13 + (lg.cup === 'all' ? 0 : 7);
     const nextInt = (mod: number) => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed % mod;
@@ -274,6 +217,16 @@ async function main() {
       const strat = parityLines.length % 2 === 0 ? 'optimal' : 'straight';
       addPair(ai, bi, sa, sb, strat);
     }
+    // Every Mega with a "+" move against the Top 4 at 0-0 and 1-1: the Mega damage bonus must match bit for bit.
+    for (const row of builtRows) {
+      if (row.fighter.charged.some((m) => m.megaMult)) {
+        for (let opp = 0; opp < Math.min(4, builtRows.length); opp++) {
+          if (opp === row.idx) continue;
+          addPair(row.idx, opp, 0, 0, 'optimal');
+          addPair(row.idx, opp, 1, 1, 'optimal');
+        }
+      }
+    }
     // Always add all 5 form-changing species explicitly vs Top 4 meta across 0-0 & 1-1!
     for (const row of builtRows) {
       if (row.fighter.forms && row.fighter.form) {
@@ -286,7 +239,47 @@ async function main() {
       }
     }
 
-    writeFileSync(join(OUT_DIR, `parity-${lg.cp}.tsv`), parityLines.join('\n') + '\n', 'utf8');
+    writeFileSync(join(OUT_DIR, `parity-${suffix(lg)}.tsv`), parityLines.join('\n') + '\n', 'utf8');
+
+    // 3v3 parity: both engines play the same fixed, engine-independent strategy and must end the same.
+    // Variant 0 never shields, 1 always shields, 2 also swaps to its first living bench on turn 10, 3 also throws its
+    // last charged move it can afford (not the first) and swaps again on turn 120 (after the 45 s cooldown).
+    const scripted = scriptedDecider;
+    const teamLines: string[] = [];
+    const tpool = Math.min(60, builtRows.length);
+    for (let k = 0; k < 250; k++) {
+      const pick = () => {
+        const out: number[] = [];
+        while (out.length < 3) {
+          const x = nextInt(tpool);
+          if (!out.includes(x)) out.push(x);
+        }
+        return out;
+      };
+      const ta = pick();
+      const tb = pick();
+      const variant = k % 5;
+      const policy = scripted(variant);
+      const res = simulateTeam(
+        ta.map((i) => builtRows[i]!.fighter),
+        tb.map((i) => builtRows[i]!.fighter),
+        { shields: [2, 2], buffMode: 'guaranteed', recordFrames: true, deciders: [policy, policy] },
+      );
+      const last = res.frames[res.frames.length - 1]!;
+      teamLines.push(
+        [
+          ta.join(','),
+          tb.join(','),
+          variant,
+          res.winner ?? -1,
+          res.turns,
+          [...last.roster[0], ...last.roster[1]].map((m) => m.hp).join(','),
+          [...last.roster[0], ...last.roster[1]].map((m) => m.energy).join(','),
+          res.shieldsLeft.join(','),
+        ].join('\t'),
+      );
+    }
+    writeFileSync(join(OUT_DIR, `parity3v3-${suffix(lg)}.tsv`), teamLines.join('\n') + '\n', 'utf8');
     console.log(`[${lg.id}] exported ${builtRows.length} fighters (${builtRows.filter((r) => r.isMeta).length} meta) + ${parityLines.length} parity fixtures -> ${OUT_DIR}`);
   }
 }

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeBreakpoints,
   baitScenarios,
+  cmpFirst,
+  cmpTieCoin,
   damage,
   exportPvpokeCsv,
   fighterStats,
@@ -17,7 +19,9 @@ import {
   type Fighter,
 } from './battle.js';
 import { solveMcts3v3 } from './battleMcts.js';
-import { encode3v3Features, predict3v3Value, solveShow6NashFromMatrix, swap3v3Features } from './battleNn.js';
+import { encode3v3Features, predict3v3Value, swap3v3Features } from './battleNn.js';
+import { instantiatePvpBot, scriptedDecider, wasmBattleState, wasmDecider } from './battleRust.js';
+import { SHOW6_LINES, adaptShow6Mix, drawShow6Line, show6LineIndex, show6Row, show6SideB, show6WinChance, solveShow6Plan } from './battleShow6.js';
 import { PVP_META_3V3 } from './data/pvpMeta3v3.js';
 import { PVP_NN_WEIGHTS } from './data/pvpNnWeights.js';
 import { analyzeIvDeepDive } from './ivDeepDive.js';
@@ -31,9 +35,12 @@ import {
   simulateMultiBattle,
   simulateTeam,
   speciesClauseDuplicates,
+  type TeamDecider,
   suggestTeammates,
   type MetaOpponent,
 } from './battleTeam.js';
+import { MEGA_BONUS, buildFighter, defaultIvs, megaLevelOf, toBattleMove, type PvpokeMove, type PvpokeSpecies } from './battleData.js';
+import { cpOf, cpmAt } from './pvp.js';
 
 // Level 41.5-ish CP multiplier for a Great League Azumarill, level 49 for Medicham (their usual rank 1 levels).
 const azuStats = fighterStats({ atk: 112, def: 152, sta: 225 }, { atk: 4, def: 15, sta: 13 }, 0.80275);
@@ -168,6 +175,28 @@ describe('damage & move helpers', () => {
 });
 
 describe('simulate (1v1 v2)', () => {
+  it('settles exact CMP ties with a reproducible coin flip, like the game, not always for side A', () => {
+    const flips = Array.from({ length: 10_000 }, (_, turn) => cmpTieCoin(1337, turn));
+    const ones = flips.filter((x) => x === 1).length;
+    expect(ones).toBeGreaterThan(4_700);
+    expect(ones).toBeLessThan(5_300);
+    expect(cmpTieCoin(42, 17)).toBe(cmpTieCoin(42, 17));
+    // A higher raw attack still wins outright; only an exact tie uses the rule.
+    expect(cmpFirst(azumarill(), medicham(), 3)).toEqual({ first: 1, tie: false });
+    expect(cmpFirst(azumarill(), azumarill(), 3, 1)).toEqual({ first: 1, tie: true });
+
+    // A mirror match: forcing either side first gives mirrored results, and the coin lets both sides win some.
+    const aFirst = simulate(azumarill(1), azumarill(1), { cmpTie: 0, recordFrames: false });
+    const bFirst = simulate(azumarill(1), azumarill(1), { cmpTie: 1, recordFrames: false });
+    expect(aFirst.cmpTies).toBeGreaterThan(0);
+    expect(aFirst.rating).toEqual([bFirst.rating[1], bFirst.rating[0]]);
+    const winners = new Set(
+      Array.from({ length: 24 }, (_, seed) => simulate(azumarill(1), azumarill(1), { seed, recordFrames: false }).winner),
+    );
+    expect(winners.has(0)).toBe(true);
+    expect(winners.has(1)).toBe(true);
+  });
+
   it('plays a whole battle with turn-by-turn frames and a valid rating', () => {
     const r = simulate(azumarill(1), medicham(1));
     expect(r.winner).toBe(0);
@@ -498,6 +527,13 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
       chargedMoves: ['ICE_BEAM', 'PLAY_ROUGH'],
       defaultIVs: { cp1500: [40, 8, 15, 15] as [number, number, number, number] },
     };
+    // Without PvPoke's default, 15/15/15 sits at the highest level under the cap, never over it.
+    expect(defaultIvs(azuSp, 1500, cpm)).toEqual([40, 8, 15, 15]);
+    const heavy = { ...azuSp, speciesId: 'dialga', baseStats: { atk: 275, def: 211, hp: 205 }, defaultIVs: undefined };
+    const [heavyLv] = defaultIvs(heavy, 1500, cpm);
+    expect(heavyLv).toBeLessThan(40);
+    expect(cpOf({ atk: 290, def: 226, sta: 220 }, { atk: 0, def: 0, sta: 0 }, cpmAt(cpm, heavyLv))).toBeLessThanOrEqual(1500);
+    expect(cpOf({ atk: 290, def: 226, sta: 220 }, { atk: 0, def: 0, sta: 0 }, cpmAt(cpm, heavyLv + 0.5))).toBeGreaterThan(1500);
     const mvMap = new Map([
       ['BUBBLE', { moveId: 'BUBBLE', name: 'Bubble', type: 'water', power: 7, energy: 0, energyGain: 11, turns: 3 }],
       ['ICE_BEAM', { moveId: 'ICE_BEAM', name: 'Ice Beam', type: 'ice', power: 90, energy: 55, energyGain: 0, turns: 1 }],
@@ -580,17 +616,212 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     expect(PVP_META_3V3.leagues.great).toHaveLength(150);
     expect(PVP_META_3V3.leagues.ultra).toHaveLength(150);
     expect(PVP_META_3V3.leagues.master).toHaveLength(150);
+  });
 
-    const mx = computeRosterMatrix(
-      [azumarill(1), medicham(1), skarmory(1), lanturn(1), azumarill(1), skarmory(1)],
-      [lanturn(1), skarmory(1), medicham(1), azumarill(1), lanturn(1), medicham(1)],
-      1,
+  it('picks a Show 6 line (trio and lead) from 3v3 battles against every line of the opponent', () => {
+    // 20 trios × 3 leads, each trio once per lead.
+    expect(SHOW6_LINES).toHaveLength(60);
+    expect(new Set(SHOW6_LINES.map((l) => l.join(','))).size).toBe(60);
+    const trios = new Map<string, Set<number>>();
+    for (const l of SHOW6_LINES) {
+      const key = [...l].sort().join(',');
+      trios.set(key, (trios.get(key) ?? new Set()).add(l[0]));
+    }
+    expect(trios.size).toBe(20);
+    for (const leads of trios.values()) expect(leads.size).toBe(3);
+
+    // A battle rating above 500 is a win; the wider the margin, the surer.
+    expect(show6WinChance(500)).toBeCloseTo(0.5, 10);
+    expect(show6WinChance(520)).toBeGreaterThan(0.5);
+    expect(show6WinChance(520)).toBeLessThan(show6WinChance(700));
+    expect(show6WinChance(300)).toBeCloseTo(1 - show6WinChance(700), 10);
+
+    // One line of real battles: a win chance against each of the opponent's 60 lines.
+    const rosterA = [azumarill(2), medicham(2), skarmory(2), lanturn(2), azumarill(2), skarmory(2)];
+    const rosterB = [lanturn(2), skarmory(2), medicham(2), azumarill(2), lanturn(2), medicham(2)];
+    const row = show6Row(rosterA, rosterB, 0);
+    expect(row).toHaveLength(60);
+    for (const x of row) {
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(1);
+    }
+
+    // A line that beats everything is the one to play, every time.
+    const payoff = SHOW6_LINES.map((_, i) => SHOW6_LINES.map((__, j) => (i === 7 ? 0.9 : 0.3 + ((i * 7 + j * 13) % 5) / 20)));
+    const plan = solveShow6Plan(payoff, 3000);
+    expect(plan.mixA[0]!.line).toEqual(SHOW6_LINES[7]);
+    expect(plan.mixA[0]!.probPct).toBeGreaterThan(95);
+    expect(plan.winPct).toBeCloseTo(90, 0);
+    // Against a line that wins everything, every answer is as bad: the opponent's shown mix is at most six lines of 1.5 %+.
+    expect(plan.mixB.length).toBeLessThanOrEqual(6);
+    for (const x of plan.mixB) expect(x.probPct).toBeGreaterThanOrEqual(1.5);
+  });
+
+  it('adapts to a predictable opponent without becoming readable', () => {
+    expect(show6LineIndex([3, 5, 4])).toBe(SHOW6_LINES.findIndex((l) => l[0] === 3 && l[1] === 4 && l[2] === 5));
+    // Rock-paper-scissors between lines 0, 1 and 2 (the rest lose to everything): the equilibrium is a third each.
+    const n = SHOW6_LINES.length;
+    const payoff = Array.from({ length: n }, (_, i) =>
+      Array.from({ length: n }, (__, j) => (i < 3 && j < 3 ? (i === j ? 0.5 : (i - j + 3) % 3 === 1 ? 0.8 : 0.2) : i < 3 ? 0.9 : j < 3 ? 0.1 : 0.5)),
     );
-    const nash20 = solveShow6NashFromMatrix(mx, 1200);
-    expect(nash20).not.toBeNull();
-    expect(nash20!.value).toBeGreaterThanOrEqual(0);
-    expect(nash20!.value).toBeLessThanOrEqual(1000);
-    expect(nash20!.mixA.length).toBeGreaterThanOrEqual(1);
-    expect(nash20!.mixA.reduce((s, x) => s + x.probPct, 0)).toBeGreaterThan(50);
+    const plan = solveShow6Plan(payoff, 4000);
+    expect(plan.rowProbs[0]).toBeCloseTo(1 / 3, 1);
+    // No habit seen: stay at the equilibrium.
+    expect(adaptShow6Mix(plan.payoff, plan.rowProbs, plan.colProbs, plan.value, new Array(n).fill(0))).toBe(plan.rowProbs);
+    // The opponent played line 0 three times: lean on line 1, which beats it, but not all the way (safety margin).
+    const seen = new Array(n).fill(0);
+    seen[0] = 3;
+    const x = adaptShow6Mix(plan.payoff, plan.rowProbs, plan.colProbs, plan.value, seen, { margin: 0.1 });
+    expect(x[1]).toBeGreaterThan(plan.rowProbs[1]! + 0.1);
+    expect(x[1]).toBeLessThan(1);
+    // The table from side B is its own win chance.
+    expect(show6SideB(payoff)[1]![0]).toBeCloseTo(1 - payoff[0]![1]!, 10);
+  });
+
+  it('lets a decider play a side: its swaps and moves are followed, impossible ones become fast moves', () => {
+    const teamA = [azumarill(2), medicham(2), skarmory(2)];
+    const teamB = [lanturn(2), skarmory(2), medicham(2)];
+    const swapFirst: TeamDecider = {
+      turn: (v, side) => (v.turn === 0 ? { kind: 'switch', to: 2 } : v.tr[side].team[v.tr[side].active]!.energy >= 100 ? { kind: 'charged', move: 0 } : { kind: 'fast' }),
+      shield: () => false,
+      forced: (v, side) => v.tr[side].team.findIndex((m, i) => i !== v.tr[side].active && m.hp > 0),
+    };
+    const res = simulateTeam(teamA, teamB, { deciders: [swapFirst, undefined] });
+    expect(res.events[0]).toMatchObject({ kind: 'switch', side: 0, toIndex: 2, forced: false });
+    // Side A never shields: all its shields are left.
+    expect(res.shieldsLeft[0]).toBe(2);
+    // Asking for a fainted Pokémon or a move that doesn't exist is played as a fast move.
+    const silly: TeamDecider = { turn: () => ({ kind: 'charged', move: 7 }), shield: () => true, forced: () => 0 };
+    const res2 = simulateTeam(teamA, teamB, { deciders: [silly, undefined] });
+    expect(res2.events.filter((e) => e.kind === 'charged' && e.side === 0)).toHaveLength(0);
+    expect(res2.winner).toBe(1);
+  });
+
+  it('plays a side with the strong bot (WebAssembly), searching the same battle the TypeScript engine plays', async () => {
+    // The package has no Node types: read the file through a dynamically named import (tests run in Node).
+    const fsName = 'node:fs';
+    const fs = (await import(fsName)) as { readFileSync(u: URL): Uint8Array<ArrayBuffer> };
+    const bytes = fs.readFileSync(new URL('./data/pvpBot.wasm', import.meta.url));
+    const bot = await instantiatePvpBot(bytes);
+    bot.loadNet(JSON.stringify(PVP_NN_WEIGHTS));
+    const teamA = [azumarill(2), medicham(2), skarmory(2)];
+    const teamB = [lanturn(2), skarmory(2), medicham(2)];
+    bot.loadTeams(teamA, teamB);
+    // The state the bot reads: turn, no shield pending, then both sides.
+    const state = wasmBattleState({ turn: 0, tr: [
+      { team: [], active: 0, shields: 2, shieldsUsed: 0, switchCd: 0, switches: 0, justSwitchedIn: 99 },
+      { team: [], active: 0, shields: 2, shieldsUsed: 0, switchCd: 0, switches: 0, justSwitchedIn: 99 },
+    ] });
+    expect(state.length).toBe(1 + 8 + 2 * (4 + 3 * 9));
+    const bots = wasmDecider(bot, { iters: 64 });
+    const res = simulateTeam(teamA, teamB, { recordFrames: false, deciders: [bots, bots] });
+    expect(res.turns).toBeGreaterThan(0);
+    expect(res.alive.some((n) => n === 0)).toBe(true);
+  });
+
+  it('plays with hidden information: each side guesses the unseen Pokémon among a pool', async () => {
+    const fsName = 'node:fs';
+    const fs = (await import(fsName)) as { readFileSync(u: URL): Uint8Array<ArrayBuffer> };
+    const bot = await instantiatePvpBot(fs.readFileSync(new URL('./data/pvpBot.wasm', import.meta.url)));
+    bot.loadNet(JSON.stringify(PVP_NN_WEIGHTS));
+    const teamA = [azumarill(2), medicham(2), skarmory(2)];
+    const teamB = [lanturn(2), skarmory(2), medicham(2)];
+    bot.loadTeams(teamA, teamB);
+    const pool = [azumarill(2), medicham(2), skarmory(2), lanturn(2)];
+    const d = wasmDecider(bot, { iters: 64, hidden: { pools: [pool, pool], guesses: 4 } });
+    const res = simulateTeam(teamA, teamB, { recordFrames: false, deciders: [d, d] });
+    expect(res.alive.some((n) => n === 0)).toBe(true);
+  });
+
+  it('keeps pvpBot.wasm in step with the TypeScript engine (rebuild with pnpm rust:wasm after an engine change)', async () => {
+    const fsName = 'node:fs';
+    const fs = (await import(fsName)) as { readFileSync(u: URL): Uint8Array<ArrayBuffer> };
+    const bot = await instantiatePvpBot(fs.readFileSync(new URL('./data/pvpBot.wasm', import.meta.url)));
+    const pairs: [Fighter[], Fighter[]][] = [
+      [[azumarill(2), medicham(2), skarmory(2)], [lanturn(2), skarmory(2), medicham(2)]],
+      [[skarmory(2), lanturn(2), azumarill(2)], [medicham(2), azumarill(2), lanturn(2)]],
+      [[medicham(2), skarmory(2), lanturn(2)], [azumarill(2), lanturn(2), skarmory(2)]],
+    ];
+    for (const [ta, tb] of pairs) {
+      bot.loadTeams(ta, tb);
+      for (let variant = 0; variant < 5; variant++) {
+        const d = scriptedDecider(variant);
+        const ts = simulateTeam(ta, tb, { shields: [2, 2], buffMode: 'guaranteed', deciders: [d, d] });
+        const last = ts.frames[ts.frames.length - 1]!;
+        const rust = bot.scripted(variant);
+        expect({ v: variant, ...rust }).toEqual({
+          v: variant,
+          winner: ts.winner,
+          turns: ts.turns,
+          hp: [...last.roster[0], ...last.roster[1]].map((m) => m.hp),
+          energy: [...last.roster[0], ...last.roster[1]].map((m) => m.energy),
+          shieldsLeft: ts.shieldsLeft,
+        });
+      }
+    }
+  });
+
+  it('draws Show 6 lines in their equilibrium proportions', () => {
+    const mix = [
+      { line: [0, 1, 2] as [number, number, number], probPct: 75, winPct: 50 },
+      { line: [3, 4, 5] as [number, number, number], probPct: 25, winPct: 50 },
+    ];
+    expect(drawShow6Line(mix, () => 0.5)).toEqual([0, 1, 2]);
+    expect(drawShow6Line(mix, () => 0.9)).toEqual([3, 4, 5]);
+    expect(drawShow6Line([])).toBeNull();
   });
 });
+
+describe('Mega Evolutions (GBL Mega Edition)', () => {
+  const plus: PvpokeMove = { moveId: 'OUTRAGE_PLUS', name: 'Outrage+', type: 'dragon', power: 80, energy: 50, energyGain: 0, isMegaMove: true };
+  const fast: PvpokeMove = { moveId: 'DRAGON_BREATH', name: 'Dragon Breath', type: 'dragon', power: 4, energy: 0, energyGain: 3, turns: 1 };
+  const species = (tags: string[]): PvpokeSpecies => ({
+    speciesId: 'dragonite_mega',
+    speciesName: 'Dragonite (Mega)',
+    dex: 149,
+    types: ['dragon', 'flying'],
+    baseStats: { atk: 299, def: 255, hp: 209 },
+    fastMoves: ['DRAGON_BREATH'],
+    chargedMoves: [],
+    extraChargedMoves: ['OUTRAGE_PLUS'],
+    tags,
+  });
+
+  it('a Super Mega hits ×1.3 with its "+" move, a non-Mega using the same move does not', () => {
+    expect(megaLevelOf({ tags: ['mega', 'supermega'] })).toBe(4);
+    expect(megaLevelOf({ tags: ['mega'] })).toBe(3);
+    expect(megaLevelOf({ tags: ['shadow'] })).toBe(0);
+    expect(toBattleMove(plus, false, 4).megaMult).toBe(MEGA_BONUS[3]);
+    expect(toBattleMove(plus, false, 0).megaMult).toBeUndefined();
+
+    const cpm = Array.from({ length: 51 }, (_, i) => 0.5 + i * 0.007);
+    const build = (tags: string[]) =>
+      buildFighter({
+        species: species(tags),
+        byId: new Map(),
+        moves: new Map([plus, fast].map((m) => [m.moveId, m])),
+        cpm,
+        iv: { atk: 15, def: 15, sta: 15 },
+        level: 20,
+        fast: 'DRAGON_BREATH',
+        charged: ['OUTRAGE_PLUS'],
+        shields: 0,
+        bait: false,
+      })!;
+    const mega = build(['mega', 'supermega']);
+    const plain = build([]);
+    const target = { def: 150, types: ['normal'] as ['normal'] };
+    const hit = (f: typeof mega) => damage(f, 0, target, 0, f.charged[0]!);
+    expect(hit(mega)).toBeGreaterThan(hit(plain));
+    expect(hit(mega) - 1).toBeCloseTo((hit(plain) - 1) * 1.3, -1);
+  });
+
+  it('a Super Mega may reach level 52 under a CP cap', () => {
+    const cpm = Array.from({ length: 51 }, (_, i) => 0.1 + i * 0.0145);
+    // A species too weak to reach 1500 CP even at the top: it stops at its highest level.
+    const weak: PvpokeSpecies = { ...species(['mega', 'supermega']), baseStats: { atk: 60, def: 60, hp: 60 } };
+    expect(defaultIvs(weak, 1500, cpm)[0]).toBe(52);
+    expect(defaultIvs({ ...weak, tags: ['mega'] }, 1500, cpm)[0]).toBe(50);
+  });
+});
+

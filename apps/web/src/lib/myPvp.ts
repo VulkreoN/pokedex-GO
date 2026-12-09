@@ -63,7 +63,8 @@ export function useDeletePvpTeam() {
   });
 }
 
-/* ---------- Personal PvP battle logs (also powers anonymized "Méta MyDex") ---------- */
+/* ---------- Personal PvP battle log: real matches the player records by hand ---------- */
+
 
 export interface PvpBattleLog {
   id: string;
@@ -72,7 +73,7 @@ export interface PvpBattleLog {
   teamA: string[];
   teamB: string[];
   winner: 0 | 1 | null;
-  source: 'live' | 's6p3' | 'manual';
+  source: 'manual';
   note: string | null;
   createdAt: string;
 }
@@ -97,7 +98,7 @@ export function useLogPvpBattle() {
       teamA: string[];
       teamB: string[];
       winner: 0 | 1 | null;
-      source: 'live' | 's6p3' | 'manual';
+      source: 'manual';
       note?: string | null;
     }) => api<{ log: PvpBattleLog }>('/pvp-logs', { body }),
     onSuccess: (_data, vars) => {

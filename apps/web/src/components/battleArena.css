@@ -10,11 +10,6 @@
   box-shadow: 0 14px 36px -14px rgb(15 23 42 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.14) inset;
 }
 
-.pvp-stage[data-league='little'] {
-  background:
-    radial-gradient(ellipse 85% 48% at 50% 0%, rgb(186 230 253 / 0.42), transparent 65%),
-    linear-gradient(180deg, #0284c7 0%, #0ea5e9 42%, #15803d 48%, #166534 76%, #052e16 100%);
-}
 .pvp-stage[data-league='great'] {
   background:
     radial-gradient(ellipse 85% 50% at 50% 0%, rgb(96 165 250 / 0.4), transparent 65%),

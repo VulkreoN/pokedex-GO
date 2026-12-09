@@ -13,6 +13,9 @@ import {
   initSide,
   moveBuffDeltas,
   rawCmpAtk,
+  cmpFirst,
+  CMP_TIE_SEED,
+  type CmpTie,
   resetFormOnSwitch,
   resolveChargedMove,
   simulate,
@@ -130,10 +133,41 @@ export interface TeamBattleResult {
 export interface TeamSimulateOptions {
   shields?: [number, number];
   buffMode?: BuffMode;
+  /** Exact CMP ties: the game's coin flip (default), or a forced side. */
+  cmpTie?: CmpTie;
   seed?: number;
   recordFrames?: boolean;
   maxTurns?: number;
+  /** Who decides for each side; a side without one plays the built-in rules. */
+  deciders?: [TeamDecider | undefined, TeamDecider | undefined];
 }
+
+/** One side's choice for a turn, committed against the board before either side acts. */
+export type TeamTurnChoice = { kind: 'fast' } | { kind: 'charged'; move: number } | { kind: 'switch'; to: number };
+
+/** The board a decider reads: both trainers and the turn. Deciders must not change it. */
+export interface TeamDecisionView {
+  turn: number;
+  tr: readonly [TeamTrainerState, TeamTrainerState];
+}
+
+/**
+ * Makes one side's decisions in a 3v3 instead of the built-in rules (e.g. the strong bot). An invalid choice (a
+ * fainted or unknown Pokémon, a swap still on cooldown, an unaffordable move) is played as a fast move.
+ */
+export interface TeamDecider {
+  /** This turn's action: fast move, charged move `move` (index in the active's charged moves) or swap to `to`. */
+  turn(view: TeamDecisionView, side: 0 | 1): TeamTurnChoice;
+  /**
+   * Whether `side` shields `move` thrown at it; `attackerEnergyBefore` is the thrower's energy before paying. `cmp`:
+   * both threw this turn (CMP decided the order); `queued`: the move `side` itself will throw right after.
+   */
+  shield(view: TeamDecisionView, side: 0 | 1, move: BattleMove, attackerEnergyBefore: number, ctx: { cmp: boolean; queued?: BattleMove }): boolean;
+  /** Which Pokémon comes in after `side`'s active fainted. */
+  forced(view: TeamDecisionView, side: 0 | 1): number;
+}
+
+export type TeamTrainerState = TrainerState;
 
 interface TrainerState {
   team: SideState[];
@@ -394,6 +428,20 @@ function performSwitch(t: TrainerState, toIndex: number, forced: boolean): { fro
   return { fromIndex, toIndex };
 }
 
+/** A decider's choice as the engine can play it: a swap or charged move that isn't possible becomes a fast move. */
+function validChoice(t: TrainerState, c: TeamTurnChoice): TeamTurnChoice {
+  const me = t.team[t.active]!;
+  if (c.kind === 'switch') {
+    const ok = c.to !== t.active && (t.team[c.to]?.hp ?? 0) > 0 && t.switchCd === 0;
+    return ok ? c : { kind: 'fast' };
+  }
+  if (c.kind === 'charged') {
+    const m = me.f.charged[c.move];
+    return m && me.busy === 0 && me.energy >= m.energy ? c : { kind: 'fast' };
+  }
+  return c;
+}
+
 function makeTeamFrame(tr: [TrainerState, TrainerState], turn: number, actions: TeamFrameAction[]): TeamBattleFrame {
   const a = tr[0].team[tr[0].active]!;
   const b = tr[1].team[tr[1].active]!;
@@ -471,7 +519,11 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
     let didForced = false;
     for (const i of [0, 1] as const) {
       if (tr[i].team[tr[i].active]!.hp <= 0) {
-        const next = pickBestSwitchIn(tr[i], tr[(1 - i) as 0 | 1], true);
+        const pick = options.deciders?.[i]?.forced({ turn, tr }, i);
+        const next =
+          pick !== undefined && pick !== tr[i].active && (tr[i].team[pick]?.hp ?? 0) > 0
+            ? { idx: pick }
+            : pickBestSwitchIn(tr[i], tr[(1 - i) as 0 | 1], true);
         if (next) {
           const sw = performSwitch(tr[i], next.idx, true);
           events.push({ turn, side: i, slot: next.idx, kind: 'switch', ...sw, forced: true });
@@ -488,14 +540,27 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
     // True simultaneous 0.5 s GBL tick: both trainers commit their switch or charged decision
     // against the PRE-TURN board state (neither can peek at a same-turn swap -> authentic CATCH! plays).
     const prePair = syncShieldsIn(tr);
+    // A decider's choice for each side, read before either side acts.
+    const chosen = ([0, 1] as const).map((i) => {
+      const d = options.deciders?.[i];
+      return d ? validChoice(tr[i], d.turn({ turn, tr }, i)) : null;
+    });
     const wantSwitch: [number | null, number | null] = [
-      maybeAiVoluntarySwitch(tr[0], tr[1], turn),
-      maybeAiVoluntarySwitch(tr[1], tr[0], turn),
+      chosen[0] ? (chosen[0].kind === 'switch' ? chosen[0].to : null) : maybeAiVoluntarySwitch(tr[0], tr[1], turn),
+      chosen[1] ? (chosen[1].kind === 'switch' ? chosen[1].to : null) : maybeAiVoluntarySwitch(tr[1], tr[0], turn),
     ];
-    const charged: [BattleMove | null, BattleMove | null] = [
-      wantSwitch[0] === null && prePair[0].busy === 0 ? decideTeamChargedMove(tr[0], tr[1]) : null,
-      wantSwitch[1] === null && prePair[1].busy === 0 ? decideTeamChargedMove(tr[1], tr[0]) : null,
-    ];
+    const chargedOf = (i: 0 | 1): BattleMove | null => {
+      if (wantSwitch[i] !== null || prePair[i].busy !== 0) return null;
+      const c = chosen[i];
+      if (!c) return decideTeamChargedMove(tr[i], tr[(1 - i) as 0 | 1]);
+      return c.kind === 'charged' ? prePair[i].f.charged[c.move]! : null;
+    };
+    const charged: [BattleMove | null, BattleMove | null] = [chargedOf(0), chargedOf(1)];
+    const shieldOf = (def: 0 | 1, move: BattleMove, energyBefore: number, ctx: { cmp: boolean; queued?: BattleMove } = { cmp: false }) => {
+      const d = options.deciders?.[def];
+      if (d && tr[def].shields > 0) return d.shield({ turn, tr }, def, move, energyBefore, ctx);
+      return decideTeamShield(tr[def], tr[(1 - def) as 0 | 1], move, energyBefore);
+    };
 
     const switched: [boolean, boolean] = [false, false];
     for (const i of [0, 1] as const) {
@@ -519,13 +584,11 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
     const hasBench = (i: 0 | 1) => tr[i].team.some((m, idx) => idx !== tr[i].active && m.hp > 0);
 
     if (charged[0] && charged[1]) {
-      const ca = rawCmpAtk(pair[0].f);
-      const cb = rawCmpAtk(pair[1].f);
-      const first: 0 | 1 = cb > ca ? 1 : 0;
+      const first = cmpFirst(pair[0].f, pair[1].f, turn, options.cmpTie, options.seed ?? CMP_TIE_SEED).first;
       const second: 0 | 1 = (1 - first) as 0 | 1;
 
       const uc1 = tacticalUndercharge(pair[first], pair[second], charged[first]!, hasBench(second));
-      const sh1 = decideTeamShield(tr[second], tr[first], charged[first]!, pair[first].energy);
+      const sh1 = shieldOf(second, charged[first]!, pair[first].energy, { cmp: true, queued: charged[second]! });
       const r1 = resolveChargedMove(pair, first, charged[first]!, turn, {
         buffMode,
         rng,
@@ -555,7 +618,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
         const actions2: TeamFrameAction[] = [];
         syncShieldsIn(tr);
         const uc2 = tacticalUndercharge(pair[second], pair[first], charged[second]!, hasBench(first));
-        const sh2 = decideTeamShield(tr[first], tr[second], charged[second]!, pair[second].energy);
+        const sh2 = shieldOf(first, charged[second]!, pair[second].energy, { cmp: true });
         const r2 = resolveChargedMove(pair, second, charged[second]!, turn, {
           buffMode,
           rng,
@@ -591,7 +654,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
       const freeTurns = op.busy > 0 ? Math.max(0, op.busy - 1) : 0;
 
       const uc = tacticalUndercharge(me, op, charged[c]!, hasBench(o));
-      const sh = decideTeamShield(tr[o], tr[c], charged[c]!, me.energy);
+      const sh = shieldOf(o, charged[c]!, me.energy);
       const res = resolveChargedMove(pair, c, charged[c]!, turn, {
         buffMode,
         rng,
@@ -785,11 +848,18 @@ export interface LiveBattleController {
 export function createLiveBattle(
   playerTeam: Fighter[],
   aiTeam: Fighter[],
-  options: { shields?: [number, number]; buffMode?: BuffMode; seed?: number } = {},
+  options: { shields?: [number, number]; buffMode?: BuffMode; seed?: number; aiDecider?: TeamDecider } = {},
 ): LiveBattleController {
+  // Exact CMP ties are a coin flip, as in the game: a fresh one each battle.
+  const cmpSeed = options.seed ?? Math.floor(Math.random() * 0x7fffffff);
   const sh = options.shields ?? [playerTeam[0]?.shields ?? 2, aiTeam[0]?.shields ?? 2];
   const buffMode: BuffMode = options.buffMode ?? 'guaranteed';
   const rng = buffMode === 'random' ? createRng(options.seed ?? Date.now()) : () => 0;
+  // The AI's shield call: its decider's (e.g. the strong bot) when it has one and a shield left, else the built-in rule.
+  const aiShield = (move: BattleMove, energyBefore: number, ctx: { cmp: boolean; queued?: BattleMove }) =>
+    options.aiDecider && tr[1].shields > 0
+      ? options.aiDecider.shield({ turn, tr }, 1, move, energyBefore, ctx)
+      : decideTeamShield(tr[1], tr[0], move, energyBefore);
 
   const mk = (list: Fighter[], shields: number): TrainerState => ({
     team: list.slice(0, 3).map((f) => initSide({ ...f, shields, strategy: f.strategy ?? 'optimal' })),
@@ -842,7 +912,9 @@ export function createLiveBattle(
     }
     // AI forced switch immediately.
     if (tr[1].team[tr[1].active]!.hp <= 0) {
-      const next = pickBestSwitchIn(tr[1], tr[0], true);
+      const pick = options.aiDecider?.forced({ turn, tr }, 1);
+      const next =
+        pick !== undefined && pick !== tr[1].active && (tr[1].team[pick]?.hp ?? 0) > 0 ? { idx: pick } : pickBestSwitchIn(tr[1], tr[0], true);
       if (next) {
         const sw = performSwitch(tr[1], next.idx, true);
         events.push({ turn, side: 1, slot: next.idx, kind: 'switch', ...sw, forced: true });
@@ -937,7 +1009,7 @@ export function createLiveBattle(
         rng,
         cmp: true,
         chargeMult: ps.playerCmpMult,
-        shieldOverride: decideTeamShield(tr[1], tr[0], ps.playerCmpMove, pair[0].energy),
+        shieldOverride: aiShield(ps.playerCmpMove, pair[0].energy, { cmp: true }),
       });
       syncShieldsOut(tr, pair);
       for (const fe of r2.formEvents) events.push({ turn, side: fe.side, slot: tr[fe.side].active, kind: 'form', from: fe.from, to: fe.to });
@@ -982,8 +1054,22 @@ export function createLiveBattle(
 
       // Simultaneous GBL tick: AI commits its switch or charged move BEFORE seeing the player's same-turn swap!
       const prePair = syncShieldsIn(tr);
-      const aiTarget = tr[1].team.length > 1 ? maybeAiVoluntarySwitch(tr[1], tr[0], turn) : null;
-      const aiMove = aiTarget === null && prePair[1].busy === 0 ? decideTeamChargedMove(tr[1], tr[0]) : null;
+      const aiChoice = options.aiDecider ? validChoice(tr[1], options.aiDecider.turn({ turn, tr }, 1)) : null;
+      const aiTarget = aiChoice
+        ? aiChoice.kind === 'switch'
+          ? aiChoice.to
+          : null
+        : tr[1].team.length > 1
+          ? maybeAiVoluntarySwitch(tr[1], tr[0], turn)
+          : null;
+      const aiMove =
+        aiTarget !== null || prePair[1].busy !== 0
+          ? null
+          : aiChoice
+            ? aiChoice.kind === 'charged'
+              ? prePair[1].f.charged[aiChoice.move]!
+              : null
+            : decideTeamChargedMove(tr[1], tr[0]);
 
       let playerSwitched = false;
       if (cmd.kind === 'switch' && tr[0].switchCd === 0 && cmd.toIndex !== tr[0].active && tr[0].team[cmd.toIndex]?.hp && tr[0].team[tr[0].active]!.busy === 0) {
@@ -1012,14 +1098,14 @@ export function createLiveBattle(
       const pMult = cmd.kind === 'charged' ? cmd.chargeMult : undefined;
 
       if (pMove && aiMove) {
-        const playerWinsCmp = rawCmpAtk(pair[0].f) >= rawCmpAtk(pair[1].f);
+        const playerWinsCmp = cmpFirst(pair[0].f, pair[1].f, turn, 'random', cmpSeed).first === 0;
         if (playerWinsCmp) {
           const r1 = resolveChargedMove(pair, 0, pMove, turn, {
             buffMode,
             rng,
             cmp: true,
             chargeMult: pMult,
-            shieldOverride: decideTeamShield(tr[1], tr[0], pMove, pair[0].energy),
+            shieldOverride: aiShield(pMove, pair[0].energy, { cmp: true, ...(aiMove ? { queued: aiMove } : {}) }),
           });
           syncShieldsOut(tr, pair);
           for (const fe of r1.formEvents) events.push({ turn, side: fe.side, slot: tr[fe.side].active, kind: 'form', from: fe.from, to: fe.to });
@@ -1059,7 +1145,7 @@ export function createLiveBattle(
           rng,
           freeTurns,
           chargeMult: pMult,
-          shieldOverride: decideTeamShield(tr[1], tr[0], pMove, pair[0].energy),
+          shieldOverride: aiShield(pMove, pair[0].energy, { cmp: false }),
           caught: aiSwitched,
         });
         syncShieldsOut(tr, pair);

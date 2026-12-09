@@ -56,12 +56,19 @@ fn parse_move(raw: &str) -> (MoveSpec, String) {
         opp_def: p[9].parse().unwrap(),
         buff_chance: p[10].parse().unwrap(),
         is_gulp_arm: false,
+        // Optional 12th field (league files written before Mega support have 11).
+        mega_mult: p.get(11).map(|x| x.parse().unwrap()).unwrap_or(1.0),
     };
     (mv, id)
 }
 
 pub fn load_league(path: &Path) -> Vec<SpeciesMeta> {
     let txt = fs::read_to_string(path).unwrap_or_else(|e| panic!("Failed reading {}: {e}", path.display()));
+    parse_league(&txt)
+}
+
+/// League rows (the `league-*.tsv` format written by `scripts/pvp-rust-prep.ts`, one fighter per line).
+pub fn parse_league(txt: &str) -> Vec<SpeciesMeta> {
     let mut out = Vec::new();
     for line in txt.lines() {
         if line.trim().is_empty() {

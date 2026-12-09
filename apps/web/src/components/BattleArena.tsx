@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MAX_BATTLE_TURNS,
   createLiveBattle,
+  wasmDecider,
   type BattleFrame,
   type BattleMove,
   type BuffMode,
@@ -9,14 +10,16 @@ import {
   type LiveBattleController,
   type LiveBattleSnapshot,
   type PokemonType,
+  type PvpBot,
   type TeamBattleFrame,
   type TeamFrameAction,
   type Variant,
 } from '@mydexpogo/shared';
 import { playBattleSfx } from '../lib/battleAudio.js';
+import { SITE_BOT_ITERS, loadPvpBot } from '../lib/pvpBot.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { useLang, useT } from '../lib/i18n.js';
-import type { SimLeague } from '../lib/pvpoke.js';
+import type { League } from '../lib/pvpoke.js';
 import { Sprite } from './Sprite.js';
 import { TYPE_COLORS } from './TypeBadge.js';
 import './battleArena.css';
@@ -62,7 +65,7 @@ interface FloatingTag {
 }
 
 interface Props {
-  league: SimLeague;
+  league: League;
   rosterA: ArenaFighterMeta[];
   rosterB: ArenaFighterMeta[];
   frames: TeamBattleFrame[];
@@ -75,8 +78,8 @@ interface Props {
   allowInteractive?: boolean;
   shields?: [number, number];
   buffMode?: BuffMode;
-  /** Optional hook so the user can log a finished live match directly into Journal / Méta MyDex. */
-  onLogLive?: (winner: 0 | 1 | null) => void;
+  /** Hidden information for the AI opponent in Play mode: it guesses your unseen Pokémon among these (with weights). */
+  aiGuessPool?: { fighters: Fighter[]; weights?: number[] };
 }
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
@@ -108,7 +111,7 @@ export function BattleArena({
   allowInteractive = true,
   shields,
   buffMode = 'guaranteed',
-  onLogLive,
+  aiGuessPool,
 }: Props) {
   const t = useT();
   const { lang } = useLang();
@@ -119,12 +122,26 @@ export function BattleArena({
 
   // Interactive Player-vs-AI state
   const liveRef = useRef<LiveBattleController | null>(null);
+  // The strong bot (Rust MCTS in WebAssembly) plays the opponent in a 3v3 once it has loaded; the rules play before.
+  const botRef = useRef<PvpBot | null>(null);
+  const threeVsThree = rosterA.length === 3 && rosterB.length === 3;
+  useEffect(() => {
+    if (!threeVsThree) return;
+    let alive = true;
+    loadPvpBot()
+      .then((b) => {
+        if (alive) botRef.current = b;
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [threeVsThree]);
   const [liveSnap, setLiveSnap] = useState<LiveBattleSnapshot | null>(null);
   const [liveRunning, setLiveRunning] = useState(false);
   const [autoTap, setAutoTap] = useState(true);
   const [coachMode, setCoachMode] = useState(false);
   const [chargeMult, setChargeMult] = useState<1 | 0.75 | 0.5 | 0.25>(1);
-  const [liveLogged, setLiveLogged] = useState(false);
   const queuedCmdRef = useRef<{ kind: 'charged'; index: number; chargeMult?: number } | { kind: 'switch'; toIndex: number } | { kind: 'fast' } | null>(null);
   const [queuedLabel, setQueuedLabel] = useState<string | null>(null);
   const prevReadyRef = useRef<boolean[]>([false, false]);
@@ -148,15 +165,29 @@ export function BattleArena({
 
   const startLive = () => {
     const sh: [number, number] = shields ?? [rosterA[0]?.fighter.shields ?? 1, rosterB[0]?.fighter.shields ?? 1];
-    const ctrl = createLiveBattle(
-      rosterA.map((r) => r.fighter),
-      rosterB.map((r) => r.fighter),
-      { shields: sh, buffMode },
-    );
+    const teamA = rosterA.map((r) => r.fighter);
+    const teamB = rosterB.map((r) => r.fighter);
+    const bot = threeVsThree ? botRef.current : null;
+    bot?.loadTeams(teamA, teamB);
+    const ctrl = createLiveBattle(teamA, teamB, {
+      shields: sh,
+      buffMode,
+      ...(bot
+        ? {
+            aiDecider: wasmDecider(bot, {
+              iters: SITE_BOT_ITERS,
+              seed: Math.floor(Math.random() * 1e9),
+              // The AI only knows the Pokémon you have shown; it guesses the others among the pool.
+              ...(aiGuessPool?.fighters.length
+                ? { hidden: { pools: [[], aiGuessPool.fighters] as [Fighter[], Fighter[]], weights: [[], aiGuessPool.weights ?? aiGuessPool.fighters.map(() => 1)] as [number[], number[]] } }
+                : {}),
+            }),
+          }
+        : {}),
+    });
     liveRef.current = ctrl;
     queuedCmdRef.current = null;
     setQueuedLabel(null);
-    setLiveLogged(false);
     setChargeMult(1);
     prevReadyRef.current = [false, false];
     setLiveSnap(ctrl.snapshot());
@@ -827,19 +858,6 @@ export function BattleArena({
               >
                 ↺ {t.battle_replay}
               </button>
-              {mode === 'play' && onLogLive && (
-                <button
-                  type="button"
-                  disabled={liveLogged}
-                  onClick={() => {
-                    setLiveLogged(true);
-                    onLogLive(activeWinner);
-                  }}
-                  className="pvp-press rounded-full bg-emerald-400 px-3 py-1 text-xs font-extrabold text-slate-950 shadow disabled:opacity-55"
-                >
-                  {liveLogged ? '✓ OK' : `📓 ${t.battle_log_quick}`}
-                </button>
-              )}
             </div>
           </div>
         )}

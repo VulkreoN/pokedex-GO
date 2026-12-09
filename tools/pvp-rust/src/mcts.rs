@@ -6,7 +6,7 @@ use crate::engine::{
 };
 use crate::features::{encode_state, N_FEATURES};
 use crate::nn::ValueNet;
-use crate::types::{Rng, MAX_BATTLE_TURNS};
+use crate::types::{cmp_tie_coin, Rng, CMP_TIE_SEED, MAX_BATTLE_TURNS};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Act {
@@ -191,6 +191,13 @@ fn step_fast_tick(st: &mut SimState3, specs: &[SpeciesSpec], sw0: bool, sw1: boo
     st.tick_timers(false);
 }
 
+thread_local! {
+    /// When set (on this thread), a switch is legal on any turn it is available, not only in the usual windows
+    /// (opening, counter-switch, debuffed, catch, bad matchup). The catch benchmark's reference search uses it, so it
+    /// can value catches and fake-outs the bot would never try.
+    pub static WIDE_SWITCHES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 #[inline]
 pub fn legal_turn_actions(st: &SimState3, specs: &[SpeciesSpec], side: usize) -> ([Act; 6], usize) {
     let mut out = [Act::Fast; 6];
@@ -229,7 +236,7 @@ pub fn legal_turn_actions(st: &SimState3, specs: &[SpeciesSpec], side: usize) ->
             let bad_chk = st.turn > 0
                 && st.turn % 12 == 0
                 && static_matchup(act, sp_a, opp, sp_o, me.shields, op.shields) < -0.1;
-            if open || counter || debuffed || catch_win || bad_chk {
+            if open || counter || debuffed || catch_win || bad_chk || WIDE_SWITCHES.with(|w| w.get()) {
                 for &bi in &bench[..nb] {
                     if n < 6 {
                         out[n] = Act::Switch(bi);
@@ -330,7 +337,7 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
             let ca = p0.cur_cmp_atk(sp0);
             let cb = p1.cur_cmp_atk(sp1);
             let first: u8 = if (ca - cb).abs() < 1e-6 {
-                (st.turn & 1) as u8
+                cmp_tie_coin(CMP_TIE_SEED, st.turn)
             } else if cb > ca {
                 1
             } else {
@@ -504,7 +511,7 @@ fn nn_value_for(net: &ValueNet, st: &SimState3, specs: &[SpeciesSpec], side: usi
     let v0 = if st.is_terminal() {
         st.eval_terminal().3
     } else {
-        net.predict(&encode_state(st, specs))
+        net.value(st, specs)
     };
     if side == 0 { v0 } else { 1.0 - v0 }
 }
@@ -1182,6 +1189,12 @@ fn step_node(st: &mut SimState3, specs: &[SpeciesSpec], phase: Phase, a0: Act, a
 }
 
 /// Run DUCT / AlphaZero-hybrid MCTS from `root_state`, returning `(best_act_0, best_act_1, root_value_0)`.
+/// What a search found at its root: each option of each side with its visits and side A's mean value.
+pub struct RootStats {
+    pub a: Vec<(Act, u32, f64)>,
+    pub b: Vec<(Act, u32, f64)>,
+}
+
 pub fn mcts_search(
     root_state: &SimState3,
     specs: &[SpeciesSpec],
@@ -1191,11 +1204,24 @@ pub fn mcts_search(
     exploration: f64,
     rng: &mut Rng,
 ) -> (Act, Act, f64, f64) {
+    mcts_search_root(root_state, specs, iterations, nn, nn_alpha, exploration, rng).0
+}
+
+/// `mcts_search` that also returns its root statistics (empty when the state is already over).
+pub fn mcts_search_root(
+    root_state: &SimState3,
+    specs: &[SpeciesSpec],
+    iterations: u32,
+    nn: Option<&ValueNet>,
+    nn_alpha: f64,
+    exploration: f64,
+    rng: &mut Rng,
+) -> ((Act, Act, f64, f64), RootStats) {
     let mut base = *root_state;
     fast_forward(&mut base, specs);
     if base.is_terminal() {
         let (_, _, w0, r0) = base.eval_terminal();
-        return (Act::Fast, Act::Fast, r0, w0);
+        return ((Act::Fast, Act::Fast, r0, w0), RootStats { a: Vec::new(), b: Vec::new() });
     }
 
     let mut nodes = Vec::with_capacity((iterations as usize).min(4096) + 1);
@@ -1243,10 +1269,10 @@ pub fn mcts_search(
             (r, w)
         } else if let Some(net) = nn {
             if nn_alpha >= 0.999 {
-                let v = net.predict(&encode_state(&st, specs));
+                let v = net.value(&st, specs);
                 (v, v)
             } else {
-                let v_nn = net.predict(&encode_state(&st, specs));
+                let v_nn = net.value(&st, specs);
                 let (_, _, w_ro, r_ro) = play_fast_rollout(st, specs, rng, 0.22);
                 (nn_alpha * v_nn + (1.0 - nn_alpha) * r_ro, w_ro)
             }
@@ -1279,7 +1305,9 @@ pub fn mcts_search(
         .map(|s| s.act)
         .unwrap_or(Act::Fast);
     let it = iterations.max(1) as f64;
-    (best_a, best_b, val_sum / it, win_sum / it)
+    let stats = |v: &[ActStat]| v.iter().map(|s| (s.act, s.n, s.w / s.n.max(1) as f64)).collect::<Vec<_>>();
+    let rs = RootStats { a: stats(&root.sa[..root.na as usize]), b: stats(&root.sb[..root.nb as usize]) };
+    ((best_a, best_b, val_sum / it, win_sum / it), rs)
 }
 
 /// Play one full AlphaZero self-play game using DUCT/PUCT at every decision node, returning
@@ -1370,6 +1398,42 @@ pub fn arena_game(
     } else {
         play_fast_rollout(st, specs, rng, 0.0)
     };
+    (w, r0)
+}
+
+/// One game where both sides play the move a shared DUCT search finds best at every decision (no exploration noise):
+/// the strongest affordable policy for measuring a meta. Returns `(winner, rating_0)`.
+/// Plays one decision of both sides on `st`: a shield prompt, a forced swap after a faint, or a simultaneous turn.
+pub fn step_state(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng: &mut Rng) {
+    let phase = if let Some(ps) = st.pending {
+        Phase::Shield(ps.defender)
+    } else if st.tr[0].team[st.tr[0].active as usize].hp <= 0 || st.tr[1].team[st.tr[1].active as usize].hp <= 0 {
+        Phase::Forced
+    } else {
+        Phase::Simul
+    };
+    step_node(st, specs, phase, a0, a1, rng);
+}
+
+pub fn mcts_match(
+    specs: &[SpeciesSpec],
+    team_a: [usize; 3],
+    team_b: [usize; 3],
+    iters: u32,
+    nn: Option<&ValueNet>,
+    alpha: f64,
+    rng: &mut Rng,
+) -> (i8, i32) {
+    let mut st = SimState3::new(specs, team_a, team_b, [2, 2]);
+    fast_forward(&mut st, specs);
+    let mut plies = 0u16;
+    while !st.is_terminal() && plies < 100 {
+        let (a0, a1, _, _) = mcts_search(&st, specs, iters, nn, alpha, 0.90, rng);
+        step_state(&mut st, specs, a0, a1, rng);
+        fast_forward(&mut st, specs);
+        plies += 1;
+    }
+    let (w, r0, _, _) = if st.is_terminal() { st.eval_terminal() } else { play_fast_rollout(st, specs, rng, 0.0) };
     (w, r0)
 }
 

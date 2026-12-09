@@ -3,11 +3,11 @@
 use std::cmp::Ordering;
 
 use crate::types::{
-    clamp_stage, gm_effectiveness, stage_mult, CHARGED_ANIM_SWITCH_TICKS, GM_BONUS, GM_STAB,
-    MAX_BATTLE_TURNS, SWITCH_COOLDOWN_TURNS,
+    clamp_stage, cmp_tie_coin, gm_effectiveness, stage_mult, CHARGED_ANIM_SWITCH_TICKS, CMP_TIE_SEED,
+    GM_BONUS, GM_STAB, MAX_BATTLE_TURNS, SWITCH_COOLDOWN_TURNS,
 };
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub struct MoveSpec {
     pub move_type: i8,
     pub power: f64,
@@ -20,6 +20,27 @@ pub struct MoveSpec {
     pub opp_def: i8,
     pub buff_chance: f64,
     pub is_gulp_arm: bool,
+    /// A Super Mega's "+" move: damage multiplier by Mega Level (1.0 for every other move).
+    pub mega_mult: f64,
+}
+
+impl Default for MoveSpec {
+    fn default() -> Self {
+        MoveSpec {
+            move_type: 0,
+            power: 0.0,
+            energy: 0,
+            energy_gain: 0,
+            turns: 0,
+            self_atk: 0,
+            self_def: 0,
+            opp_atk: 0,
+            opp_def: 0,
+            buff_chance: 0.0,
+            is_gulp_arm: false,
+            mega_mult: 1.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -185,7 +206,7 @@ pub fn damage(
     let ratio = (base_atk * stage_mult(atk.atk_stage)) / (def.cur_def(def_sp) * stage_mult(def.def_stage));
     let eff = gm_effectiveness(mv.move_type, def_sp.types);
     let mult = if mv.energy > 0 { charge_mult.clamp(0.25, 1.0) } else { 1.0 };
-    (mv.power * stab * ratio * eff * mult * 0.5 * GM_BONUS).floor() as i32 + 1
+    (mv.power * stab * ratio * eff * mult * mv.mega_mult * 0.5 * GM_BONUS).floor() as i32 + 1
 }
 
 /// Direct raw damage matching `damage(fighter, 0, opp, 0, mv)` before `initSide` (`battle_start`).
@@ -201,7 +222,7 @@ pub fn preview_damage(atk_sp: &SpeciesSpec, def_sp: &SpeciesSpec, mv: &MoveSpec)
     };
     let ratio = base_atk / def_sp.def;
     let eff = gm_effectiveness(mv.move_type, def_sp.types);
-    (mv.power * stab * ratio * eff * 0.5 * GM_BONUS).floor() as i32 + 1
+    (mv.power * stab * ratio * eff * mv.mega_mult * 0.5 * GM_BONUS).floor() as i32 + 1
 }
 
 #[inline(always)]
@@ -802,7 +823,8 @@ pub fn simulate_1v1(specs: &[SpeciesSpec], a_idx: usize, b_idx: usize, sa: u8, s
         if let (Some(ia), Some(ib)) = (ca, cb) {
             let cmp_a = a.cur_cmp_atk(sp_a);
             let cmp_b = b.cur_cmp_atk(sp_b);
-            let a_first = if (cmp_a - cmp_b).abs() < 1e-6 { true } else { cmp_a >= cmp_b };
+            // An exact tie is the game's coin flip (same coin as `simulate()` in battle.ts).
+            let a_first = if (cmp_a - cmp_b).abs() < 1e-6 { cmp_tie_coin(CMP_TIE_SEED, turn) == 0 } else { cmp_a > cmp_b };
             let ma = a.cur_charged(sp_a)[ia];
             let mb = b.cur_charged(sp_b)[ib];
             if a_first {
@@ -1024,6 +1046,18 @@ impl SimState3 {
     }
 
     #[inline(always)]
+    /// The same battle seen from side B: the trainers exchanged (and a pending shield's attacker and defender).
+    pub fn swapped(&self) -> Self {
+        let mut s = *self;
+        s.tr.swap(0, 1);
+        if let Some(mut p) = s.pending {
+            p.attacker = 1 - p.attacker;
+            p.defender = 1 - p.defender;
+            s.pending = Some(p);
+        }
+        s
+    }
+
     pub fn is_terminal(&self) -> bool {
         self.turn >= MAX_BATTLE_TURNS || !self.tr[0].has_alive() || !self.tr[1].has_alive()
     }

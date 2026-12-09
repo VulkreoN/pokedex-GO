@@ -1,7 +1,7 @@
 //! Exact 32-feature symmetric 3v3 state encoder shared identically with `packages/shared/src/battleNn.ts`.
 //! Swapping side A and side B maps every feature deterministically via `swap_features()`, giving exact
 //! 2× data augmentation during training AND enforcing `V(A, B) = 0.5 * (f(x) + 1 - f(swap(x)))`!
-use crate::engine::{damage, static_matchup, SimState3, SpeciesSpec};
+use crate::engine::{damage, static_matchup, SideState, SimState3, SpeciesSpec, Trainer3};
 use crate::types::SWITCH_COOLDOWN_TURNS;
 
 pub const N_FEATURES: usize = 32;
@@ -219,3 +219,78 @@ pub fn swap_features(x: &[f32; N_FEATURES]) -> [f32; N_FEATURES] {
         x[31], x[30],
     ]
 }
+
+/// Size of `encode_state_v2`: the 32 features above, 6 per Pokémon (both sides' three) and the 3×3 matchups.
+pub const N_FEATURES_V2: usize = N_FEATURES + 6 * 6 + 9;
+
+/// A side's three in feature order: the active first, then the bench by team slot.
+fn feature_order(t: &Trainer3) -> [usize; 3] {
+    let a = t.active as usize;
+    let mut o = [a, 0, 0];
+    let mut k = 1;
+    for i in 0..3 {
+        if i != a {
+            o[k] = i;
+            k += 1;
+        }
+    }
+    o
+}
+
+/// Whether `m` could knock out `op` with a charged move it can afford now (0.4 when a shield or Disguise is up).
+fn ko_threat(m: &SideState, sm: &SpeciesSpec, op: &SideState, so: &SpeciesSpec, op_shields: u8) -> f32 {
+    if m.hp <= 0 || op.hp <= 0 {
+        return 0.0;
+    }
+    let ko = m.cur_charged(sm).iter().any(|c| c.energy <= m.energy && damage(m, sm, op, so, c, 1.0) >= op.hp);
+    if !ko {
+        0.0
+    } else if op_shields == 0 && !op.has_disguise(so) {
+        1.0
+    } else {
+        0.4
+    }
+}
+
+/// Richer features for larger value nets (side A's view): `encode_state`, then for each side's three (active first):
+/// alive, HP share, energy / 100, protective form (Disguise 1, armed Gulp Missile 0.65), matchup against the opposing
+/// active, KO threat on the opposing active; then the matchup of each of A's three against each of B's (1-1 shields).
+/// Side B's view is the encoding of `st.swapped()`, so no hand-made swap of these features is needed.
+pub fn encode_state_v2(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES_V2] {
+    let mut x = [0.0_f32; N_FEATURES_V2];
+    x[..N_FEATURES].copy_from_slice(&encode_state(st, specs));
+    let ord = [feature_order(&st.tr[0]), feature_order(&st.tr[1])];
+    for side in 0..2 {
+        let t = &st.tr[side];
+        let op = &st.tr[1 - side];
+        let opa = &op.team[op.active as usize];
+        let sp_opa = &specs[opa.spec_idx as usize];
+        for (k, &i) in ord[side].iter().enumerate() {
+            let m = &t.team[i];
+            if m.hp <= 0 {
+                continue;
+            }
+            let sm = &specs[m.spec_idx as usize];
+            let o = N_FEATURES + (side * 3 + k) * 6;
+            x[o] = 1.0;
+            x[o + 1] = m.hp as f32 / m.hp_max.max(1) as f32;
+            x[o + 2] = m.energy as f32 / 100.0;
+            x[o + 3] = if m.has_disguise(sm) { 1.0 } else if m.is_gulp_armed(sm) { 0.65 } else { 0.0 };
+            if opa.hp > 0 {
+                x[o + 4] = static_matchup(m, sm, opa, sp_opa, t.shields, op.shields) as f32;
+                x[o + 5] = ko_threat(m, sm, opa, sp_opa, op.shields);
+            }
+        }
+    }
+    for (r, &i) in ord[0].iter().enumerate() {
+        for (c, &j) in ord[1].iter().enumerate() {
+            let (ma, mb) = (&st.tr[0].team[i], &st.tr[1].team[j]);
+            if ma.hp > 0 && mb.hp > 0 {
+                let (sa, sb) = (&specs[ma.spec_idx as usize], &specs[mb.spec_idx as usize]);
+                x[N_FEATURES + 36 + r * 3 + c] = static_matchup(ma, sa, mb, sb, st.tr[0].shields.min(1), st.tr[1].shields.min(1)) as f32;
+            }
+        }
+    }
+    x
+}
+
