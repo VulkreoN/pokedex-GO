@@ -23,6 +23,7 @@ export function errorMessage(t: T, e: unknown): string {
       signups_full: t.err_signups_full,
       invite_required: t.err_invite_required,
       invalid_invite: t.err_invalid_invite,
+      too_many: t.err_too_many,
     };
     // A suspension for a set time says until when.
     if (e.code === 'suspended' && typeof e.data.until === 'string') return t.err_suspended_until(new Date(e.data.until).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' }));

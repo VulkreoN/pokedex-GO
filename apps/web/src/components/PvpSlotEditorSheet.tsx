@@ -18,16 +18,17 @@ import { localized, useLang, useT } from '../lib/i18n.js';
 import {
   LEAGUE_CP,
   moveName,
+  megaVariant,
+  megasOf,
   speciesFor,
   useBattleData,
   type League,
-  type SimLeague,
 } from '../lib/pvpoke.js';
 import type { ArenaFighterMeta } from './BattleArena.js';
 import type { SlotSpec } from './BattleTeamArenaPanel.js';
 import { Button, CopyButton, Sheet, Spinner } from './ui.js';
 
-/** Modal sheet for customizing a single team slot's Shadow flag, Fast/Charged moves, IVs & level. */
+/** Modal sheet for customizing a single team slot's Shadow flag (or Mega form), Fast/Charged moves, IVs & level. */
 export function SlotEditorSheet({
   open,
   slot,
@@ -36,38 +37,44 @@ export function SlotEditorSheet({
   pvp,
   onClose,
   onSave,
+  cup = 'all',
 }: {
   open: boolean;
   slot: SlotSpec | null;
   form: PvpPokemon | undefined;
-  league: SimLeague;
+  league: League;
   pvp: PvpData;
   onClose: () => void;
   onSave: (next: SlotSpec) => void;
+  /** In GBL's Mega Edition (`mega`), the slot may battle as one of its Mega forms. */
+  cup?: string;
 }) {
   const t = useT();
   const { lang } = useLang();
   const dataQ = useBattleData(open ? form?.dex : undefined);
-  const shadow = !!slot?.shadow;
+  const mega = cup === 'mega' ? slot?.mega : undefined;
+  const shadow = !!slot?.shadow && !mega;
   const sp = useMemo(
-    () => (dataQ.data && form ? speciesFor(dataQ.data.species, form, shadow) : undefined),
-    [dataQ.data, form, shadow],
+    () => (dataQ.data && form ? speciesFor(dataQ.data.species, form, shadow, mega) : undefined),
+    [dataQ.data, form, shadow, mega],
   );
+  const megas = cup === 'mega' && dataQ.data && form ? megasOf(dataQ.data.species, form) : [];
+  const megaSlot = !!(sp?.tags?.includes('mega') && sp.extraChargedMoves?.length);
   const movesMap = useMemo(
     () => new Map((dataQ.data?.moves ?? []).map((m) => [m.moveId, m])),
     [dataQ.data],
   );
-  const recLeague: League = league === 'little' ? 'great' : league;
+  const recLeague: League = league;
   const cap = LEAGUE_CP[league] >= 10000 ? Infinity : LEAGUE_CP[league];
 
-  const hasShadow = !!(dataQ.data && form && dataQ.data.species.some((p) => p.dex === form.dex && p.tags?.includes('shadow')));
+  const hasShadow = !mega && !!(dataQ.data && form && dataQ.data.species.some((p) => p.dex === form.dex && p.tags?.includes('shadow')));
   const rec = sp && dataQ.data ? dataQ.data.recommended[sp.speciesId]?.[recLeague] : undefined;
   const currentMoves = slot?.moves?.length
     ? slot.moves
     : sp
-      ? (rec ?? [sp.fastMoves[0]!, ...sp.chargedMoves.slice(0, 2)])
+      ? (rec ?? [sp.fastMoves[0]!, ...sp.chargedMoves.slice(0, 2), ...(megaSlot ? sp.extraChargedMoves!.slice(0, 1) : [])])
       : [];
-  const [dl, da, dd, ds] = sp ? defaultIvs(sp, LEAGUE_CP[league]) : [40, 15, 15, 15];
+  const [dl, da, dd, ds] = sp ? defaultIvs(sp, LEAGUE_CP[league], pvp.cpm) : [40, 15, 15, 15];
   const iv = slot?.iv ?? { atk: da, def: dd, sta: ds };
   const level = slot?.level ?? dl;
   const base = sp ? { atk: sp.baseStats.atk, def: sp.baseStats.def, sta: sp.baseStats.hp } : null;
@@ -99,6 +106,24 @@ export function SlotEditorSheet({
               {liveCp} {lang === 'fr' ? 'PC' : 'CP'}
               {overCap && ` (> ${cap} !)`}
             </span>
+            {megas.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 font-semibold">
+                {t.battle_mega_form}
+                <select
+                  value={mega ?? ''}
+                  onChange={(e) => patch({ mega: e.target.value || undefined, shadow: false, moves: undefined, iv: undefined, level: undefined })}
+                  className="rounded-lg border border-field bg-card px-1.5 py-1 text-ink"
+                >
+                  <option value="">{t.battle_mega_normal}</option>
+                  {megas.map((m) => (
+                    <option key={m.speciesId} value={m.speciesId}>
+                      {t.tag_mega}
+                      {megaVariant(m) ? ` ${megaVariant(m)}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {hasShadow && (
               <label className="inline-flex items-center gap-1.5 font-semibold">
                 <input
@@ -132,22 +157,22 @@ export function SlotEditorSheet({
             </select>
           </label>
 
-          {[1, 2].map((ci) => (
+          {(megaSlot ? [1, 2, 3] : [1, 2]).map((ci) => (
             <label key={ci} className="block">
               <span className="mb-1 block font-semibold text-ink-2">
-                {t.battle_charged} {ci}
+                {ci === 3 ? t.battle_charged_mega : `${t.battle_charged} ${ci}`}
               </span>
               <select
                 value={currentMoves[ci] ?? ''}
                 onChange={(e) => {
-                  const next = [currentMoves[0] ?? sp.fastMoves[0]!, currentMoves[1] ?? '', currentMoves[2] ?? ''];
+                  const next = [currentMoves[0] ?? sp.fastMoves[0]!, currentMoves[1] ?? '', currentMoves[2] ?? '', currentMoves[3] ?? ''];
                   next[ci] = e.target.value;
                   patch({ moves: [next[0]!, ...next.slice(1).filter(Boolean)] });
                 }}
                 className="min-h-10 w-full rounded-xl border border-field bg-card px-2.5 text-sm text-ink"
               >
-                {ci === 2 && <option value="">—</option>}
-                {sp.chargedMoves.map((id) => {
+                {ci >= 2 && <option value="">—</option>}
+                {(ci === 3 ? (sp.extraChargedMoves ?? []) : sp.chargedMoves).map((id) => {
                   const raw = movesMap.get(id);
                   const cnt = raw && fastGain > 0 ? moveCounts(fastGain, raw.energy, 1)[0] : undefined;
                   return (

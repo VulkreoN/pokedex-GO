@@ -32,6 +32,8 @@ export interface BattleMove {
   buffApplyChance?: number;
   /** True when the move requires an Elite TM or is legacy. */
   legacy?: boolean;
+  /** A Super Mega's "+" move: its damage multiplier by Mega Level (×1.1 to ×1.3, PvPoke's `MEGA_BONUS`). */
+  megaMult?: number;
 }
 
 /**
@@ -237,6 +239,8 @@ export interface BattleResult {
   cmpWinner: 0 | 1 | null;
   /** Raw effective CMP attack of each fighter at battle start. */
   cmpAtk: [number, number];
+  /** Turns where both threw a charged move with tied CMP, settled by `cmpTie` (a coin flip by default). */
+  cmpTies: number;
   /** PvPoke-style battle rating, 0 to 1000 per side: 500 for damage dealt, 500 for HP kept. Over 500 wins. */
   rating: [number, number];
 }
@@ -258,8 +262,11 @@ export interface SimulateOptions {
   seed?: number;
   recordFrames?: boolean;
   maxTurns?: number;
-  /** Tie-breaker when both sides have the exact same raw CMP attack. */
-  cmpTieWinner?: 0 | 1;
+  /**
+   * Who fires first when both sides throw a charged move on the same turn with the exact same raw CMP attack.
+   * The game flips a coin: `'random'` (default) does too, reproducibly from `seed` and the turn; 0 or 1 forces a side.
+   */
+  cmpTie?: CmpTie;
   /** Optional Sandbox manual turn overrides. */
   overrides?: SandboxOverride[];
 }
@@ -351,6 +358,38 @@ export function moveCounts(fastEnergyGain: number, chargedEnergy: number, cycles
   return out;
 }
 
+/** Exact CMP tie resolution: a fixed side, or the game's coin flip. */
+export type CmpTie = 0 | 1 | 'random';
+
+/** Default seed of CMP coin flips; the Rust trainer uses the same one (tools/pvp-rust `CMP_TIE_SEED`) for parity. */
+export const CMP_TIE_SEED = 1337;
+
+/**
+ * The coin flip of an exact CMP tie: in the game either side may go first. Pure in (seed, turn) so a battle and its
+ * replay agree, and mirrored bit for bit by `cmp_tie_coin` in tools/pvp-rust.
+ */
+export function cmpTieCoin(seed: number, turn: number): 0 | 1 {
+  let h = (seed ^ Math.imul(turn + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return (h >>> 31) as 0 | 1;
+}
+
+/** Which side fires first when both throw a charged move on `turn`: higher raw CMP attack, or the tie rule. */
+export function cmpFirst(
+  a: Pick<Fighter, 'atk' | 'cmpAtk' | 'shadow'>,
+  b: Pick<Fighter, 'atk' | 'cmpAtk' | 'shadow'>,
+  turn: number,
+  tie: CmpTie = 'random',
+  seed = CMP_TIE_SEED,
+): { first: 0 | 1; tie: boolean } {
+  const ca = rawCmpAtk(a);
+  const cb = rawCmpAtk(b);
+  if (Math.abs(ca - cb) >= 1e-6) return { first: cb > ca ? 1 : 0, tie: false };
+  return { first: tie === 'random' ? cmpTieCoin(seed, turn) : tie, tie: true };
+}
+
 /** Exact raw attack used for Charged Move Priority (excludes Shadow ×1.2 and buff stages). */
 export function rawCmpAtk(f: Pick<Fighter, 'atk' | 'cmpAtk' | 'shadow'>): number {
   if (f.cmpAtk !== undefined) return f.cmpAtk;
@@ -381,7 +420,7 @@ export function damage(
   const ratio = (baseAtk * stageMult(atkStage)) / (defender.def * stageMult(defStage));
   const eff = gmEffectiveness(move.type, defender.types);
   const mult = move.energy > 0 ? Math.max(0.25, Math.min(1, chargeMult)) : 1;
-  return Math.floor(move.power * stab * ratio * eff * mult * 0.5 * GM_BONUS) + 1;
+  return Math.floor(move.power * stab * ratio * eff * mult * (move.megaMult ?? 1) * 0.5 * GM_BONUS) + 1;
 }
 
 /**
@@ -1067,6 +1106,7 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
   const cmpWinner: 0 | 1 | null = Math.abs(cmpA - cmpB) < 1e-6 ? null : cmpA > cmpB ? 0 : 1;
   const events: BattleEvent[] = [];
   const frames: BattleFrame[] = [];
+  let cmpTies = 0;
 
   const overrideMap = new Map<string, SandboxOverride>();
   for (const ov of options.overrides ?? []) overrideMap.set(`${ov.turn}:${ov.side}`, ov);
@@ -1099,11 +1139,10 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
     }
 
     if (charged[0] && charged[1]) {
-      // CMP tie: compare RAW effective attack (no stages, no Shadow bonus).
-      const ca = rawCmpAtk(s[0].f);
-      const cb = rawCmpAtk(s[1].f);
-      const first: 0 | 1 =
-        Math.abs(ca - cb) < 1e-6 ? (options.cmpTieWinner ?? 0) : cb > ca ? 1 : 0;
+      // CMP: compare RAW effective attack (no stages, no Shadow bonus); an exact tie is the game's coin flip.
+      const cmp = cmpFirst(s[0].f, s[1].f, turn, options.cmpTie, options.seed ?? CMP_TIE_SEED);
+      const first = cmp.first;
+      if (cmp.tie) cmpTies++;
       const second: 0 | 1 = (1 - first) as 0 | 1;
 
       const r1 = resolveChargedMove(s, first, charged[first]!, turn, {
@@ -1307,6 +1346,7 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
     freeTurnsGiven: [s[0].freeTurnsGiven, s[1].freeTurnsGiven],
     cmpWinner,
     cmpAtk: [cmpA, cmpB],
+    cmpTies,
     rating,
   };
 }

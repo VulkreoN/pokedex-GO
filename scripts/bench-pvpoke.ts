@@ -181,8 +181,8 @@ async function main() {
         const spA = byId.get(a.speciesId);
         const spB = byId.get(b.speciesId);
         if (!spA || !spB || !a.moveset.length || !b.moveset.length) continue;
-        const [la, ia, da, sa] = defaultIvs(spA, lg.cp);
-        const [lb, ib, db, sb] = defaultIvs(spB, lg.cp);
+        const [la, ia, da, sa] = defaultIvs(spA, lg.cp, cpm);
+        const [lb, ib, db, sb] = defaultIvs(spB, lg.cp, cpm);
         const fA = buildFighter({
           species: spA,
           byId,

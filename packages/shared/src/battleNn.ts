@@ -35,7 +35,17 @@ export interface PvpMeta3v3Entry {
   rank: number;
   pvpokeRank: number;
   delta: number;
+  /** Winrate in %, pulled toward 50 % by a small prior (schema 2) or raw (schema 1). */
   wr: number;
+  /** Half-width of the 95 % confidence interval of the winrate, in points (schema 2). */
+  ci?: number;
+  /** Share of the sampling field, in % (schema 2). */
+  share?: number;
+  /**
+   * Adjusted winrate in % (schema 2): 50 + the win chance this Pokémon adds to a team in place of an average one, with
+   * teammates' and opponents' strength factored out by a regression over every game.
+   */
+  adj?: number;
   leadWr: number;
   backWr: number;
   avgRating: number;
@@ -48,14 +58,20 @@ export interface PvpMeta3v3Data {
   generatedAt: string;
   gamesPerLeague: number;
   totalGames: number;
-  /** Sampling distribution used to generate the dataset (`zipf+spice` or `uniform`). */
+  /** Sampling field used to generate the dataset (`zipf+spice`, `uniform`, or `replicator`). */
   sampling?: string;
   /** Zipf exponent on PvPoke rank when `sampling === 'zipf+spice'`. */
   zipfAlpha?: number;
   /** Fraction of slots drawn uniformly across the entire playable pool (e.g. `0.2` = 20% spice picks). */
   spiceRatio?: number;
-  /** Battle rollout policy (`alphazero-1ply+nash-bait` or `optimal-timing+nash-bait`). */
+  /** How both sides played: `1-ply(eps=…)` or `mctsN(α=…)`, then the net (`alphazero-1ply+nash-bait` without one). */
   policy?: string;
+  /** Estimator behind `rank` (schema 2): `winrate`, `adjusted` (regression winrate) or `rating` (regression rating). */
+  rankBy?: string;
+  /** Exploration noise of the policy while measuring (schema 2). */
+  eps?: number;
+  /** Starting field of replicator rounds (`pvpoke` or `uniform`, schema 2). */
+  init?: string;
   poolSizes: {
     great: number;
     ultra: number;
@@ -318,7 +334,8 @@ export function swap3v3Features(x: ArrayLike<number>): Float32Array {
   return s;
 }
 
-function forwardRaw(net: PvpNnWeights, x: ArrayLike<number>): number {
+/** Raw sigmoid output of a weights file, without the side-swap averaging. */
+export function forwardRaw(net: PvpNnWeights, x: ArrayLike<number>): number {
   const [nIn, h1, h2] = net.arch;
   const { w1, b1, w2, b2, w3, b3 } = net;
   const a1 = new Float32Array(h1);
@@ -412,90 +429,4 @@ export function solveZeroSumMatrix(
     for (let j = 0; j < n; j++) value += rowProbs[i]! * colProbs[j]! * payoff[i]![j]!;
   }
   return { rowProbs, colProbs, value };
-}
-
-export interface Show6NashPick {
-  indices: [number, number, number];
-  /** Optimal Pick-3 frequency in `%` (`0..100`, 1 decimal). */
-  probPct: number;
-  /** Average matchup rating across all 20 opponent trios (`0..1000`). */
-  avgScore: number;
-}
-
-export interface Show6NashResult {
-  /** Expected Show-6 series game score (`0..1000`, `>500` favors Team A) at the Nash equilibrium. */
-  value: number;
-  /** Top optimal Team A trio frequencies (summing to ~100 %). */
-  mixA: Show6NashPick[];
-  /** Top optimal Team B counter-trio frequencies (summing to ~100 %). */
-  mixB: Show6NashPick[];
-}
-
-/**
- * Compute exact Regret-Matching **20×20 Nash equilibrium** over all 20 Pick-3 trios of each Show-6 roster
- * directly from the 6×6 pairwise 1v1 Battle Rating matrix (`O(400)` — runs in < 5 ms!).
- */
-export function solveShow6NashFromMatrix(matrix6x6: number[][], steps = 2500): Show6NashResult | null {
-  if (matrix6x6.length < 6 || matrix6x6.some((r) => r.length < 6)) return null;
-  const trios: [number, number, number][] = [];
-  for (let i = 0; i < 6; i++) {
-    for (let j = i + 1; j < 6; j++) {
-      for (let k = j + 1; k < 6; k++) trios.push([i, j, k]);
-    }
-  }
-  // Score trio A vs trio B combining average 3×3 alignment, best lead/answer coverage, and corebreaker penalty.
-  const payoff: number[][] = Array.from({ length: 20 }, (_, ia) => {
-    const ta = trios[ia]!;
-    return Array.from({ length: 20 }, (_, ib) => {
-      const tb = trios[ib]!;
-      let sum = 0;
-      let aCover = 0;
-      let bThreat = 0;
-      for (const b of tb) {
-        let bestAns = 0;
-        for (const a of ta) {
-          const r = matrix6x6[a]![b]!;
-          sum += r;
-          if (r > bestAns) bestAns = r;
-        }
-        aCover += bestAns;
-        if (bestAns < 470) bThreat += 470 - bestAns;
-      }
-      let aThreat = 0;
-      for (const a of ta) {
-        let worst = 1000;
-        for (const b of tb) {
-          const r = matrix6x6[a]![b]!;
-          if (r < worst) worst = r;
-        }
-        if (worst > 530) aThreat += worst - 530;
-      }
-      const avg = sum / 9;
-      const cov = aCover / 3;
-      const raw = 0.62 * avg + 0.38 * cov + (aThreat - bThreat) * 0.14;
-      return Math.max(0, Math.min(1, raw / 1000));
-    });
-  });
-
-  const { rowProbs, colProbs, value } = solveZeroSumMatrix(payoff, steps);
-  const toMix = (probs: number[], isA: boolean): Show6NashPick[] =>
-    trios
-      .map((indices, idx) => {
-        let s = 0;
-        for (let k = 0; k < 20; k++) s += isA ? payoff[idx]![k]! : 1 - payoff[k]![idx]!;
-        return {
-          indices,
-          probPct: Math.round(probs[idx]! * 1000) / 10,
-          avgScore: Math.round((s / 20) * 1000),
-        };
-      })
-      .filter((x) => x.probPct >= 1.5)
-      .sort((a, b) => b.probPct - a.probPct || b.avgScore - a.avgScore)
-      .slice(0, 6);
-
-  return {
-    value: Math.round(value * 1000),
-    mixA: toMix(rowProbs, true),
-    mixB: toMix(colProbs, false),
-  };
 }

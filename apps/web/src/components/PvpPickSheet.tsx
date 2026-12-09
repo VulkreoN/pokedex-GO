@@ -3,7 +3,7 @@ import type { PvpPokemon } from '@mydexpogo/shared';
 import { normalize } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useMyPvp } from '../lib/myPvp.js';
-import { formOf, useCupRankings, usePvpRankings, type League, type SimLeague } from '../lib/pvpoke.js';
+import { formOf, usePvpRankings, type League } from '../lib/pvpoke.js';
 import { picture, usePvp } from '../pages/PvpPage.js';
 import { Sprite } from './Sprite.js';
 import { Sheet } from './ui.js';
@@ -28,7 +28,7 @@ export function PickSheet({
   onClear,
 }: {
   open: boolean;
-  league: SimLeague;
+  league: League;
   onClose: () => void;
   onPick: (key: string) => void;
   onPickDetail?: (picked: PickedPokemon) => void;
@@ -39,7 +39,6 @@ export function PickSheet({
   const { ds, pvp, byKey } = usePvp();
   const mine = useMyPvp();
   const rankings = usePvpRankings();
-  const littleCup = useCupRankings(league === 'little' ? 'little' : null, 500);
   const [q, setQ] = useState('');
 
   const { searchList, mineList, metaList } = useMemo(() => {
@@ -72,10 +71,7 @@ export function PickSheet({
         });
       }
     }
-    const rawMeta =
-      league === 'little'
-        ? (littleCup.data?.rankings ?? rankings.data?.great ?? [])
-        : (rankings.data?.[league as League] ?? []);
+    const rawMeta = rankings.data?.[league] ?? [];
     const metaSeen = new Set<string>();
     const metaOut: { p: PvpPokemon; shadow: boolean; rank: number }[] = [];
     for (const r of rawMeta) {
@@ -88,7 +84,7 @@ export function PickSheet({
       if (metaOut.length >= 28) break;
     }
     return { searchList: [], mineList: mineOut, metaList: metaOut };
-  }, [pvp, q, mine.data, rankings.data, littleCup.data, league, byKey]);
+  }, [pvp, q, mine.data, rankings.data, league, byKey]);
 
   const choose = (picked: PickedPokemon) => {
     setQ('');

@@ -5,16 +5,43 @@
 //!     Strict 0-diff differential verification against TypeScript `battle.ts` fixtures (incl. 5/5 forms).
 //!   train  --data <dir> --out <json> [--gens 4] [--games-per-gen 1200] [--iters 48] [--arena 240]
 //!     Iterative multi-core AlphaZero DUCT self-play + Adam MLP training + strict Arena Gate vs heuristic MCTS!
-//!   meta   --data <dir> --out <json> [--games 1000000]
-//!     Simulate 1,000,000+ unbiased full 3v3 battles per league (Great/Ultra/Master) across all CPU cores!
+//!   meta   --data <dir> --out <json> [--games 10000000] [--league great] [--seed 1] [--eps 0.14] [--mcts 0] [--alpha 0]
+//!          [--rank-by winrate|adjusted|rating] [--keep 150] [--nn <weights>]
+//!          [--rounds 0] [--init pvpoke|uniform] [--round-games N] [--beta 3]
+//!     3v3 meta: every Pokémon measured against a field weighted by PvPoke's ranks (plus a uniform floor).
+//!     `--rounds N` lets winners take over the field first (replicator): a probe of how exploitable the bot is.
+//!   meta-check  (same options) [--alt-eps 0] [--alt-mcts 2×--mcts] [--alt-alpha --alpha]
+//!     Reliability report: another sample, another starting field and another policy noise must give the same ranking.
+//!   show6-study --league great [--pairs 20] [--games 16] [--mcts 32] --nn <weights> [--cache <file>] [--show6-nn <weights>] [--probe 16x2,32x1]
+//!     How much win chance Show 6 picks lose when made from a cheap estimate instead of MCTS battles.
+//!   show6-train --league great [--samples 1000000] [--per-pair 64] [--mcts 32] [--epochs 20] --nn <weights> --out <file>
+//!     Trains the Show 6 line model (1v1 table → win chance of a line against a line) on MCTS games.
+//!   show6-gen --league great [--pairs 400000] [--per-pair 128] [--mcts 32] --nn <weights> [--out tools/pvp-train/data/great]
+//!     Training data of the Show 6 line model (trained by tools/pvp-train): face-off tables + MCTS games, appended.
+//!   value-gen --nn <weights> [--leagues great,ultra,master] [--games 100000] [--mcts 128] [--sample 0.25] [--narrow]
+//!     Positions of strong-bot games (encode_state_v2 both ways, search value, outcome) for train_value.py.
+//!   net-duel --nn <weights> --vs <weights> [--games 2000] [--mcts 128] [--narrow]
+//!     Two value nets play the strong bot against each other (sides alternated on the same teams).
+//!   verify3v3 --data <dir>
+//!     3v3 parity with TypeScript `simulateTeam()`: fixed-strategy team battles must end exactly the same.
+//!   catch-bench --league great [--positions 400] [--deep 6000] [--mcts 32] --nn <weights>
+//!     How well the bots handle catches (swapping into a resist of the charged move about to be thrown), against a
+//!     deep reference search that may swap on any turn.
 //!   show6  --data <dir> --league 1500 --a id1,id2,id3,id4,id5,id6 --b id1..id6 [--iters 400]
 //!     Solve the full 20×20 Show-6 Pick-3 matrix (400 3v3 matchups) + exact Regret-Matching Nash equilibrium!
+mod catchbench;
 mod engine;
 mod features;
 mod loader;
 mod mcts;
+mod metasim;
 mod nn;
+mod parity3v3;
+mod show6data;
+mod show6feat;
+mod show6study;
 mod types;
+mod valuegen;
 
 use std::env;
 use std::fs;
@@ -26,13 +53,28 @@ use engine::{preview_damage, simulate_1v1, SimState3, SpeciesSpec};
 use features::N_FEATURES;
 use loader::{json_escape, load_league, load_parity, SpeciesMeta};
 use mcts::{
-    arena_game, audit_species_matches, mcts_search, play_policy_match, self_play_game,
+    arena_game, audit_species_matches, mcts_search, self_play_game,
     solve_nash_matrix,
 };
+use metasim::{MetaConfig, MetaInit};
 use nn::ValueNet;
 use types::Rng;
 
-const LEAGUES: [(&str, u16); 3] = [("great", 1500), ("ultra", 2500), ("master", 10000)];
+/// The open leagues, then their GBL "Mega Edition" (Mega Evolutions allowed; PvPoke's `mega` cup).
+const LEAGUES: [(&str, u16); 6] = [
+    ("great", 1500),
+    ("ultra", 2500),
+    ("master", 10000),
+    ("great_mega", 1500),
+    ("ultra_mega", 2500),
+    ("master_mega", 10000),
+];
+
+/// `league-1500.tsv` for an open league, `league-1500-mega.tsv` for its Mega Edition (`kind`: "league" or "parity").
+fn league_file(data_dir: &Path, kind: &str, name: &str, cp: u16) -> PathBuf {
+    let suffix = if name.ends_with("_mega") { format!("{cp}-mega") } else { cp.to_string() };
+    data_dir.join(format!("{kind}-{suffix}.tsv"))
+}
 
 fn arg_val(args: &[String], flag: &str) -> Option<String> {
     for i in 0..args.len() {
@@ -117,9 +159,9 @@ fn cmd_verify(data_dir: &Path) {
     let mut sim_err = 0usize;
 
     for (name, cp) in LEAGUES {
-        let metas = load_league(&data_dir.join(format!("league-{cp}.tsv")));
+        let metas = load_league(&league_file(data_dir, "league", name, cp));
         let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
-        let cases = load_parity(&data_dir.join(format!("parity-{cp}.tsv")));
+        let cases = load_parity(&league_file(data_dir, "parity", name, cp));
         let mut lg_err = 0usize;
 
         for c in &cases {
@@ -185,7 +227,7 @@ fn cmd_train(data_dir: &Path, out_path: &Path, gens: usize, games_per_gen: usize
     let leagues_data: Vec<(String, Vec<SpeciesMeta>, Vec<SpeciesSpec>, WeightedSampler)> = LEAGUES
         .iter()
         .map(|(name, cp)| {
-            let metas = load_league(&data_dir.join(format!("league-{cp}.tsv")));
+            let metas = load_league(&league_file(data_dir, "league", name, *cp));
             let pool = metas.iter().filter(|m| m.is_meta).count();
             // Train on Zipf-weighted real meta teams + 20% uniform spice picks across the ENTIRE playable pool!
             let sampler = WeightedSampler::new(pool, 0.85, 0.20);
@@ -405,258 +447,141 @@ fn cmd_train(data_dir: &Path, out_path: &Path, gens: usize, games_per_gen: usize
     );
 }
 
-#[derive(Clone, Default)]
-struct MonStat {
-    games: u64,
-    wins_x2: u64, // 2 per win, 1 per draw (exact integer math!)
-    rating_sum: u64,
-    lead_games: u64,
-    lead_wins_x2: u64,
-    back_games: u64,
-    back_wins_x2: u64,
+#[derive(Clone, Copy)]
+struct MetaCli {
+    cfg: MetaConfig,
+    keep: usize,
+    /// Which estimator orders the published ranking.
+    rank_by: metasim::RankBy,
 }
 
-fn cmd_meta(
-    data_dir: &Path,
-    out_path: &Path,
-    games_per_league: u64,
-    keep_top: usize,
-    zipf_alpha: f64,
-    spice_ratio: f64,
-    nn_path: Option<&Path>,
-) {
-    let t_all = Instant::now();
-    let threads = num_threads();
-    let net_opt = nn_path.map(ValueNet::from_file);
-    let sampling_label = if zipf_alpha <= 1e-6 || spice_ratio >= 0.9999 {
-        "uniform"
-    } else {
-        "zipf+spice"
+fn meta_cli(args: &[String], default_games: u64) -> MetaCli {
+    let num = |flag: &str, d: f64| arg_val(args, flag).and_then(|s| s.parse::<f64>().ok()).unwrap_or(d);
+    let games: u64 = arg_val(args, "--games").and_then(|s| s.parse().ok()).unwrap_or(default_games);
+    let init = match arg_val(args, "--init").as_deref() {
+        Some("uniform") => MetaInit::Uniform,
+        _ => MetaInit::Pvpoke,
     };
-    let policy_label = if net_opt.is_some() {
+    MetaCli {
+        cfg: MetaConfig {
+            games,
+            zipf: num("--zipf", 0.85),
+            spice: num("--spice", 0.20),
+            eps: num("--eps", 0.14),
+            mcts: arg_val(args, "--mcts").and_then(|s| s.parse().ok()).unwrap_or(0),
+            alpha: num("--alpha", 0.0),
+            seed: arg_val(args, "--seed").and_then(|s| s.parse().ok()).unwrap_or(1),
+            init,
+            rounds: arg_val(args, "--rounds").and_then(|s| s.parse().ok()).unwrap_or(0),
+            round_games: arg_val(args, "--round-games").and_then(|s| s.parse().ok()).unwrap_or((games / 10).max(50_000)),
+            beta: num("--beta", 3.0),
+            tol: num("--tol", 0.01),
+        },
+        keep: arg_val(args, "--keep").and_then(|s| s.parse().ok()).unwrap_or(150),
+        rank_by: match arg_val(args, "--rank-by").as_deref() {
+            Some("adjusted") => metasim::RankBy::Adjusted,
+            Some("rating") => metasim::RankBy::Rating,
+            _ => metasim::RankBy::Winrate,
+        },
+    }
+}
+
+fn leagues_from(args: &[String]) -> Vec<(&'static str, u16)> {
+    match arg_val(args, "--league") {
+        Some(l) => LEAGUES.iter().copied().filter(|(n, cp)| *n == l || cp.to_string() == l).collect(),
+        None => LEAGUES.to_vec(),
+    }
+}
+
+fn policy_label(net: Option<&ValueNet>) -> &'static str {
+    if net.is_some() {
         "alphazero-1ply+nash-bait"
     } else {
         "optimal-timing+nash-bait"
-    };
-    println!(
-        "=== 3v3 Meta Simulator ({games_per_league} full 3v3s / league, keep={keep_top}, sampling={sampling_label} α={zipf_alpha:.2} spice={:.0}%, policy={policy_label}, threads={threads}) ===",
-        spice_ratio * 100.0
-    );
-
-    // Quick mirrored Arena Gate verifying 1-ply AlphaZero policy vs Nash-bait heuristic before running millions of games!
-    if let Some(ref net) = net_opt {
-        let gm = load_league(&data_dir.join("league-1500.tsv"));
-        let gs: Vec<SpeciesSpec> = gm.iter().map(|m| m.spec).collect();
-        let gpool = gm.iter().filter(|m| m.is_meta).count();
-        let gsamp = WeightedSampler::new(gpool, zipf_alpha, spice_ratio);
-        let mut grng = Rng::new(424_242);
-        let pairs: Vec<([usize; 3], [usize; 3])> = (0..1000)
-            .map(|_| (gsamp.sample_trio(&mut grng, &gm), gsamp.sample_trio(&mut grng, &gm)))
-            .collect();
-        let tg = Instant::now();
-        let (pts, tot): (f64, usize) = thread::scope(|s| {
-            let csz = (pairs.len() + threads - 1) / threads;
-            let mut hs = Vec::new();
-            for (tid, sl) in pairs.chunks(csz).enumerate() {
-                let sp = &gs;
-                hs.push(s.spawn(move || {
-                    let mut r = Rng::new(91_000 + tid as u64 * 19);
-                    let mut p = 0.0;
-                    let mut n = 0;
-                    for &(ta, tb) in sl {
-                        let (w1, _, _, _) = play_policy_match(SimState3::new(sp, ta, tb, [2, 2]), sp, Some(net), None, &mut r, 0.14);
-                        p += if w1 == 0 { 1.0 } else if w1 == 1 { 0.0 } else { 0.5 };
-                        let (w2, _, _, _) = play_policy_match(SimState3::new(sp, ta, tb, [2, 2]), sp, None, Some(net), &mut r, 0.14);
-                        p += if w2 == 1 { 1.0 } else if w2 == 0 { 0.0 } else { 0.5 };
-                        n += 2;
-                    }
-                    (p, n)
-                }));
-            }
-            hs.into_iter().map(|h| h.join().unwrap()).fold((0.0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
-        });
-        let wr = 100.0 * pts / tot.max(1) as f64;
-        let elo = (-400.0 * (100.0 / wr.clamp(0.5, 99.5) - 1.0).log10()).round() as i32;
-        println!(
-            "  [NN 1-ply Gate] vs Nash-bait heuristic ({tot} mirrored GL games in {:.2}s): {wr:.1}% ({elo:+} Elo)",
-            tg.elapsed().as_secs_f64()
-        );
     }
+}
+
+fn policy_desc(cfg: &MetaConfig) -> String {
+    if cfg.mcts > 0 {
+        format!("mcts{}(α={:.2})", cfg.mcts, cfg.alpha)
+    } else {
+        format!("1-ply(eps={:.2})", cfg.eps)
+    }
+}
+
+fn cmd_meta(data_dir: &Path, out_path: &Path, cli: MetaCli, leagues: &[(&str, u16)], nn_path: Option<&Path>) {
+    let t_all = Instant::now();
+    let threads = num_threads();
+    let net_opt = nn_path.map(ValueNet::from_file);
+    let cfg = cli.cfg;
+    println!(
+        "=== 3v3 Meta ({} games / league, ≤{} replicator rounds of {}, init={}, spice={:.0}%, policy={}, seed={}, net={}, threads={threads}) ===",
+        cfg.games,
+        cfg.rounds,
+        cfg.round_games,
+        if cfg.init == MetaInit::Uniform { "uniform" } else { "pvpoke" },
+        cfg.spice * 100.0,
+        policy_desc(&cfg),
+        cfg.seed,
+        policy_label(net_opt.as_ref())
+    );
 
     let mut league_blocks = Vec::new();
     let mut pool_blocks = Vec::new();
-    for (name, cp) in LEAGUES {
+    let mut games_total = 0u64;
+    for &(name, cp) in leagues {
         let tl = Instant::now();
-        let metas = load_league(&data_dir.join(format!("league-{cp}.tsv")));
+        let metas = load_league(&league_file(data_dir, "league", name, cp));
         let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
-        let pool = metas.iter().filter(|m| m.is_meta).count();
-        let sampler = WeightedSampler::new(pool, zipf_alpha, spice_ratio);
+        println!("[{name:>6}]");
+        let lm = metasim::run_league(&metas, &specs, net_opt.as_ref(), &cfg, threads, |l| println!("{l}"));
+        let pool = lm.rows.len();
         pool_blocks.push(format!("\"{name}\":{pool}"));
-        let per_thread = (games_per_league + threads as u64 - 1) / threads as u64;
-        let net_ref = net_opt.as_ref();
-
-        let partials: Vec<(Vec<MonStat>, Vec<u64>, Vec<u64>)> = thread::scope(|s| {
-            let mut hs = Vec::with_capacity(threads);
-            for tid in 0..threads {
-                let m_ref = &metas;
-                let s_ref = &specs;
-                let smp = &sampler;
-                hs.push(s.spawn(move || {
-                    let mut rng = Rng::new(cp as u64 * 1_000_003 + tid as u64 * 104_729 + 17);
-                    let mut stats = vec![MonStat::default(); pool];
-                    // Pairwise synergy win count / game count (`pool * pool`).
-                    let mut pair_g = vec![0u64; pool * pool];
-                    let mut pair_w = vec![0u64; pool * pool];
-                    let my_n = if tid == threads - 1 {
-                        games_per_league.saturating_sub(per_thread * tid as u64)
-                    } else {
-                        per_thread
-                    };
-                    for _ in 0..my_n {
-                        let ta = smp.sample_trio(&mut rng, m_ref);
-                        let tb = smp.sample_trio(&mut rng, m_ref);
-                        let st = SimState3::new(s_ref, ta, tb, [2, 2]);
-                        let (w, r0, _, _) = play_policy_match(st, s_ref, net_ref, net_ref, &mut rng, 0.14);
-                        let w0x2 = if w == 0 { 2 } else if w == 1 { 0 } else { 1 };
-                        let w1x2 = 2 - w0x2;
-                        let r0u = r0.clamp(0, 1000) as u64;
-                        let r1u = 1000 - r0u;
-
-                        for (slot, &id) in ta.iter().enumerate() {
-                            let ms = &mut stats[id];
-                            ms.games += 1;
-                            ms.wins_x2 += w0x2;
-                            ms.rating_sum += r0u;
-                            if slot == 0 {
-                                ms.lead_games += 1;
-                                ms.lead_wins_x2 += w0x2;
-                            } else {
-                                ms.back_games += 1;
-                                ms.back_wins_x2 += w0x2;
-                            }
-                        }
-                        for (slot, &id) in tb.iter().enumerate() {
-                            let ms = &mut stats[id];
-                            ms.games += 1;
-                            ms.wins_x2 += w1x2;
-                            ms.rating_sum += r1u;
-                            if slot == 0 {
-                                ms.lead_games += 1;
-                                ms.lead_wins_x2 += w1x2;
-                            } else {
-                                ms.back_games += 1;
-                                ms.back_wins_x2 += w1x2;
-                            }
-                        }
-                        for &(x, y) in &[(ta[0], ta[1]), (ta[0], ta[2]), (ta[1], ta[2])] {
-                            pair_g[x * pool + y] += 1;
-                            pair_w[x * pool + y] += w0x2;
-                            pair_g[y * pool + x] += 1;
-                            pair_w[y * pool + x] += w0x2;
-                        }
-                        for &(x, y) in &[(tb[0], tb[1]), (tb[0], tb[2]), (tb[1], tb[2])] {
-                            pair_g[x * pool + y] += 1;
-                            pair_w[x * pool + y] += w1x2;
-                            pair_g[y * pool + x] += 1;
-                            pair_w[y * pool + x] += w1x2;
-                        }
-                    }
-                    (stats, pair_g, pair_w)
-                }));
-            }
-            hs.into_iter().map(|h| h.join().unwrap()).collect()
-        });
-
-        let mut merged = vec![MonStat::default(); pool];
-        let mut pg = vec![0u64; pool * pool];
-        let mut pw = vec![0u64; pool * pool];
-        for (ps, g, w) in partials {
-            for i in 0..pool {
-                merged[i].games += ps[i].games;
-                merged[i].wins_x2 += ps[i].wins_x2;
-                merged[i].rating_sum += ps[i].rating_sum;
-                merged[i].lead_games += ps[i].lead_games;
-                merged[i].lead_wins_x2 += ps[i].lead_wins_x2;
-                merged[i].back_games += ps[i].back_games;
-                merged[i].back_wins_x2 += ps[i].back_wins_x2;
-            }
-            for k in 0..pg.len() {
-                pg[k] += g[k];
-                pw[k] += w[k];
-            }
-        }
-
-        let mut rows: Vec<(usize, f64, f64, f64, u32)> = (0..pool)
-            .map(|i| {
-                let s = &merged[i];
-                let wr = 50.0 * s.wins_x2 as f64 / s.games.max(1) as f64;
-                let lwr = 50.0 * s.lead_wins_x2 as f64 / s.lead_games.max(1) as f64;
-                let bwr = 50.0 * s.back_wins_x2 as f64 / s.back_games.max(1) as f64;
-                let avg_r = (s.rating_sum as f64 / s.games.max(1) as f64).round() as u32;
-                (i, wr, lwr, bwr, avg_r)
-            })
-            .collect();
-        rows.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| b.4.cmp(&a.4)));
-
-        let dt = tl.elapsed().as_secs_f64();
-        let gps = games_per_league as f64 / dt;
-        let min_g = merged.iter().map(|m| m.games).min().unwrap_or(0);
-        let max_g = merged.iter().map(|m| m.games).max().unwrap_or(0);
-        let avg_t30: f64 = rows.iter().take(30).map(|&(i, _, _, _, _)| specs[i].fast.turns as f64).sum::<f64>()
-            / rows.len().min(30).max(1) as f64;
+        games_total += cfg.games + lm.rounds_run as u64 * cfg.round_games;
+        // Rows in the published order, under the chosen estimator.
+        let ranked: Vec<&metasim::MonRow> = {
+            let by_idx: std::collections::HashMap<usize, &metasim::MonRow> = lm.rows.iter().map(|r| (r.idx, r)).collect();
+            metasim::order(&lm.rows, cli.rank_by).into_iter().map(|i| by_idx[&i]).collect()
+        };
+        let top: Vec<String> = ranked.iter().take(3).map(|r| format!("{} {:.1}% ±{:.1}", metas[r.idx].id, r.wr, r.ci)).collect();
         println!(
-            "[{name:>6}] pool={pool} | {games_per_league} 3v3s in {dt:.2}s ({gps:.0}/s) | games/mon={min_g}..{max_g} | top30 avg={avg_t30:.2}t — #1 {} ({:.1}%, PvP #{}) | #2 {} ({:.1}%, PvP #{}) | #3 {} ({:.1}%, PvP #{})",
-            metas[rows[0].0].id, rows[0].1, metas[rows[0].0].pvpoke_rank,
-            metas[rows[1].0].id, rows[1].1, metas[rows[1].0].pvpoke_rank,
-            metas[rows[2].0].id, rows[2].1, metas[rows[2].0].pvpoke_rank,
+            "         {pool} Pokémon, {} rounds (last move {:.1} %), {:.1}s — {}",
+            lm.rounds_run,
+            lm.last_shift * 100.0,
+            tl.elapsed().as_secs_f64(),
+            top.join(" | ")
         );
-        let sleepers: Vec<String> = rows
-            .iter()
-            .enumerate()
-            .filter(|&(rk, &(i, _, _, _, _))| metas[i].pvpoke_rank >= 61 && rk < 80)
-            .take(5)
-            .map(|(rk, &(i, wr, _, _, _))| {
-                format!(
-                    "#{} {} ({:.1}%, PvPoke #{} -> ▲{})",
-                    rk + 1,
-                    metas[i].id,
-                    wr,
-                    metas[i].pvpoke_rank,
-                    metas[i].pvpoke_rank as i32 - (rk as i32 + 1)
-                )
-            })
-            .collect();
-        if !sleepers.is_empty() {
-            println!("         🌶️ Sleepers: {}", sleepers.join(" | "));
-        }
 
-        let kept = rows.len().min(keep_top);
+        let kept = pool.min(cli.keep);
         let mut entry_json = Vec::with_capacity(kept);
-        for (rk, &(i, wr, lwr, bwr, avg_r)) in rows.iter().take(kept).enumerate() {
-            // Top 2 best synergy partners (adjusted lift over partner's own baseline winrate!).
+        for (rk, row) in ranked.iter().take(kept).enumerate() {
+            let i = row.idx;
+            let s = &row.stat;
+            // Top 2 synergy partners: lift of the pair's winrate over the partner's own.
             let mut partners: Vec<(usize, f64)> = (0..pool)
-                .filter(|&j| j != i && pg[i * pool + j] >= 30)
+                .filter(|&j| j != i && lm.pair_g[i * pool + j] >= 30)
                 .map(|j| {
-                    let pair_wr = 50.0 * pw[i * pool + j] as f64 / pg[i * pool + j] as f64;
-                    let base_j = 50.0 * merged[j].wins_x2 as f64 / merged[j].games.max(1) as f64;
+                    let pair_wr = 50.0 * lm.pair_w[i * pool + j] as f64 / lm.pair_g[i * pool + j] as f64;
+                    let base_j = lm.rows.iter().find(|r| r.idx == j).map(|r| r.stat.wr()).unwrap_or(50.0);
                     (j, pair_wr - base_j)
                 })
                 .collect();
             partners.sort_by(|a, b| b.1.total_cmp(&a.1));
-            let p_str = partners
-                .iter()
-                .take(2)
-                .map(|&(j, _)| json_escape(&metas[j].id))
-                .collect::<Vec<_>>()
-                .join(",");
+            let p_str = partners.iter().take(2).map(|&(j, _)| json_escape(&metas[j].id)).collect::<Vec<_>>().join(",");
+            let lwr = 50.0 * s.lead_wins_x2 as f64 / s.lead_games.max(1) as f64;
+            let bwr = 50.0 * s.back_wins_x2 as f64 / s.back_games.max(1) as f64;
+            let avg_r = (s.rating_sum as f64 / s.games.max(1) as f64).round() as u32;
             let delta = metas[i].pvpoke_rank as i32 - (rk as i32 + 1);
             entry_json.push(format!(
-                "{{\"id\":{},\"rank\":{},\"pvpokeRank\":{},\"delta\":{},\"wr\":{wr:.2},\"leadWr\":{lwr:.2},\"backWr\":{bwr:.2},\"avgRating\":{avg_r},\"games\":{},\"partners\":[{p_str}]}}",
+                "{{\"id\":{},\"rank\":{},\"pvpokeRank\":{},\"delta\":{delta},\"wr\":{:.2},\"ci\":{:.2},\"adj\":{:.2},\"share\":{:.3},\"leadWr\":{lwr:.2},\"backWr\":{bwr:.2},\"avgRating\":{avg_r},\"games\":{},\"partners\":[{p_str}]}}",
                 json_escape(&metas[i].id),
                 rk + 1,
                 metas[i].pvpoke_rank,
-                delta,
-                merged[i].games
+                row.wr,
+                row.ci,
+                row.adj,
+                row.share,
+                s.games
             ));
         }
         league_blocks.push(format!("\"{name}\":[{}]", entry_json.join(",")));
@@ -666,24 +591,105 @@ fn cmd_meta(
         fs::create_dir_all(parent).unwrap();
     }
     let full = format!(
-        "{{\"schema\":1,\"generatedAt\":\"2026-12-08\",\"gamesPerLeague\":{games_per_league},\"totalGames\":{},\"sampling\":\"{sampling_label}\",\"zipfAlpha\":{zipf_alpha:.2},\"spiceRatio\":{spice_ratio:.2},\"policy\":\"{policy_label}\",\"poolSizes\":{{{}}},\"leagues\":{{{}}}}}\n",
-        games_per_league * 3,
+        "{{\"schema\":2,\"generatedAt\":\"{}\",\"gamesPerLeague\":{},\"totalGames\":{games_total},\"sampling\":\"{}\",\"init\":\"{}\",\"zipfAlpha\":{:.2},\"spiceRatio\":{:.2},\"eps\":{:.2},\"policy\":\"{}\",\"rankBy\":\"{}\",\"poolSizes\":{{{}}},\"leagues\":{{{}}}}}\n",
+        metasim::today_utc(),
+        cfg.games,
+        if cfg.rounds > 0 { "replicator" } else { "zipf+spice" },
+        if cfg.init == MetaInit::Uniform { "uniform" } else { "pvpoke" },
+        cfg.zipf,
+        cfg.spice,
+        cfg.eps,
+        format!("{}+{}", policy_desc(&cfg), policy_label(net_opt.as_ref())),
+        match cli.rank_by {
+            metasim::RankBy::Winrate => "winrate",
+            metasim::RankBy::Adjusted => "adjusted",
+            metasim::RankBy::Rating => "rating",
+        },
         pool_blocks.join(","),
         league_blocks.join(",")
     );
     let body = if out_path.extension().and_then(|e| e.to_str()) == Some("ts") {
-        format!("// Auto-generated by tools/pvp-rust (unbiased 3v3 meta simulator). Do not edit manually.\nimport type {{ PvpMeta3v3Data }} from '../battleNn.js';\nexport const PVP_META_3V3: PvpMeta3v3Data = {};\n", full.trim_end())
+        format!("// Auto-generated by tools/pvp-rust (3v3 meta simulator). Do not edit manually.\nimport type {{ PvpMeta3v3Data }} from '../battleNn.js';\nexport const PVP_META_3V3: PvpMeta3v3Data = {};\n", full.trim_end())
     } else {
         full.clone()
     };
     fs::write(out_path, &body).unwrap();
     println!(
-        "Saved {} ({:.1} KB) — total {:.2} s for {} million real 3v3 battles!",
+        "Saved {} ({:.1} KB) — {:.1}s for {:.1} million 3v3 battles.",
         out_path.display(),
         full.len() as f64 / 1024.0,
         t_all.elapsed().as_secs_f64(),
-        (games_per_league * 3) as f64 / 1_000_000.0
+        games_total as f64 / 1_000_000.0
     );
+}
+
+/// Reliability report of the meta: the same ranking must come out with another sample, another starting field and
+/// another policy noise; anything else means we measure luck or the bot, not the Pokémon.
+fn cmd_meta_check(data_dir: &Path, cli: MetaCli, leagues: &[(&str, u16)], nn_path: Option<&Path>, alt: (f64, u32, f64)) {
+    let (alt_eps, alt_mcts, alt_alpha) = alt;
+    let threads = num_threads();
+    let net_opt = nn_path.map(ValueNet::from_file);
+    let base = cli.cfg;
+    let mut variants: Vec<(&str, MetaConfig)> = vec![
+        ("base", base),
+        ("other sample", MetaConfig { seed: base.seed.wrapping_add(1_000), ..base }),
+        // Same matchups, another policy: less noise for the 1-ply bot, a deeper search for MCTS.
+        ("other policy", MetaConfig { eps: alt_eps, mcts: alt_mcts, alpha: alt_alpha, ..base }),
+    ];
+    // With replicator rounds, the settled field must not depend on where it started.
+    if base.rounds > 0 {
+        variants.push(("other start field", MetaConfig { init: if base.init == MetaInit::Uniform { MetaInit::Pvpoke } else { MetaInit::Uniform }, ..base }));
+    }
+    println!(
+        "=== Meta check ({} games / league, ≤{} rounds, policy {} vs {}, net={}) ===",
+        base.games,
+        base.rounds,
+        policy_desc(&base),
+        policy_desc(&MetaConfig { eps: alt_eps, mcts: alt_mcts, alpha: alt_alpha, ..base }),
+        policy_label(net_opt.as_ref())
+    );
+    let mut all_pass = [true; 3];
+    let by = [
+        (metasim::RankBy::Winrate, "raw winrate"),
+        (metasim::RankBy::Adjusted, "adjusted winrate"),
+        (metasim::RankBy::Rating, "adjusted rating"),
+    ];
+    for &(name, cp) in leagues {
+        let metas = load_league(&league_file(data_dir, "league", name, cp));
+        let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+        let runs: Vec<metasim::LeagueMeta> =
+            variants.iter().map(|(_, cfg)| metasim::run_league(&metas, &specs, net_opt.as_ref(), cfg, threads, |_| {})).collect();
+        for (e, &(rank_by, est)) in by.iter().enumerate() {
+            let ranks: Vec<Vec<usize>> = runs.iter().map(|r| metasim::order(&r.rows, rank_by)).collect();
+            let mut pvpoke: Vec<usize> = ranks[0].clone();
+            pvpoke.sort_by_key(|&i| metas[i].pvpoke_rank);
+            println!("[{name:>6}] {est}: top 10: {}", ranks[0].iter().take(10).map(|&i| metas[i].id.as_str()).collect::<Vec<_>>().join(", "));
+            let top30: Vec<usize> = ranks[0].iter().take(30).copied().collect();
+            let top50a: Vec<usize> = ranks[0].iter().take(50).copied().collect();
+            for (k, (label, _)) in variants.iter().enumerate().skip(1) {
+                let other = &ranks[k];
+                let pos: std::collections::HashMap<usize, usize> = other.iter().enumerate().map(|(r, &i)| (i, r)).collect();
+                let overlap = other.iter().take(30).filter(|i| top30.contains(i)).count();
+                let swing = top30.iter().enumerate().map(|(r, i)| (pos[i] as i64 - r as i64).unsigned_abs()).max().unwrap_or(0);
+                let rho = metasim::spearman(&top50a, other);
+                // Pass marks: another sample barely moves the top 30; the start field and the policy must not
+                // reshape the ranking.
+                let pass = match k {
+                    1 => swing <= 3,
+                    _ => rho >= 0.95,
+                };
+                all_pass[e] &= pass;
+                println!(
+                    "         {label:<19} top-30 kept {overlap}/30, biggest move {swing} places, Spearman top-50 {rho:.3}  {}",
+                    if pass { "PASS" } else { "FAIL" }
+                );
+            }
+            let rho_pv = metasim::spearman(&top50a, &pvpoke);
+            println!("         vs PvPoke ranks         Spearman top-50 {rho_pv:.3}  (information, not a target)");
+        }
+    }
+    let all_pass = all_pass.iter().any(|&p| p);
+    println!("{}", if all_pass { "ALL PASS: the ranking measures the Pokémon." } else { "FAIL: do not publish this ranking yet." });
 }
 
 fn cmd_audit(data_dir: &Path, cp: u16, species_csv: &str, games: usize, nn_path: Option<&Path>) {
@@ -833,7 +839,7 @@ fn cmd_show6(data_dir: &Path, cp: u16, a_raw: &str, b_raw: &str, iters: u32) {
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
-        eprintln!("Usage: mydexpogo-pvp-rust <verify|train|meta|show6> [options]");
+        eprintln!("Usage: mydexpogo-pvp-rust <verify|train|meta|meta-check|audit|show6> [options]");
         std::process::exit(1);
     }
     let data_dir = arg_val(&args, "--data").map(PathBuf::from).unwrap_or_else(default_data_dir);
@@ -853,12 +859,16 @@ fn main() {
             let out = PathBuf::from(
                 arg_val(&args, "--out").unwrap_or_else(|| "packages/shared/src/data/pvpMeta3v3.json".into()),
             );
-            let games = arg_val(&args, "--games").and_then(|s| s.parse().ok()).unwrap_or(5_000_000);
-            let keep = arg_val(&args, "--keep").and_then(|s| s.parse().ok()).unwrap_or(150);
-            let zipf = arg_val(&args, "--zipf").and_then(|s| s.parse().ok()).unwrap_or(0.85);
-            let spice = arg_val(&args, "--spice").and_then(|s| s.parse().ok()).unwrap_or(0.20);
             let nn_p = arg_val(&args, "--nn").map(PathBuf::from);
-            cmd_meta(&data_dir, &out, games, keep, zipf, spice, nn_p.as_deref());
+            cmd_meta(&data_dir, &out, meta_cli(&args, 10_000_000), &leagues_from(&args), nn_p.as_deref());
+        }
+        "meta-check" => {
+            let nn_p = arg_val(&args, "--nn").map(PathBuf::from);
+            let cli = meta_cli(&args, 10_000_000);
+            let alt_eps = arg_val(&args, "--alt-eps").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            let alt_mcts = arg_val(&args, "--alt-mcts").and_then(|s| s.parse().ok()).unwrap_or(cli.cfg.mcts * 2);
+            let alt_alpha = arg_val(&args, "--alt-alpha").and_then(|s| s.parse().ok()).unwrap_or(cli.cfg.alpha);
+            cmd_meta_check(&data_dir, cli, &leagues_from(&args), nn_p.as_deref(), (alt_eps, alt_mcts, alt_alpha));
         }
         "audit" => {
             let cp = arg_val(&args, "--league").and_then(|s| s.parse().ok()).unwrap_or(1500);
@@ -866,6 +876,132 @@ fn main() {
             let games = arg_val(&args, "--games").and_then(|s| s.parse().ok()).unwrap_or(100);
             let nn_p = arg_val(&args, "--nn").map(PathBuf::from);
             cmd_audit(&data_dir, cp, &sp, games, nn_p.as_deref());
+        }
+        "value-gen" | "net-duel" => {
+            // --leagues great,ultra,master (default)
+            let names = arg_val(&args, "--leagues").unwrap_or_else(|| "great,ultra,master".into());
+            let leagues: Vec<valuegen::LeagueData> = names
+                .split(',')
+                .map(|n| {
+                    let (name, cp) = LEAGUES.iter().copied().find(|(x, _)| *x == n).expect("unknown league in --leagues");
+                    let metas = load_league(&league_file(&data_dir, "league", name, cp));
+                    let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+                    valuegen::LeagueData { name: name.to_string(), metas, specs }
+                })
+                .collect();
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let wide = !args.iter().any(|a| a == "--narrow");
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            if args[1] == "value-gen" {
+                let sample = arg_val(&args, "--sample").and_then(|s| s.parse().ok()).unwrap_or(0.25);
+                let out = PathBuf::from(arg_val(&args, "--out").unwrap_or_else(|| "tools/pvp-train/data/value".into()));
+                valuegen::generate(&leagues, &net, num("--games", 100_000) as usize, num("--mcts", 128) as u32, wide, sample, num_threads(), num("--seed", 31), &out);
+            } else {
+                let other = ValueNet::from_file(Path::new(&arg_val(&args, "--vs").expect("missing --vs (the other net)")));
+                let iters = num("--mcts", 128) as u32;
+                let games = num("--games", 2000) as usize;
+                let pct = valuegen::duel(&leagues, &net, &other, games, iters, wide, num_threads(), num("--seed", 5));
+                let se = 50.0 / (games as f64).sqrt();
+                println!("--nn scores {pct:.1} % against --vs over {games} games (MCTS{iters}{}), ±{:.1} at 95 %", if wide { " wide" } else { "" }, 1.96 * se);
+            }
+        }
+        "verify3v3" => {
+            if let Some(t) = arg_val(&args, "--trace") {
+                // --trace great:6,29,4:3,2,57:2
+                let p: Vec<&str> = t.split(':').collect();
+                let (name, cp) = LEAGUES.iter().copied().find(|(n, _)| *n == p[0]).expect("league");
+                let metas = load_league(&league_file(&data_dir, "league", name, cp));
+                let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+                let ids = |s: &str| -> [usize; 3] {
+                    let v: Vec<usize> = s.split(',').map(|x| x.parse().unwrap()).collect();
+                    [v[0], v[1], v[2]]
+                };
+                parity3v3::trace_one(&specs, ids(p[1]), ids(p[2]), p[3].parse().unwrap());
+                return;
+            }
+            let mut bad = 0;
+            for (name, cp) in LEAGUES {
+                let metas = load_league(&league_file(&data_dir, "league", name, cp));
+                let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+                bad += parity3v3::verify(&specs, &league_file(&data_dir, "parity3v3", name, cp), name).1;
+            }
+            if bad > 0 {
+                std::process::exit(1);
+            }
+        }
+        "catch-bench" => {
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            catchbench::run(&metas, &specs, &net, num("--positions", 400) as usize, num("--deep", 6000) as u32, num("--mcts", 32) as u32, num_threads(), num("--seed", 11), args.iter().any(|a| a == "--bot-wide"));
+        }
+        "show6-gen" => {
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let out = arg_val(&args, "--out").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(format!("tools/pvp-train/data/{name}")));
+            show6data::generate(
+                name,
+                &metas,
+                &specs,
+                &net,
+                num("--pairs", 400_000) as usize,
+                num("--per-pair", 128) as usize,
+                num("--mcts", 32) as u32,
+                num_threads(),
+                num("--seed", 2026),
+                &out,
+            );
+        }
+        "show6-study" | "show6-train" => {
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            if args[1] == "show6-train" {
+                let out = PathBuf::from(arg_val(&args, "--out").expect("missing --out"));
+                show6study::train(
+                    &metas,
+                    &specs,
+                    &net,
+                    num("--samples", 1_000_000) as usize,
+                    num("--per-pair", 64) as usize,
+                    num("--mcts", 32) as u32,
+                    num("--epochs", 20) as usize,
+                    num_threads(),
+                    num("--seed", 101),
+                    &out,
+                );
+            } else {
+                let line_net = arg_val(&args, "--show6-nn").map(|p| ValueNet::from_file(Path::new(&p)));
+                let cache = arg_val(&args, "--cache").map(PathBuf::from);
+                // `--probe 16x2,32x1`: cheaper strong tables to compare (MCTS iterations × games per cell).
+                let probes: Vec<(u32, u32)> = arg_val(&args, "--probe")
+                    .map(|v| v.split(',').filter_map(|p| p.split_once('x')).filter_map(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).collect())
+                    .unwrap_or_default();
+                show6study::run(
+                    &metas,
+                    &specs,
+                    &net,
+                    line_net.as_ref(),
+                    num("--pairs", 20) as usize,
+                    num("--games", 16) as u32,
+                    num("--mcts", 32) as u32,
+                    num_threads(),
+                    num("--seed", 7),
+                    cache.as_deref(),
+                    &probes,
+                    arg_val(&args, "--dump-tables").map(PathBuf::from).as_deref(),
+                );
+            }
         }
         "show6" => {
             let cp = arg_val(&args, "--league").and_then(|s| s.parse().ok()).unwrap_or(1500);

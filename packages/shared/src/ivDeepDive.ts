@@ -157,7 +157,7 @@ export function analyzeIvDeepDive(input: IvDeepDiveInput): IvDeepDiveResult | nu
   addIv(r1Row.ivs);
   addIv(currentIv);
   const cpTag = Number.isFinite(cap) ? cap : 10000;
-  const [, da, dd, ds] = defaultIvs(species, cpTag);
+  const [, da, dd, ds] = defaultIvs(species, cpTag, pvp.cpm);
   addIv({ atk: da, def: dd, sta: ds });
   for (const sv of input.savedIvs ?? []) addIv(sv);
 

@@ -1,7 +1,8 @@
 //! Compact AlphaZero MLP Value Network (`32 -> 48 (ReLU) -> 24 (ReLU) -> 1 (sigmoid)`)
 //! + Adam optimizer with L2 weight decay, cosine LR schedule, exact anti-symmetric inference
 //! (`V(A,B) = 0.5 * (f(x) + 1 - f(swap(x)))`), and compact rounded JSON serialization (~12 KB!).
-use crate::features::{swap_features, N_FEATURES};
+use crate::engine::{SimState3, SpeciesSpec};
+use crate::features::{encode_state, encode_state_v2, swap_features, N_FEATURES, N_FEATURES_V2};
 use crate::types::Rng;
 
 pub const H1: usize = 48;
@@ -15,6 +16,66 @@ pub struct ValueNet {
     pub b2: Vec<f32>, // H2
     pub w3: Vec<f32>, // H2
     pub b3: f32,
+    /// A larger net on `encode_state_v2` (trained by tools/pvp-train/train_value.py); it evaluates positions instead
+    /// of the small one above when present.
+    pub big: Option<Mlp>,
+}
+
+/// A ReLU perceptron of any size (`arch`: inputs, hidden…, 1), sigmoid output, input scaling folded into layer 0.
+#[derive(Clone)]
+pub struct Mlp {
+    /// Per layer: rows (outputs), columns (inputs), row-major weights, biases.
+    pub layers: Vec<(usize, usize, Vec<f32>, Vec<f32>)>,
+}
+
+impl Mlp {
+    pub fn forward(&self, x: &[f32]) -> f32 {
+        let mut cur: Vec<f32> = x.to_vec();
+        let last = self.layers.len().saturating_sub(1);
+        for (k, (rows, cols, w, b)) in self.layers.iter().enumerate() {
+            let mut out = vec![0.0_f32; *rows];
+            for r in 0..*rows {
+                let row = &w[r * cols..(r + 1) * cols];
+                let mut z = b[r];
+                for c in 0..*cols {
+                    z += row[c] * cur[c];
+                }
+                out[r] = if k < last && z < 0.0 { 0.0 } else { z };
+            }
+            cur = out;
+        }
+        1.0 / (1.0 + (-cur[0].clamp(-30.0, 30.0)).exp())
+    }
+
+    /// Side A's win chance, read from both sides and averaged (side B's view is the swapped state's encoding).
+    pub fn value(&self, st: &SimState3, specs: &[SpeciesSpec]) -> f64 {
+        let p = self.forward(&encode_state_v2(st, specs)) as f64;
+        let q = self.forward(&encode_state_v2(&st.swapped(), specs)) as f64;
+        0.5 * (p + 1.0 - q)
+    }
+
+    /// From `train_value.py`'s JSON: `"arch":[n_in,h1,…,1]`, then `"w0"`, `"b0"`, `"w1"`… as plain arrays.
+    pub fn from_text(raw: &str) -> Self {
+        let arr = |key: &str| -> Vec<f32> {
+            let pat = format!("\"{key}\":[");
+            let start = raw.find(&pat).unwrap_or_else(|| panic!("missing {key} in value net")) + pat.len();
+            let end = raw[start..].find(']').expect("unterminated array") + start;
+            raw[start..end].split(',').filter(|v| !v.trim().is_empty()).map(|v| v.trim().parse::<f32>().expect("bad float")).collect()
+        };
+        let arch: Vec<usize> = arr("arch").into_iter().map(|v| v as usize).collect();
+        assert_eq!(arch[0], N_FEATURES_V2, "value net expects {} inputs (encode_state_v2), got {}", N_FEATURES_V2, arch[0]);
+        let layers = (0..arch.len() - 1)
+            .map(|k| {
+                let (cols, rows) = (arch[k], arch[k + 1]);
+                let w = arr(&format!("w{k}"));
+                let b = arr(&format!("b{k}"));
+                assert_eq!(w.len(), rows * cols, "layer {k} weights");
+                assert_eq!(b.len(), rows, "layer {k} biases");
+                (rows, cols, w, b)
+            })
+            .collect();
+        Mlp { layers }
+    }
 }
 
 impl ValueNet {
@@ -37,6 +98,7 @@ impl ValueNet {
             b2: vec![0.0; H2],
             w3: (0..H2).map(|_| gauss(s3)).collect(),
             b3: 0.0,
+            big: None,
         }
     }
 
@@ -67,11 +129,26 @@ impl ValueNet {
         1.0 / (1.0 + (-logit.clamp(-12.0, 12.0)).exp())
     }
 
+    /// Side A's win chance in `st`: the larger net when loaded, else the small one on `encode_state`.
+    #[inline]
+    pub fn value(&self, st: &SimState3, specs: &[SpeciesSpec]) -> f64 {
+        match &self.big {
+            Some(m) => m.value(st, specs),
+            None => self.predict(&encode_state(st, specs)),
+        }
+    }
+
     /// Strictly anti-symmetric evaluation: `predict(swap(x)) === 1.0 - predict(x)`.
     #[inline]
     pub fn predict(&self, x: &[f32; N_FEATURES]) -> f64 {
+        self.predict_with(x, swap_features)
+    }
+
+    /// Same, for inputs whose side swap is `swap` (another feature set than the 3v3 state, e.g. Show 6 lines).
+    #[inline]
+    pub fn predict_with(&self, x: &[f32; N_FEATURES], swap: fn(&[f32; N_FEATURES]) -> [f32; N_FEATURES]) -> f64 {
         let p = self.forward_raw(x) as f64;
-        let q = self.forward_raw(&swap_features(x)) as f64;
+        let q = self.forward_raw(&swap(x)) as f64;
         0.5 * (p + (1.0 - q))
     }
 
@@ -85,6 +162,21 @@ impl ValueNet {
         base_lr: f32,
         weight_decay: f32,
         seed: u64,
+    ) -> (f64, f64) {
+        self.train_adam_with(samples, epochs, batch_size, base_lr, weight_decay, seed, swap_features)
+    }
+
+    /// `train_adam` for inputs whose side swap is `swap`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn train_adam_with(
+        &mut self,
+        samples: &[([f32; N_FEATURES], f32)],
+        epochs: usize,
+        batch_size: usize,
+        base_lr: f32,
+        weight_decay: f32,
+        seed: u64,
+        swap: fn(&[f32; N_FEATURES]) -> [f32; N_FEATURES],
     ) -> (f64, f64) {
         let n_raw = samples.len();
         if n_raw == 0 {
@@ -145,7 +237,7 @@ impl ValueNet {
                     let (x, y) = if idx & 1 == 0 {
                         (*raw_x, *raw_y)
                     } else {
-                        (swap_features(raw_x), 1.0 - *raw_y)
+                        (swap(raw_x), 1.0 - *raw_y)
                     };
 
                     // Forward with cached activations.
@@ -251,6 +343,17 @@ impl ValueNet {
     pub fn from_file(path: &std::path::Path) -> Self {
         let raw = std::fs::read_to_string(path)
             .unwrap_or_else(|e| panic!("failed to read ValueNet weights from {}: {e}", path.display()));
+        Self::from_text(&raw)
+    }
+
+    /// From the weights' JSON (or the generated `pvpNnWeights.ts` around it); a larger `value-mlp` net is kept in `big`
+    /// (its small fields stay at their defaults and are unused).
+    pub fn from_text(raw: &str) -> Self {
+        if raw.contains("\"kind\":\"value-mlp\"") {
+            let mut net = ValueNet::new(1);
+            net.big = Some(Mlp::from_text(raw));
+            return net;
+        }
         let parse_arr = |key: &str, expected: usize| -> Vec<f32> {
             let pat = format!("\"{key}\":[");
             let start = raw.find(&pat).unwrap_or_else(|| panic!("missing key {key} in weights")) + pat.len();
@@ -274,6 +377,7 @@ impl ValueNet {
             b2: parse_arr("b2", H2),
             w3: parse_arr("w3", H2),
             b3,
+            big: None,
         }
     }
 

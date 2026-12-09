@@ -3,25 +3,31 @@ import { Link, useSearchParams } from 'react-router';
 import {
   PLAY_POKEMON_BANNED_DEX,
   computeRosterMatrix,
-  recommendPick3,
+  SHOW6_LINES,
+  adaptShow6Mix,
+  drawShow6Index,
+  show6LineIndex,
+  show6SideB,
   simulateTeam,
-  solveShow6NashFromMatrix,
   speciesClauseDuplicates,
   type BuffMode,
+  type Fighter,
   type PvpData,
   type PvpPokemon,
   type TeamBattleResult,
 } from '@mydexpogo/shared';
-import { useMe } from '../lib/auth.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { useLogPvpBattle, usePvpTeams } from '../lib/myPvp.js';
-import { LEAGUE_CP, formOf, moveName, usePvpMeta, type League, type SimLeague } from '../lib/pvpoke.js';
+import { usePvpTeams } from '../lib/myPvp.js';
+import { LEAGUE_CP, formOf, moveName, usePvpMeta, type League } from '../lib/pvpoke.js';
 import { picture } from '../pages/PvpPage.js';
 import { BattleArena } from './BattleArena.js';
 import { BattleMctsCard } from './BattleMctsCard.js';
 import { BattleTimeline } from './BattleTimeline.js';
 import { TeamResultSummary, useResolvedRoster, type SlotSpec } from './BattleTeamArenaPanel.js';
+import { readSlots, writeSlots } from '../lib/pvpSlotsUrl.js';
+import { useShow6Plan } from '../lib/useShow6Plan.js';
+import { runBotBattle } from '../lib/useBotBattle.js';
 import { PickSheet, type PickedPokemon } from './PvpPickSheet.js';
 import { PvpokeCsvSheet, SlotEditorSheet } from './PvpSlotEditorSheet.js';
 import { Sprite } from './Sprite.js';
@@ -36,20 +42,11 @@ interface GameRecord {
   rating: [number, number];
 }
 
-function parse6(raw: string | null, rawSh: string | null): (SlotSpec | null)[] {
-  const keys = raw ? raw.split(',').slice(0, 6) : [];
-  const shs = rawSh ? rawSh.split(',').slice(0, 6) : [];
-  return Array.from({ length: 6 }, (_, i) => {
-    const k = keys[i]?.trim();
-    return k ? { key: k, shadow: shs[i] === '1' } : null;
-  });
-}
-
 /**
  * Play! Pokémon Regional format — Show 6, Pick 3 (BO3 / BO5):
  * - Two 6-Pokémon team sheets with Species Clause validation & export.
  * - Live 6×6 1v1 Battle Rating matrix across 0-0 / 1-1 / 2-2 shields.
- * - Optimal Pick-3 solver (ranks the best Lead + 2 trios out of all 20 combinations).
+ * - Pick-3 equilibrium from real 3v3 battles: every trio with each lead (60 lines) against every opposing line.
  * - Full BO3 (first to 2) or BO5 (first to 3) series with locked 6-rosters, game-by-game trio swaps,
  *   adaptive AI counter-picking, and animated 3v3 arena (Full-Auto OR Interactive Play!).
  */
@@ -59,27 +56,27 @@ export function BattleShow6Panel({
   byKey,
   idx,
   buffMode,
+  cup = 'all',
 }: {
-  league: SimLeague;
+  league: League;
   pvp: PvpData;
   byKey: Map<string, PvpPokemon>;
   idx: DatasetIndex;
   buffMode: BuffMode;
+  /** The cup the simulator is set to: random rosters and the meta come from it, not from the open league. */
+  cup?: string;
 }) {
   const t = useT();
   const { lang } = useLang();
   const [params, setParams] = useSearchParams();
-  const [rosterA, setRosterA] = useState<(SlotSpec | null)[]>(() => parse6(params.get('s6a'), params.get('s6ash')));
-  const [rosterB, setRosterB] = useState<(SlotSpec | null)[]>(() => parse6(params.get('s6b'), params.get('s6bsh')));
+  const [rosterA, setRosterA] = useState<(SlotSpec | null)[]>(() => readSlots(params, 's6a', 6));
+  const [rosterB, setRosterB] = useState<(SlotSpec | null)[]>(() => readSlots(params, 's6b', 6));
   const [format, setFormat] = useState<'bo3' | 'bo5'>('bo3');
   const [matrixShields, setMatrixShields] = useState<0 | 1 | 2>(1);
   const [picking, setPicking] = useState<{ side: 0 | 1; slot: number } | null>(null);
   const [editing, setEditing] = useState<{ side: 0 | 1; slot: number } | null>(null);
   const [csvSide, setCsvSide] = useState<0 | 1 | null>(null);
-  const [logToMeta, setLogToMeta] = useState(true);
-  const me = useMe();
   const toast = useToast();
-  const logMut = useLogPvpBattle();
 
   // Series state
   const [pickA, setPickA] = useState<number[]>([]);
@@ -97,9 +94,9 @@ export function BattleShow6Panel({
     setFrameIdx(0);
   }, [mctsReplay]);
 
-  const metaQ = usePvpMeta(league, { limit: 40 });
+  const metaQ = usePvpMeta(league, { cup });
   const savedTeams = usePvpTeams();
-  const popLeague: League = league === 'little' ? 'great' : league;
+  const popLeague: League = league;
   const saved6 = (savedTeams.data ?? []).filter((x) => x.league === popLeague && x.members.length >= 4);
 
   const seriesLocked = history.length > 0 || activeGameResult !== null;
@@ -113,18 +110,8 @@ export function BattleShow6Panel({
     setParams(
       (prev) => {
         const n = new URLSearchParams(prev);
-        const enc = (arr: (SlotSpec | null)[]) => arr.map((s) => s?.key ?? '').join(',').replace(/,+$/, '');
-        const encSh = (arr: (SlotSpec | null)[]) => arr.map((s) => (s?.shadow ? '1' : '0')).join(',');
-        const ka = enc(rosterA);
-        const kb = enc(rosterB);
-        if (ka) n.set('s6a', ka);
-        else n.delete('s6a');
-        if (rosterA.some((s) => s?.shadow)) n.set('s6ash', encSh(rosterA));
-        else n.delete('s6ash');
-        if (kb) n.set('s6b', kb);
-        else n.delete('s6b');
-        if (rosterB.some((s) => s?.shadow)) n.set('s6bsh', encSh(rosterB));
-        else n.delete('s6bsh');
+        writeSlots(n, 's6a', rosterA);
+        writeSlots(n, 's6b', rosterB);
         return n;
       },
       { replace: true },
@@ -164,25 +151,45 @@ export function BattleShow6Panel({
     );
   }, [fullA, fullB, matrixShields]);
 
-  // Invert matrix for AI's own Pick-3 recommendation.
-  const oppMatrix = useMemo(() => {
-    if (!matrix.length || !matrix[0]?.length) return [];
-    return matrix[0].map((_, j) => matrix.map((row) => 1000 - row[j]!));
-  }, [matrix]);
-
-  // Weight opponent Pokémon that appeared in previous games of the series!
-  const oppWeightsForPlayer = useMemo(() => {
-    const w = Array.from({ length: fullB.length }, () => 1);
-    for (const g of history) for (const idxB of g.pickB) if (w[idxB] !== undefined) w[idxB] += 0.45;
-    return w;
-  }, [fullB.length, history]);
-
-  const playerRecs = useMemo(
-    () => (ready ? recommendPick3(matrix, 3, oppWeightsForPlayer) : []),
-    [ready, matrix, oppWeightsForPlayer],
-  );
-  const oppLikelyTrio = useMemo(() => (ready ? recommendPick3(oppMatrix, 1)[0] ?? null : null), [ready, oppMatrix]);
-  const nash20 = useMemo(() => (ready ? solveShow6NashFromMatrix(matrix) : null), [ready, matrix]);
+  // One source of advice: the pick equilibrium of the 3 600 battles (each side's 20 trios × 3 leads against the
+  // other's). Your suggested lines, the opponent's and the AI's pick all come from it, so they never contradict.
+  const fightersA = useMemo(() => (ready ? fullA.map((x) => x.fighter) : null), [ready, fullA]);
+  const fightersB = useMemo(() => (ready ? fullB.map((x) => x.fighter) : null), [ready, fullB]);
+  const s6 = useShow6Plan(fightersA, fightersB, buffMode, league);
+  const plan = s6.plan;
+  // How often each of a side's six is brought at the equilibrium: what the other side expects in its unseen slots.
+  const presence = useMemo(() => {
+    if (!plan) return null;
+    const of = (probs: number[]) => {
+      const out = [0, 0, 0, 0, 0, 0];
+      SHOW6_LINES.forEach((l, k) => l.forEach((i) => (out[i]! += probs[k]!)));
+      return out;
+    };
+    return { a: of(plan.rowProbs), b: of(plan.colProbs) };
+  }, [plan]);
+  // What each side has picked so far in the series, per line: what an adaptive opponent reads.
+  const seen = useMemo(() => {
+    const a = new Array<number>(SHOW6_LINES.length).fill(0);
+    const b = new Array<number>(SHOW6_LINES.length).fill(0);
+    for (const g of history) {
+      const ia = show6LineIndex(g.pickA);
+      const ib = show6LineIndex(g.pickB);
+      if (ia >= 0) a[ia]!++;
+      if (ib >= 0) b[ib]!++;
+    }
+    return { a, b };
+  }, [history]);
+  // Your picks against what the AI has shown: the equilibrium leaning toward what beats its habits, within a margin
+  // that keeps you safe from a counter. Empty before the first game (the equilibrium is the advice then).
+  const counterMix = useMemo(() => {
+    if (!plan || !history.length) return [];
+    const x = adaptShow6Mix(plan.payoff, plan.rowProbs, plan.colProbs, plan.value, seen.b);
+    return x
+      .map((p, k) => ({ line: SHOW6_LINES[k]!, probPct: Math.round(p * 1000) / 10 }))
+      .filter((r) => r.probPct >= 1.5)
+      .sort((u, v) => v.probPct - u.probPct)
+      .slice(0, 3);
+  }, [plan, history.length, seen.b]);
   const oppWinCons = useMemo(() => {
     if (!ready) return [];
     return fullB
@@ -203,7 +210,8 @@ export function BattleShow6Panel({
     const chosen: SlotSpec[] = [];
     const seenDex = new Set<number>();
     for (const e of pool) {
-      if (seenDex.has(e.dex)) continue;
+      // Play! Pokémon bans Megas, even when the simulator is set to a Mega Edition cup.
+      if (seenDex.has(e.dex) || /_mega(_[xy])?$/.test(e.speciesId)) continue;
       const f = formOf(pvp, e);
       if (!f) continue;
       seenDex.add(e.dex);
@@ -233,20 +241,27 @@ export function BattleShow6Panel({
     });
   };
 
-  const launchGame = () => {
-    if (!ready || pickA.length !== 3 || seriesWinner !== null) return;
-    // AI adapts to what player brought earlier in the series + tiny top-3 variety so BO3/BO5 isn't repetitive!
-    const wA = Array.from({ length: 6 }, () => 1);
-    for (const g of history) for (const idxA of g.pickA) wA[idxA] = (wA[idxA] ?? 1) + 0.65;
-    const aiCands = recommendPick3(oppMatrix, 3, wA);
-    const lastAi = history[history.length - 1]?.pickB.join(',');
-    const pool = aiCands.filter((c) => c.order.join(',') !== lastAi);
-    const chosenAi = (pool.length && history.length > 0 ? pool[Math.floor(Math.random() * Math.min(2, pool.length))] : aiCands[0])?.order ?? [0, 1, 2];
+  const [launching, setLaunching] = useState(false);
+  const launchGame = async () => {
+    if (!ready || pickA.length !== 3 || seriesWinner !== null || launching) return;
+    // The AI plays the equilibrium, leaning toward what punishes the habits you have shown in this series, but never
+    // so far that a counter-pick would cost it much: unreadable against a varied player, ruthless against a habit.
+    if (!plan) return;
+    const mixB = adaptShow6Mix(show6SideB(plan.payoff), plan.colProbs, plan.rowProbs, 1 - plan.value, seen.a);
+    const chosenAi = [...SHOW6_LINES[drawShow6Index(mixB)]!] as [number, number, number];
 
     const orderA = pickA as [number, number, number];
     const teamAFighters = orderA.map((i) => fullA[i]!.fighter);
     const teamBFighters = chosenAi.map((i) => fullB[i]!.fighter);
-    const res = simulateTeam(teamAFighters, teamBFighters, { shields: [2, 2], buffMode });
+    // Both sides played by the strong bot (Rust MCTS in WebAssembly, in a worker): the game the picks were made for.
+    setLaunching(true);
+    // Hidden information: each side knows the other's six but not which three it brought, beyond those it has seen.
+    const hidden =
+      fightersA && fightersB && presence
+        ? { pools: [fightersB, fightersA] as [Fighter[], Fighter[]], weights: [presence.b, presence.a] as [number[], number[]] }
+        : undefined;
+    const { result: res } = await runBotBattle(teamAFighters, teamBFighters, { shields: [2, 2], buffMode, ...(hidden ? { hidden } : {}) });
+    setLaunching(false);
     setPickB(chosenAi);
     setActiveGameResult(res);
     setFrameIdx(0);
@@ -255,18 +270,6 @@ export function BattleShow6Panel({
   const recordGame = (overrideWinner?: 0 | 1 | null) => {
     if (!activeGameResult || pickA.length !== 3 || !pickB) return;
     const w = overrideWinner !== undefined ? overrideWinner : activeGameResult.winner;
-    if (me.data && logToMeta) {
-      void logMut
-        .mutateAsync({
-          league: popLeague,
-          format: 's6p3',
-          teamA: pickA.map((i) => fullA[i]!.speciesId),
-          teamB: pickB.map((i) => fullB[i]!.speciesId),
-          winner: w,
-          source: overrideWinner !== undefined ? 'live' : 's6p3',
-        })
-        .catch(() => {});
-    }
     setHistory((prev) => [
       ...prev,
       {
@@ -549,10 +552,10 @@ export function BattleShow6Panel({
               </h3>
               <p className="text-xs text-ink-3">{t.battle_s6_pick_hint}</p>
             </div>
-            {playerRecs[0] && (
+            {plan?.mixA[0] && (
               <button
                 type="button"
-                onClick={() => setPickA([...playerRecs[0]!.order])}
+                onClick={() => setPickA([...plan.mixA[0]!.line])}
                 className="rounded-xl border border-line bg-paper-2 px-3 py-1.5 text-xs font-bold hover:brightness-95"
               >
                 ⚡ {t.battle_s6_auto_pick}
@@ -560,11 +563,11 @@ export function BattleShow6Panel({
             )}
             <button
               type="button"
-              disabled={pickA.length !== 3}
-              onClick={launchGame}
+              disabled={pickA.length !== 3 || !plan || launching}
+              onClick={() => void launchGame()}
               className="rounded-xl bg-go px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:brightness-95 disabled:opacity-40"
             >
-              ⚔️ {t.battle_s6_start_game(history.length + 1)}
+              {launching ? '⏳' : '⚔️'} {t.battle_s6_start_game(history.length + 1)}
             </button>
           </div>
 
@@ -591,68 +594,44 @@ export function BattleShow6Panel({
             </div>
           )}
 
-          {/* Top 3 AI-recommended trios (from all 20 combinations) */}
-          {playerRecs.length > 0 && (
-            <div className="mt-3 border-t border-line pt-2.5">
-              <p className="mb-1.5 text-xs font-bold text-ink-2">✨ {t.battle_s6_best_trios}</p>
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-                {playerRecs.map((rec, ri) => (
-                  <button
-                    key={ri}
-                    type="button"
-                    onClick={() => setPickA([...rec.order])}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-paper-2/45 p-2 text-left transition hover:bg-paper-2 active:scale-[0.98]"
-                  >
-                    <div className="flex items-center -space-x-1">
-                      {rec.order.map((slot, pi) => {
-                        const m = fullA[slot]!;
-                        return (
-                          <span key={slot} className="relative" title={`${pi === 0 ? 'Lead' : `#${pi + 1}`}: ${m.name}`}>
-                            {m.variant && <Sprite idx={idx} variant={m.variant} size={34} />}
-                            {pi === 0 && (
-                              <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 rounded bg-ink px-1 text-[8px] font-black text-card">
-                                L
-                              </span>
-                            )}
-                          </span>
-                        );
-                      })}
-                    </div>
-                    <div className="tnum text-right text-[11px]">
-                      <div className="flex items-center justify-end gap-1">
-                        <span className="rounded bg-card px-1 text-[9px] font-bold text-ink-2 ring-1 ring-line">{rec.archetype}</span>
-                        <span className={`font-extrabold ${rec.score >= 500 ? 'text-go-ink' : 'text-berry'}`}>{rec.score}</span>
-                      </div>
-                      <div className="text-[10px] text-ink-3">{rec.covered}/6 ✓ · min {rec.worstThreat}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Exact 20×20 Regret-Matching Nash Pick-3 equilibrium */}
-          {nash20 && (
-            <details className="mt-3 rounded-xl border border-line/80 bg-paper-2/40 px-2.5 py-2 text-xs">
-              <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-[11px] font-extrabold text-sky">
-                <span>⚖️ {t.battle_s6_nash_title}</span>
-                <span className={`tnum rounded px-1.5 py-px text-[10px] font-black ${nash20.value > 500 ? 'bg-go-soft text-go-ink' : nash20.value < 500 ? 'bg-berry/15 text-berry' : 'bg-card text-ink-2'}`}>
-                  Nash {nash20.value}
+          {/* The 60×60 pick equilibrium: the only pick advice, also what the AI plays */}
+          <div className="mt-3 border-t border-line pt-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-extrabold">
+              <span>⚖️ {t.battle_s6_nash_title}</span>
+              {plan && (
+                <span
+                  title={t.battle_s6_nash_value}
+                  className={`tnum rounded px-1.5 py-px text-[10px] font-black ${plan.winPct >= 52 ? 'bg-go-soft text-go-ink' : plan.winPct <= 48 ? 'bg-berry/15 text-berry' : 'bg-card text-ink-2'}`}
+                >
+                  {plan.winPct.toFixed(0)} %
                 </span>
-              </summary>
-              <p className="mt-1 text-[10px] text-ink-3">{t.battle_s6_nash_hint}</p>
+              )}
+            </div>
+            <p className="mt-1 text-[10px] text-ink-3">{s6.source === 'model' ? t.battle_s6_nash_hint_model : t.battle_s6_nash_hint}</p>
+            {s6.error ? (
+              <p className="mt-2 text-[11px] font-semibold text-berry">{s6.error}</p>
+            ) : !plan ? (
+              <div className="mt-2">
+                <p className="tnum text-[11px] font-semibold text-ink-2">{(s6.source === 'model' ? t.battle_s6_nash_computing_model : t.battle_s6_nash_computing)(Math.round(s6.progress * 100))}</p>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-paper-2">
+                  <div className="h-full rounded-full bg-go transition-[width]" style={{ width: `${Math.round(s6.progress * 100)}%` }} />
+                </div>
+              </div>
+            ) : (
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <div className="space-y-1">
                   <p className="text-[10px] font-bold text-go-ink">{t.battle_s6_nash_yours}</p>
-                  {nash20.mixA.map((row, ri) => (
+                  {plan.mixA.map((row, ri) => (
                     <button
                       key={ri}
                       type="button"
-                      onClick={() => setPickA([...row.indices])}
+                      onClick={() => setPickA([...row.line])}
                       className="tnum flex w-full items-center justify-between gap-2 rounded-lg bg-card px-2 py-1 text-left text-[11px] ring-1 ring-line/60 hover:bg-paper-2"
                     >
                       <span className="truncate font-semibold">
-                        {row.indices.map((i) => fullA[i]?.shortName ?? fullA[i]?.name ?? i).join(' / ')}
+                        <strong className="font-extrabold">{fullA[row.line[0]]?.shortName ?? fullA[row.line[0]]?.name}</strong>
+                        {' / '}
+                        {row.line.slice(1).map((i) => fullA[i]?.shortName ?? fullA[i]?.name ?? i).join(' / ')}
                       </span>
                       <span className="shrink-0 font-extrabold text-go-ink">{row.probPct.toFixed(1)}%</span>
                     </button>
@@ -660,25 +639,49 @@ export function BattleShow6Panel({
                 </div>
                 <div className="space-y-1">
                   <p className="text-[10px] font-bold text-berry">{t.battle_s6_nash_opp}</p>
-                  {nash20.mixB.map((row, ri) => (
+                  {plan.mixB.map((row, ri) => (
                     <div
                       key={ri}
                       className="tnum flex items-center justify-between gap-2 rounded-lg bg-card/80 px-2 py-1 text-[11px] ring-1 ring-line/50"
                     >
                       <span className="truncate font-semibold text-ink-2">
-                        {row.indices.map((j) => fullB[j]?.shortName ?? fullB[j]?.name ?? j).join(' / ')}
+                        <strong className="font-extrabold text-ink">{fullB[row.line[0]]?.shortName ?? fullB[row.line[0]]?.name}</strong>
+                        {' / '}
+                        {row.line.slice(1).map((j) => fullB[j]?.shortName ?? fullB[j]?.name ?? j).join(' / ')}
                       </span>
                       <span className="shrink-0 font-extrabold text-berry">{row.probPct.toFixed(1)}%</span>
                     </div>
                   ))}
                 </div>
+                {counterMix.length > 0 && (
+                  <div className="space-y-1 sm:col-span-2">
+                    <p className="text-[10px] font-bold text-go-ink">
+                      🎯 {t.battle_s6_counter_title} <span className="font-normal text-ink-3">· {t.battle_s6_counter_hint}</span>
+                    </p>
+                    {counterMix.map((row, ri) => (
+                      <button
+                        key={ri}
+                        type="button"
+                        onClick={() => setPickA([...row.line])}
+                        className="tnum flex w-full items-center justify-between gap-2 rounded-lg bg-go-soft/50 px-2 py-1 text-left text-[11px] ring-1 ring-go/30 hover:bg-go-soft"
+                      >
+                        <span className="truncate font-semibold">
+                          <strong className="font-extrabold">{fullA[row.line[0]]?.shortName ?? fullA[row.line[0]]?.name}</strong>
+                          {' / '}
+                          {row.line.slice(1).map((i) => fullA[i]?.shortName ?? fullA[i]?.name ?? i).join(' / ')}
+                        </span>
+                        <span className="shrink-0 font-extrabold text-go-ink">{row.probPct.toFixed(1)}%</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            </details>
-          )}
+            )}
+          </div>
 
-          {/* Competitive scout: Opponent's biggest win-cons & most likely line of 3 */}
+          {/* Scout: the opponent's Pokémon that beat most of your six */}
           {oppWinCons.length > 0 && (
-            <div className="mt-3 grid grid-cols-1 gap-2 border-t border-line pt-2.5 sm:grid-cols-2">
+            <div className="mt-3 border-t border-line pt-2.5">
               <div>
                 <p className="mb-1 text-[11px] font-bold text-berry">🎯 {t.battle_s6_opp_threats}</p>
                 <div className="flex flex-wrap gap-1.5">
@@ -691,23 +694,6 @@ export function BattleShow6Panel({
                   ))}
                 </div>
               </div>
-              {oppLikelyTrio && (
-                <div>
-                  <p className="mb-1 text-[11px] font-bold text-ink-2">🔮 {t.battle_s6_opp_likely} ({oppLikelyTrio.archetype})</p>
-                  <div className="flex items-center gap-1.5">
-                    {oppLikelyTrio.order.map((slot, pi) => {
-                      const mb = fullB[slot]!;
-                      return (
-                        <span key={slot} className="inline-flex items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-[11px] font-semibold">
-                          {pi === 0 && <span className="text-[9px] font-black text-berry">L</span>}
-                          {mb.variant && <Sprite idx={idx} variant={mb.variant} size={20} />}
-                          <span className="truncate max-w-[70px]">{mb.shortName ?? mb.name}</span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </section>
@@ -721,17 +707,6 @@ export function BattleShow6Panel({
               ⚔️ {t.battle_s6_game_n(history.length + 1, format === 'bo5' ? 5 : 3)}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
-              {me.data && (
-                <label className="mr-1 inline-flex items-center gap-1 text-[11px] text-ink-3">
-                  <input
-                    type="checkbox"
-                    checked={logToMeta}
-                    onChange={(e) => setLogToMeta(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-go"
-                  />
-                  📓
-                </label>
-              )}
               <button
                 type="button"
                 onClick={() => recordGame()}
@@ -762,6 +737,7 @@ export function BattleShow6Panel({
             league={league}
             rosterA={activeTrioA}
             rosterB={activeTrioB}
+            {...(fightersA && presence ? { aiGuessPool: { fighters: fightersA, weights: presence.a } } : {})}
             frames={(shownGame ?? activeGameResult).frames}
             winner={(shownGame ?? activeGameResult).winner}
             rating={(shownGame ?? activeGameResult).rating}

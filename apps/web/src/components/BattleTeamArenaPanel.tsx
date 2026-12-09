@@ -6,25 +6,29 @@ import {
   defaultIvs,
   simulateTeam,
   type BuffMode,
+  type Fighter,
   type PvpData,
   type PvpPokemon,
   type TeamBattleResult,
 } from '@mydexpogo/shared';
-import { useMe } from '../lib/auth.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { useLogPvpBattle, usePvpTeams } from '../lib/myPvp.js';
+import { usePvpTeams } from '../lib/myPvp.js';
 import {
   LEAGUE_CP,
+  battleDataQuery,
+  buildMetaOpponents,
   formOf,
   moveName,
+  megaVariant,
   speciesFor,
   usePopularTeams,
   usePvpMeta,
   type BattleData,
   type League,
-  type SimLeague,
 } from '../lib/pvpoke.js';
+import { readSlots, writeSlots, type SlotSpec } from '../lib/pvpSlotsUrl.js';
+import { useBotBattle } from '../lib/useBotBattle.js';
 import { picture } from '../pages/PvpPage.js';
 import { BattleArena, type ArenaFighterMeta } from './BattleArena.js';
 import { BattleMctsCard } from './BattleMctsCard.js';
@@ -35,24 +39,21 @@ import { Sprite } from './Sprite.js';
 import { useToast } from './toast.js';
 import { Chip, Spinner } from './ui.js';
 
-export interface SlotSpec {
-  key: string;
-  shadow?: boolean;
-  iv?: { atk: number; def: number; sta: number };
-  level?: number;
-  moves?: string[];
-}
+export type { SlotSpec };
 
 /** Shared hook that resolves an array of PvP team slots into battle-ready `ArenaFighterMeta` fighters. */
 export function useResolvedRoster(
   slots: (SlotSpec | null)[],
-  league: SimLeague,
+  league: League,
   pvp: PvpData | undefined,
   byKey: Map<string, PvpPokemon>,
   idx: DatasetIndex | undefined,
   lang: 'fr' | 'en',
   shadowLabel: string,
   shields = 2,
+  /** The cup: in GBL's Mega Edition (`mega`) a slot may battle as its Mega form. */
+  cup = 'all',
+  megaLabel = 'Mega',
 ) {
   const dexList = useMemo(() => {
     const out = new Set<number>();
@@ -63,14 +64,9 @@ export function useResolvedRoster(
     return [...out];
   }, [slots, byKey]);
 
-  const queries = useQueries({
-    queries: dexList.map((dex) => ({
-      queryKey: ['game', 'pvp-battle', dex],
-      queryFn: () => fetch(`/api/game/pvp-battle/${dex}`).then((r) => (r.ok ? r.json() : null)) as Promise<BattleData | null>,
-      staleTime: 3600_000,
-    })),
-  });
+  const queries = useQueries({ queries: dexList.map((dex) => battleDataQuery(dex)) });
 
+  // A family whose data failed to load just leaves its slot empty instead of blocking the whole roster.
   const loading = queries.some((q) => q.isPending);
   const byDex = useMemo(() => {
     const m = new Map<number, BattleData>();
@@ -83,22 +79,24 @@ export function useResolvedRoster(
 
   const resolved = useMemo(() => {
     if (!pvp || !idx) return slots.map(() => null);
-    const recLeague: League = league === 'little' ? 'great' : league;
+    const recLeague: League = league;
     return slots.map((s): (ArenaFighterMeta & { form: PvpPokemon; data: BattleData }) | null => {
       if (!s) return null;
       const form = byKey.get(s.key);
       if (!form) return null;
       const data = byDex.get(form.dex);
       if (!data) return null;
-      const sp = speciesFor(data.species, form, !!s.shadow);
+      const mega = cup === 'mega' ? s.mega : undefined;
+      const sp = speciesFor(data.species, form, !!s.shadow && !mega, mega);
       if (!sp) return null;
       const byId = new Map(data.species.map((x) => [x.speciesId, x]));
       const movesMap = new Map(data.moves.map((x) => [x.moveId, x]));
       const rec = data.recommended[sp.speciesId]?.[recLeague];
-      const set = s.moves?.length ? s.moves : (rec ?? [sp.fastMoves[0]!, ...sp.chargedMoves.slice(0, 2)]);
+      const megaMove = sp.tags?.includes('mega') ? (sp.extraChargedMoves ?? []).slice(0, 1) : [];
+      const set = s.moves?.length ? s.moves : (rec ?? [sp.fastMoves[0]!, ...sp.chargedMoves.slice(0, 2), ...megaMove]);
       const [fast, ...charged] = set;
       if (!fast || !charged.length) return null;
-      const [dl, da, dd, ds] = defaultIvs(sp, LEAGUE_CP[league]);
+      const [dl, da, dd, ds] = defaultIvs(sp, LEAGUE_CP[league], pvp.cpm);
       const fighter = buildFighter({
         species: sp,
         byId,
@@ -115,36 +113,30 @@ export function useResolvedRoster(
       if (!fighter) return null;
       const baseName = localized(form.name, lang);
       const shortBase = baseName.replace(/ \(.*\)$/, '');
-      const fullName = s.shadow
-        ? lang === 'fr'
-          ? `${baseName} ${shadowLabel.toLowerCase()}`
-          : `${shadowLabel} ${baseName}`
-        : baseName;
+      const isMega = !!sp.tags?.includes('mega');
+      const fullName = isMega
+        ? `${megaLabel} ${baseName}${megaVariant(sp) ? ` ${megaVariant(sp)}` : ''}`
+        : s.shadow
+          ? lang === 'fr'
+            ? `${baseName} ${shadowLabel.toLowerCase()}`
+            : `${shadowLabel} ${baseName}`
+          : baseName;
       return {
         fighter,
         name: fullName,
         shortName: shortBase,
         variant: picture(idx, form),
-        shadow: !!s.shadow,
+        shadow: !!s.shadow && !isMega,
         speciesId: sp.speciesId,
         form,
         data,
       };
     });
-  }, [slots, league, pvp, byKey, idx, byDex, lang, shadowLabel, shields]);
+  }, [slots, league, pvp, byKey, idx, byDex, lang, shadowLabel, shields, cup, megaLabel]);
 
   return { resolved, loading };
 }
 
-function parseSlots(raw: string | null, rawSh: string | null, max: number): (SlotSpec | null)[] {
-  const keys = raw ? raw.split(',').slice(0, max) : [];
-  const shs = rawSh ? rawSh.split(',').slice(0, max) : [];
-  return Array.from({ length: max }, (_, i) => {
-    const k = keys[i]?.trim();
-    if (!k) return null;
-    return { key: k, shadow: shs[i] === '1' };
-  });
-}
 
 /** Full 3v3 auto-battle & interactive play panel. */
 export function BattleTeamArenaPanel({
@@ -153,71 +145,70 @@ export function BattleTeamArenaPanel({
   byKey,
   idx,
   buffMode,
+  cup = 'all',
 }: {
-  league: SimLeague;
+  league: League;
   pvp: PvpData;
   byKey: Map<string, PvpPokemon>;
   idx: DatasetIndex;
   buffMode: BuffMode;
+  /** The cup the simulator is set to: random rosters and the meta come from it, not from the open league. */
+  cup?: string;
 }) {
   const t = useT();
   const { lang } = useLang();
   const [params, setParams] = useSearchParams();
-  const [teamA, setTeamA] = useState<(SlotSpec | null)[]>(() => parseSlots(params.get('ta'), params.get('tash'), 3));
-  const [teamB, setTeamB] = useState<(SlotSpec | null)[]>(() => parseSlots(params.get('tb'), params.get('tbsh'), 3));
+  const [teamA, setTeamA] = useState<(SlotSpec | null)[]>(() => readSlots(params, 'ta', 3));
+  const [teamB, setTeamB] = useState<(SlotSpec | null)[]>(() => readSlots(params, 'tb', 3));
   const [shields, setShields] = useState<[number, number]>([2, 2]);
   const [picking, setPicking] = useState<{ side: 0 | 1; slot: number } | null>(null);
   const [editing, setEditing] = useState<{ side: 0 | 1; slot: number } | null>(null);
   const [csvSide, setCsvSide] = useState<0 | 1 | null>(null);
   const [frameIdx, setFrameIdx] = useState(0);
-  const me = useMe();
   const toast = useToast();
-  const logMut = useLogPvpBattle();
 
-  const popLeague: League = league === 'little' ? 'great' : league;
+  const popLeague: League = league;
   const popular = usePopularTeams(popLeague);
   const savedTeams = usePvpTeams();
-  const metaQ = usePvpMeta(league, { limit: 30 });
+  const metaQ = usePvpMeta(league, { cup });
 
   // Sync URL params softly when slots change so 3v3 battles are shareable.
   useEffect(() => {
     setParams(
       (prev) => {
         const n = new URLSearchParams(prev);
-        const enc = (arr: (SlotSpec | null)[]) => arr.map((s) => s?.key ?? '').join(',').replace(/,+$/, '');
-        const encSh = (arr: (SlotSpec | null)[]) => arr.map((s) => (s?.shadow ? '1' : '0')).join(',');
-        const ka = enc(teamA);
-        const kb = enc(teamB);
-        if (ka) n.set('ta', ka);
-        else n.delete('ta');
-        if (teamA.some((s) => s?.shadow)) n.set('tash', encSh(teamA));
-        else n.delete('tash');
-        if (kb) n.set('tb', kb);
-        else n.delete('tb');
-        if (teamB.some((s) => s?.shadow)) n.set('tbsh', encSh(teamB));
-        else n.delete('tbsh');
+        writeSlots(n, 'ta', teamA);
+        writeSlots(n, 'tb', teamB);
         return n;
       },
       { replace: true },
     );
   }, [teamA, teamB, setParams]);
 
-  const resA = useResolvedRoster(teamA, league, pvp, byKey, idx, lang, t.tag_shadow, shields[0]);
-  const resB = useResolvedRoster(teamB, league, pvp, byKey, idx, lang, t.tag_shadow, shields[1]);
+  const resA = useResolvedRoster(teamA, league, pvp, byKey, idx, lang, t.tag_shadow, shields[0], cup, t.tag_mega);
+  const resB = useResolvedRoster(teamB, league, pvp, byKey, idx, lang, t.tag_shadow, shields[1], cup, t.tag_mega);
 
   const validA = useMemo(() => resA.resolved.filter((x): x is NonNullable<typeof x> => !!x), [resA.resolved]);
   const validB = useMemo(() => resB.resolved.filter((x): x is NonNullable<typeof x> => !!x), [resB.resolved]);
 
   const [mctsReplay, setMctsReplay] = useState<TeamBattleResult | null>(null);
 
-  const result = useMemo(() => {
-    if (!validA.length || !validB.length) return null;
-    return simulateTeam(
-      validA.map((x) => x.fighter),
-      validB.map((x) => x.fighter),
-      { shields, buffMode },
-    );
-  }, [validA, validB, shields, buffMode]);
+  // The battle is played by the strong bot (Rust MCTS in WebAssembly, in a worker) when both sides have three.
+  const fightersA = useMemo(() => (validA.length ? validA.map((x) => x.fighter) : null), [validA]);
+  const fightersB = useMemo(() => (validB.length ? validB.map((x) => x.fighter) : null), [validB]);
+  // Hidden information: each side only knows the other's Pokémon once seen, and guesses the rest among the meta
+  // (weighted by rank, like the field the 3v3 meta is computed on).
+  const metaPool = useMemo(() => {
+    const { opponents } = buildMetaOpponents(metaQ.data, pvp, 2);
+    if (opponents.length < 3) return null;
+    return { fighters: opponents.map((o) => o.fighter), weights: opponents.map((o) => 1 / Math.pow(o.rank + 7, 0.85)) };
+  }, [metaQ.data, pvp]);
+  const hidden = useMemo(
+    () => (metaPool ? { pools: [metaPool.fighters, metaPool.fighters] as [Fighter[], Fighter[]], weights: [metaPool.weights, metaPool.weights] as [number[], number[]] } : undefined),
+    [metaPool],
+  );
+  const botBattle = useBotBattle(fightersA, fightersB, shields, buffMode, hidden);
+  const result = botBattle.result;
 
   const shownResult = mctsReplay ?? result;
 
@@ -252,7 +243,9 @@ export function BattleTeamArenaPanel({
         const f = formOf(pvp, e);
         if (!f) continue;
         seenDex.add(e.dex);
-        chosen.push({ key: f.key, shadow: e.shadow, moves: e.moveset });
+        // A Mega from the Mega Edition meta keeps its Mega form (our forms only know the base one).
+        const mega = /_mega(_[xy])?$/.test(e.speciesId) ? e.speciesId : undefined;
+        chosen.push({ key: f.key, shadow: e.shadow && !mega, moves: e.moveset, ...(mega ? { mega } : {}) });
         if (chosen.length === 3) break;
       }
       if (chosen.length === 3) (side === 0 ? setTeamA : setTeamB)(chosen);
@@ -389,12 +382,14 @@ export function BattleTeamArenaPanel({
         </div>
       )}
 
+      {botBattle.loading && !shownResult && <Spinner />}
       {shownResult && validA.length > 0 && validB.length > 0 && (
         <>
           <BattleArena
             league={league}
             rosterA={validA}
             rosterB={validB}
+            aiGuessPool={metaPool ?? undefined}
             frames={shownResult.frames}
             winner={shownResult.winner}
             rating={shownResult.rating}
@@ -404,22 +399,6 @@ export function BattleTeamArenaPanel({
             moveLabel={moveLabel}
             shields={shields}
             buffMode={buffMode}
-            onLogLive={
-              me.data
-                ? (w) => {
-                    void logMut
-                      .mutateAsync({
-                        league: popLeague,
-                        format: '3v3',
-                        teamA: validA.map((x) => x.speciesId),
-                        teamB: validB.map((x) => x.speciesId),
-                        winner: w,
-                        source: 'live',
-                      })
-                      .then(() => toast(t.battle_log_saved));
-                  }
-                : undefined
-            }
           />
           <BattleTimeline
             frames={shownResult.frames}
@@ -480,6 +459,7 @@ export function BattleTeamArenaPanel({
         slot={editing ? (editing.side === 0 ? teamA : teamB)[editing.slot] ?? null : null}
         form={editing ? byKey.get((editing.side === 0 ? teamA : teamB)[editing.slot]?.key ?? '') : undefined}
         league={league}
+        cup={cup}
         pvp={pvp}
         onClose={() => setEditing(null)}
         onSave={(nextSlot) => {

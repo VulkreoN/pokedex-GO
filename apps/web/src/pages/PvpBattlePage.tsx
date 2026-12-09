@@ -22,6 +22,7 @@ import {
   type BattleResult,
   type BattleStrategy,
   type BuffMode,
+  type CmpTie,
   type Fighter,
   type NashResult,
   type PvpData,
@@ -51,6 +52,8 @@ import {
   LEAGUE_LIST,
   leagueName,
   moveName,
+  megaVariant,
+  megasOf,
   speciesFor,
   useBattleData,
   type BattleData,
@@ -63,6 +66,7 @@ type SideKey = 'a' | 'b';
 type BattleMode = '1v1' | '3v3' | 's6p3' | 'multi' | 'iv' | 'logs';
 
 const MODES: BattleMode[] = ['1v1', '3v3', 's6p3', 'multi', 'iv', 'logs'];
+const BUFF_MODES: BuffMode[] = ['guaranteed', 'always', 'never', 'random'];
 
 /** The URL holds everything (league, mode, both Pokémon, Shadow, moves, IVs, level, shields, strategy, start energy/HP/buffs). */
 function useSideParams(side: SideKey) {
@@ -88,6 +92,8 @@ interface Built {
   species: PvpokeSpecies;
   form: PvpPokemon;
   shadow: boolean;
+  /** The Mega form's PvPoke id (GBL Mega Edition only), or null. */
+  mega: string | null;
   data: BattleData;
   strategy: BattleStrategy;
   iv: { atk: number; def: number; sta: number };
@@ -97,10 +103,12 @@ interface Built {
   startBuffs: [number, number];
 }
 
-function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byKey: Map<string, PvpPokemon>) {
+function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byKey: Map<string, PvpPokemon>, cup: string) {
   const p = useSideParams(side);
   const form = byKey.get(p.get('') ?? '');
-  const shadow = p.get('sh') === '1';
+  // Megas only battle in GBL's Mega Edition (PvPoke's `mega` cup); a Mega is never Shadow.
+  const mega = cup === 'mega' ? (p.get('mg') ?? null) : null;
+  const shadow = !mega && p.get('sh') === '1';
   const data = useBattleData(form?.dex);
   const rawMoves = p.get('m');
   const rawIv = p.get('iv');
@@ -114,16 +122,17 @@ function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byK
 
   const built = useMemo((): Built | null => {
     if (!form || !pvp || !data.data) return null;
-    const species = speciesFor(data.data.species, form, shadow);
+    const species = speciesFor(data.data.species, form, shadow, mega);
     if (!species) return null;
     const byId = new Map(data.data.species.map((s) => [s.speciesId, s]));
     const moves = new Map(data.data.moves.map((m) => [m.moveId, m]));
     const rec = data.data.recommended[species.speciesId]?.[league];
     const chosen = rawMoves?.split(',').filter(Boolean);
-    const set = chosen?.length ? chosen : (rec ?? [species.fastMoves[0]!, ...species.chargedMoves.slice(0, 2)]);
+    const megaMove = species.tags?.includes('mega') ? (species.extraChargedMoves ?? []).slice(0, 1) : [];
+    const set = chosen?.length ? chosen : (rec ?? [species.fastMoves[0]!, ...species.chargedMoves.slice(0, 2), ...megaMove]);
     const [fast, ...charged] = set;
     const cpCap = LEAGUE_CP[league];
-    const [dl, da, dd, ds] = defaultIvs(species, cpCap);
+    const [dl, da, dd, ds] = defaultIvs(species, cpCap, pvp.cpm);
     const ivParts = rawIv?.split('-').map(Number);
     const parsedIv = ivParts?.length === 3 && ivParts.every((x) => Number.isFinite(x) && x >= 0 && x <= 15)
       ? { atk: ivParts[0]!, def: ivParts[1]!, sta: ivParts[2]! }
@@ -165,8 +174,8 @@ function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byK
     const fighter: Fighter =
       startHpPct < 100 ? { ...preview, startHp: Math.max(1, Math.round((preview.hp * startHpPct) / 100)) } : preview;
 
-    return { fighter, species, form, shadow, data: data.data, strategy, iv, level, startEnergy, startHpPct, startBuffs };
-  }, [form, pvp, data.data, shadow, league, rawMoves, rawIv, rawLv, rawS, rawBait, rawStrat, rawEn, rawHp, rawBf]);
+    return { fighter, species, form, shadow, mega: species.tags?.includes('mega') ? species.speciesId : null, data: data.data, strategy, iv, level, startEnergy, startHpPct, startBuffs };
+  }, [form, pvp, data.data, shadow, mega, league, rawMoves, rawIv, rawLv, rawS, rawBait, rawStrat, rawEn, rawHp, rawBf]);
 
   return { built, loading: !!form && data.isPending, form, shadow, set: p.set, get: p.get };
 }
@@ -180,14 +189,16 @@ export function PvpBattlePage() {
   const league: League = LEAGUE_LIST.find((l) => l === params.get('l')) ?? 'great';
   const mode: BattleMode = MODES.find((m) => m === params.get('mode')) ?? '1v1';
   const cup = params.get('cup') ?? 'all';
-  const [buffMode, setBuffMode] = useState<BuffMode>('guaranteed');
+  // In the URL so a shared link replays the same battles; 3v3 and Show 6 read it too.
+  const buffMode: BuffMode = BUFF_MODES.find((m) => m === params.get('bm')) ?? 'guaranteed';
   const [picking, setPicking] = useState<SideKey | null>(null);
   const [frameIdx, setFrameIdx] = useState(0);
   const [overrides, setOverrides] = useState<SandboxOverride[]>([]);
   const [nash, setNash] = useState<NashResult | null>(null);
+  const [cmpTie, setCmpTie] = useState<CmpTie>('random');
 
-  const a = useFighter('a', league, pvp, byKey);
-  const b = useFighter('b', league, pvp, byKey);
+  const a = useFighter('a', league, pvp, byKey, cup);
+  const b = useFighter('b', league, pvp, byKey, cup);
 
   const duelSig = [
     league,
@@ -217,15 +228,24 @@ export function PvpBattlePage() {
   useEffect(() => {
     setOverrides([]);
     setNash(null);
+    setCmpTie('random');
   }, [duelSig]);
 
   const result = useMemo(
     () =>
       mode === '1v1' && a.built && b.built
-        ? simulate(a.built.fighter, b.built.fighter, { buffMode, ...(overrides.length ? { overrides } : {}) })
+        ? simulate(a.built.fighter, b.built.fighter, { buffMode, cmpTie, ...(overrides.length ? { overrides } : {}) })
         : null,
-    [mode, a.built, b.built, buffMode, overrides],
+    [mode, a.built, b.built, buffMode, overrides, cmpTie],
   );
+  // An exact CMP tie is a coin flip in the game: when it changes the outcome, show both sides of the coin.
+  const cmpTieOutcomes = useMemo(() => {
+    if (!result || result.cmpWinner !== null || !result.cmpTies || !a.built || !b.built) return null;
+    const run = (tie: 0 | 1) =>
+      simulate(a.built!.fighter, b.built!.fighter, { buffMode, cmpTie: tie, recordFrames: false, ...(overrides.length ? { overrides } : {}) });
+    const both = [run(0), run(1)] as const;
+    return both[0].rating[0] === both[1].rating[0] ? null : both;
+  }, [result, a.built, b.built, buffMode, overrides]);
   const baitCheck = useMemo<BaitScenarios | null>(
     () => (mode === '1v1' && a.built && b.built ? baitScenarios(a.built.fighter, b.built.fighter, { buffMode }) : null),
     [mode, a.built, b.built, buffMode],
@@ -282,9 +302,22 @@ export function PvpBattlePage() {
       { replace: true },
     );
 
+  const setBuffMode = (bm: BuffMode) => setRoot({ bm: bm === 'guaranteed' ? null : bm });
+  // 3v3 and Show 6 have no buff control of their own: a setting carried over from 1v1 stays visible and removable.
+  const buffChip =
+    buffMode !== 'guaranteed' ? (
+      <div className="flex">
+        <Chip active onClick={() => setBuffMode('guaranteed')} className="min-h-7 px-2 text-[11px]">
+          🎲 {t.battle_buff_rng} : {t.battle_buff_mode[buffMode]} ✕
+        </Chip>
+      </div>
+    ) : null;
+
   const nameOf = (s: ReturnType<typeof useFighter>) => {
     if (!s.form) return '';
     const base = localized(s.form.name, lang);
+    const megaSp = s.built?.mega ? s.built.data.species.find((p) => p.speciesId === s.built!.mega) : undefined;
+    if (megaSp) return `${t.tag_mega} ${base}${megaVariant(megaSp) ? ` ${megaVariant(megaSp)}` : ''}`;
     if (!s.shadow) return base;
     return lang === 'fr' ? `${base} ${t.tag_shadow.toLowerCase()}` : `${t.tag_shadow} ${base}`;
   };
@@ -443,6 +476,7 @@ export function PvpBattlePage() {
                   key={i}
                   side={i === 0 ? 'a' : 'b'}
                   league={league}
+                  cup={cup}
                   s={s}
                   hasOpponent={i === 0 ? !!b.built : !!a.built}
                   idx={idx}
@@ -503,6 +537,34 @@ export function PvpBattlePage() {
                   names={[shortOf(a), shortOf(b)]}
                   moveLabel={moveLabel1v1}
                 />
+
+                {cmpTieOutcomes && (
+                  <section className="card mt-3 p-3 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="mr-auto text-sm font-bold">🎲 {t.battle_cmp_tie_title}</h2>
+                      {(['random', 0, 1] as const).map((tie) => (
+                        <Chip key={tie} active={cmpTie === tie} onClick={() => setCmpTie(tie)} className="min-h-7 px-2 text-[11px]">
+                          {tie === 'random' ? t.battle_cmp_tie_coin : t.battle_cmp_tie_first(tie === 0 ? shortOf(a) : shortOf(b))}
+                        </Chip>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-ink-3">{t.battle_cmp_tie_hint}</p>
+                    <div className="tnum mt-2 grid grid-cols-2 gap-2">
+                      {([0, 1] as const).map((side) => {
+                        const r = cmpTieOutcomes[side];
+                        const tone = r.rating[0] > 500 ? 'text-go-ink' : r.rating[0] < 500 ? 'text-berry' : 'text-ink';
+                        return (
+                          <div key={side} className="rounded-xl bg-paper-2/60 px-2.5 py-2">
+                            <p className="text-ink-2">{t.battle_cmp_tie_if(side === 0 ? shortOf(a) : shortOf(b))}</p>
+                            <p className={`mt-0.5 text-sm font-extrabold ${tone}`}>
+                              {shortOf(a)} {r.rating[0]}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
 
                 {/* Triple Bait Verdict + Game-Theory 1v1 Nash Equilibrium Solver (non-table grids!) */}
                 <div className={`mt-3 grid gap-3 ${baitCheck?.applicable ? 'md:grid-cols-2' : ''}`}>
@@ -595,10 +657,20 @@ export function PvpBattlePage() {
         )}
 
         {/* MODE: 3v3 */}
-        {mode === '3v3' && <BattleTeamArenaPanel league={league} pvp={pvp} byKey={byKey} idx={idx} buffMode={buffMode} />}
+        {mode === '3v3' && (
+          <>
+            {buffChip}
+            <BattleTeamArenaPanel league={league} pvp={pvp} byKey={byKey} idx={idx} buffMode={buffMode} cup={cup} />
+          </>
+        )}
 
         {/* MODE: Show 6, Pick 3 (Play! Pokémon Regional BO3 / BO5) */}
-        {mode === 's6p3' && <BattleShow6Panel league={league} pvp={pvp} byKey={byKey} idx={idx} buffMode={buffMode} />}
+        {mode === 's6p3' && (
+          <>
+            {buffChip}
+            <BattleShow6Panel league={league} pvp={pvp} byKey={byKey} idx={idx} buffMode={buffMode} cup={cup} />
+          </>
+        )}
 
         {/* MODE: Multi-Battle vs Top Meta */}
         {mode === 'multi' && (
@@ -643,6 +715,7 @@ export function PvpBattlePage() {
           target.set({
             '': picked.key,
             sh: picked.shadow ? '1' : null,
+            mg: null,
             iv: picked.iv ? `${picked.iv.atk}-${picked.iv.def}-${picked.iv.sta}` : null,
             lv: picked.level ? String(picked.level) : null,
             m: null,
@@ -660,6 +733,7 @@ export function PvpBattlePage() {
 function FighterCard({
   side,
   league,
+  cup,
   s,
   hasOpponent,
   idx,
@@ -670,6 +744,7 @@ function FighterCard({
 }: {
   side: SideKey;
   league: League;
+  cup: string;
   s: ReturnType<typeof useFighter>;
   hasOpponent: boolean;
   idx: DatasetIndex;
@@ -695,7 +770,10 @@ function FighterCard({
     next[slot] = id;
     s.set({ m: next.filter(Boolean).join(',') });
   };
-  const hasShadow = !!(built && built.data.species.some((p) => p.dex === s.form?.dex && p.tags?.includes('shadow')));
+  const hasShadow = !!(built && !built.mega && built.data.species.some((p) => p.dex === s.form?.dex && p.tags?.includes('shadow')));
+  // GBL Mega Edition: this Pokémon's Mega forms, if any (X and Y apart).
+  const megas = cup === 'mega' && built && s.form ? megasOf(built.data.species, s.form) : [];
+  const megaSlot = !!(species?.tags?.includes('mega') && species.extraChargedMoves?.length);
   const cap = LEAGUE_CP[league] >= 10000 ? Infinity : LEAGUE_CP[league];
   const hasAdvanced = !!(built && (s.get('iv') || s.get('lv') || built.startEnergy > 0 || built.startHpPct < 100 || built.startBuffs[0] !== 0 || built.startBuffs[1] !== 0));
 
@@ -745,6 +823,24 @@ function FighterCard({
       {built && species && (
         <div className="mt-2 space-y-1.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-1">
+            {megas.length > 0 && (
+              <label className="inline-flex items-center gap-1 font-medium">
+                <span>{t.battle_mega_form}</span>
+                <select
+                  value={built.mega ?? ''}
+                  onChange={(e) => s.set({ mg: e.target.value || null, sh: null, m: null, iv: null, lv: null })}
+                  className="rounded-md border border-field bg-card px-1 py-0.5 text-ink"
+                >
+                  <option value="">{t.battle_mega_normal}</option>
+                  {megas.map((m) => (
+                    <option key={m.speciesId} value={m.speciesId}>
+                      {t.tag_mega}
+                      {megaVariant(m) ? ` ${megaVariant(m)}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {hasShadow && (
               <label className="inline-flex items-center gap-1 font-medium">
                 <input
@@ -787,16 +883,16 @@ function FighterCard({
             })}
           </select>
 
-          {[1, 2].map((slot) => (
+          {(megaSlot ? [1, 2, 3] : [1, 2]).map((slot) => (
             <select
               key={slot}
-              aria-label={`${t.battle_charged} ${slot}`}
+              aria-label={slot === 3 ? t.battle_charged_mega : `${t.battle_charged} ${slot}`}
               value={current[slot] ?? ''}
               onChange={(e) => setMove(slot, e.target.value)}
               className="w-full rounded-lg border border-field bg-card px-1.5 py-1 text-ink"
             >
-              {slot === 2 && <option value="">—</option>}
-              {species.chargedMoves.map((id) => {
+              {slot >= 2 && <option value="">—</option>}
+              {(slot === 3 ? (species.extraChargedMoves ?? []) : species.chargedMoves).map((id) => {
                 const raw = moves.get(id);
                 const cnt = raw ? moveCounts(built.fighter.fast.energyGain, raw.energy, 1)[0] : undefined;
                 return (
@@ -1554,7 +1650,7 @@ function BreakpointsCard({
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-ink-2">CMP ({t.battle_cmp_raw})</span>
           <span className={`font-extrabold ${bp.cmpWinner === 0 ? 'text-go-ink' : bp.cmpWinner === 1 ? 'text-berry' : 'text-ink'}`}>
-            {bp.cmpWinner === null ? t.battle_draw : names[bp.cmpWinner]}
+            {bp.cmpWinner === null ? `🎲 ${t.battle_cmp_tie_short}` : names[bp.cmpWinner]}
           </span>
         </div>
         <p className="tnum mt-0.5 text-[11px] text-ink-3">

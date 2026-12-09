@@ -1,18 +1,17 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
 import type { PvpData, PvpPokemon } from '@mydexpogo/shared';
 import { useMe } from '../lib/auth.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { errorMessage } from '../lib/errors.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { useDeletePvpLog, useLogPvpBattle, usePvpLogs } from '../lib/myPvp.js';
-import { useCommunityMeta, type League } from '../lib/pvpoke.js';
+import type { League } from '../lib/pvpoke.js';
 import { picture } from '../pages/PvpPage.js';
 import { PickSheet, type PickedPokemon } from './PvpPickSheet.js';
 import { matchPvpPokemonBySlug } from './PvpSlotEditorSheet.js';
 import { Sprite } from './Sprite.js';
 import { useToast } from './toast.js';
-import { Button, Chip, Spinner } from './ui.js';
+import { Button, Chip } from './ui.js';
 
 interface DraftMon {
   key: string;
@@ -29,10 +28,7 @@ function keyToSlug(p: PvpPokemon, shadow: boolean): string {
   return shadow ? `${base}_shadow` : base;
 }
 
-/**
- * Personal Battle Log (mini GO Battle Log) + live anonymized "🔥 Méta MyDex" leaderboard
- * built from every GBL / 3v3 / Show-6 match logged by MyDexPoGo players.
- */
+/** Personal Battle Log (a mini GO Battle Log): the real matches a player logs by hand, with their record per lead. */
 export function PvpBattleLogPanel({
   league,
   pvp,
@@ -51,7 +47,6 @@ export function PvpBattleLogPanel({
   const logsQ = usePvpLogs();
   const logMut = useLogPvpBattle();
   const delMut = useDeletePvpLog();
-  const commQ = useCommunityMeta(league);
 
   const [format, setFormat] = useState<'gbl' | 's6p3' | '3v3'>('gbl');
   const [teamA, setTeamA] = useState<(DraftMon | null)[]>([null, null, null]);
@@ -121,63 +116,6 @@ export function PvpBattleLogPanel({
 
   return (
     <div className="mt-3 space-y-3">
-      {/* Community "🔥 Méta MyDex" adaptive leaderboard */}
-      <section className="card p-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-extrabold sm:text-base">🔥 {t.pvp_mydex_meta_title}</h2>
-            <p className="text-xs text-ink-3">{t.pvp_mydex_meta_hint(commQ.data?.totalGames ?? 0)}</p>
-          </div>
-          {commQ.data && commQ.data.totalGames > 0 && (
-            <span className="tnum rounded-full bg-go-soft px-2.5 py-0.5 text-xs font-bold text-go-ink">
-              {commQ.data.totalGames} {lang === 'fr' ? 'matchs (90j)' : 'matches (90d)'}
-            </span>
-          )}
-        </div>
-
-        {commQ.isPending ? (
-          <Spinner />
-        ) : !commQ.data || commQ.data.species.length === 0 ? (
-          <p className="mt-3 rounded-xl bg-paper-2/60 p-3 text-center text-xs text-ink-3">{t.pvp_mydex_meta_empty}</p>
-        ) : (
-          <ul className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
-            {commQ.data.species.slice(0, 18).map((s, i) => {
-              const p = matchPvpPokemonBySlug(pvp, s.speciesId);
-              const v = p ? picture(idx, p) : undefined;
-              const isSh = s.speciesId.endsWith('_shadow');
-              const name = p ? localized(p.name, lang).replace(/ \(.*\)$/, '') : s.speciesId;
-              const inner = (
-                <div className="flex items-center gap-2 rounded-xl border border-line/70 bg-paper-2/40 p-2">
-                  <span className="tnum w-6 shrink-0 text-center text-xs font-black text-ink-3">#{i + 1}</span>
-                  {v && <Sprite idx={idx} variant={v} size={36} />}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-bold">
-                      {name}
-                      {isSh ? ' 🔥' : ''}
-                    </div>
-                    <div className="tnum text-[10px] text-ink-3">
-                      {s.wins}–{s.losses}
-                      {s.draws ? `–${s.draws}` : ''} · {s.usagePct} % {lang === 'fr' ? 'usage' : 'use'}
-                    </div>
-                  </div>
-                  <div className="tnum text-right">
-                    <span className={`block rounded-md px-1.5 py-0.5 text-xs font-extrabold ${s.smoothedWinPct >= 52 ? 'bg-go-soft text-go-ink' : s.smoothedWinPct <= 48 ? 'bg-berry/15 text-berry' : 'bg-paper-2 text-ink-2'}`}>
-                      {s.smoothedWinPct} %
-                    </span>
-                    <span className="text-[9px] text-ink-3">{lang === 'fr' ? 'lissé' : 'adj.'}</span>
-                  </div>
-                </div>
-              );
-              return (
-                <li key={s.speciesId}>
-                  {p ? <Link to={`/pvp/${encodeURIComponent(p.key)}`}>{inner}</Link> : inner}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
       {/* Personal quick match logger */}
       {!me.data ? (
         <section className="card p-4 text-center text-xs text-ink-2">

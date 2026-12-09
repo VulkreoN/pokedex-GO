@@ -15,6 +15,7 @@ import {
   type PvpData,
   type PvpPokemon,
   type PvpokeSpecies,
+  type WeightMode,
 } from '@mydexpogo/shared';
 import { normalize, type DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
@@ -24,10 +25,9 @@ import {
   buildMetaOpponents,
   buildMetaWeights,
   formOf,
-  useCommunityMeta,
   usePvpMeta,
   type BattleData,
-  type SimLeague,
+  type League,
 } from '../lib/pvpoke.js';
 import { picture } from '../pages/PvpPage.js';
 import { Sprite } from './Sprite.js';
@@ -51,7 +51,7 @@ export function MultiBattlePanel({
   pvp,
   onPickFighter,
 }: {
-  league: SimLeague;
+  league: League;
   cup: string;
   built: BuiltBase | null;
   name: string;
@@ -61,12 +61,11 @@ export function MultiBattlePanel({
 }) {
   const t = useT();
   const { lang } = useLang();
-  const metaQ = usePvpMeta(league, { cup, limit: 40 });
+  const metaQ = usePvpMeta(league, { cup });
   const [shields, setShields] = useState<[number, number]>([1, 1]);
   const [energyLeadFasts, setEnergyLeadFasts] = useState<0 | 1 | 2 | 3>(0);
-  const [weightMode, setWeightMode] = useState<'equal' | 'usage' | 'rank' | 'community'>('equal');
+  const [weightMode, setWeightMode] = useState<WeightMode>('equal');
   const [customWeights, setCustomWeights] = useState<Record<string, number>>({});
-  const commQ = useCommunityMeta(league);
   const [filter, setFilter] = useState<'all' | 'win' | 'loss' | 'close'>('all');
   const [sort, setSort] = useState<'rank' | 'best' | 'worst'>('rank');
   const [q, setQ] = useState('');
@@ -74,8 +73,8 @@ export function MultiBattlePanel({
   const { opponents, bySpecies } = useMemo(() => buildMetaOpponents(metaQ.data, pvp, shields[1]), [metaQ.data, pvp, shields[1]]);
 
   const weights = useMemo(
-    () => buildMetaWeights(metaQ.data?.entries ?? [], weightMode, customWeights, commQ.data),
-    [metaQ.data?.entries, weightMode, customWeights, commQ.data],
+    () => buildMetaWeights(metaQ.data?.entries ?? [], weightMode, customWeights),
+    [metaQ.data?.entries, weightMode, customWeights],
   );
 
   const sim = useMemo(() => {
@@ -212,7 +211,7 @@ export function MultiBattlePanel({
           </div>
           <div className="flex flex-wrap items-center gap-1">
             <span className="mr-0.5 text-[11px] font-semibold text-ink-3">{t.pvp_weight_label} :</span>
-            {(['equal', 'usage', ...((commQ.data?.totalGames ?? 0) > 0 ? (['community'] as const) : []), 'rank'] as const).map((wm) => (
+            {(['equal', 'usage', 'rank'] as const).map((wm) => (
               <Chip key={wm} active={weightMode === wm} onClick={() => setWeightMode(wm)} className="min-h-7 px-2 text-[11px]">
                 {t.pvp_weight_mode[wm]}
               </Chip>
@@ -311,7 +310,7 @@ export function MultiBattlePanel({
                     <div className="tnum text-[10px] text-ink-3">
                       {r.winner === 0 ? `${r.hpLeft}/${r.hpMax} PV · ${r.energyLeft} E` : `${(r.turns / 2).toLocaleString(lang)} s`}
                       {entry?.usage ? ` · ${entry.usage}%` : ''}
-                      {r.cmpWinner === 0 ? ' · CMP ✓' : r.cmpWinner === 1 ? ' · CMP ✕' : ''}
+                      {r.cmpWinner === 0 ? ' · CMP ✓' : r.cmpWinner === 1 ? ' · CMP ✕' : ' · CMP 🎲'}
                     </div>
                   </div>
                   <span className={`tnum shrink-0 rounded-lg px-2 py-1 text-xs font-extrabold ${tone}`}>{r.rating}</span>
@@ -358,7 +357,7 @@ export function IvMatrixPanel({
   pvp,
   onPickFighter,
 }: {
-  league: SimLeague;
+  league: League;
   cup: string;
   built: BuiltBase | null;
   name: string;
@@ -369,7 +368,7 @@ export function IvMatrixPanel({
   const t = useT();
   const { lang } = useLang();
   const mine = useMyPvp();
-  const metaQ = usePvpMeta(league, { cup, limit: 36 });
+  const metaQ = usePvpMeta(league, { cup });
   const [shields, setShields] = useState<[number, number]>([1, 1]);
   const [flipsOnly, setFlipsOnly] = useState(false);
   const [customSpreads, setCustomSpreads] = useState<SpreadSlot[]>([]);
@@ -387,7 +386,7 @@ export function IvMatrixPanel({
   const spreads = useMemo<SpreadSlot[]>(() => {
     if (!built) return [];
     const base = { atk: built.species.baseStats.atk, def: built.species.baseStats.def, sta: built.species.baseStats.hp };
-    const [, da, dd, ds] = defaultIvs(built.species, LEAGUE_CP[league]);
+    const [, da, dd, ds] = defaultIvs(built.species, LEAGUE_CP[league], pvp.cpm);
     const r1 = rankTable(pvp, base, cap, pvp.maxLevel)[0]!;
     const list: SpreadSlot[] = [
       { id: 'def', label: t.battle_iv_default, atk: da, def: dd, sta: ds },
@@ -470,7 +469,7 @@ export function IvMatrixPanel({
     if (!built || !opponents.length) return;
     const byId = new Map(built.data.species.map((s) => [s.speciesId, s]));
     const moves = new Map(built.data.moves.map((m) => [m.moveId, m]));
-    const [, da, dd, ds] = defaultIvs(built.species, LEAGUE_CP[league]);
+    const [, da, dd, ds] = defaultIvs(built.species, LEAGUE_CP[league], pvp.cpm);
     const currentIv = built.fighter.iv ?? { atk: da, def: dd, sta: ds };
     const savedIvs = (mine.data ?? [])
       .filter((m) => m.formKey === built.form.key)
