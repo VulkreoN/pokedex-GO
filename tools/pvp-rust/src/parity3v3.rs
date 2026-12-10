@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::engine::{SimState3, SpeciesSpec};
-use crate::mcts::{fast_forward, step_state, Act, WIDE_SWITCHES};
+use crate::mcts::{fast_forward, step_state, Act, SEEDED_CMP_COIN, WIDE_SWITCHES};
 use crate::types::Rng;
 
 fn first_bench(st: &SimState3, side: usize) -> Option<u8> {
@@ -53,13 +53,17 @@ fn policy(st: &SimState3, specs: &[SpeciesSpec], side: usize, variant: u8) -> Ac
 pub fn play(specs: &[SpeciesSpec], ta: [usize; 3], tb: [usize; 3], variant: u8) -> (i8, u16, Vec<i32>, Vec<i32>, [u8; 2]) {
     // Swaps are possible on any turn in TypeScript: the search's swap windows must not hide a decision point here.
     WIDE_SWITCHES.with(|w| w.set(true));
+    // CMP ties by the engines' shared fixed coin, so both play the very same battle.
+    let seeded = SEEDED_CMP_COIN.with(|c| c.replace(true));
     let mut st = SimState3::new(specs, ta, tb, [2, 2]);
     let mut rng = Rng::new(1);
     fast_forward(&mut st, specs);
     let mut plies = 0;
     while !st.is_terminal() && plies < 4000 {
         let (a0, a1) = if let Some(ps) = st.pending {
-            let sh = Act::Shield(variant >= 1);
+            // Never into an intact Disguise (it takes the hit), as `scriptedDecider` in battleRust.ts.
+            let d = &st.tr[ps.defender as usize].team[st.tr[ps.defender as usize].active as usize];
+            let sh = Act::Shield(variant >= 1 && !d.has_disguise(&specs[d.spec_idx as usize]));
             if ps.defender == 0 {
                 (sh, Act::Fast)
             } else {
@@ -93,6 +97,7 @@ pub fn play(specs: &[SpeciesSpec], ta: [usize; 3], tb: [usize; 3], variant: u8) 
         plies += 1;
     }
     WIDE_SWITCHES.with(|w| w.set(false));
+    SEEDED_CMP_COIN.with(|c| c.set(seeded));
     let (winner, _, _, _) = st.eval_terminal();
     let hp = st.tr.iter().flat_map(|t| t.team.iter().map(|m| m.hp)).collect();
     let en = st.tr.iter().flat_map(|t| t.team.iter().map(|m| m.energy)).collect();

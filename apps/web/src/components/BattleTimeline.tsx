@@ -1,6 +1,7 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import type { TeamBattleFrame } from '@mydexpogo/shared';
 import { useLang, useT } from '../lib/i18n.js';
+import { formChangeText } from '../lib/pvpForms.js';
 import { TYPE_COLORS } from './TypeBadge.js';
 
 interface Props {
@@ -99,7 +100,7 @@ export function BattleTimeline({ frames, frameIdx, onSeek, names, moveLabel }: P
           return `${who} · ${moveLabel(a.side, slot, a.move)} (−${a.damage}${a.sneak ? ' sneak' : ''})`;
         }
         if (a.kind === 'switch') return `${who} · ${lang === 'fr' ? 'Relève' : 'Switch'}`;
-        if (a.kind === 'form') return `${who} · ${lang === 'fr' ? 'Changement de forme' : 'Form change'}`;
+        if (a.kind === 'form') return `${who} · ${formChangeText(a.from, a.to, lang, a.damage)}`;
         if (a.kind === 'fainted') return t.battle_fainted(who);
         return '';
       })
@@ -202,6 +203,17 @@ export function BattleTimeline({ frames, frameIdx, onSeek, names, moveLabel }: P
                   </span>
                 );
               }
+              if (a.kind === 'form') {
+                return (
+                  <span
+                    key={`${fi}-${ai}`}
+                    className="pointer-events-none absolute z-10 flex h-3.5 w-3.5 -translate-x-1/2 items-center justify-center rounded-full bg-amber-400 text-[8px] font-black text-white ring-1 ring-white"
+                    style={{ left: x, top: a.side === 0 ? top - 14 : top + 10 }}
+                  >
+                    ✦
+                  </span>
+                );
+              }
               if (a.kind === 'fainted') {
                 return (
                   <span
@@ -234,6 +246,7 @@ export function BattleTimeline({ frames, frameIdx, onSeek, names, moveLabel }: P
           <span>◆ {t.battle_charged_short}</span>
           <span className="text-pink-500">◈ {t.battle_shielded}</span>
           <span className="text-amber-500">◆ CMP</span>
+          <span className="text-amber-500">✦ {t.battle_form_short}</span>
         </span>
       </div>
     </div>

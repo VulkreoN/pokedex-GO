@@ -19,7 +19,7 @@ use std::cell::RefCell;
 
 use crate::engine::{PendingShield, SideState, SimState3, SpeciesSpec};
 use crate::loader::parse_league;
-use crate::mcts::{legal_turn_actions, mcts_search_root, Act, WIDE_SWITCHES};
+use crate::mcts::{legal_turn_actions, mcts_search_root, pick_option, Act, MIX_SHARE, ROOT_MIX, WIDE_SWITCHES};
 use crate::nn::ValueNet;
 use crate::types::Rng;
 
@@ -168,10 +168,8 @@ fn forced_choice(st: &SimState3, specs: &[SpeciesSpec], side: usize) -> Option<A
         if ps.defender as usize != side {
             return Some(Act::Fast);
         }
-        let d = &st.tr[side];
-        let m = &d.team[d.active as usize];
-        let can = d.shields > 0 && !m.has_disguise(&specs[m.spec_idx as usize]);
-        return if can { None } else { Some(Act::Shield(false)) };
+        // A shield left is a choice, even with Mimikyu's Disguise up (shielding keeps it for later).
+        return if st.tr[side].shields > 0 { None } else { Some(Act::Shield(false)) };
     }
     let t = &st.tr[side];
     if t.team[t.active as usize].hp <= 0 {
@@ -189,6 +187,7 @@ fn forced_choice(st: &SimState3, specs: &[SpeciesSpec], side: usize) -> Option<A
 /// Both sides' decisions for the state in the buffer (`len` bytes of `i32`s): A's code in the low byte, B's next.
 #[no_mangle]
 pub extern "C" fn pvp_decide(len: usize, iters: u32, wide: u32, seed: u32) -> i32 {
+    site_mixing();
     BOT.with(|b| {
         let b = b.borrow();
         if b.specs.len() < 6 {
@@ -210,9 +209,20 @@ pub extern "C" fn pvp_decide(len: usize, iters: u32, wide: u32, seed: u32) -> i3
     })
 }
 
+/// Against a person the bot draws among options it found tied (within 5 % of the top one's visits), so the same
+/// position doesn't always get the same answer. A wider draw costs strength: in a duel at 256 simulations, mixing
+/// down to 50 % of the top visits scored 31.9 % against always-top play, 80 % scored 46.1 %, 95 % scored 50.2 %.
+const SITE_MIX_SHARE: f64 = 0.95;
+
+fn site_mixing() {
+    ROOT_MIX.with(|m| m.set(true));
+    MIX_SHARE.with(|m| m.set(SITE_MIX_SHARE));
+}
+
 /// `side`'s decision for the state in the buffer, guessing the opponent's unseen Pokémon (see the module notes).
 #[no_mangle]
 pub extern "C" fn pvp_decide_hidden(len: usize, side: u32, iters: u32, wide: u32, seed: u32, guesses: u32) -> i32 {
+    site_mixing();
     BOT.with(|b| {
         let b = b.borrow();
         if b.specs.len() < 6 {
@@ -269,8 +279,8 @@ pub extern "C" fn pvp_decide_hidden(len: usize, side: u32, iters: u32, wide: u32
             }
         }
         WIDE_SWITCHES.with(|w| w.set(false));
-        let best = (0..9).max_by_key(|&c| visits[c]).unwrap_or(0);
-        best as i32
+        let opts: Vec<(Act, u64)> = (0..9u8).filter(|&c| visits[c as usize] > 0).map(|c| (Act::from_code(c), visits[c as usize])).collect();
+        pick_option(&opts, &mut rng).code() as i32
     })
 }
 

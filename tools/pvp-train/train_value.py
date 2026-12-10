@@ -9,6 +9,9 @@ Reads tools/pvp-train/data/value/positions.f32 (written by `mydexpogo-pvp-rust v
 - tools/pvp-train/data/value/valueNet.json (the Rust engine's `value-mlp` format, input scaling folded into layer 0).
 
 `--target-mix m` trains on m × search value + (1 − m) × outcome (0 = outcome only).
+`--features` defaults to the data's own encoding (`v1f` from today's `value-gen`: the 32 classic inputs plus the special
+forms, exported as a `value-mlp` with `"features":"v1f"`). `--features v1` trains the small classic net instead (the first 32 inputs, `encode_state`, 48 then 24 neurons): as fast
+as today's net in the engine, written in the `pvpNnWeights` format the Rust engine and the TypeScript MCTS both read.
 """
 from __future__ import annotations
 
@@ -43,8 +46,8 @@ class ValueModel(nn.Module):
         return self.net((x - self.mean) / self.std).squeeze(-1)
 
 
-def export(model: ValueModel, n_in: int, hidden: list[int], info: dict, path: Path) -> None:
-    out = {"schema": 2, "kind": "value-mlp", "features": "v2", "arch": [n_in, *hidden, 1], **info}
+def export(model: ValueModel, n_in: int, hidden: list[int], info: dict, path: Path, features: str = "v2") -> None:
+    out = {"schema": 2, "kind": "value-mlp", "features": features, "arch": [n_in, *hidden, 1], **info}
     linears = [m for m in model.net if isinstance(m, nn.Linear)]
     for k, lin in enumerate(linears):
         w = lin.weight.detach().cpu().double()
@@ -59,6 +62,33 @@ def export(model: ValueModel, n_in: int, hidden: list[int], info: dict, path: Pa
     path.write_text(json.dumps(out, separators=(",", ":")))
 
 
+def export_v1(model: ValueModel, info: dict, path: Path) -> None:
+    """The classic `pvpNnWeights` format (schema 1, arch [32,48,24,1]), input scaling folded into the first layer."""
+    lin = [m for m in model.net if isinstance(m, nn.Linear)]
+    w1 = lin[0].weight.detach().cpu().double() / model.std.cpu().double()
+    b1 = lin[0].bias.detach().cpu().double() - (w1 * model.mean.cpu().double()).sum(1)
+    f = lambda t: [round(float(v), 4) for v in t.flatten().tolist()]
+    out = {
+        "schema": 1,
+        "arch": [32, lin[0].out_features, lin[1].out_features, 1],
+        "trainedAt": info["trainedAt"],
+        "generations": 0,
+        "games": 0,
+        "positions": info["positions"],
+        "arenaWinPct": 0,
+        "eloGain": 0,
+        "blendAlpha": 1,
+        "valBce": info["valBce"],
+        "w1": f(w1),
+        "b1": f(b1),
+        "w2": f(lin[1].weight.detach().cpu()),
+        "b2": f(lin[1].bias.detach().cpu()),
+        "w3": f(lin[2].weight.detach().cpu()),
+        "b3": round(float(lin[2].bias.detach().cpu()[0]), 4),
+    }
+    path.write_text(json.dumps(out, separators=(",", ":")))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=str(ROOT / "tools/pvp-train/data/value"))
@@ -68,19 +98,43 @@ def main() -> None:
     ap.add_argument("--wd", type=float, default=1e-4)
     ap.add_argument("--hidden", default="256,128")
     ap.add_argument("--target-mix", type=float, default=0.0)
+    ap.add_argument("--features", default="", choices=["", "v1", "v2", "v1f", "v2f"], help="default: the data's own")
+    ap.add_argument("--out", default="", help="folder for the model and the exported net (default: the first --data)")
     args = ap.parse_args()
 
-    folder = Path(args.data)
-    meta = json.loads((folder / "meta.json").read_text())
+    # --data a,b,…: several runs of value-gen with the same encoding, trained together. Each keeps its last 2 % (whole
+    # games, roughly) for validation.
+    folders = [Path(d) for d in args.data.split(",")]
+    metas = [json.loads((f / "meta.json").read_text()) for f in folders]
+    meta = metas[0]
     n_in, rec = meta["inputs"], meta["record"]
-    raw = np.fromfile(folder / "positions.f32", dtype=np.float32)
-    raw = raw[: (len(raw) // rec) * rec].reshape(-1, rec)
+    assert all(m["record"] == rec and m["features"] == meta["features"] for m in metas), "--data runs must share one encoding"
+    parts, val_parts = [], []
+    for f in folders:
+        raw = np.fromfile(f / "positions.f32", dtype=np.float32)
+        raw = raw[: (len(raw) // rec) * rec].reshape(-1, rec)
+        cut = int(len(raw) * 0.98)
+        parts.append(raw[:cut])
+        val_parts.append(raw[cut:])
+        print(f"{f}: {len(raw)} positions")
+    raw = np.concatenate(parts + val_parts)
     n = len(raw)
+    split = sum(len(p) for p in parts)
+    folder = Path(args.out) if args.out else folders[0]
+    folder.mkdir(parents=True, exist_ok=True)
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     data = torch.from_numpy(raw).to(device)
     x, xs, q, y = data[:, :n_in], data[:, n_in : 2 * n_in], data[:, 2 * n_in], data[:, 2 * n_in + 1]
+    args.features = args.features or meta.get("features", "v2")
+    if args.features == "v1":
+        # The first 32 inputs are encode_state; B's view of them is exactly its swap.
+        x, xs, n_in = x[:, :32].contiguous(), xs[:, :32].contiguous(), 32
+    if args.features == "v2" and meta.get("features") == "v2f":
+        # The first 77 inputs of v2f are encode_state_v2, and its swap swaps them as v2's does.
+        x, xs, n_in = x[:, :77].contiguous(), xs[:, :77].contiguous(), 77
+    if args.features in ("v1", "v1f") and args.hidden == "256,128":
+        args.hidden = "48,24"
     target = args.target_mix * q + (1 - args.target_mix) * y
-    split = int(n * 0.98)
     print(f"{n} positions ({split} train, {n - split} validation) on {device}")
 
     hidden = [int(h) for h in args.hidden.split(",")]
@@ -109,7 +163,7 @@ def main() -> None:
     v0, a0 = val_loss()
     print(f"before training: validation loss {v0:.4f} (coin flip {math.log(2):.4f}), accuracy {a0:.3f}")
     best = float("inf")
-    ckpt = folder / "model.pt"
+    ckpt = folder / f"model_{args.features}.pt"
     for ep in range(args.epochs):
         te, run, nb = time.time(), torch.zeros((), device=device), 0
         order = torch.randperm(split, device=device)
@@ -134,8 +188,13 @@ def main() -> None:
         print(f"epoch {ep + 1}/{args.epochs}: train {float(run) / nb:.4f}, validation {v:.4f}, accuracy {acc:.3f}, {time.time() - te:.0f} s{mark}", flush=True)
 
     model.load_state_dict(torch.load(ckpt, map_location=device))
-    out = folder / "valueNet.json"
-    export(model, n_in, hidden, {"trainedAt": date.today().isoformat(), "positions": n, "valBce": round(best, 4), "mcts": meta.get("mcts")}, out)
+    info = {"trainedAt": date.today().isoformat(), "positions": n, "valBce": round(best, 4), "mcts": meta.get("mcts"), "hidden": [m.get("hidden", 0) for m in metas]}
+    if args.features == "v1":
+        out = folder / "valueNet_v1.json"
+        export_v1(model, info, out)
+    else:
+        out = folder / f"valueNet_{args.features}.json"
+        export(model, n_in, hidden, info, out, args.features)
     print(f"exported {out} ({out.stat().st_size / 1e6:.2f} MB)")
 
 

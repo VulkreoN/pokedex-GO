@@ -20,6 +20,7 @@ import {
   toBattleMove,
   type BaitScenarios,
   type BattleResult,
+  type BotDuelResult,
   type BattleStrategy,
   type BuffMode,
   type CmpTie,
@@ -43,9 +44,11 @@ import { LeagueIcon } from '../components/PvpTops.js';
 import { Sprite } from '../components/Sprite.js';
 import { TypeBadge } from '../components/TypeBadge.js';
 import { useToast } from '../components/toast.js';
-import { Chip, CopyButton, Empty, Spinner, TopBar } from '../components/ui.js';
+import { Chip, CopyButton, Empty, Pokeball, Spinner, TopBar } from '../components/ui.js';
 import { useViridianPageFound } from '../components/ViridianNotebook.js';
 import type { DatasetIndex } from '../lib/dataset.js';
+import { formChangeText } from '../lib/pvpForms.js';
+import { BOT_DUEL_GAMES, useBotDuel } from '../lib/useBotDuel.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import {
   LEAGUE_CP,
@@ -89,6 +92,8 @@ function useSideParams(side: SideKey) {
 
 interface Built {
   fighter: Fighter;
+  /** The same Pokémon with its usual (recommended) moveset: what the opponent assumes with hidden movesets. */
+  usual: Fighter;
   species: PvpokeSpecies;
   form: PvpPokemon;
   shadow: boolean;
@@ -155,7 +160,7 @@ function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byK
         ? [Math.max(-4, Math.min(4, bfParts[0]!)), Math.max(-4, Math.min(4, bfParts[1]!))]
         : [0, 0];
 
-    const preview = buildFighter({
+    const args = {
       species,
       byId,
       moves,
@@ -169,12 +174,16 @@ function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byK
       strategy,
       ...(startEnergy > 0 ? { startEnergy } : {}),
       ...(startBuffs[0] !== 0 || startBuffs[1] !== 0 ? { startBuffs } : {}),
-    });
+    };
+    const preview = buildFighter(args);
     if (!preview) return null;
     const fighter: Fighter =
       startHpPct < 100 ? { ...preview, startHp: Math.max(1, Math.round((preview.hp * startHpPct) / 100)) } : preview;
 
-    return { fighter, species, form, shadow, mega: species.tags?.includes('mega') ? species.speciesId : null, data: data.data, strategy, iv, level, startEnergy, startHpPct, startBuffs };
+    const usualSet = rec ?? set;
+    const usual = usualSet.join(',') === set.join(',') ? fighter : (buildFighter({ ...args, fast: usualSet[0]!, charged: usualSet.slice(1) }) ?? fighter);
+
+    return { fighter, usual, species, form, shadow, mega: species.tags?.includes('mega') ? species.speciesId : null, data: data.data, strategy, iv, level, startEnergy, startHpPct, startBuffs };
   }, [form, pvp, data.data, shadow, mega, league, rawMoves, rawIv, rawLv, rawS, rawBait, rawStrat, rawEn, rawHp, rawBf]);
 
   return { built, loading: !!form && data.isPending, form, shadow, set: p.set, get: p.get };
@@ -191,6 +200,8 @@ export function PvpBattlePage() {
   const cup = params.get('cup') ?? 'all';
   // In the URL so a shared link replays the same battles; 3v3 and Show 6 read it too.
   const buffMode: BuffMode = BUFF_MODES.find((m) => m === params.get('bm')) ?? 'guaranteed';
+  // 1v1: each side only learns the other's charged moves once thrown (off by default, as on PvPoke).
+  const hiddenMoves = params.get('hm') === '1';
   const [picking, setPicking] = useState<SideKey | null>(null);
   const [frameIdx, setFrameIdx] = useState(0);
   const [overrides, setOverrides] = useState<SandboxOverride[]>([]);
@@ -231,29 +242,50 @@ export function PvpBattlePage() {
     setCmpTie('random');
   }, [duelSig]);
 
-  const result = useMemo(
+  // The strong bot plays the duel on both sides (several games, with the player's forced actions); the page shows a
+  // typical game, replayed move for move by the 1v1 engine. The simple AI only stands in when the bot can't run.
+  const bot = useBotDuel(mode === '1v1' ? (a.built?.fighter ?? null) : null, mode === '1v1' ? (b.built?.fighter ?? null) : null, {
+    buffMode,
+    cmpTie,
+    forced: overrides,
+    usual: hiddenMoves && a.built && b.built ? [a.built.usual, b.built.usual] : null,
+  });
+  const replay = useMemo(
     () =>
-      mode === '1v1' && a.built && b.built
-        ? simulate(a.built.fighter, b.built.fighter, { buffMode, cmpTie, ...(overrides.length ? { overrides } : {}) })
-        : null,
-    [mode, a.built, b.built, buffMode, overrides, cmpTie],
+      bot.duel
+        ? { overrides: bot.duel.sample, seed: bot.duel.sampleSeed }
+        : bot.failed
+          ? overrides.length
+            ? { overrides }
+            : {}
+          : null,
+    [bot.duel, bot.failed, overrides],
+  );
+  const result = useMemo(
+    () => (mode === '1v1' && a.built && b.built && replay ? simulate(a.built.fighter, b.built.fighter, { buffMode, cmpTie, ...replay }) : null),
+    [mode, a.built, b.built, buffMode, replay, cmpTie],
   );
   // An exact CMP tie is a coin flip in the game: when it changes the outcome, show both sides of the coin.
   const cmpTieOutcomes = useMemo(() => {
-    if (!result || result.cmpWinner !== null || !result.cmpTies || !a.built || !b.built) return null;
-    const run = (tie: 0 | 1) =>
-      simulate(a.built!.fighter, b.built!.fighter, { buffMode, cmpTie: tie, recordFrames: false, ...(overrides.length ? { overrides } : {}) });
+    if (!result || !replay || result.cmpWinner !== null || !result.cmpTies || !a.built || !b.built) return null;
+    const run = (tie: 0 | 1) => simulate(a.built!.fighter, b.built!.fighter, { buffMode, cmpTie: tie, recordFrames: false, ...replay });
     const both = [run(0), run(1)] as const;
     return both[0].rating[0] === both[1].rating[0] ? null : both;
-  }, [result, a.built, b.built, buffMode, overrides]);
+  }, [result, a.built, b.built, buffMode, replay]);
   const baitCheck = useMemo<BaitScenarios | null>(
     () => (mode === '1v1' && a.built && b.built ? baitScenarios(a.built.fighter, b.built.fighter, { buffMode }) : null),
     [mode, a.built, b.built, buffMode],
   );
-  const matrix = useMemo(
-    () => (mode === '1v1' && a.built && b.built ? shieldMatrix(a.built.fighter, b.built.fighter, { buffMode }) : null),
-    [mode, a.built, b.built, buffMode],
-  );
+  // A's rating by shield scenario: the strong bot's means as they come in (the chosen scenario shows the duel's own
+  // mean), or the simple AI's when the bot can't run.
+  const matrix = useMemo(() => {
+    if (mode !== '1v1' || !a.built || !b.built) return null;
+    if (bot.failed) return shieldMatrix(a.built.fighter, b.built.fighter, { buffMode }).map((row) => row.map((r) => r.rating[0] as number | null));
+    if (!bot.matrix) return null;
+    const m = bot.matrix.map((row) => [...row]);
+    if (bot.duel && !overrides.length && cmpTie === 'random') m[a.built.fighter.shields]![b.built.fighter.shields] = bot.duel.mean;
+    return m;
+  }, [mode, a.built, b.built, buffMode, bot.failed, bot.matrix, bot.duel, overrides, cmpTie]);
   const teamFrames = useMemo(
     () => (result ? toTeamFrames(result.frames, result.hpMax) : []),
     [result],
@@ -511,8 +543,30 @@ export function PvpBattlePage() {
               </div>
             ) : null}
 
+            {a.built && b.built && !bot.failed && (
+              <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5">
+                <Chip
+                  active={hiddenMoves}
+                  onClick={() => setRoot({ hm: hiddenMoves ? null : '1' })}
+                  className="min-h-7 px-2 text-[11px]"
+                  title={t.battle_hidden_moves_hint}
+                >
+                  {hiddenMoves ? '✓ ' : ''}
+                  {t.battle_hidden_moves}
+                </Chip>
+              </div>
+            )}
+
+            {!result && a.built && b.built && bot.loading && <BotThinking />}
+
             {result && a.built && b.built && (
               <>
+                {bot.duel ? (
+                  <BotDuelVerdict duel={bot.duel} names={[shortOf(a), shortOf(b)]} hiddenMoves={hiddenMoves} />
+                ) : (
+                  bot.failed && <p className="card mt-3 p-3 text-xs text-ink-3">{t.battle_bot_fallback}</p>
+                )}
+
                 {/* Live Pokémon GO-style Animated Battle Arena + Interactive Play Mode */}
                 <BattleArena
                   league={league}
@@ -625,7 +679,7 @@ export function PvpBattlePage() {
                   <div className="space-y-3">
                     {matrix && (
                       <Matrix
-                        m={matrix}
+                        ratings={matrix}
                         names={[shortOf(a), shortOf(b)]}
                         activeShields={[a.built.fighter.shields, b.built.fighter.shields]}
                         onSelect={(sa, sb) => setRoot({ as: String(sa), bs: String(sb) })}
@@ -1522,7 +1576,7 @@ function ResultCard({
                 </span>
               ) : e.kind === 'form' ? (
                 <span className="text-xs font-semibold text-sky">
-                  ✨ {names[e.side]} — {lang === 'fr' ? 'Changement de forme' : 'Form change'}
+                  ✨ {names[e.side]} — {formChangeText(e.from, e.to, lang, e.damage)}
                 </span>
               ) : (
                 <span className="text-xs font-semibold text-berry sm:text-sm">{t.battle_fainted(names[e.side])}</span>
@@ -1561,14 +1615,53 @@ function ResultCard({
   );
 }
 
+/** While the strong bot plays the duel's games (a second or two, a few seconds on a phone). */
+function BotThinking() {
+  const t = useT();
+  return (
+    <section className="card mt-3 flex flex-col items-center gap-2 px-4 py-10 text-center" role="status" aria-live="polite">
+      <Pokeball className="pokeball-wobble h-10 w-10" />
+      <p className="text-sm font-bold">{t.battle_bot_thinking(BOT_DUEL_GAMES)}</p>
+      <p className="max-w-sm text-xs text-ink-3">{t.battle_bot_thinking_hint}</p>
+    </section>
+  );
+}
+
+/** The strong bot's games of the duel: A's mean rating, who won how many, and one dot per game. */
+function BotDuelVerdict({ duel, names, hiddenMoves }: { duel: BotDuelResult; names: [string, string]; hiddenMoves: boolean }) {
+  const t = useT();
+  const games = duel.ratings.length;
+  return (
+    <section className="card mt-3 p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="mr-auto text-sm font-bold">{t.battle_bot_title}</h2>
+        <span className="text-xs text-ink-3">{t.battle_bot_mean(games)}</span>
+        <span className={`tnum rounded-md px-2.5 py-1 text-base font-extrabold ${ratingTone(duel.mean)}`}>{duel.mean}</span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+        <span className="flex flex-wrap gap-1" aria-hidden="true">
+          {duel.ratings.map((r, i) => (
+            <span key={i} title={t.battle_bot_game(i + 1, r)} className={`h-2.5 w-2.5 rounded-full ${r > 500 ? 'bg-go' : r < 500 ? 'bg-berry' : 'bg-ink-3'}`} />
+          ))}
+        </span>
+        <span className="text-ink-2">{t.battle_bot_wins(names[0], duel.wins[0], names[1], duel.wins[1], duel.draws)}</span>
+      </div>
+      <p className="mt-2 text-xs text-ink-3">
+        {t.battle_bot_shown(duel.sampleRating)} {t.battle_bot_hint} {hiddenMoves ? t.battle_hidden_moves_on : t.battle_hidden_moves_off}
+      </p>
+    </section>
+  );
+}
+
 /** Interactive 3×3 shield matrix — click any cell to switch directly to that scenario. */
 function Matrix({
-  m,
+  ratings,
   names,
   activeShields,
   onSelect,
 }: {
-  m: BattleResult[][];
+  /** A's rating per scenario (rows: A's shields); null while the bot is still playing that scenario. */
+  ratings: (number | null)[][];
   names: [string, string];
   activeShields: [number, number];
   onSelect: (sa: number, sb: number) => void;
@@ -1590,30 +1683,31 @@ function Matrix({
           </tr>
         </thead>
         <tbody>
-          {m.map((row, sa) => (
+          {ratings.map((row, sa) => (
             <tr key={sa}>
               <th className="text-left text-xs font-semibold text-ink-2">{sa}</th>
               {row.map((r, sb) => {
                 const isActive = activeShields[0] === sa && activeShields[1] === sb;
+                if (r === null) {
+                  return (
+                    <td key={sb} className="p-0.5">
+                      <span className="block w-full animate-pulse rounded-md bg-paper-2 py-1.5 text-ink-3" aria-label={t.loading}>
+                        …
+                      </span>
+                    </td>
+                  );
+                }
                 return (
                   <td key={sb} className="p-0.5">
                     <button
                       type="button"
                       onClick={() => onSelect(sa, sb)}
                       aria-pressed={isActive}
-                      className={`block w-full rounded-md py-1.5 font-bold transition hover:brightness-95 active:scale-95 ${
-                        r.rating[0] >= 600
-                          ? 'bg-go text-white'
-                          : r.rating[0] > 500
-                            ? 'bg-go-soft text-go-ink'
-                            : r.rating[0] <= 400
-                              ? 'bg-berry text-white'
-                              : r.rating[0] < 500
-                                ? 'bg-berry/15 text-berry'
-                                : 'bg-paper-2 text-ink-2'
-                      } ${isActive ? 'ring-2 ring-ink ring-offset-1 ring-offset-card' : ''}`}
+                      className={`block w-full rounded-md py-1.5 font-bold transition hover:brightness-95 active:scale-95 ${ratingTone(r)} ${
+                        isActive ? 'ring-2 ring-ink ring-offset-1 ring-offset-card' : ''
+                      }`}
                     >
-                      {r.rating[0]}
+                      {r}
                     </button>
                   </td>
                 );

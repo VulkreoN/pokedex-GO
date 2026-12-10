@@ -22,6 +22,8 @@ pub struct MoveSpec {
     pub is_gulp_arm: bool,
     /// A Super Mega's "+" move: damage multiplier by Mega Level (1.0 for every other move).
     pub mega_mult: f64,
+    /// Which move this is (hash of its id; 0 = unknown): a revealed move is matched against guessed movesets by it.
+    pub uid: u32,
 }
 
 impl Default for MoveSpec {
@@ -39,6 +41,7 @@ impl Default for MoveSpec {
             buff_chance: 0.0,
             is_gulp_arm: false,
             mega_mult: 1.0,
+            uid: 0,
         }
     }
 }
@@ -329,6 +332,10 @@ pub fn decide_shield(
     if def_sp.form_kind == FormKind::Aegislash && def.form_state == 0 && perceived * 2.0 < def.hp as f64 {
         return false;
     }
+    // Minior with its shell (Meteor) saves shields for its fragile Core form (as PvPoke does; mirrors battle.ts).
+    if form_rules() && def_sp.form_kind == FormKind::Minior && def.form_state == 1 && perceived * 2.0 < def.hp as f64 {
+        return false;
+    }
     if def.is_gulp_armed(def_sp) && perceived * 2.2 < def.hp as f64 {
         return false;
     }
@@ -364,6 +371,18 @@ pub fn decide_shield(
 }
 
 /// Exact mirror of `decideChargedMove()` in `packages/shared/src/battle.ts` (for 1v1 parity & straight/optimal).
+thread_local! {
+    /// The simple AI's form-specific timing rules taken from PvPoke on 2026-12-10 (Aegislash builds energy in Shield
+    /// form, Minior waits for the Core forms, energy is stacked against an armed Cramorant). On by default; `duel-ref`
+    /// turns them off to check them against the strong bot.
+    pub static FORM_RULES: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+#[inline]
+fn form_rules() -> bool {
+    FORM_RULES.with(|f| f.get())
+}
+
 pub fn decide_charged_move(
     me: &SideState,
     me_sp: &SpeciesSpec,
@@ -386,6 +405,16 @@ pub fn decide_charged_move(
 
     let my_fast = me.cur_fast(me_sp);
     let op_fast = op.cur_fast(op_sp);
+
+    // Aegislash in Shield form builds energy to nearly full before it throws (then two charged moves back to back), so
+    // it spends as little time as possible in its fragile Blade form; unless its best charged move knocks out now. As
+    // PvPoke does (ActionLogic.js); mirrors battle.ts.
+    if form_rules() && me_sp.form_kind == FormKind::Aegislash && me.form_state == 0 && (me.energy as f64) < 100.0 - my_fast.energy_gain as f64 / 2.0 {
+        let best = charged.iter().map(|m| damage(me, me_sp, op, op_sp, m, 1.0)).max().unwrap_or(0);
+        if best < op.hp {
+            return None;
+        }
+    }
     let fast_dmg = damage(me, me_sp, op, op_sp, my_fast, 1.0);
     let op_fast_dmg = damage(op, op_sp, me, me_sp, op_fast, 1.0);
     let my_ft = my_fast.turns.max(1);
@@ -477,6 +506,32 @@ pub fn decide_charged_move(
         }
         if best_l.is_some() {
             return best_l;
+        }
+    }
+
+    // Form-specific timing, as PvPoke does (mirrors battle.ts): Minior with its shell waits for the Core forms (its
+    // own high attack, an opponent's weak defense); against an armed Cramorant, stack energy so its Gulp Missile is
+    // triggered once by back-to-back moves.
+    if me.optimal && form_rules() {
+        let meteor = |s: &SideState, sp: &SpeciesSpec| sp.form_kind == FormKind::Minior && s.form_state == 1;
+        if (meteor(op, op_sp) || meteor(me, me_sp)) && 100 - me.energy >= my_fast.energy_gain && op_fast_turns_ko > my_ft as f64 {
+            return None;
+        }
+        if op.is_gulp_armed(op_sp) {
+            let mut top = 0usize;
+            let mut top_d = i32::MIN;
+            for i in 0..n {
+                let d = damage(me, me_sp, op, op_sp, &charged[i], 1.0);
+                if d > top_d {
+                    top_d = d;
+                    top = i;
+                }
+            }
+            let cost = charged[top].energy.max(1);
+            let target = (100 / cost) * charged[top].energy;
+            if me.energy < target && (op.hp > top_d || op.shields != 0) && (me.hp > op_fast_dmg * 2 || op_ft as i32 - my_ft as i32 > 1) {
+                return None;
+            }
         }
     }
 
@@ -1047,6 +1102,7 @@ impl SimState3 {
 
     #[inline(always)]
     /// The same battle seen from side B: the trainers exchanged (and a pending shield's attacker and defender).
+    #[allow(dead_code)] // the encodings' side-swap tests compare against it
     pub fn swapped(&self) -> Self {
         let mut s = *self;
         s.tr.swap(0, 1);
@@ -1118,6 +1174,10 @@ pub fn static_matchup(
     my_shields: u8,
     op_shields: u8,
 ) -> f64 {
+    // Both knocked out the same turn: even (and the same seen from either side).
+    if me.hp <= 0 && op.hp <= 0 {
+        return 0.0;
+    }
     if me.hp <= 0 {
         return -1.0;
     }

@@ -52,24 +52,57 @@ fn mechanics(a: &SpeciesSpec, b: &SpeciesSpec, out: &mut [f32]) {
     }
 }
 
+/// One face-off (`PAIR_FEATURES` values): row `ia` against row `ib`.
+pub fn faceoff(specs: &[SpeciesSpec], ia: usize, ib: usize, row: &mut [f32]) {
+    let (a, b) = (&specs[ia], &specs[ib]);
+    for sa in 0..3u8 {
+        for sb in 0..3u8 {
+            row[(sa * 3 + sb) as usize] = simulate_1v1(specs, ia, ib, sa, sb, true).rating_a as f32 / 1000.0;
+        }
+    }
+    mechanics(a, b, &mut row[9..24]);
+    mechanics(b, a, &mut row[24..39]);
+    row[39] = (a.cmp_atk - b.cmp_atk).signum() as f32 * if a.cmp_atk == b.cmp_atk { 0.0 } else { 1.0 };
+    row[40] = (a.hp.max(1) as f32 / b.hp.max(1) as f32).ln();
+}
+
 /// The 36 face-offs of two rosters (`PAIR_FEATURES` each), A's slot `i` against B's slot `j` at `(i * 6 + j)`.
 pub fn pair_table(specs: &[SpeciesSpec], ra: &[usize; 6], rb: &[usize; 6]) -> Vec<f32> {
     let mut t = vec![0.0_f32; 36 * PAIR_FEATURES];
     for i in 0..6 {
         for j in 0..6 {
-            let (a, b) = (&specs[ra[i]], &specs[rb[j]]);
             let o = (i * 6 + j) * PAIR_FEATURES;
-            let row = &mut t[o..o + PAIR_FEATURES];
-            for sa in 0..3u8 {
-                for sb in 0..3u8 {
-                    row[(sa * 3 + sb) as usize] = simulate_1v1(specs, ra[i], rb[j], sa, sb, true).rating_a as f32 / 1000.0;
-                }
-            }
-            mechanics(a, b, &mut row[9..24]);
-            mechanics(b, a, &mut row[24..39]);
-            row[39] = (a.cmp_atk - b.cmp_atk).signum() as f32 * if a.cmp_atk == b.cmp_atk { 0.0 } else { 1.0 };
-            row[40] = (a.hp.max(1) as f32 / b.hp.max(1) as f32).ln();
+            faceoff(specs, ra[i], rb[j], &mut t[o..o + PAIR_FEATURES]);
         }
+    }
+    t
+}
+
+/// Every face-off among `rows` (A = `rows[i]` against B = `rows[j]` at `(i * n + j) * PAIR_FEATURES`), on all cores:
+/// what the trio screening (tools/pvp-train/screen_trios.py) reads.
+pub fn faceoff_matrix(specs: &[SpeciesSpec], rows: &[usize], threads: usize) -> Vec<f32> {
+    let n = rows.len();
+    let parts: Vec<(usize, Vec<f32>)> = thread::scope(|s| {
+        let hs: Vec<_> = (0..threads)
+            .map(|tid| {
+                s.spawn(move || {
+                    let mut out = Vec::new();
+                    for i in (tid..n).step_by(threads) {
+                        let mut line = vec![0.0_f32; n * PAIR_FEATURES];
+                        for j in 0..n {
+                            faceoff(specs, rows[i], rows[j], &mut line[j * PAIR_FEATURES..(j + 1) * PAIR_FEATURES]);
+                        }
+                        out.push((i, line));
+                    }
+                    out
+                })
+            })
+            .collect();
+        hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    let mut t = vec![0.0_f32; n * n * PAIR_FEATURES];
+    for (i, line) in parts {
+        t[i * n * PAIR_FEATURES..(i + 1) * n * PAIR_FEATURES].copy_from_slice(&line);
     }
     t
 }

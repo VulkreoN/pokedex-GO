@@ -16,6 +16,10 @@ pub struct SpeciesMeta {
     pub shadow: bool,
     pub cp: u16,
     pub spec: SpeciesSpec,
+    /// The row of this species' recommended moveset (itself for those rows); other rows are its moveset variants.
+    pub base: usize,
+    /// This moveset's share of the species' draws (1 when it has no alternatives).
+    pub weight: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -40,6 +44,16 @@ pub struct ParityCase {
     pub turns: u16,
 }
 
+/// A stable non-zero id for a move (FNV-1a of its name).
+fn move_uid(id: &str) -> u32 {
+    let mut h: u32 = 0x811c_9dc5;
+    for b in id.bytes() {
+        h ^= b as u32;
+        h = h.wrapping_mul(0x0100_0193);
+    }
+    h.max(1)
+}
+
 fn parse_move(raw: &str) -> (MoveSpec, String) {
     let p: Vec<&str> = raw.split(',').collect();
     assert!(p.len() >= 11, "Bad move token: {raw}");
@@ -58,6 +72,7 @@ fn parse_move(raw: &str) -> (MoveSpec, String) {
         is_gulp_arm: false,
         // Optional 12th field (league files written before Mega support have 11).
         mega_mult: p.get(11).map(|x| x.parse().unwrap()).unwrap_or(1.0),
+        uid: move_uid(&id),
     };
     (mv, id)
 }
@@ -147,8 +162,12 @@ pub fn parse_league(txt: &str) -> Vec<SpeciesMeta> {
             alt_charged,
         };
 
+        let idx: usize = c[0].parse().unwrap();
         out.push(SpeciesMeta {
-            idx: c[0].parse().unwrap(),
+            idx,
+            // Optional moveset-variant columns (base row, share), absent from files written before them.
+            base: c.get(17).and_then(|x| x.parse().ok()).unwrap_or(idx),
+            weight: c.get(18).and_then(|x| x.parse().ok()).unwrap_or(1.0),
             id: c[1].to_string(),
             dex: c[2].parse().unwrap(),
             pvpoke_rank: c[3].parse().unwrap(),

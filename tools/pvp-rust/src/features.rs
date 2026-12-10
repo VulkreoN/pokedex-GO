@@ -1,7 +1,7 @@
 //! Exact 32-feature symmetric 3v3 state encoder shared identically with `packages/shared/src/battleNn.ts`.
 //! Swapping side A and side B maps every feature deterministically via `swap_features()`, giving exact
 //! 2× data augmentation during training AND enforcing `V(A, B) = 0.5 * (f(x) + 1 - f(swap(x)))`!
-use crate::engine::{damage, static_matchup, SideState, SimState3, SpeciesSpec, Trainer3};
+use crate::engine::{damage, static_matchup, FormKind, SideState, SimState3, SpeciesSpec, Trainer3};
 use crate::types::SWITCH_COOLDOWN_TURNS;
 
 pub const N_FEATURES: usize = 32;
@@ -292,5 +292,142 @@ pub fn encode_state_v2(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURE
         }
     }
     x
+}
+
+/// Side B's view of `encode_state_v2`, without encoding again: `swap_features` on the first 32, the two sides' blocks
+/// exchanged, the matchup matrix transposed and negated (the matchup estimate is exactly antisymmetric). Equal to
+/// `encode_state_v2(&st.swapped(), specs)` (checked by a test).
+pub fn swap_features_v2(x: &[f32; N_FEATURES_V2]) -> [f32; N_FEATURES_V2] {
+    let mut y = [0.0_f32; N_FEATURES_V2];
+    let mut v1 = [0.0_f32; N_FEATURES];
+    v1.copy_from_slice(&x[..N_FEATURES]);
+    y[..N_FEATURES].copy_from_slice(&swap_features(&v1));
+    let (a, b) = (N_FEATURES, N_FEATURES + 18);
+    y[a..a + 18].copy_from_slice(&x[b..b + 18]);
+    y[b..b + 18].copy_from_slice(&x[a..a + 18]);
+    let m = N_FEATURES + 36;
+    for r in 0..3 {
+        for c in 0..3 {
+            y[m + r * 3 + c] = -x[m + c * 3 + r];
+        }
+    }
+    y
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::loader::parse_league;
+    use crate::mcts::{fast_forward, mcts_search, step_state};
+    use crate::types::Rng;
+
+    /// Needs the league files of `pnpm rust:prep`; skipped without them.
+    #[test]
+    fn v2_swap_matches_encoding_the_swapped_state() {
+        let path = std::env::temp_dir().join("mydexpogo-pvp-rust/league-1500.tsv");
+        let Ok(txt) = std::fs::read_to_string(path) else { return };
+        let specs: Vec<SpeciesSpec> = parse_league(&txt).into_iter().map(|m| m.spec).collect();
+        let mut rng = Rng::new(3);
+        for g in 0..40 {
+            let pick = |rng: &mut Rng| [rng.usize(60), 60 + rng.usize(60), 120 + rng.usize(60)];
+            let mut st = SimState3::new(&specs, pick(&mut rng), pick(&mut rng), [2, 2]);
+            fast_forward(&mut st, &specs);
+            let mut plies = 0;
+            while !st.is_terminal() && plies < 60 {
+                let x = encode_state_v2(&st, &specs);
+                let want = encode_state_v2(&st.swapped(), &specs);
+                assert_eq!(swap_features_v2(&x), want, "game {g} ply {plies}");
+                let xf = encode_state_f(&st, &specs);
+                assert_eq!(swap_features_f(&xf), encode_state_f(&st.swapped(), &specs), "forms, game {g} ply {plies}");
+                let x2f = encode_state_v2f(&st, &specs);
+                assert_eq!(swap_features_v2f(&x2f), encode_state_v2f(&st.swapped(), &specs), "v2 + forms, game {g} ply {plies}");
+                let (a0, a1, _, _) = mcts_search(&st, &specs, 8, None, 0.0, 0.9, &mut rng);
+                step_state(&mut st, &specs, a0, a1, &mut rng);
+                fast_forward(&mut st, &specs);
+                plies += 1;
+            }
+        }
+    }
+}
+
+
+/// Special forms the 32 features above don't see, per side (A's block, then B's):
+/// - 0: active Aegislash in Blade form (strong attack, weak defense: a target);
+/// - 1: active Aegislash in Shield form (sturdy, deals no fast-move damage, turns Blade when it throws);
+/// - 2: active Cramorant gulping (its Gulp Missile will lower the attacker's defense);
+/// - 3: active Cramorant gorging (its Gulp Missile will lower the attacker's attack by 2);
+/// - 4: active Morpeko in Hangry form (Aura Wheel is Dark);
+/// - 5: active Minior with its shell (Meteor: sturdy, before it drops below half HP);
+/// - 6: Mimikyu on the bench with its Disguise intact (the active one is feature 30/31).
+pub const N_FORM: usize = 7;
+/// The small net's inputs with special forms: `encode_state` then `encode_forms` (A's block, B's block).
+pub const N_FEATURES_F: usize = N_FEATURES + 2 * N_FORM;
+
+pub fn encode_forms(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; 2 * N_FORM] {
+    let mut x = [0.0_f32; 2 * N_FORM];
+    for s in 0..2 {
+        let t = &st.tr[s];
+        let a = &t.team[t.active as usize];
+        let sp = &specs[a.spec_idx as usize];
+        let o = s * N_FORM;
+        if a.hp > 0 {
+            match sp.form_kind {
+                FormKind::Aegislash => x[o + if a.form_state == 1 { 0 } else { 1 }] = 1.0,
+                FormKind::Cramorant if a.form_state == 1 => x[o + 2] = 1.0,
+                FormKind::Cramorant if a.form_state == 2 => x[o + 3] = 1.0,
+                FormKind::Morpeko if a.form_state == 1 => x[o + 4] = 1.0,
+                FormKind::Minior if a.form_state == 1 => x[o + 5] = 1.0,
+                _ => {}
+            }
+        }
+        for (k, m) in t.team.iter().enumerate() {
+            if k != t.active as usize && m.hp > 0 && m.has_disguise(&specs[m.spec_idx as usize]) {
+                x[o + 6] = 1.0;
+            }
+        }
+    }
+    x
+}
+
+/// `encode_state` followed by `encode_forms`.
+pub fn encode_state_f(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES_F] {
+    let mut x = [0.0_f32; N_FEATURES_F];
+    x[..N_FEATURES].copy_from_slice(&encode_state(st, specs));
+    x[N_FEATURES..].copy_from_slice(&encode_forms(st, specs));
+    x
+}
+
+/// Side B's view of `encode_state_f`: `swap_features`, then the two form blocks exchanged.
+pub fn swap_features_f(x: &[f32; N_FEATURES_F]) -> [f32; N_FEATURES_F] {
+    let mut y = [0.0_f32; N_FEATURES_F];
+    let mut v1 = [0.0_f32; N_FEATURES];
+    v1.copy_from_slice(&x[..N_FEATURES]);
+    y[..N_FEATURES].copy_from_slice(&swap_features(&v1));
+    let (a, b) = (N_FEATURES, N_FEATURES + N_FORM);
+    y[a..a + N_FORM].copy_from_slice(&x[b..b + N_FORM]);
+    y[b..b + N_FORM].copy_from_slice(&x[a..a + N_FORM]);
+    y
+}
+
+/// The big net's inputs with special forms: `encode_state_v2` then `encode_forms` (A's block, B's block).
+pub const N_FEATURES_V2F: usize = N_FEATURES_V2 + 2 * N_FORM;
+
+pub fn encode_state_v2f(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES_V2F] {
+    let mut x = [0.0_f32; N_FEATURES_V2F];
+    x[..N_FEATURES_V2].copy_from_slice(&encode_state_v2(st, specs));
+    x[N_FEATURES_V2..].copy_from_slice(&encode_forms(st, specs));
+    x
+}
+
+/// Side B's view of `encode_state_v2f`: `swap_features_v2`, then the two form blocks exchanged.
+pub fn swap_features_v2f(x: &[f32; N_FEATURES_V2F]) -> [f32; N_FEATURES_V2F] {
+    let mut y = [0.0_f32; N_FEATURES_V2F];
+    let mut v2 = [0.0_f32; N_FEATURES_V2];
+    v2.copy_from_slice(&x[..N_FEATURES_V2]);
+    y[..N_FEATURES_V2].copy_from_slice(&swap_features_v2(&v2));
+    let (a, b) = (N_FEATURES_V2, N_FEATURES_V2 + N_FORM);
+    y[a..a + N_FORM].copy_from_slice(&x[b..b + N_FORM]);
+    y[b..b + N_FORM].copy_from_slice(&x[a..a + N_FORM]);
+    y
 }
 

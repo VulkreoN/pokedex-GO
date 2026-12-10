@@ -149,6 +149,8 @@ export type TeamTurnChoice = { kind: 'fast' } | { kind: 'charged'; move: number 
 export interface TeamDecisionView {
   turn: number;
   tr: readonly [TeamTrainerState, TeamTrainerState];
+  /** What happened so far (charged moves thrown, swaps, faints): what each side has seen of the other. */
+  events?: readonly TeamBattleEvent[];
 }
 
 /**
@@ -519,7 +521,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
     let didForced = false;
     for (const i of [0, 1] as const) {
       if (tr[i].team[tr[i].active]!.hp <= 0) {
-        const pick = options.deciders?.[i]?.forced({ turn, tr }, i);
+        const pick = options.deciders?.[i]?.forced({ turn, tr, events }, i);
         const next =
           pick !== undefined && pick !== tr[i].active && (tr[i].team[pick]?.hp ?? 0) > 0
             ? { idx: pick }
@@ -543,7 +545,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
     // A decider's choice for each side, read before either side acts.
     const chosen = ([0, 1] as const).map((i) => {
       const d = options.deciders?.[i];
-      return d ? validChoice(tr[i], d.turn({ turn, tr }, i)) : null;
+      return d ? validChoice(tr[i], d.turn({ turn, tr, events }, i)) : null;
     });
     const wantSwitch: [number | null, number | null] = [
       chosen[0] ? (chosen[0].kind === 'switch' ? chosen[0].to : null) : maybeAiVoluntarySwitch(tr[0], tr[1], turn),
@@ -558,7 +560,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
     const charged: [BattleMove | null, BattleMove | null] = [chargedOf(0), chargedOf(1)];
     const shieldOf = (def: 0 | 1, move: BattleMove, energyBefore: number, ctx: { cmp: boolean; queued?: BattleMove } = { cmp: false }) => {
       const d = options.deciders?.[def];
-      if (d && tr[def].shields > 0) return d.shield({ turn, tr }, def, move, energyBefore, ctx);
+      if (d && tr[def].shields > 0) return d.shield({ turn, tr, events }, def, move, energyBefore, ctx);
       return decideTeamShield(tr[def], tr[(1 - def) as 0 | 1], move, energyBefore);
     };
 
@@ -831,6 +833,8 @@ export interface LiveBattleSnapshot {
   winner: 0 | 1 | null;
   pendingShield: PendingShieldPrompt | null;
   pendingSwitch: boolean;
+  /** The player's Pokémon is still in the middle of a fast move: a charged move or a swap given now waits for its end. */
+  playerBusy: boolean;
   events: TeamBattleEvent[];
 }
 
@@ -858,7 +862,7 @@ export function createLiveBattle(
   // The AI's shield call: its decider's (e.g. the strong bot) when it has one and a shield left, else the built-in rule.
   const aiShield = (move: BattleMove, energyBefore: number, ctx: { cmp: boolean; queued?: BattleMove }) =>
     options.aiDecider && tr[1].shields > 0
-      ? options.aiDecider.shield({ turn, tr }, 1, move, energyBefore, ctx)
+      ? options.aiDecider.shield({ turn, tr, events }, 1, move, energyBefore, ctx)
       : decideTeamShield(tr[1], tr[0], move, energyBefore);
 
   const mk = (list: Fighter[], shields: number): TrainerState => ({
@@ -912,7 +916,7 @@ export function createLiveBattle(
     }
     // AI forced switch immediately.
     if (tr[1].team[tr[1].active]!.hp <= 0) {
-      const pick = options.aiDecider?.forced({ turn, tr }, 1);
+      const pick = options.aiDecider?.forced({ turn, tr, events }, 1);
       const next =
         pick !== undefined && pick !== tr[1].active && (tr[1].team[pick]?.hp ?? 0) > 0 ? { idx: pick } : pickBestSwitchIn(tr[1], tr[0], true);
       if (next) {
@@ -951,6 +955,7 @@ export function createLiveBattle(
           }
         : null,
       pendingSwitch,
+      playerBusy: (tr[0].team[tr[0].active]?.busy ?? 0) > 0,
       events: [...events],
     };
   };
@@ -1054,7 +1059,7 @@ export function createLiveBattle(
 
       // Simultaneous GBL tick: AI commits its switch or charged move BEFORE seeing the player's same-turn swap!
       const prePair = syncShieldsIn(tr);
-      const aiChoice = options.aiDecider ? validChoice(tr[1], options.aiDecider.turn({ turn, tr }, 1)) : null;
+      const aiChoice = options.aiDecider ? validChoice(tr[1], options.aiDecider.turn({ turn, tr, events }, 1)) : null;
       const aiTarget = aiChoice
         ? aiChoice.kind === 'switch'
           ? aiChoice.to

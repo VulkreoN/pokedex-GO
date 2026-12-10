@@ -20,7 +20,7 @@ import {
 } from './battle.js';
 import { solveMcts3v3 } from './battleMcts.js';
 import { encode3v3Features, predict3v3Value, swap3v3Features } from './battleNn.js';
-import { instantiatePvpBot, scriptedDecider, wasmBattleState, wasmDecider } from './battleRust.js';
+import { botDuel, instantiatePvpBot, scriptedDecider, wasmBattleState, wasmDecider } from './battleRust.js';
 import { SHOW6_LINES, adaptShow6Mix, drawShow6Line, show6LineIndex, show6Row, show6SideB, show6WinChance, solveShow6Plan } from './battleShow6.js';
 import { PVP_META_3V3 } from './data/pvpMeta3v3.js';
 import { PVP_NN_WEIGHTS } from './data/pvpNnWeights.js';
@@ -295,6 +295,15 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     expect(snap.pendingShield).toBeNull();
     expect(snap.frame.shields[0]).toBe(0);
     expect(snap.frame.hp[0]).toBeGreaterThan(azumarill(1).hp - 30);
+  });
+
+  it('tells when the live player is mid fast move (orders given then wait for its end)', () => {
+    const live = createLiveBattle([azumarill(2, true, { fast: INCINERATE })], [lanturn(2)], { shields: [2, 2] });
+    expect(live.snapshot().playerBusy).toBe(false);
+    // A 5-turn fast move: busy for the next four turns, free again once it lands.
+    const busy: boolean[] = [];
+    for (let k = 0; k < 5; k++) busy.push(live.step({ kind: 'fast' }).playerBusy);
+    expect(busy).toEqual([true, true, true, true, false]);
   });
 
   it('scores team vs meta (A-F grades), multi-battle and suggests teammates', () => {
@@ -719,6 +728,38 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     expect(res.alive.some((n) => n === 0)).toBe(true);
   });
 
+  it('plays 1v1 duels with the strong bot, and simulate replays its typical game exactly', async () => {
+    const fsName = 'node:fs';
+    const fs = (await import(fsName)) as { readFileSync(u: URL): Uint8Array<ArrayBuffer> };
+    const bot = await instantiatePvpBot(fs.readFileSync(new URL('./data/pvpBot.wasm', import.meta.url)));
+    bot.loadNet(JSON.stringify(PVP_NN_WEIGHTS));
+    const pairs: [Fighter, Fighter][] = [
+      [azumarill(1), medicham(1)],
+      [medicham(0), skarmory(2)],
+      [lanturn(2), azumarill(0)],
+      [skarmory(1), lanturn(1)],
+    ];
+    for (const [a, b] of pairs) {
+      const r = botDuel(bot, a, b, { games: 3, iters: 128, seed: 7 });
+      expect(r.ratings).toHaveLength(3);
+      expect(r.wins[0] + r.wins[1] + r.draws).toBe(3);
+      const replay = simulate(a, b, { overrides: r.sample, seed: r.sampleSeed, recordFrames: false });
+      expect(replay.rating[0]).toBe(r.sampleRating);
+    }
+    // A forced action (the sandbox) is played, and the bot plays the rest around it.
+    const [a, b] = pairs[0]!;
+    const free = botDuel(bot, a, b, { games: 1, iters: 128, seed: 7 });
+    const throwAt = free.sample.find((o) => o.action === 'charged');
+    expect(throwAt).toBeDefined();
+    const held = botDuel(bot, a, b, { games: 1, iters: 128, seed: 7, forced: [{ turn: throwAt!.turn, side: throwAt!.side, action: 'fast' }] });
+    expect(held.sample.find((o) => o.turn === throwAt!.turn && o.side === throwAt!.side)?.action).toBe('fast');
+    expect(simulate(a, b, { overrides: held.sample, seed: held.sampleSeed, recordFrames: false }).rating[0]).toBe(held.sampleRating);
+    // Hidden movesets: Azumarill runs Hydro Pump, which Medicham only learns once it is thrown; the replay still matches.
+    const odd = azumarill(1, true, { charged: [HYDRO_PUMP] });
+    const hid = botDuel(bot, odd, b, { games: 2, iters: 128, seed: 7, usual: [a, b] });
+    expect(simulate(odd, b, { overrides: hid.sample, seed: hid.sampleSeed, recordFrames: false }).rating[0]).toBe(hid.sampleRating);
+  });
+
   it('plays with hidden information: each side guesses the unseen Pokémon among a pool', async () => {
     const fsName = 'node:fs';
     const fs = (await import(fsName)) as { readFileSync(u: URL): Uint8Array<ArrayBuffer> };
@@ -731,6 +772,34 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     const d = wasmDecider(bot, { iters: 64, hidden: { pools: [pool, pool], guesses: 4 } });
     const res = simulateTeam(teamA, teamB, { recordFrames: false, deciders: [d, d] });
     expect(res.alive.some((n) => n === 0)).toBe(true);
+  });
+
+  it("hides the opponent's charged moves from the bot until they are thrown", async () => {
+    const fsName = 'node:fs';
+    const fs = (await import(fsName)) as { readFileSync(u: URL): Uint8Array<ArrayBuffer> };
+    const bot = await instantiatePvpBot(fs.readFileSync(new URL('./data/pvpBot.wasm', import.meta.url)));
+    bot.loadNet(JSON.stringify(PVP_NN_WEIGHTS));
+    // Side A's Azumarill only runs Hydro Pump; the bot (side B) knows the usual Ice Beam / Play Rough set.
+    const odd = azumarill(2, true, { charged: [HYDRO_PUMP] });
+    const teamA = [odd, medicham(2), skarmory(2)];
+    const teamB = [lanturn(2), skarmory(2), medicham(2)];
+    bot.loadTeams(teamA, teamB);
+    const loads: string[][] = [];
+    const spy = {
+      ...bot,
+      loadTeams: (a: Fighter[], b: Fighter[]) => {
+        loads.push(a[0]!.charged.map((m) => m.id));
+        bot.loadTeams(a, b);
+      },
+    };
+    const pool = [azumarill(2), medicham(2), skarmory(2), lanturn(2)];
+    const d = wasmDecider(spy, { iters: 32, hidden: { pools: [pool, pool], guesses: 2 } });
+    const res = simulateTeam(teamA, teamB, { recordFrames: false, deciders: [undefined, d] });
+    // Its first picture of Azumarill is a usual move; Hydro Pump appears once Azumarill has thrown it.
+    expect(loads[0]).toEqual(['ICE_BEAM']);
+    const firstPump = res.events.findIndex((e) => e.kind === 'charged' && e.side === 0 && e.slot === 0 && e.move === 'HYDRO_PUMP');
+    expect(firstPump).toBeGreaterThanOrEqual(0);
+    expect(loads.some((l) => l.includes('HYDRO_PUMP'))).toBe(true);
   });
 
   it('keeps pvpBot.wasm in step with the TypeScript engine (rebuild with pnpm rust:wasm after an engine change)', async () => {

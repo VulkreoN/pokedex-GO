@@ -100,6 +100,7 @@ def main() -> None:
     ap.add_argument("--export-only", action="store_true", help="export the saved checkpoint without training")
     ap.add_argument("--no-export", action="store_true")
     ap.add_argument("--data", default="", help="data folder (default tools/pvp-train/data/<league>)")
+    ap.add_argument("--ckpt", default="", help="checkpoint file (default <data folder>/model.pt)")
     args = ap.parse_args()
 
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
@@ -113,7 +114,7 @@ def main() -> None:
 
     hidden = [int(h) for h in args.hidden.split(",")]
     model = LineModel(hidden).to(device)
-    ckpt = folder / "model.pt"
+    ckpt = Path(args.ckpt) if args.ckpt else folder / "model.pt"
     if args.resume and ckpt.exists():
         model.load_state_dict(torch.load(ckpt, map_location=device))
         print("resumed", ckpt)

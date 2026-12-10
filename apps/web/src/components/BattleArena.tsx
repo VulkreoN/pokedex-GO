@@ -20,6 +20,7 @@ import { SITE_BOT_ITERS, loadPvpBot } from '../lib/pvpBot.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { useLang, useT } from '../lib/i18n.js';
 import type { League } from '../lib/pvpoke.js';
+import { formChangeText, formState, hasDisguise, type FormState, type FormTone } from '../lib/pvpForms.js';
 import { Sprite } from './Sprite.js';
 import { TYPE_COLORS } from './TypeBadge.js';
 import './battleArena.css';
@@ -84,6 +85,20 @@ interface Props {
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
 
+/**
+ * Seconds a charged move takes in the game (charge-up and animation), for the battle's estimated real length: PvPoke's
+ * figure, not checked against the game yet. The engine itself counts turns only.
+ */
+const CHARGED_SEQUENCE_S = 10;
+
+const FORM_TONE: Record<FormTone, string> = {
+  guard: 'bg-sky-400/30 text-sky-50 ring-sky-200/50',
+  broken: 'bg-slate-400/30 text-slate-100 ring-slate-200/40',
+  armed: 'bg-amber-400/35 text-amber-50 ring-amber-200/60',
+  attack: 'bg-rose-500/35 text-rose-50 ring-rose-200/50',
+  neutral: 'bg-white/20 text-white ring-white/35',
+};
+
 function formatClock(turn: number): string {
   const rem = Math.max(0, Math.ceil((MAX_BATTLE_TURNS - turn) / 2));
   const m = Math.floor(rem / 60);
@@ -142,6 +157,8 @@ export function BattleArena({
   const [autoTap, setAutoTap] = useState(true);
   const [coachMode, setCoachMode] = useState(false);
   const [chargeMult, setChargeMult] = useState<1 | 0.75 | 0.5 | 0.25>(1);
+  // When the last live turn started: the next one is timed from it, so the bot's thinking doesn't stretch turns.
+  const lastTickRef = useRef(0);
   const queuedCmdRef = useRef<{ kind: 'charged'; index: number; chargeMult?: number } | { kind: 'switch'; toIndex: number } | { kind: 'fast' } | null>(null);
   const [queuedLabel, setQueuedLabel] = useState<string | null>(null);
   const prevReadyRef = useRef<boolean[]>([false, false]);
@@ -211,6 +228,11 @@ export function BattleArena({
   const safeIdx = Math.max(0, Math.min(frames.length - 1, frameIdx));
   const frame: TeamBattleFrame | undefined = mode === 'play' ? liveSnap?.frame : frames[safeIdx];
   const isEnd = mode === 'play' ? !!liveSnap?.finished : safeIdx >= frames.length - 1 && frames.length > 1;
+  // Charged moves thrown so far: each one pauses the turns for its charge-up and animation (see CHARGED_SEQUENCE_S).
+  const chargedThrown = useMemo(
+    () => frames.slice(0, safeIdx + 1).reduce((n, f) => n + f.actions.filter((a) => a.kind === 'charged').length, 0),
+    [frames, safeIdx],
+  );
   const activeWinner = mode === 'play' ? (liveSnap?.winner ?? null) : winner;
 
   // Fire Web Audio cues when a frame advances during playback or live play.
@@ -273,14 +295,26 @@ export function BattleArena({
   // Interactive Player-vs-AI 0.5 s turn loop (pauses cleanly when waiting on Shield or Switch prompt).
   useEffect(() => {
     if (mode !== 'play' || !liveRunning || !liveSnap || liveSnap.finished || liveSnap.pendingShield || liveSnap.pendingSwitch) return;
+    const interval = Math.round(500 / (speed >= 2 ? 1.5 : speed));
     const id = window.setTimeout(() => {
       const ctrl = liveRef.current;
       if (!ctrl) return;
+      lastTickRef.current = performance.now();
       const queued = queuedCmdRef.current;
-      queuedCmdRef.current = null;
-      setQueuedLabel(null);
-      const cmd = queued ?? (autoTap ? { kind: 'fast' as const } : { kind: 'idle' as const });
+      // As in the game, a charged move or a swap given during a fast move waits for its end instead of being lost.
+      const hold = !!queued && queued.kind !== 'fast' && liveSnap.playerBusy;
+      if (!hold) {
+        queuedCmdRef.current = null;
+        setQueuedLabel(null);
+      }
+      const idle = autoTap ? { kind: 'fast' as const } : { kind: 'idle' as const };
+      const cmd = hold ? idle : queued ?? idle;
       const next = ctrl.step(cmd);
+      // A held order no longer applies once the active Pokémon has changed (KO).
+      if (hold && (next.pendingSwitch || next.frame.active[0] !== liveSnap.frame.active[0])) {
+        queuedCmdRef.current = null;
+        setQueuedLabel(null);
+      }
       setLiveSnap(next);
       triggerFrameAudio(next.frame, next.finished, next.winner);
       // Soft chime when one of the player's charged bubbles crosses ready threshold!
@@ -292,7 +326,11 @@ export function BattleArena({
           prevReadyRef.current[ci] = isReady;
         });
       }
-    }, Math.round(500 / (speed >= 2 ? 1.5 : speed)));
+    }, (() => {
+      // Time since the last turn started (its step and render included); after a pause or a prompt, a full turn.
+      const since = performance.now() - lastTickRef.current;
+      return since <= 2 * interval ? Math.max(0, interval - since) : interval;
+    })());
     return () => window.clearTimeout(id);
   }, [mode, liveRunning, liveSnap, autoTap, speed, sfxOn, rosterA]);
 
@@ -348,9 +386,11 @@ export function BattleArena({
       if (a.caught) pushFloat(tgt, 'CATCH !', 'cmp', `cat-${k}`);
       if (a.cmp) pushFloat(a.side, 'CMP !', 'cmp', `cmp-${k}`);
       if (a.absorbed) {
-        pushFloat(tgt, lang === 'fr' ? 'Déguisement !' : 'Disguise!', 'shield', `abs-${k}`);
+        pushFloat(tgt, lang === 'fr' ? 'Déguisement brisé !' : 'Disguise busted!', 'shield', `abs-${k}`);
       } else if (a.shielded) {
         pushFloat(tgt, lang === 'fr' ? 'Bloqué !' : 'Blocked!', 'shield', `sh-${k}`);
+        // A shield spent with Mimikyu's Disguise up keeps the Disguise for later.
+        if (hasDisguise(frame.forms[tgt])) pushFloat(tgt, lang === 'fr' ? 'Déguisement gardé !' : 'Disguise kept!', 'shield', `dk-${k}`);
       } else {
         const ucTag = a.chargeMult && a.chargeMult < 0.99 ? ` (${Math.round(a.chargeMult * 100)}%)` : '';
         pushFloat(tgt, `−${a.damage}${ucTag}`, a.effTag === 'super' ? 'super' : a.effTag === 'resisted' ? 'resisted' : 'dmg', `cd-${k}`);
@@ -373,7 +413,13 @@ export function BattleArena({
       const tgt = (1 - a.side) as 0 | 1;
       pushFloat(tgt, `−${a.damage}`, a.effTag === 'super' ? 'super' : a.effTag === 'resisted' ? 'resisted' : 'dmg', `fd-${k}`);
     } else if (a.kind === 'form') {
-      pushFloat(a.side, lang === 'fr' ? 'Forme !' : 'Form!', 'cmp', `fm-${k}`);
+      // A busted Disguise already has its tag (above).
+      if (a.to !== 'mimikyu_busted') {
+        const txt = formChangeText(a.from, a.to, lang);
+        pushFloat(a.side, lang === 'fr' ? `${txt} !` : `${txt}!`, 'cmp', `fm-${k}`);
+      }
+      // Cramorant's Gulp Missile hits the attacker.
+      if (a.damage) pushFloat((1 - a.side) as 0 | 1, `−${a.damage}`, 'dmg', `gm-${k}`);
     } else if (a.kind === 'switch') {
       pushFloat(a.side, lang === 'fr' ? 'Relève !' : 'Switch!', 'meta', `sw-${k}`);
     }
@@ -508,6 +554,7 @@ export function BattleArena({
             defStage={frame.defStage[0]}
             roster={isTeam ? frame.roster[0] : undefined}
             activeSlot={slotA}
+            form={formState(frame.forms[0], lang)}
           />
 
           <div className="flex flex-col items-center rounded-xl bg-black/45 px-2 py-1 text-center backdrop-blur-xs ring-1 ring-white/15">
@@ -530,6 +577,7 @@ export function BattleArena({
             defStage={frame.defStage[1]}
             roster={isTeam ? frame.roster[1] : undefined}
             activeSlot={slotB}
+            form={formState(frame.forms[1], lang)}
           />
         </div>
 
@@ -708,6 +756,14 @@ export function BattleArena({
                     <div className="mt-0.5 h-1 w-9 overflow-hidden rounded-full bg-black/50">
                       <div className="h-full" style={{ width: `${hpPct}%`, background: hpColor(hpPct) }} />
                     </div>
+                    {alive && !locked && (
+                      <span
+                        className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[10px] font-black leading-none text-slate-950 shadow ring-1 ring-black/30"
+                        aria-hidden="true"
+                      >
+                        ⇄
+                      </span>
+                    )}
                     {locked && alive && (
                       <span className="tnum absolute inset-0 flex items-center justify-center rounded-xl bg-black/65 text-xs font-extrabold text-white">
                         {cdSec}s
@@ -850,6 +906,11 @@ export function BattleArena({
               {mode === 'auto' ? `${t.battle_rating} ${rating[0]} – ${rating[1]} · ` : ''}
               {(frame.turn / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s
             </span>
+            {mode === 'auto' && chargedThrown > 0 && (
+              <span className="tnum mt-0.5 text-[11px] text-white/65" title={t.battle_time_estimate_hint}>
+                {t.battle_time_estimate(Math.round(frame.turn / 2 + chargedThrown * CHARGED_SEQUENCE_S), chargedThrown)}
+              </span>
+            )}
             <div className="mt-2 flex flex-wrap justify-center gap-1.5">
               <button
                 type="button"
@@ -973,6 +1034,7 @@ function HudBar({
   defStage,
   roster,
   activeSlot,
+  form,
 }: {
   align: 'left' | 'right';
   name: string;
@@ -986,6 +1048,8 @@ function HudBar({
   defStage: number;
   roster?: { hp: number; hpMax: number }[];
   activeSlot: number;
+  /** The lasting state of a form-changing Pokémon (Disguise, prey in mouth, stance…). */
+  form?: FormState | null;
 }) {
   const right = align === 'right';
   return (
@@ -1046,6 +1110,7 @@ function HudBar({
             D{defStage > 0 ? `+${defStage}` : defStage}
           </span>
         )}
+        {form && <span className={`whitespace-nowrap rounded-full px-1.5 font-extrabold ring-1 ${FORM_TONE[form.tone]}`}>{form.label}</span>}
       </div>
     </div>
   );

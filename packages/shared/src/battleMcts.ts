@@ -254,6 +254,8 @@ function evalTerminal(st: SimState): { winner: 0 | 1 | null; rating0: number; wi
  * used inside MCTS rollouts to pick sensible switches and evaluate bad leads.
  */
 function staticMatchup(me: SideState, op: SideState, myShields: number, opShields: number): number {
+  // Both knocked out the same turn: even (as in the Rust engine's `static_matchup`).
+  if (me.hp <= 0 && op.hp <= 0) return 0;
   if (me.hp <= 0) return -1000;
   if (op.hp <= 0) return 1000;
   const myFastDpt = damage(me.f, me.atkStage, op.f, op.defStage, me.f.fast) / Math.max(1, me.f.fast.turns);

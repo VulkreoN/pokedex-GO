@@ -6,7 +6,8 @@
 //!   train  --data <dir> --out <json> [--gens 4] [--games-per-gen 1200] [--iters 48] [--arena 240]
 //!     Iterative multi-core AlphaZero DUCT self-play + Adam MLP training + strict Arena Gate vs heuristic MCTS!
 //!   meta   --data <dir> --out <json> [--games 10000000] [--league great] [--seed 1] [--eps 0.14] [--mcts 0] [--alpha 0]
-//!          [--rank-by winrate|adjusted|rating] [--keep 150] [--nn <weights>]
+//!          [--rank-by winrate|adjusted|rating] [--keep 150] [--nn <weights>] [--wide] [--adaptive 4] [--cv]
+//!          [--hidden] [--guesses 8]
 //!          [--rounds 0] [--init pvpoke|uniform] [--round-games N] [--beta 3]
 //!     3v3 meta: every Pokémon measured against a field weighted by PvPoke's ranks (plus a uniform floor).
 //!     `--rounds N` lets winners take over the field first (replicator): a probe of how exploitable the bot is.
@@ -19,17 +20,27 @@
 //!   show6-gen --league great [--pairs 400000] [--per-pair 128] [--mcts 32] --nn <weights> [--out tools/pvp-train/data/great]
 //!     Training data of the Show 6 line model (trained by tools/pvp-train): face-off tables + MCTS games, appended.
 //!   value-gen --nn <weights> [--leagues great,ultra,master] [--games 100000] [--mcts 128] [--sample 0.25] [--narrow]
-//!     Positions of strong-bot games (encode_state_v2 both ways, search value, outcome) for train_value.py.
-//!   net-duel --nn <weights> --vs <weights> [--games 2000] [--mcts 128] [--narrow]
+//!     [--form-share 0.3]: positions of strong-bot games (encode_state_f both ways, search value, outcome) for
+//!     train_value.py; that share of games includes a form-changing Pokémon.
+//!   net-duel --nn <weights> --vs <weights> [--games 2000] [--mcts 128] [--vs-mcts same] [--narrow]
 //!     Two value nets play the strong bot against each other (sides alternated on the same teams).
 //!   verify3v3 --data <dir>
 //!     3v3 parity with TypeScript `simulateTeam()`: fixed-strategy team battles must end exactly the same.
+//!   bias-audit --league great --nn <weights> [--species a,b | --top 40] [--games 1000] [--low 64] [--high 512] [--wide]
+//!              [--hidden] [--both-hidden] [--peek-low] [--mix-low] [--mix-high] [--guesses 8] [--alpha-high 1]
+//!              [--nn-high <weights>]
+//!     --peek-low: the first bot sees the incoming charged move at its shield prompts (the old bot), the second does not.
+//!     --mix-low / --mix-high: that bot draws among near-best options (`ROOT_MIX`, the site's bot) instead of the top one.
+//!     Does a Pokémon's score depend on how well the bot plays? Same battles, quick bot vs deep bot.
 //!   catch-bench --league great [--positions 400] [--deep 6000] [--mcts 32] --nn <weights>
 //!     How well the bots handle catches (swapping into a resist of the charged move about to be thrown), against a
 //!     deep reference search that may swap on any turn.
 //!   show6  --data <dir> --league 1500 --a id1,id2,id3,id4,id5,id6 --b id1..id6 [--iters 400]
 //!     Solve the full 20×20 Show-6 Pick-3 matrix (400 3v3 matchups) + exact Regret-Matching Nash equilibrium!
+mod biasaudit;
 mod catchbench;
+mod duelref;
+mod hidden;
 mod engine;
 mod features;
 mod loader;
@@ -470,6 +481,11 @@ fn meta_cli(args: &[String], default_games: u64) -> MetaCli {
             eps: num("--eps", 0.14),
             mcts: arg_val(args, "--mcts").and_then(|s| s.parse().ok()).unwrap_or(0),
             alpha: num("--alpha", 0.0),
+            wide: args.iter().any(|a| a == "--wide"),
+            stages: arg_val(args, "--adaptive").and_then(|s| s.parse().ok()).unwrap_or(0),
+            cv: args.iter().any(|a| a == "--cv"),
+            hidden: args.iter().any(|a| a == "--hidden"),
+            guesses: arg_val(args, "--guesses").and_then(|s| s.parse().ok()).unwrap_or(8),
             seed: arg_val(args, "--seed").and_then(|s| s.parse().ok()).unwrap_or(1),
             init,
             rounds: arg_val(args, "--rounds").and_then(|s| s.parse().ok()).unwrap_or(0),
@@ -503,7 +519,14 @@ fn policy_label(net: Option<&ValueNet>) -> &'static str {
 
 fn policy_desc(cfg: &MetaConfig) -> String {
     if cfg.mcts > 0 {
-        format!("mcts{}(α={:.2})", cfg.mcts, cfg.alpha)
+        format!(
+            "mcts{}(α={:.2}{}{}{})",
+            cfg.mcts,
+            cfg.alpha,
+            if cfg.wide { ", wide" } else { "" },
+            if cfg.stages > 1 { format!(", {} adaptive stages", cfg.stages) } else { String::new() },
+            if cfg.cv { ", control variate" } else { "" },
+        ) + if cfg.hidden { " hidden-info" } else { "" }
     } else {
         format!("1-ply(eps={:.2})", cfg.eps)
     }
@@ -534,7 +557,7 @@ fn cmd_meta(data_dir: &Path, out_path: &Path, cli: MetaCli, leagues: &[(&str, u1
         let metas = load_league(&league_file(data_dir, "league", name, cp));
         let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
         println!("[{name:>6}]");
-        let lm = metasim::run_league(&metas, &specs, net_opt.as_ref(), &cfg, threads, |l| println!("{l}"));
+        let lm = metasim::run_league(&metas, &specs, net_opt.as_ref(), &cfg, threads, None, |l| println!("{l}"));
         let pool = lm.rows.len();
         pool_blocks.push(format!("\"{name}\":{pool}"));
         games_total += cfg.games + lm.rounds_run as u64 * cfg.round_games;
@@ -636,6 +659,10 @@ fn cmd_meta_check(data_dir: &Path, cli: MetaCli, leagues: &[(&str, u16)], nn_pat
         // Same matchups, another policy: less noise for the 1-ply bot, a deeper search for MCTS.
         ("other policy", MetaConfig { eps: alt_eps, mcts: alt_mcts, alpha: alt_alpha, ..base }),
     ];
+    // --no-policy: only the sampling check (to compare estimators at a fixed budget).
+    if std::env::args().any(|a| a == "--no-policy") {
+        variants.retain(|(l, _)| *l != "other policy");
+    }
     // With replicator rounds, the settled field must not depend on where it started.
     if base.rounds > 0 {
         variants.push(("other start field", MetaConfig { init: if base.init == MetaInit::Uniform { MetaInit::Pvpoke } else { MetaInit::Uniform }, ..base }));
@@ -657,8 +684,13 @@ fn cmd_meta_check(data_dir: &Path, cli: MetaCli, leagues: &[(&str, u16)], nn_pat
     for &(name, cp) in leagues {
         let metas = load_league(&league_file(data_dir, "league", name, cp));
         let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
-        let runs: Vec<metasim::LeagueMeta> =
-            variants.iter().map(|(_, cfg)| metasim::run_league(&metas, &specs, net_opt.as_ref(), cfg, threads, |_| {})).collect();
+        let mut runs: Vec<metasim::LeagueMeta> = Vec::new();
+        for (label, cfg) in variants.iter() {
+            // Another policy replays the base run's draws (same stages too), so only the play differs.
+            let fixed = if *label == "other policy" { Some(runs[0].stages.clone()) } else { None };
+            let lm = metasim::run_league(&metas, &specs, net_opt.as_ref(), cfg, threads, fixed.as_deref(), |l| println!("[{name:>6}] {label}: {}", l.trim()));
+            runs.push(lm);
+        }
         for (e, &(rank_by, est)) in by.iter().enumerate() {
             let ranks: Vec<Vec<usize>> = runs.iter().map(|r| metasim::order(&r.rows, rank_by)).collect();
             let mut pvpoke: Vec<usize> = ranks[0].clone();
@@ -895,14 +927,20 @@ fn main() {
             if args[1] == "value-gen" {
                 let sample = arg_val(&args, "--sample").and_then(|s| s.parse().ok()).unwrap_or(0.25);
                 let out = PathBuf::from(arg_val(&args, "--out").unwrap_or_else(|| "tools/pvp-train/data/value".into()));
-                valuegen::generate(&leagues, &net, num("--games", 100_000) as usize, num("--mcts", 128) as u32, wide, sample, num_threads(), num("--seed", 31), &out);
+                let form_share = arg_val(&args, "--form-share").and_then(|s| s.parse().ok()).unwrap_or(0.3);
+                // --hidden N: games as in GBL, each side guessing what it hasn't seen (N guesses per decision).
+                let hidden = arg_val(&args, "--hidden").and_then(|s| s.parse().ok());
+                // --minutes M: start no game after M minutes (a run that must fit a time budget).
+                let minutes = arg_val(&args, "--minutes").and_then(|s| s.parse().ok());
+                valuegen::generate(&leagues, &net, num("--games", 100_000) as usize, num("--mcts", 128) as u32, wide, sample, form_share, hidden, minutes, num_threads(), num("--seed", 31), &out);
             } else {
                 let other = ValueNet::from_file(Path::new(&arg_val(&args, "--vs").expect("missing --vs (the other net)")));
                 let iters = num("--mcts", 128) as u32;
+                let vs_iters = num("--vs-mcts", iters as u64) as u32;
                 let games = num("--games", 2000) as usize;
-                let pct = valuegen::duel(&leagues, &net, &other, games, iters, wide, num_threads(), num("--seed", 5));
+                let pct = valuegen::duel(&leagues, &net, &other, games, [iters, vs_iters], wide, num_threads(), num("--seed", 5));
                 let se = 50.0 / (games as f64).sqrt();
-                println!("--nn scores {pct:.1} % against --vs over {games} games (MCTS{iters}{}), ±{:.1} at 95 %", if wide { " wide" } else { "" }, 1.96 * se);
+                println!("--nn (MCTS{iters}) scores {pct:.1} % against --vs (MCTS{vs_iters}) over {games} games{}, ±{:.1} at 95 %", if wide { ", wide" } else { "" }, 1.96 * se);
             }
         }
         "verify3v3" => {
@@ -928,6 +966,233 @@ fn main() {
             if bad > 0 {
                 std::process::exit(1);
             }
+        }
+        "bias-audit" => {
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let fnum = |f: &str, d: f64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let pool = metas.iter().filter(|m| m.is_meta).count();
+            let field = metasim::Sampler::new(&metasim::zipf_weights(pool, fnum("--zipf", 0.85)), fnum("--spice", 0.20));
+            let targets: Vec<usize> = match arg_val(&args, "--species") {
+                Some(list) => list
+                    .split(',')
+                    .map(|id| metas[..pool].iter().position(|m| m.id == id.trim()).unwrap_or_else(|| panic!("unknown species {id}")))
+                    .collect(),
+                None => (0..(num("--top", 40) as usize).min(pool)).collect(),
+            };
+            let (games, lo, hi) = (num("--games", 1000) as usize, num("--low", 64) as u32, num("--high", 512) as u32);
+            let wide = args.iter().any(|a| a == "--wide");
+            let t0 = Instant::now();
+            let hidden = args.iter().any(|a| a == "--hidden");
+            let alpha_hi = fnum("--alpha-high", 1.0);
+            let bots = [
+                biasaudit::BotCfg { iters: lo, alpha: 1.0, hidden: args.iter().any(|a| a == "--both-hidden"), blind: !args.iter().any(|a| a == "--peek-low"), mix: args.iter().any(|a| a == "--mix-low") },
+                biasaudit::BotCfg { iters: hi, alpha: alpha_hi, hidden, blind: true, mix: args.iter().any(|a| a == "--mix-high") },
+            ];
+            let movesets = metasim::Movesets::new(&metas);
+            // --nn-high: the second bot judges positions with another net (e.g. a new one against the current one).
+            let net_high = arg_val(&args, "--nn-high").map(|p| ValueNet::from_file(Path::new(&p)));
+            let nets = [&net, net_high.as_ref().unwrap_or(&net)];
+            let mut rows = biasaudit::run(&metas, &specs, nets, &field, &movesets, &targets, games, bots, num("--guesses", 8) as u32, wide, num_threads(), num("--seed", 21));
+            rows.sort_by(|a, b| (a.rating[1] - a.rating[0]).total_cmp(&(b.rating[1] - b.rating[0])));
+            println!(
+                "=== Bias audit {name}: {games} battles per Pokémon, MCTS{lo} vs MCTS{hi}{}{}{}, both sides alike ({:.0} s) ===",
+                if wide { " wide" } else { "" },
+                if hidden { " with hidden information" } else { "" },
+                if alpha_hi < 1.0 { format!(" judged {:.0} % by rollouts", 100.0 * (1.0 - alpha_hi)) } else { String::new() },
+                t0.elapsed().as_secs_f64()
+            );
+            println!("{:<28} {:>6} {:>9} {:>9} {:>15} {:>8} {:>8}", "Pokémon", "PvPoke", "rating", "deep", "deep − quick", "win %", "deep %");
+            let mut flagged = 0;
+            for r in &rows {
+                let d = r.rating[1] - r.rating[0];
+                let sig = d.abs() > 2.58 * r.se;
+                flagged += usize::from(sig);
+                println!(
+                    "{:<28} {:>6} {:>9.1} {:>9.1} {:>+8.1} ± {:>4.1}{} {:>8.1} {:>8.1}",
+                    metas[r.idx].id,
+                    metas[r.idx].pvpoke_rank,
+                    r.rating[0],
+                    r.rating[1],
+                    d,
+                    1.96 * r.se,
+                    if sig { " *" } else { "  " },
+                    r.win[0],
+                    r.win[1]
+                );
+            }
+            let mean_abs = rows.iter().map(|r| (r.rating[1] - r.rating[0]).abs()).sum::<f64>() / rows.len().max(1) as f64;
+            println!("{flagged}/{} Pokémon move beyond chance (99 %); mean |deep − quick| {mean_abs:.1} rating points", rows.len());
+        }
+        "duel-sym" => {
+            // Side bias check: the strong bot plays each duel from both sides (and mirrors); A's rating as side A plus
+            // its rating as side B should be 1000.
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let top = num("--top", 20) as usize;
+            let (games, iters, sh) = (num("--games", 8) as u32, num("--iters", 2048) as u32, num("--shields", 1) as u8);
+            let mut work = Vec::new();
+            for a in 0..top {
+                for b in a..top {
+                    work.push((a, b));
+                }
+            }
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let rows = std::sync::Mutex::new(Vec::new());
+            let bots = [duelref::Player::Bot, duelref::Player::Bot];
+            thread::scope(|sc| {
+                for _ in 0..num_threads() {
+                    sc.spawn(|| loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(&(a, b)) = work.get(i) else { break };
+                        let (mut ab, mut ba) = (0.0, 0.0);
+                        for g in 0..games {
+                            let mut r1 = Rng::new(0x5eed ^ (a as u64) << 32 ^ (b as u64) << 16 ^ g as u64);
+                            let mut r2 = Rng::new(0x7eed ^ (a as u64) << 32 ^ (b as u64) << 16 ^ g as u64);
+                            ab += duelref::play(&specs, a, b, sh, sh, bots, iters, &net, &mut r1) / games as f64;
+                            ba += duelref::play(&specs, b, a, sh, sh, bots, iters, &net, &mut r2) / games as f64;
+                        }
+                        rows.lock().unwrap().push((a, b, ab, ba));
+                    });
+                }
+            });
+            let mut rows = rows.into_inner().unwrap();
+            rows.sort_by(|x, y| (x.2 + x.3).total_cmp(&(y.2 + y.3)).reverse());
+            let n = rows.len() as f64;
+            let bias: Vec<f64> = rows.iter().map(|r| (r.2 + r.3 - 1000.0) / 2.0).collect();
+            let m = bias.iter().sum::<f64>() / n;
+            let sd = (bias.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
+            println!("=== duel-sym {name}: top {top}, {sh}-{sh} shields, {games} games a side, MCTS{iters} ===");
+            println!("side A's edge (rating points, half of A-side + B-side − 1000): mean {m:+.1} ± {:.1} over {} duels", 1.96 * sd / n.sqrt(), rows.len());
+            println!("mirrors (A's mean rating as side A):");
+            for r in rows.iter().filter(|r| r.0 == r.1) {
+                println!("  {:<24} {:>6.1}", metas[r.0].id, r.2);
+            }
+            println!("most lopsided pairs (rating as A + as B):");
+            for r in rows.iter().filter(|r| r.0 != r.1).take(8) {
+                println!("  {:<22} vs {:<22} {:>6.1} + {:>6.1} = {:>6.1}", metas[r.0].id, metas[r.1].id, r.2, 1000.0 - r.3, r.2 + r.3);
+            }
+        }
+        "duel-ref" => {
+            // 1v1 duels judged by the strong bot: the simple AI's form rules on and off (see duelref.rs).
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let pool = metas.iter().filter(|m| m.is_meta).count();
+            let find = |id: &str| metas[..pool].iter().position(|m| m.id == id.trim()).unwrap_or_else(|| panic!("unknown species {id}"));
+            let targets: Vec<usize> = arg_val(&args, "--species").expect("missing --species").split(',').map(find).collect();
+            let top = (num("--top", 60) as usize).min(pool);
+            let shields: Vec<u8> = arg_val(&args, "--shields").unwrap_or_else(|| "1".into()).split(',').map(|x| x.parse().unwrap()).collect();
+            let (games, iters, seed) = (num("--games", 4) as u32, num("--iters", 1024) as u32, num("--seed", 5));
+            let mut work = Vec::new();
+            for &f in &targets {
+                for o in 0..top {
+                    if metas[o].dex != metas[f].dex {
+                        for &s in &shields {
+                            work.push((f, o, s));
+                        }
+                    }
+                }
+            }
+            let t0 = Instant::now();
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let rows = std::sync::Mutex::new(Vec::new());
+            thread::scope(|sc| {
+                for _ in 0..num_threads() {
+                    sc.spawn(|| loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(&(f, o, s)) = work.get(i) else { break };
+                        let r = duelref::measure(&specs, f, o, s, games, iters, &net, seed);
+                        rows.lock().unwrap().push(r);
+                    });
+                }
+            });
+            let mut rows = rows.into_inner().unwrap();
+            rows.sort_by_key(|r| (r.f, r.shields, r.o));
+            if let Some(out) = arg_val(&args, "--out") {
+                let mut txt = String::from("form\topponent\tshields\tsite_on\tsite_off\tref\tsimple_on\tsimple_off\tmine_on\tmine_off\ttheirs_on\ttheirs_off\n");
+                for r in &rows {
+                    txt += &format!(
+                        "{}\t{}\t{}\t{}\t{}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\n",
+                        metas[r.f].id, metas[r.o].id, r.shields, r.site[0], r.site[1], r.reference, r.simple[0], r.simple[1], r.mine[0], r.mine[1], r.theirs[0], r.theirs[1]
+                    );
+                }
+                fs::write(&out, txt).expect("write --out");
+            }
+            println!("=== duel-ref {name}: top {top} opponents, shields {shields:?}, {games} games, strong bot MCTS{iters} ({:.0} s) ===", t0.elapsed().as_secs_f64());
+            let stats = |v: Vec<f64>| {
+                let n = v.len().max(1) as f64;
+                let m = v.iter().sum::<f64>() / n;
+                let sd = (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
+                (m, 1.96 * sd / n.sqrt())
+            };
+            println!(
+                "{:<20} {:>3} {:>4} | {:>15} | {:>15} | {:>15} | {:>16} | {:>16}",
+                "Pokémon", "sh", "n", "site err on/off", "simple err on/off", "simple−ref on", "mine on−off", "theirs on−off"
+            );
+            for &f in &targets {
+                for &s in &shields {
+                    let rs: Vec<_> = rows.iter().filter(|r| r.f == f && r.shields == s).collect();
+                    let mae = |k: &dyn Fn(&duelref::DuelRow) -> f64| rs.iter().map(|r| (k(r) - r.reference).abs()).sum::<f64>() / rs.len().max(1) as f64;
+                    let (bias, bias_ci) = stats(rs.iter().map(|r| r.simple[0] - r.reference).collect());
+                    let (mine, mine_ci) = stats(rs.iter().map(|r| r.mine[0] - r.mine[1]).collect());
+                    let (theirs, theirs_ci) = stats(rs.iter().map(|r| r.theirs[0] - r.theirs[1]).collect());
+                    println!(
+                        "{:<20} {:>3} {:>4} | {:>6.1} / {:>6.1} | {:>6.1} / {:>6.1} | {:>+7.1} ± {:>4.1} | {:>+7.1} ± {:>5.1} | {:>+7.1} ± {:>5.1}",
+                        metas[f].id,
+                        s,
+                        rs.len(),
+                        mae(&|r| r.site[0]),
+                        mae(&|r| r.site[1]),
+                        mae(&|r| r.simple[0]),
+                        mae(&|r| r.simple[1]),
+                        bias,
+                        bias_ci,
+                        mine,
+                        mine_ci,
+                        theirs,
+                        theirs_ci
+                    );
+                }
+            }
+            println!("site/simple err: mean |rating − strong bot| (lower = closer); mine: the form changer's rating with its own rules minus without, against the strong bot (> 0 = the rules help it); theirs: the same when the opponent applies its rules (< 0 = they help the opponent).");
+        }
+        "faceoffs" => {
+            // Face-off table among the top `--top` meta rows plus `--ids` (recommended movesets), for trio screening.
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let top = arg_val(&args, "--top").and_then(|s| s.parse().ok()).unwrap_or(200usize);
+            let mut rows: Vec<usize> = (0..metas.len()).filter(|&i| metas[i].is_meta).take(top).collect();
+            for id in arg_val(&args, "--ids").unwrap_or_default().split(',').filter(|s| !s.is_empty()) {
+                if let Some(i) = metas.iter().position(|m| m.is_meta && m.id == id.trim()) {
+                    if !rows.contains(&i) {
+                        rows.push(i);
+                    }
+                }
+            }
+            let out = PathBuf::from(arg_val(&args, "--out").unwrap_or_else(|| format!("tools/pvp-train/data/{name}_faceoffs")));
+            fs::create_dir_all(&out).unwrap();
+            let t0 = Instant::now();
+            let table = show6data::faceoff_matrix(&specs, &rows, num_threads());
+            let bytes: Vec<u8> = table.iter().flat_map(|x| x.to_le_bytes()).collect();
+            fs::write(out.join("faceoffs.f32"), bytes).unwrap();
+            // One line per Pokémon: row, id, dex, PvPoke rank.
+            let list: String = rows.iter().map(|&i| format!("{}\t{}\t{}\t{}\n", i, metas[i].id, metas[i].dex, metas[i].pvpoke_rank)).collect();
+            fs::write(out.join("pokemon.tsv"), list).unwrap();
+            println!("{} Pokémon, {} face-offs in {:.1} s -> {}", rows.len(), rows.len() * rows.len(), t0.elapsed().as_secs_f64(), out.display());
         }
         "catch-bench" => {
             let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());

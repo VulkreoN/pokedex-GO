@@ -178,7 +178,7 @@ def main() -> None:
         eqs.append(eq)
         ctrs.append(ctr)
         corrs.append(np.corrcoef(est.ravel(), m.ravel())[0, 1])
-        print(f"pair {k + 1:>2}: −{eq:.1f} / −{ctr:.1f}, correlation {corrs[-1]:.3f}")
+        print(f"pair {k + 1:>2}: {-eq:+.1f} / {-ctr:+.1f}, correlation {corrs[-1]:.3f}")
     print(f"=== {len(refs)} roster pairs, model {ckpt.name} ({hidden}) ===")
     print(f"win chance lost per game: −{np.mean(eqs):.2f} vs the reference equilibrium, −{np.mean(ctrs):.2f} vs a counter-pick; cell correlation {np.mean(corrs):.3f}")
     print("(for scale: another MCTS reference −2.0 / −8.9; simple bot −9.4 / −24.5; uniform −18.2 / −27.4)")

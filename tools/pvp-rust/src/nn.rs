@@ -2,7 +2,10 @@
 //! + Adam optimizer with L2 weight decay, cosine LR schedule, exact anti-symmetric inference
 //! (`V(A,B) = 0.5 * (f(x) + 1 - f(swap(x)))`), and compact rounded JSON serialization (~12 KB!).
 use crate::engine::{SimState3, SpeciesSpec};
-use crate::features::{encode_state, encode_state_v2, swap_features, N_FEATURES, N_FEATURES_V2};
+use crate::features::{
+    encode_state, encode_state_f, encode_state_v2, encode_state_v2f, swap_features, swap_features_f, swap_features_v2, swap_features_v2f, N_FEATURES,
+    N_FEATURES_F, N_FEATURES_V2, N_FEATURES_V2F,
+};
 use crate::types::Rng;
 
 pub const H1: usize = 48;
@@ -21,37 +24,66 @@ pub struct ValueNet {
     pub big: Option<Mlp>,
 }
 
+/// Which state encoding an `Mlp` reads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MlpInputs {
+    /// `encode_state_v2` (77 values: per-Pokémon blocks and the 3×3 matchups).
+    V2,
+    /// `encode_state_f`: the small net's 32 values plus the special forms (Aegislash, Cramorant, Morpeko, Minior,
+    /// Mimikyu on the bench).
+    V1F,
+    /// `encode_state_v2f`: the 77 values of `V2` plus the special forms.
+    V2F,
+}
+
 /// A ReLU perceptron of any size (`arch`: inputs, hidden…, 1), sigmoid output, input scaling folded into layer 0.
 #[derive(Clone)]
 pub struct Mlp {
     /// Per layer: rows (outputs), columns (inputs), row-major weights, biases.
     pub layers: Vec<(usize, usize, Vec<f32>, Vec<f32>)>,
+    pub inputs: MlpInputs,
 }
+
+/// Widest layer `Mlp::forward` handles without allocating.
+const MLP_MAX_WIDTH: usize = 512;
 
 impl Mlp {
     pub fn forward(&self, x: &[f32]) -> f32 {
-        let mut cur: Vec<f32> = x.to_vec();
+        let mut a = [0.0_f32; MLP_MAX_WIDTH];
+        let mut b = [0.0_f32; MLP_MAX_WIDTH];
+        a[..x.len()].copy_from_slice(x);
         let last = self.layers.len().saturating_sub(1);
-        for (k, (rows, cols, w, b)) in self.layers.iter().enumerate() {
-            let mut out = vec![0.0_f32; *rows];
+        for (k, (rows, cols, w, bias)) in self.layers.iter().enumerate() {
             for r in 0..*rows {
                 let row = &w[r * cols..(r + 1) * cols];
-                let mut z = b[r];
+                let mut z = bias[r];
                 for c in 0..*cols {
-                    z += row[c] * cur[c];
+                    z += row[c] * a[c];
                 }
-                out[r] = if k < last && z < 0.0 { 0.0 } else { z };
+                b[r] = if k < last && z < 0.0 { 0.0 } else { z };
             }
-            cur = out;
+            std::mem::swap(&mut a, &mut b);
         }
-        1.0 / (1.0 + (-cur[0].clamp(-30.0, 30.0)).exp())
+        1.0 / (1.0 + (-a[0].clamp(-30.0, 30.0)).exp())
     }
 
-    /// Side A's win chance, read from both sides and averaged (side B's view is the swapped state's encoding).
+    /// Side A's win chance, read from both sides and averaged (side B's view is the encoding's side swap).
     pub fn value(&self, st: &SimState3, specs: &[SpeciesSpec]) -> f64 {
-        let p = self.forward(&encode_state_v2(st, specs)) as f64;
-        let q = self.forward(&encode_state_v2(&st.swapped(), specs)) as f64;
-        0.5 * (p + 1.0 - q)
+        let (p, q) = match self.inputs {
+            MlpInputs::V2 => {
+                let x = encode_state_v2(st, specs);
+                (self.forward(&x), self.forward(&swap_features_v2(&x)))
+            }
+            MlpInputs::V1F => {
+                let x = encode_state_f(st, specs);
+                (self.forward(&x), self.forward(&swap_features_f(&x)))
+            }
+            MlpInputs::V2F => {
+                let x = encode_state_v2f(st, specs);
+                (self.forward(&x), self.forward(&swap_features_v2f(&x)))
+            }
+        };
+        0.5 * (p as f64 + 1.0 - q as f64)
     }
 
     /// From `train_value.py`'s JSON: `"arch":[n_in,h1,…,1]`, then `"w0"`, `"b0"`, `"w1"`… as plain arrays.
@@ -63,7 +95,20 @@ impl Mlp {
             raw[start..end].split(',').filter(|v| !v.trim().is_empty()).map(|v| v.trim().parse::<f32>().expect("bad float")).collect()
         };
         let arch: Vec<usize> = arr("arch").into_iter().map(|v| v as usize).collect();
-        assert_eq!(arch[0], N_FEATURES_V2, "value net expects {} inputs (encode_state_v2), got {}", N_FEATURES_V2, arch[0]);
+        let inputs = if raw.contains("\"features\":\"v1f\"") {
+            MlpInputs::V1F
+        } else if raw.contains("\"features\":\"v2f\"") {
+            MlpInputs::V2F
+        } else {
+            MlpInputs::V2
+        };
+        let want = match inputs {
+            MlpInputs::V1F => N_FEATURES_F,
+            MlpInputs::V2F => N_FEATURES_V2F,
+            MlpInputs::V2 => N_FEATURES_V2,
+        };
+        assert_eq!(arch[0], want, "value net expects {want} inputs, got {}", arch[0]);
+        assert!(arch.iter().all(|&w| w <= MLP_MAX_WIDTH), "value net layers wider than {MLP_MAX_WIDTH}");
         let layers = (0..arch.len() - 1)
             .map(|k| {
                 let (cols, rows) = (arch[k], arch[k + 1]);
@@ -74,7 +119,7 @@ impl Mlp {
                 (rows, cols, w, b)
             })
             .collect();
-        Mlp { layers }
+        Mlp { layers, inputs }
     }
 }
 

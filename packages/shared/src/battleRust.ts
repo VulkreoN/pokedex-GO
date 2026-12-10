@@ -6,8 +6,8 @@
  * checks it), so the bot searches the very battle the TypeScript engine then plays and shows.
  */
 import { TYPES } from './typeChart.js';
-import { moveBuffDeltas, rawCmpAtk, type BattleMove, type Fighter } from './battle.js';
-import type { TeamDecider, TeamDecisionView, TeamTurnChoice } from './battleTeam.js';
+import { moveBuffDeltas, rawCmpAtk, type BattleMove, type BuffMode, type CmpTie, type Fighter, type SandboxOverride } from './battle.js';
+import { simulateTeam, type TeamDecider, type TeamDecisionView, type TeamTurnChoice } from './battleTeam.js';
 
 const typeIdx = (t?: string) => (t ? TYPES.indexOf(t as (typeof TYPES)[number]) : -1);
 
@@ -231,7 +231,8 @@ export interface WasmDeciderOptions {
   /**
    * Hidden information: each side only knows the opponent's Pokémon it has already seen, and guesses the others among
    * `pools[side]` (with `weights[side]`, e.g. meta usage; uniform by default) over `guesses` searches (default 8).
-   * Without it, both sides see both teams.
+   * It doesn't know their charged moves either until they are thrown: until then it assumes the moves of the pool's
+   * fighter of the same name (the usual moveset). Without it, both sides see both teams and their moves.
    */
   hidden?: { pools: [Fighter[], Fighter[]]; weights?: [number[], number[]]; guesses?: number };
   /** Swaps considered on every turn, not only in the usual windows (default true: it catches far better). */
@@ -252,15 +253,57 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
   // Members each side has shown (been active), so the other side knows them.
   const seen: [Set<number>, Set<number>] = [new Set(), new Set()];
   let poolSide: 0 | 1 | null = null;
+  // Hidden movesets: charged moves each member has thrown (by side, slot), read from the battle's events.
+  const thrown: [Map<number, Set<string>>, Map<number, Set<string>>] = [new Map(), new Map()];
+  let eventsRead = 0;
+  // The teams as they started (members' fighters may change form during the battle), and what the bot has loaded.
+  let start: [Fighter[], Fighter[]] | null = null;
+  let loaded = '';
+  const reveal = (side: 0 | 1, slot: number, id: string) => {
+    const set = thrown[side].get(slot) ?? new Set<string>();
+    set.add(id);
+    thrown[side].set(slot, set);
+  };
+  /** What `side` believes `f` (the opponent's slot `slot`) runs: the moves it threw, then the usual ones. */
+  const believed = (side: 0 | 1, slot: number, f: Fighter): Fighter => {
+    const usual = opts.hidden?.pools[side].find((p) => p.name === f.name);
+    if (!usual || f.forms) return f;
+    const known = f.charged.filter((m) => thrown[(1 - side) as 0 | 1].get(slot)?.has(m.id));
+    const guess = usual.charged.filter((m) => !known.some((k) => k.id === m.id));
+    const charged = [...known, ...guess].slice(0, Math.max(f.charged.length, known.length));
+    return charged.length ? { ...f, charged } : f;
+  };
+  /** Loads the teams as `side` sees them: its own, and the opponent's with believed movesets. */
+  const loadFor = (view: TeamDecisionView, side: 0 | 1) => {
+    start ??= [view.tr[0].team.map((m) => m.f), view.tr[1].team.map((m) => m.f)];
+    if (!opts.hidden) return;
+    const ev = view.events ?? [];
+    if (ev.length < eventsRead) eventsRead = 0;
+    for (let i = eventsRead; i < ev.length; i++) {
+      const e = ev[i]!;
+      if (e.kind === 'charged') reveal(e.side, e.slot, e.move);
+    }
+    eventsRead = ev.length;
+    const opp = (1 - side) as 0 | 1;
+    const teams: [Fighter[], Fighter[]] = [start[0], start[1]];
+    teams[opp] = start[opp].map((f, k) => believed(side, k, f));
+    const key = `${side}|${teams[opp].map((f) => f.charged.map((m) => m.id).join('+')).join('/')}`;
+    if (key !== loaded) {
+      bot.loadTeams(teams[0], teams[1]);
+      loaded = key;
+    }
+  };
   const decideFor = (view: TeamDecisionView, side: 0 | 1, pending?: RustPendingShield): number => {
     seen[0].add(view.tr[0].active);
     seen[1].add(view.tr[1].active);
+    loadFor(view, side);
     const st = wasmBattleState(view, pending);
     const opp = (1 - side) as 0 | 1;
     const oppTeam = view.tr[opp].team;
     const unseen = [0, 1, 2].map((k) => !!oppTeam[k] && oppTeam[k]!.hp > 0 && !seen[opp].has(k)) as [boolean, boolean, boolean];
     if (!opts.hidden || !unseen.some(Boolean)) {
-      const key = st.join(',');
+      // With hidden movesets each side searches its own picture of the battle.
+      const key = `${opts.hidden ? `${side}:` : ''}${st.join(',')}`;
       if (key !== lastKey) {
         last = bot.decide(st, iters, wide, seed + view.turn * 7919);
         lastKey = key;
@@ -278,9 +321,16 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
     lastKey = '';
     return bot.decideHidden(st, side, unseen, weights, iters, wide, seed + view.turn * 7919 + side, opts.hidden.guesses ?? 8);
   };
-  const slotOf = (view: TeamDecisionView, side: 0 | 1, move: BattleMove) => {
+  /**
+   * The move's index as the bot loaded it (`viewer`'s picture: believed moves for the opponent). A move the viewer
+   * doesn't know of yet stands in as one it believes affordable: at a shield prompt the bot weighs every move the
+   * attacker could afford anyway, so which one is written there doesn't tell it anything.
+   */
+  const slotOf = (view: TeamDecisionView, side: 0 | 1, move: BattleMove, viewer: 0 | 1, energy = 100) => {
     const t = view.tr[side];
-    return Math.max(0, t.team[t.active]!.f.charged.findIndex((m) => m.id === move.id));
+    const f = start && opts.hidden && side !== viewer ? believed(viewer, t.active, start[side][t.active]!) : t.team[t.active]!.f;
+    const i = f.charged.findIndex((m) => m.id === move.id);
+    return i >= 0 ? i : Math.max(0, f.charged.findIndex((m) => m.energy <= energy));
   };
   return {
     turn: (view, side) => {
@@ -290,12 +340,14 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
     },
     shield: (view, side, move, energyBefore, ctx) => {
       const attacker = (1 - side) as 0 | 1;
+      // The move isn't known at the prompt: it is revealed once it lands (the battle's charged event).
+      loadFor(view, side);
       const pending: RustPendingShield = {
         attacker,
-        slot: slotOf(view, attacker, move),
+        slot: slotOf(view, attacker, move, side, energyBefore),
         energyBefore,
         cmp: ctx.cmp,
-        ...(ctx.queued ? { queuedSlot: slotOf(view, side, ctx.queued) } : {}),
+        ...(ctx.queued ? { queuedSlot: slotOf(view, side, ctx.queued, side) } : {}),
       };
       return decideFor(view, side, pending) === 8;
     },
@@ -305,6 +357,118 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
       const t = view.tr[side];
       return t.team.findIndex((m, i) => i !== t.active && m.hp > 0);
     },
+  };
+}
+
+/** Options of `botDuel`. */
+export interface BotDuelOptions {
+  /** Games played (default 16): the bot mixes some choices (a shield under a bluff), so one game isn't the answer. */
+  games?: number;
+  /** MCTS iterations per decision (default 2048, as the site's bot). */
+  iters?: number;
+  /** Game `g` uses `seed + g` (default seed 1) for the bot, chance buffs and CMP coin flips. */
+  seed?: number;
+  buffMode?: BuffMode;
+  cmpTie?: CmpTie;
+  /**
+   * Actions the player forces (the 1v1 sandbox): the bot plays everything else and adapts to them. A partial charge
+   * (`chargeMult`) isn't played by the bot's games; only `simulate` applies it when replaying `sample`.
+   */
+  forced?: readonly SandboxOverride[];
+  /**
+   * Hidden movesets, as in the game: `usual[side]` is side's Pokémon with its usual moves, which the other side assumes
+   * until each charged move is thrown (as the site's 3v3 bot). Without it both sides know both movesets, as on PvPoke.
+   */
+  usual?: [Fighter, Fighter];
+}
+
+export interface BotDuelResult {
+  /** Side A's rating in each game. */
+  ratings: number[];
+  /** Side A's mean rating, rounded. */
+  mean: number;
+  /** Games won by A and by B. */
+  wins: [number, number];
+  draws: number;
+  /** A typical game (the median rating): every decision as a 1v1 sandbox override, so `simulate` replays it. */
+  sample: SandboxOverride[];
+  /** That game's seed (pass it to `simulate` with `sample`) and side A's rating in it. */
+  sampleSeed: number;
+  sampleRating: number;
+}
+
+/**
+ * A 1v1 played by the strong bot on both sides, `games` times: a 3v3 engine battle of one Pokémon a side (the bot
+ * reads the two missing members as fainted). `bot` needs the value net loaded; `botDuel` loads the fighters itself.
+ */
+export function botDuel(bot: PvpBot, a: Fighter, b: Fighter, opts: BotDuelOptions = {}): BotDuelResult {
+  const games = Math.max(1, Math.round(opts.games ?? 16));
+  const base = opts.seed ?? 1;
+  const forced = new Map((opts.forced ?? []).map((o) => [`${o.turn}:${o.side}`, o]));
+  // The bot always reads three Pokémon a side; the duel's missing two are fainted in the state it is given.
+  const pad = (t: Fighter[]) => [t[0]!, t[1] ?? t[0]!, t[2] ?? t[0]!];
+  const duelBot: PvpBot = { ...bot, loadTeams: (ta, tb) => bot.loadTeams(pad(ta), pad(tb)) };
+  duelBot.loadTeams([a], [b]);
+  const hidden = opts.usual ? { pools: [[opts.usual[1]], [opts.usual[0]]] as [Fighter[], Fighter[]], guesses: 1 } : undefined;
+  const runs: { rating: number; winner: 0 | 1 | null; log: Map<string, SandboxOverride>; seed: number }[] = [];
+  for (let g = 0; g < games; g++) {
+    const seed = base + g;
+    const d = wasmDecider(duelBot, { iters: opts.iters ?? 2048, seed, ...(hidden ? { hidden } : {}) });
+    const log = new Map<string, SandboxOverride>();
+    const note = (turn: number, side: 0 | 1, patch: Partial<SandboxOverride>) => {
+      const key = `${turn}:${side}`;
+      log.set(key, { ...(log.get(key) ?? { turn, side }), ...patch });
+    };
+    const recorder: TeamDecider = {
+      turn: (view, side) => {
+        const me = view.tr[side].team[view.tr[side].active]!;
+        if (me.busy > 0) return { kind: 'fast' };
+        const f = forced.get(`${view.turn}:${side}`);
+        let choice: TeamTurnChoice;
+        if (f?.action === 'fast') {
+          choice = { kind: 'fast' };
+        } else if (f?.action === 'charged') {
+          const want = me.f.charged.findIndex((c) => c.id === f.moveId && c.energy <= me.energy);
+          const any = me.f.charged.findIndex((c) => c.energy <= me.energy);
+          const i = want >= 0 ? want : any;
+          choice = i >= 0 ? { kind: 'charged', move: i } : { kind: 'fast' };
+        } else {
+          choice = d.turn(view, side);
+        }
+        if (choice.kind === 'charged') {
+          note(view.turn, side, { action: 'charged', moveId: me.f.charged[choice.move]!.id, ...(f?.chargeMult !== undefined ? { chargeMult: f.chargeMult } : {}) });
+        } else {
+          note(view.turn, side, { action: 'fast' });
+        }
+        return choice;
+      },
+      shield: (view, side, move, energyBefore, ctx) => {
+        const v = forced.get(`${view.turn}:${side}`)?.shield ?? d.shield(view, side, move, energyBefore, ctx);
+        note(view.turn, side, { shield: v });
+        return v;
+      },
+      forced: (view, side) => d.forced(view, side),
+    };
+    const r = simulateTeam([a], [b], {
+      shields: [a.shields, b.shields],
+      buffMode: opts.buffMode ?? 'guaranteed',
+      ...(opts.cmpTie !== undefined ? { cmpTie: opts.cmpTie } : {}),
+      seed,
+      deciders: [recorder, recorder],
+      recordFrames: false,
+    });
+    runs.push({ rating: r.rating[0], winner: r.winner, log, seed });
+  }
+  const ratings = runs.map((r) => r.rating);
+  const median = [...runs].sort((x, y) => x.rating - y.rating || x.seed - y.seed)[Math.floor((games - 1) / 2)]!;
+  return {
+    ratings,
+    mean: Math.round(ratings.reduce((s, x) => s + x, 0) / games),
+    wins: [runs.filter((r) => r.winner === 0).length, runs.filter((r) => r.winner === 1).length],
+    draws: runs.filter((r) => r.winner === null).length,
+    sample: [...median.log.values()],
+    sampleSeed: median.seed,
+    sampleRating: median.rating,
   };
 }
 
@@ -335,7 +499,7 @@ export function scriptedDecider(variant: number): TeamDecider {
       const c0 = me.f.charged[0];
       return c0 && me.energy >= c0.energy ? { kind: 'charged', move: 0 } : { kind: 'fast' };
     },
-    // Never into an intact Disguise (Mimikyu): it takes the hit, so the Rust engine doesn't even offer the shield.
+    // Never into an intact Disguise (Mimikyu): it takes the hit (`policy` in parity3v3.rs does the same).
     shield: (v, side) => {
       const m = v.tr[side].team[v.tr[side].active]!;
       return variant >= 1 && !(m.f.form && m.f.forms?.[m.f.form]?.change?.protect);

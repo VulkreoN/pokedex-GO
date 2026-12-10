@@ -147,6 +147,8 @@ export type BattleEvent =
       kind: 'form';
       from: string;
       to: string;
+      /** Cramorant's Gulp Missile: the damage its spit did to the attacker. */
+      damage?: number;
       hp: [number, number];
     }
   | {
@@ -199,6 +201,8 @@ export type FrameAction =
       kind: 'form';
       from: string;
       to: string;
+      /** Cramorant's Gulp Missile: the damage its spit did to the attacker. */
+      damage?: number;
     }
   | {
       side: 0 | 1;
@@ -662,6 +666,8 @@ export function decideShield(
 
   // Save shields in Aegislash Shield form (protect fragile Blade form) and armed Cramorant (trigger Gulp Missile early!).
   if (defender.f.form === 'aegislash_shield' && perceived * 2 < defender.hp) return false;
+  // Minior with its shell (Meteor) saves shields for its fragile Core form (as PvPoke does).
+  if (defender.f.form === 'minior_meteor' && perceived * 2 < defender.hp) return false;
   if ((defender.f.form === 'cramorant_gulping' || defender.f.form === 'cramorant_gorging') && perceived * 2.2 < defender.hp) {
     return false;
   }
@@ -701,6 +707,14 @@ export function decideShield(
 export function decideChargedMove(me: SideState, op: SideState): BattleMove | null {
   const usable = me.f.charged.filter((m) => m.energy <= me.energy);
   if (!usable.length) return null;
+
+  // Aegislash in Shield form builds energy to nearly full before it throws (then two charged moves back to back), so
+  // it spends as little time as possible in its fragile Blade form; unless its best charged move knocks out now. As
+  // PvPoke does (ActionLogic.js); mirrored in the Rust engine.
+  if (me.f.form === 'aegislash_shield' && me.energy < 100 - me.f.fast.energyGain / 2) {
+    const best = me.f.charged.reduce((mx, m) => Math.max(mx, damage(me.f, me.atkStage, op.f, op.defStage, m)), 0);
+    if (best < op.hp) return null;
+  }
 
   const fastDmg = damage(me.f, me.atkStage, op.f, op.defStage, me.f.fast);
   const opFastDmg = damage(op.f, op.atkStage, me.f, me.defStage, op.f.fast);
@@ -761,6 +775,25 @@ export function decideChargedMove(me: SideState, op: SideState): BattleMove | nu
       .sort((x, y) => x.energy - y.energy)[0];
     if (lethal) return lethal;
   }
+
+  // Form-specific timing, as PvPoke does (mirrored in the Rust engine):
+  // - Minior with its shell (Meteor): its own energy waits for its high-attack Core form, an opponent's for the
+  //   opponent's weaker Core defense;
+  // - armed Cramorant: stack energy so its Gulp Missile is triggered once by back-to-back moves.
+  if (me.strategy === 'optimal') {
+    if ((op.f.form === 'minior_meteor' || me.f.form === 'minior_meteor') && 100 - me.energy >= me.f.fast.energyGain && opFastTurnsToKo > myFastTurns) {
+      return null;
+    }
+    if (op.f.form === 'cramorant_gulping' || op.f.form === 'cramorant_gorging') {
+      const top = [...me.f.charged].sort((x, y) => damage(me.f, me.atkStage, op.f, op.defStage, y) - damage(me.f, me.atkStage, op.f, op.defStage, x))[0]!;
+      const target = Math.floor(100 / Math.max(1, top.energy)) * top.energy;
+      const hit = damage(me.f, me.atkStage, op.f, op.defStage, top);
+      if (me.energy < target && (op.hp > hit || op.shields !== 0) && (me.hp > opFastDmg * 2 || opFastTurns - myFastTurns > 1)) {
+        return null;
+      }
+    }
+  }
+
 
   // 4. Optimal move timing: avoid gifting free turns to a slower/misaligned opponent fast move when safe.
   const canGainEnergy = me.energy + me.f.fast.energyGain <= 100;
@@ -1032,8 +1065,8 @@ export function resolveChargedMove(
     }
     const from = op.f.form!;
     op.f = { ...op.f, form: gulpCfg.to };
-    formEvents.push({ turn, side: (1 - i) as 0 | 1, kind: 'form', from, to: gulpCfg.to, hp: [s[0].hp, s[1].hp] });
-    formActions.push({ side: (1 - i) as 0 | 1, kind: 'form', from, to: gulpCfg.to });
+    formEvents.push({ turn, side: (1 - i) as 0 | 1, kind: 'form', from, to: gulpCfg.to, damage: gulpDmg, hp: [s[0].hp, s[1].hp] });
+    formActions.push({ side: (1 - i) as 0 | 1, kind: 'form', from, to: gulpCfg.to, damage: gulpDmg });
   }
 
   // Morpeko Full Belly <-> Hangry toggles AFTER executing the charged move (so Aura Wheel fires in current form first).

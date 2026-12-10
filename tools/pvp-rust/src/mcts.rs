@@ -27,6 +27,18 @@ impl Act {
             Act::Shield(true) => 8,
         }
     }
+
+    /// The inverse of `code` (used by the WebAssembly build, `wasm.rs`).
+    #[allow(dead_code)]
+    pub fn from_code(c: u8) -> Act {
+        match c {
+            1..=3 => Act::Charged(c - 1),
+            4..=6 => Act::Switch(c - 4),
+            7 => Act::Shield(false),
+            8 => Act::Shield(true),
+            _ => Act::Fast,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -52,6 +64,37 @@ struct Node {
     nb: u8,
     /// Small flat child list (`joint_code = code_a * 9 + code_b`, `node_idx`) — faster than HashMap for small branching!
     children: Vec<(u8, u32)>,
+    /// Shield nodes only: the pool holding the defender's statistics, shared with the sibling shield nodes that
+    /// differ only by which charged move the attacker threw (`NO_POOL` when the defender sees the move).
+    pool: u32,
+    /// The pools of this node's shield children, by `blind_code` of the joint action.
+    pools: Vec<(u8, u32)>,
+}
+
+const NO_POOL: u32 = u32::MAX;
+
+/// The defender's shield statistics shared across the attacker's possible moves (Shield(true), Shield(false)).
+#[derive(Clone, Copy)]
+struct ShieldPool {
+    visits: u32,
+    st: [ActStat; 2],
+}
+
+impl ShieldPool {
+    fn new() -> Self {
+        ShieldPool {
+            visits: 0,
+            st: [ActStat { act: Act::Shield(true), n: 0, w: 0.0 }, ActStat { act: Act::Shield(false), n: 0, w: 0.0 }],
+        }
+    }
+}
+
+/// A joint action as the defender of the resulting shield prompt sees it: the attacker's charged move becomes
+/// "some charged move" (code 9), everything else stays.
+#[inline]
+fn blind_code(aa: Act, ab: Act, attacker: u8) -> u8 {
+    let c = |a: Act, hide: bool| if hide && matches!(a, Act::Charged(_)) { 9 } else { a.code() };
+    c(aa, attacker == 0) * 10 + c(ab, attacker == 1)
 }
 
 impl Node {
@@ -75,6 +118,8 @@ impl Node {
             sb,
             nb: nb as u8,
             children: Vec::new(),
+            pool: NO_POOL,
+            pools: Vec::new(),
         }
     }
 
@@ -141,7 +186,8 @@ fn resolve_pending(st: &mut SimState3, specs: &[SpeciesSpec], use_shield: bool) 
     st.tick_timers(true);
 
     if ps.has_queued && m_atk.hp > 0 && m_def.hp > 0 && st.turn < MAX_BATTLE_TURNS {
-        let can_sh2 = st.tr[atk].shields > 0 && !m_atk.has_disguise(sp_atk);
+        // A Mimikyu with its Disguise up may still shield (and keep the Disguise for later): a real choice.
+        let can_sh2 = st.tr[atk].shields > 0;
         st.pending = Some(PendingShield {
             attacker: ps.defender,
             defender: ps.attacker,
@@ -196,6 +242,43 @@ thread_local! {
     /// (opening, counter-switch, debuffed, catch, bad matchup). The catch benchmark's reference search uses it, so it
     /// can value catches and fake-outs the bot would never try.
     pub static WIDE_SWITCHES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// When set, an exact CMP tie is decided by the engine's fixed coin (`cmp_tie_coin` with `CMP_TIE_SEED`, as the
+    /// TypeScript engine's default), which the parity checks need. Otherwise (the default) it is a fair coin from the
+    /// game's random numbers: nobody knows it in advance, so the bot's search weighs both outcomes.
+    pub static SEEDED_CMP_COIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// When set (the default), a defender decides on its shield without knowing which charged move is coming, as in
+    /// the game: in the tree its choice is shared by every branch where only the attacker's move differs, and at a
+    /// real shield prompt `blind_shield_root` weighs every move the attacker could afford. Off = the old behaviour
+    /// (the defender sees the move), kept for audits.
+    pub static BLIND_SHIELDS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// When set, a real decision is drawn among the options the search found nearly as good as the best (at least
+    /// `MIX_SHARE` of its visits), in proportion to their visits, instead of always the most visited: against a person
+    /// a fixed choice can be read and punished. Off by default: bot against bot (the meta, the audits), mixing only
+    /// plays worse moves (an audit of Dec. 2026 saw it inflate the same aggressive Pokémon a shallow bot does). The
+    /// site's bot turns it on (`wasm.rs`).
+    pub static ROOT_MIX: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Options with at least this share of the most visited one's visits are mixed (see `ROOT_MIX`).
+    pub static MIX_SHARE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.5) };
+}
+
+/// The option to play from `(option, visits)`: the most visited, or with `ROOT_MIX` a draw among the near-best ones
+/// in proportion to their visits.
+pub fn pick_option(opts: &[(Act, u64)], rng: &mut Rng) -> Act {
+    let Some(&(best, top)) = opts.iter().max_by_key(|o| o.1) else { return Act::Fast };
+    if !ROOT_MIX.with(|m| m.get()) || top == 0 {
+        return best;
+    }
+    let share = MIX_SHARE.with(|m| m.get());
+    let near: Vec<(Act, u64)> = opts.iter().copied().filter(|&(_, n)| n as f64 >= share * top as f64).collect();
+    let total: u64 = near.iter().map(|o| o.1).sum();
+    let mut r = rng.f64() * total as f64;
+    for &(a, n) in &near {
+        r -= n as f64;
+        if r <= 0.0 {
+            return a;
+        }
+    }
+    best
 }
 
 #[inline]
@@ -253,9 +336,8 @@ pub fn legal_turn_actions(st: &SimState3, specs: &[SpeciesSpec], side: usize) ->
 pub fn fast_forward(st: &mut SimState3, specs: &[SpeciesSpec]) {
     while !st.is_terminal() {
         if let Some(ps) = st.pending {
-            let def = &st.tr[ps.defender as usize];
-            let def_act = &def.team[def.active as usize];
-            if def.shields > 0 && !def_act.has_disguise(&specs[def_act.spec_idx as usize]) {
+            // With a shield left there is a choice, Disguise or not (shielding keeps Mimikyu's Disguise for later).
+            if st.tr[ps.defender as usize].shields > 0 {
                 return;
             }
             resolve_pending(st, specs, false);
@@ -331,13 +413,16 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
         None
     };
 
-    let _ = rng;
     match (m0, m1) {
         (Some(mv0), Some(mv1)) => {
             let ca = p0.cur_cmp_atk(sp0);
             let cb = p1.cur_cmp_atk(sp1);
             let first: u8 = if (ca - cb).abs() < 1e-6 {
-                cmp_tie_coin(CMP_TIE_SEED, st.turn)
+                if SEEDED_CMP_COIN.with(|c| c.get()) {
+                    cmp_tie_coin(CMP_TIE_SEED, st.turn)
+                } else {
+                    (rng.f64() < 0.5) as u8
+                }
             } else if cb > ca {
                 1
             } else {
@@ -345,7 +430,6 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
             };
             let second = 1 - first;
             let (fm, sm, fe) = if first == 0 { (mv0, mv1, p0.energy) } else { (mv1, mv0, p1.energy) };
-            let (sec_p, sec_sp) = if second == 0 { (&p0, sp0) } else { (&p1, sp1) };
             st.pending = Some(PendingShield {
                 attacker: first,
                 defender: second,
@@ -355,7 +439,7 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
                 has_queued: true,
                 queued_mv: sm,
             });
-            if st.tr[second as usize].shields == 0 || sec_p.has_disguise(sec_sp) {
+            if st.tr[second as usize].shields == 0 {
                 resolve_pending(st, specs, false);
             }
         }
@@ -373,7 +457,7 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
                 has_queued: false,
                 queued_mv: MoveSpec::default(),
             });
-            if st.tr[1].shields == 0 || p1.has_disguise(sp1) {
+            if st.tr[1].shields == 0 {
                 resolve_pending(st, specs, false);
             }
         }
@@ -391,7 +475,7 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
                 has_queued: false,
                 queued_mv: MoveSpec::default(),
             });
-            if st.tr[0].shields == 0 || p0.has_disguise(sp0) {
+            if st.tr[0].shields == 0 {
                 resolve_pending(st, specs, false);
             }
         }
@@ -1223,8 +1307,15 @@ pub fn mcts_search_root(
         let (_, _, w0, r0) = base.eval_terminal();
         return ((Act::Fast, Act::Fast, r0, w0), RootStats { a: Vec::new(), b: Vec::new() });
     }
+    let blind = BLIND_SHIELDS.with(|b| b.get());
+    if blind && base.pending.is_some() {
+        if let Some(out) = blind_shield_root(&base, specs, iterations, nn, nn_alpha, exploration, rng) {
+            return out;
+        }
+    }
 
     let mut nodes = Vec::with_capacity((iterations as usize).min(4096) + 1);
+    let mut pools: Vec<ShieldPool> = Vec::new();
     nodes.push(make_node(&base, specs));
     let mut path: Vec<(u32, usize, usize)> = Vec::with_capacity(24);
     let mut win_sum = 0.0_f64;
@@ -1239,8 +1330,21 @@ pub fn mcts_search_root(
         while !st.is_terminal() && depth < 16 {
             let (phase, ia, ib, aa, ab, joint) = {
                 let nd = &nodes[nid as usize];
-                let ia = select_ucb(&nd.sa[..nd.na as usize], nd.visits, true, exploration, rng);
-                let ib = select_ucb(&nd.sb[..nd.nb as usize], nd.visits, false, exploration, rng);
+                let (ia, ib) = match (nd.phase, nd.pool) {
+                    // A blind defender picks from the statistics shared with the other moves the attacker could throw.
+                    (Phase::Shield(0), p) if p != NO_POOL => {
+                        let pl = &pools[p as usize];
+                        (select_ucb(&pl.st, pl.visits, true, exploration, rng), 0)
+                    }
+                    (Phase::Shield(_), p) if p != NO_POOL => {
+                        let pl = &pools[p as usize];
+                        (0, select_ucb(&pl.st, pl.visits, false, exploration, rng))
+                    }
+                    _ => (
+                        select_ucb(&nd.sa[..nd.na as usize], nd.visits, true, exploration, rng),
+                        select_ucb(&nd.sb[..nd.nb as usize], nd.visits, false, exploration, rng),
+                    ),
+                };
                 let aa = nd.sa[ia].act;
                 let ab = nd.sb[ib].act;
                 (nd.phase, ia, ib, aa, ab, aa.code() * 9 + ab.code())
@@ -1257,7 +1361,23 @@ pub fn mcts_search_root(
             } else {
                 if nodes.len() < 16384 {
                     let cid = nodes.len() as u32;
-                    nodes.push(make_node(&st, specs));
+                    let mut child = make_node(&st, specs);
+                    if let (true, Phase::Shield(_), Some(ps)) = (blind, child.phase, st.pending) {
+                        // The defender only knows that a charged move is coming: siblings that differ by the move share
+                        // its shield statistics.
+                        let key = blind_code(aa, ab, ps.attacker);
+                        let parent = &mut nodes[nid as usize];
+                        child.pool = match parent.pools.iter().find(|(k, _)| *k == key) {
+                            Some(&(_, p)) => p,
+                            None => {
+                                let p = pools.len() as u32;
+                                pools.push(ShieldPool::new());
+                                parent.pools.push((key, p));
+                                p
+                            }
+                        };
+                    }
+                    nodes.push(child);
                     nodes[nid as usize].children.push((joint, cid));
                 }
                 break;
@@ -1290,24 +1410,80 @@ pub fn mcts_search_root(
             nd.sa[ia].w += val;
             nd.sb[ib].n += 1;
             nd.sb[ib].w += val;
+            if nd.pool != NO_POOL {
+                let k = if nd.phase == Phase::Shield(0) { ia } else { ib };
+                let pl = &mut pools[nd.pool as usize];
+                pl.visits += 1;
+                pl.st[k].n += 1;
+                pl.st[k].w += val;
+            }
         }
     }
 
     let root = &nodes[0];
-    let best_a = root.sa[..root.na as usize]
-        .iter()
-        .max_by(|x, y| x.n.cmp(&y.n).then_with(|| (x.w / x.n.max(1) as f64).total_cmp(&(y.w / y.n.max(1) as f64))))
-        .map(|s| s.act)
-        .unwrap_or(Act::Fast);
-    let best_b = root.sb[..root.nb as usize]
-        .iter()
-        .max_by(|x, y| x.n.cmp(&y.n).then_with(|| (y.w / y.n.max(1) as f64).total_cmp(&(x.w / x.n.max(1) as f64))))
-        .map(|s| s.act)
-        .unwrap_or(Act::Fast);
+    let opts = |v: &[ActStat]| v.iter().map(|s| (s.act, s.n as u64)).collect::<Vec<_>>();
+    let best_a = pick_option(&opts(&root.sa[..root.na as usize]), rng);
+    let best_b = pick_option(&opts(&root.sb[..root.nb as usize]), rng);
     let it = iterations.max(1) as f64;
     let stats = |v: &[ActStat]| v.iter().map(|s| (s.act, s.n, s.w / s.n.max(1) as f64)).collect::<Vec<_>>();
     let rs = RootStats { a: stats(&root.sa[..root.na as usize]), b: stats(&root.sb[..root.nb as usize]) };
     ((best_a, best_b, val_sum / it, win_sum / it), rs)
+}
+
+/// A real shield prompt, decided without knowing which charged move is coming. For every move the attacker could
+/// afford, and with or without a shield, a search values the position after the move lands; the defender then plays
+/// its equilibrium of that small game (the attacker picks the move, the defender the shield), so a cheap bait and a
+/// nuke are weighed the way a player would. `None` when the attacker could only afford one move (nothing to hide).
+fn blind_shield_root(
+    base: &SimState3,
+    specs: &[SpeciesSpec],
+    iterations: u32,
+    nn: Option<&ValueNet>,
+    nn_alpha: f64,
+    exploration: f64,
+    rng: &mut Rng,
+) -> Option<((Act, Act, f64, f64), RootStats)> {
+    let ps = base.pending?;
+    let atk = ps.attacker as usize;
+    let a = base.tr[atk].team[base.tr[atk].active as usize];
+    let moves: Vec<MoveSpec> = a.cur_charged(&specs[a.spec_idx as usize]).iter().filter(|m| m.energy <= ps.energy_before).copied().collect();
+    if moves.len() < 2 || iterations < 16 {
+        return None;
+    }
+    let per = (iterations / (2 * moves.len() as u32)).max(8);
+    // Side A's value of each (attacker move, shield) pair.
+    let mut val = vec![[0.0_f64; 2]; moves.len()];
+    for (i, mv) in moves.iter().enumerate() {
+        for (j, use_shield) in [true, false].into_iter().enumerate() {
+            let mut st = *base;
+            st.pending = Some(PendingShield { mv: *mv, ..ps });
+            resolve_pending(&mut st, specs, use_shield);
+            fast_forward(&mut st, specs);
+            val[i][j] = if st.is_terminal() {
+                st.eval_terminal().3
+            } else {
+                mcts_search_root(&st, specs, per, nn, nn_alpha, exploration, rng).0 .2
+            };
+        }
+    }
+    // Rows: the attacker's moves (it maximizes its own value); columns: shield or not.
+    let payoff: Vec<Vec<f64>> = val.iter().map(|r| r.iter().map(|&v| if atk == 0 { v } else { 1.0 - v }).collect()).collect();
+    let (_, q, v_atk) = solve_nash_matrix(&payoff, 2000);
+    let shield = rng.f64() < q[0];
+    let v_a = if atk == 0 { v_atk } else { 1.0 - v_atk };
+    let def_act = Act::Shield(shield);
+    let it = iterations as f64;
+    let def_stats = vec![
+        (Act::Shield(true), (q[0] * it).round() as u32, (0..moves.len()).map(|i| val[i][0]).sum::<f64>() / moves.len() as f64),
+        (Act::Shield(false), (q[1] * it).round() as u32, (0..moves.len()).map(|i| val[i][1]).sum::<f64>() / moves.len() as f64),
+    ];
+    let atk_stats = vec![(Act::Fast, iterations, v_a)];
+    let (a0, a1, rs) = if ps.defender == 0 {
+        (def_act, Act::Fast, RootStats { a: def_stats, b: atk_stats })
+    } else {
+        (Act::Fast, def_act, RootStats { a: atk_stats, b: def_stats })
+    };
+    Some(((a0, a1, v_a, v_a), rs))
 }
 
 /// Play one full AlphaZero self-play game using DUCT/PUCT at every decision node, returning
@@ -1376,12 +1552,28 @@ pub fn arena_game(
     alpha1: f64,
     rng: &mut Rng,
 ) -> (i8, i32) {
+    arena_game_iters(specs, team_a, team_b, [iters, iters], nn0, alpha0, nn1, alpha1, rng)
+}
+
+/// `arena_game` with each side's own number of iterations (to compare nets at equal thinking time).
+#[allow(clippy::too_many_arguments)]
+pub fn arena_game_iters(
+    specs: &[SpeciesSpec],
+    team_a: [usize; 3],
+    team_b: [usize; 3],
+    iters: [u32; 2],
+    nn0: Option<&ValueNet>,
+    alpha0: f64,
+    nn1: Option<&ValueNet>,
+    alpha1: f64,
+    rng: &mut Rng,
+) -> (i8, i32) {
     let mut st = SimState3::new(specs, team_a, team_b, [2, 2]);
     fast_forward(&mut st, specs);
     let mut plies = 0u16;
     while !st.is_terminal() && plies < 100 {
-        let (a0, _, _, _) = mcts_search(&st, specs, iters, nn0, alpha0, 0.90, rng);
-        let (_, a1, _, _) = mcts_search(&st, specs, iters, nn1, alpha1, 0.90, rng);
+        let (a0, _, _, _) = mcts_search(&st, specs, iters[0], nn0, alpha0, 0.90, rng);
+        let (_, a1, _, _) = mcts_search(&st, specs, iters[1], nn1, alpha1, 0.90, rng);
         let phase = if let Some(ps) = st.pending {
             Phase::Shield(ps.defender)
         } else if st.tr[0].team[st.tr[0].active as usize].hp <= 0 || st.tr[1].team[st.tr[1].active as usize].hp <= 0 {
@@ -1509,4 +1701,53 @@ pub fn solve_nash_matrix(payoff: &[Vec<f64>], steps: usize) -> (Vec<f64>, Vec<f6
         }
     }
     (sum_r, sum_c, val)
+}
+
+#[cfg(test)]
+mod blind_shield_tests {
+    use super::*;
+    use crate::loader::parse_league;
+
+    /// At a bait (the cheaper of two affordable charged moves), a defender that sees the move rarely shields it; a
+    /// blind one cannot tell it from the nuke and shields it more often. Needs `pnpm rust:prep`; skipped without it.
+    #[test]
+    fn blind_defenders_can_be_baited() {
+        let path = std::env::temp_dir().join("mydexpogo-pvp-rust/league-1500.tsv");
+        let Ok(txt) = std::fs::read_to_string(path) else { return };
+        let specs: Vec<SpeciesSpec> = parse_league(&txt).into_iter().map(|m| m.spec).collect();
+        let mut rng = Rng::new(17);
+        let (mut peek_sh, mut blind_sh, mut n) = (0u32, 0u32, 0u32);
+        for _ in 0..400 {
+            let pick = |rng: &mut Rng| [rng.usize(60), 60 + rng.usize(60), 120 + rng.usize(60)];
+            let mut st = SimState3::new(&specs, pick(&mut rng), pick(&mut rng), [2, 2]);
+            fast_forward(&mut st, &specs);
+            let a = st.tr[0].team[0];
+            let ch = a.cur_charged(&specs[a.spec_idx as usize]);
+            if ch.len() < 2 || ch[0].energy == ch[1].energy {
+                continue;
+            }
+            let (bait, nuke) = if ch[0].energy < ch[1].energy { (ch[0], ch[1]) } else { (ch[1], ch[0]) };
+            st.tr[0].team[0].energy = nuke.energy.max(bait.energy);
+            st.pending = Some(PendingShield {
+                attacker: 0,
+                defender: 1,
+                mv: bait,
+                energy_before: st.tr[0].team[0].energy,
+                cmp: false,
+                has_queued: false,
+                queued_mv: MoveSpec::default(),
+            });
+            n += 1;
+            for (blind, count) in [(false, &mut peek_sh), (true, &mut blind_sh)] {
+                BLIND_SHIELDS.with(|b| b.set(blind));
+                let (_, a1, _, _) = mcts_search(&st, &specs, 256, None, 0.0, 0.9, &mut rng);
+                if a1 == Act::Shield(true) {
+                    *count += 1;
+                }
+            }
+        }
+        BLIND_SHIELDS.with(|b| b.set(true));
+        println!("bait prompts {n}: shielded by a defender that sees the move {peek_sh}, by a blind one {blind_sh}");
+        assert!(n >= 50 && blind_sh > peek_sh, "a blind defender should fall for more baits");
+    }
 }

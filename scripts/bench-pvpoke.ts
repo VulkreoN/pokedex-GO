@@ -5,6 +5,7 @@
  * Usage:
  *   pnpm bench:pvpoke
  *   pnpm bench:pvpoke -- --top=30 --league=great --fresh
+ *   SPECIES=skeledirge,magcargo pnpm bench:pvpoke -- --league=great   (those species' published matchups, mean gap per species)
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -152,7 +153,8 @@ async function main() {
   for (const lg of selected) {
     const rankings = await fetchJson<PvPokeRankingEntry[]>(`rankings/all/${sc.category}/rankings-${lg.cp}.json`, fresh);
     const rankById = new Map(rankings.map((r) => [r.speciesId, r]));
-    const top = rankings.slice(0, topN);
+    const want = (process.env.SPECIES ?? '').split(',').filter(Boolean);
+    const top = want.length ? rankings.filter((r) => want.includes(r.speciesId)) : rankings.slice(0, topN);
 
     // Deduplicate oriented pairs (a, b) published in Top-N matchups & counters.
     const pairs = new Map<string, { a: PvPokeRankingEntry; b: PvPokeRankingEntry; pvpoke: number }>();
@@ -254,6 +256,16 @@ async function main() {
       );
     }
 
+    if (process.env.SPECIES) {
+      // Mean signed gap per species (ours − PvPoke), from its own side of the matchup.
+      const by = new Map<string, number[]>();
+      for (const d of topDiffs) by.set(d.a, [...(by.get(d.a) ?? []), d.diff]);
+      for (const [id, ds] of by) {
+        const mean = ds.reduce((x, y) => x + y, 0) / ds.length;
+        const wins = ds.length;
+        console.log(`  ${id.padEnd(24)} matchups=${String(wins).padStart(3)} mean(ours − pvpoke)=${mean.toFixed(1).padStart(6)} rating`);
+      }
+    }
     if (!allShields) {
       topDiffs.sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff));
       console.log('  Top 8 largest diffs (optimal vs PvPoke):');
