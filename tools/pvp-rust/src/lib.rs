@@ -2,6 +2,7 @@
 //! command-line tool (`main.rs`) uses for self-play, the meta and the benchmarks.
 pub mod engine;
 pub mod features;
+pub mod ismcts;
 pub mod loader;
 pub mod mcts;
 pub mod nn;

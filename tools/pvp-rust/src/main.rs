@@ -41,6 +41,7 @@ mod biasaudit;
 mod catchbench;
 mod duelref;
 mod hidden;
+mod ismcts;
 mod engine;
 mod features;
 mod loader;
@@ -1027,6 +1028,81 @@ fn main() {
             }
             let mean_abs = rows.iter().map(|r| (r.rating[1] - r.rating[0]).abs()).sum::<f64>() / rows.len().max(1) as f64;
             println!("{flagged}/{} Pokémon move beyond chance (99 %); mean |deep − quick| {mean_abs:.1} rating points", rows.len());
+        }
+        "ismcts-bench" => {
+            // SO-ISMCTS against one search per guessed world, both with hidden Pokémon and movesets: the same pairings
+            // played twice (ISMCTS as A, then as B), teams and movesets drawn like the meta's.
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let (pairs, iters, guesses, seed) = (num("--games", 500) as usize, num("--iters", 2048) as u32, num("--guesses", 8) as u32, num("--seed", 9));
+            let pool = metas.iter().filter(|m| m.is_meta).count();
+            let field = metasim::Sampler::new(&metasim::zipf_weights(pool, 0.85), 0.20);
+            let ms = metasim::Movesets::new(&metas);
+            let wide = args.iter().any(|a| a == "--wide");
+            // --beliefs: both sides use ISMCTS, and the tested side also updates beliefs at the opponent's telling choices.
+            let beliefs = args.iter().any(|a| a == "--beliefs");
+            let t0 = Instant::now();
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let out = std::sync::Mutex::new((Vec::new(), [(0.0f64, 0u64); 2]));
+            thread::scope(|sc| {
+                for _ in 0..num_threads() {
+                    sc.spawn(|| {
+                        mcts::WIDE_SWITCHES.with(|w| w.set(wide));
+                        loop {
+                            let g = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if g >= pairs {
+                                break;
+                            }
+                            let mut rng = Rng::new(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ g as u64);
+                            let (ta, tb) = (field.sample_trio(&mut rng, &metas), field.sample_trio(&mut rng, &metas));
+                            let (pa, pb) = (ms.assign(ta, &mut rng), ms.assign(tb, &mut rng));
+                            let mut scores = [0.0f64; 2];
+                            for (k, mask) in [1u8, 2u8].into_iter().enumerate() {
+                                if beliefs {
+                                    hidden::ISMCTS_SIDES.with(|m| m.set(3));
+                                    hidden::BELIEF_SIDES.with(|m| m.set(mask));
+                                } else {
+                                    hidden::ISMCTS_SIDES.with(|m| m.set(mask));
+                                }
+                                let mut r = Rng::new(rng.next_u64());
+                                let (w, _) = hidden::hidden_match(&specs, &metas, &field, &ms, Some(&net), pa, pb, iters, 1.0, guesses, &mut r);
+                                let is_side = k; // ISMCTS plays A in the first game, B in the second
+                                scores[k] = match w {
+                                    -1 => 0.5,
+                                    x if x as usize == is_side => 1.0,
+                                    _ => 0.0,
+                                };
+                            }
+                            hidden::ISMCTS_SIDES.with(|m| m.set(3));
+                            hidden::BELIEF_SIDES.with(|m| m.set(0));
+                            let t = hidden::DECISION_TIME.with(|d| d.replace([(0.0, 0); 2]));
+                            let mut o = out.lock().unwrap();
+                            o.0.push((scores[0] + scores[1]) / 2.0);
+                            for i in 0..2 {
+                                o.1[i].0 += t[i].0;
+                                o.1[i].1 += t[i].1;
+                            }
+                        }
+                    });
+                }
+            });
+            let (scores, times) = out.into_inner().unwrap();
+            let n = scores.len() as f64;
+            let m = scores.iter().sum::<f64>() / n;
+            let sd = (scores.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
+            println!("=== ismcts-bench {name}: {pairs} pairings × 2 games, {iters} simulations a decision, PIMC with {guesses} guesses ({:.0} s) ===", t0.elapsed().as_secs_f64());
+            if beliefs {
+                println!("ISMCTS with beliefs: score {:.1} % ± {:.1} against ISMCTS without (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
+            } else {
+                println!("ISMCTS score {:.1} % ± {:.1} (draws half; 50 % = as good as one search per guessed world)", 100.0 * m, 196.0 * sd / n.sqrt());
+            }
+            for (i, label) in ["one search per guessed world", "ISMCTS"].iter().enumerate() {
+                println!("  {label}: {} decisions without full information, {:.1} ms each", times[i].1, 1000.0 * times[i].0 / times[i].1.max(1) as f64);
+            }
         }
         "duel-sym" => {
             // Side bias check: the strong bot plays each duel from both sides (and mirrors); A's rating as side A plus

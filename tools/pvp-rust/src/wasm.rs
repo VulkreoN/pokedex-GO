@@ -242,15 +242,12 @@ pub extern "C" fn pvp_decide_hidden(len: usize, side: u32, iters: u32, wide: u32
         let opp = 1 - side;
         let total: f64 = weights.iter().sum();
         let hidden: Vec<usize> = (0..3).filter(|&k| unseen[k] && st0.tr[opp].team[k].hp > 0 && k != st0.tr[opp].active as usize).collect();
-        let guesses = if hidden.is_empty() || total <= 0.0 { 1 } else { guesses.clamp(1, 64) };
         let mut rng = Rng::new(seed as u64 ^ 0x51ed_270b);
-        // Visits of each of `side`'s options (by Act code) over all guesses.
-        let mut visits = [0u64; 9];
-        for _ in 0..guesses {
+        // Draws the hidden slots by weight, never a candidate already drawn for this world.
+        let draw_world = |rng: &mut Rng| {
             let mut st = st0;
             let mut used: Vec<usize> = Vec::new();
             for &k in &hidden {
-                // Draw a candidate by weight, not one already drawn for this guess.
                 let free: f64 = (0..weights.len()).filter(|p| !used.contains(p)).map(|p| weights[p]).sum();
                 if free <= 0.0 {
                     break;
@@ -272,6 +269,22 @@ pub extern "C" fn pvp_decide_hidden(len: usize, side: u32, iters: u32, wide: u32
                 let shields = st.tr[opp].shields;
                 st.tr[opp].team[k] = SideState::new(idx as u16, &all[idx], shields, true);
             }
+            st
+        };
+        // One tree over what the bot has seen, a world drawn for every simulation (SO-ISMCTS): it beat one search
+        // per guessed world by 3 to 7 points at the same budget. A shield prompt keeps the per-world searches, whose
+        // root solves the shield guessing game; 2 guesses was the best setting of those.
+        if let (false, true, None, Some(net)) = (hidden.is_empty(), total > 0.0, st0.pending, b.net.as_ref()) {
+            let mut world = |r: &mut Rng| draw_world(r);
+            let act = crate::ismcts::search(&all, side, iters.max(1), net, 0.90, &mut world, &mut rng);
+            WIDE_SWITCHES.with(|w| w.set(false));
+            return act.code() as i32;
+        }
+        let guesses = if hidden.is_empty() || total <= 0.0 { 1 } else { guesses.clamp(1, 2) };
+        // Visits of each of `side`'s options (by Act code) over all guesses.
+        let mut visits = [0u64; 9];
+        for _ in 0..guesses {
+            let st = draw_world(&mut rng);
             let (_, rs) = mcts_search_root(&st, &all, (iters / guesses).max(1), b.net.as_ref(), 1.0, 0.90, &mut rng);
             let mine = if side == 0 { &rs.a } else { &rs.b };
             for &(act, n, _) in mine {

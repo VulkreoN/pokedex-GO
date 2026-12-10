@@ -49,7 +49,7 @@ struct ActStat {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
+pub enum Phase {
     Simul,
     Shield(u8),
     Forced,
@@ -1250,7 +1250,7 @@ fn select_ucb(stats: &[ActStat], parent_visits: u32, is_max: bool, c: f64, rng: 
 }
 
 #[inline]
-fn step_node(st: &mut SimState3, specs: &[SpeciesSpec], phase: Phase, a0: Act, a1: Act, rng: &mut Rng) {
+pub fn step_node(st: &mut SimState3, specs: &[SpeciesSpec], phase: Phase, a0: Act, a1: Act, rng: &mut Rng) {
     match phase {
         Phase::Shield(def) => {
             let use_sh = matches!(if def == 0 { a0 } else { a1 }, Act::Shield(true));
