@@ -259,6 +259,30 @@ thread_local! {
     pub static ROOT_MIX: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Options with at least this share of the most visited one's visits are mixed (see `ROOT_MIX`).
     pub static MIX_SHARE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.5) };
+    /// When set, a simultaneous decision at the root is played as a small game: the searched values of each pair
+    /// (A's option, B's option) form a payoff matrix whose Nash equilibrium both sides play (drawn from its mix). In a
+    /// guessing game (bait or nuke, catch or not) that gives the right proportions, where the most visited option is
+    /// one pure guess. Off by default until measured.
+    pub static ROOT_NASH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A draw from a mixed strategy over `acts`, options under 5 % left out (solver noise).
+fn draw_mix(acts: &[Act], p: &[f64], rng: &mut Rng) -> Act {
+    let kept: f64 = p.iter().filter(|&&x| x >= 0.05).sum();
+    if kept <= 0.0 {
+        return acts[p.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |x| x.0)];
+    }
+    let mut r = rng.f64() * kept;
+    for (i, &x) in p.iter().enumerate() {
+        if x < 0.05 {
+            continue;
+        }
+        r -= x;
+        if r <= 0.0 {
+            return acts[i];
+        }
+    }
+    acts[p.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |x| x.0)]
 }
 
 /// The option to play from `(option, visits)`: the most visited, or with `ROOT_MIX` a draw among the near-best ones
@@ -1320,6 +1344,9 @@ pub fn mcts_search_root(
     let mut path: Vec<(u32, usize, usize)> = Vec::with_capacity(24);
     let mut win_sum = 0.0_f64;
     let mut val_sum = 0.0_f64;
+    // ROOT_NASH: visits and value of each joint option at the root, by (A's index, B's index).
+    let root_nash = ROOT_NASH.with(|r| r.get()) && nodes[0].phase == Phase::Simul;
+    let mut joint = [[(0u32, 0.0f64); 6]; 6];
 
     for _ in 0..iterations {
         let mut st = base;
@@ -1403,6 +1430,10 @@ pub fn mcts_search_root(
 
         win_sum += w0;
         val_sum += val;
+        if let (true, Some(&(0, ia, ib))) = (root_nash, path.first()) {
+            joint[ia][ib].0 += 1;
+            joint[ia][ib].1 += val;
+        }
         for &(pn, ia, ib) in &path {
             let nd = &mut nodes[pn as usize];
             nd.visits += 1;
@@ -1422,8 +1453,34 @@ pub fn mcts_search_root(
 
     let root = &nodes[0];
     let opts = |v: &[ActStat]| v.iter().map(|s| (s.act, s.n as u64)).collect::<Vec<_>>();
-    let best_a = pick_option(&opts(&root.sa[..root.na as usize]), rng);
-    let best_b = pick_option(&opts(&root.sb[..root.nb as usize]), rng);
+    let mut best_a = pick_option(&opts(&root.sa[..root.na as usize]), rng);
+    let mut best_b = pick_option(&opts(&root.sb[..root.nb as usize]), rng);
+    if root_nash && (root.na > 1 || root.nb > 1) {
+        // The options each side really considered (at least 2 % of the simulations, the most visited always).
+        let keep = |v: &[ActStat]| {
+            let top = v.iter().map(|s| s.n).max().unwrap_or(0);
+            (0..v.len()).filter(|&i| v[i].n == top || v[i].n as f64 >= 0.02 * iterations as f64).collect::<Vec<_>>()
+        };
+        let (ra, rb) = (keep(&root.sa[..root.na as usize]), keep(&root.sb[..root.nb as usize]));
+        let mean = |s: &ActStat| s.w / s.n.max(1) as f64;
+        // A pair seldom tried borrows the average of the two options' own values.
+        let payoff: Vec<Vec<f64>> = ra
+            .iter()
+            .map(|&i| {
+                rb.iter()
+                    .map(|&j| {
+                        let (n, w) = joint[i][j];
+                        if n >= 4 { w / n as f64 } else { 0.5 * (mean(&root.sa[i]) + mean(&root.sb[j])) }
+                    })
+                    .collect()
+            })
+            .collect();
+        let (p, q, _) = solve_nash_matrix(&payoff, 2000);
+        let acts_a: Vec<Act> = ra.iter().map(|&i| root.sa[i].act).collect();
+        let acts_b: Vec<Act> = rb.iter().map(|&j| root.sb[j].act).collect();
+        best_a = draw_mix(&acts_a, &p, rng);
+        best_b = draw_mix(&acts_b, &q, rng);
+    }
     let it = iterations.max(1) as f64;
     let stats = |v: &[ActStat]| v.iter().map(|s| (s.act, s.n, s.w / s.n.max(1) as f64)).collect::<Vec<_>>();
     let rs = RootStats { a: stats(&root.sa[..root.na as usize]), b: stats(&root.sb[..root.nb as usize]) };

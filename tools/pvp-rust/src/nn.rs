@@ -22,6 +22,8 @@ pub struct ValueNet {
     /// A larger net on `encode_state_v2` (trained by tools/pvp-train/train_value.py); it evaluates positions instead
     /// of the small one above when present.
     pub big: Option<Mlp>,
+    /// Read positions from side A's view only (half the cost), as `SINGLE_VIEW` does for every net.
+    pub single_view: bool,
 }
 
 /// Which state encoding an `Mlp` reads.
@@ -44,6 +46,10 @@ pub struct Mlp {
     pub inputs: MlpInputs,
 }
 
+/// Nets read a position from side A's view only, instead of averaging both views (half the cost; they are trained on
+/// both views). For every thread.
+pub static SINGLE_VIEW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Widest layer `Mlp::forward` handles without allocating.
 const MLP_MAX_WIDTH: usize = 512;
 
@@ -54,11 +60,21 @@ impl Mlp {
         a[..x.len()].copy_from_slice(x);
         let last = self.layers.len().saturating_sub(1);
         for (k, (rows, cols, w, bias)) in self.layers.iter().enumerate() {
+            let x = &a[..*cols];
             for r in 0..*rows {
                 let row = &w[r * cols..(r + 1) * cols];
-                let mut z = bias[r];
-                for c in 0..*cols {
-                    z += row[c] * a[c];
+                // Eight running sums the compiler turns into vector lanes (one sum would chain every add).
+                let mut acc = [0.0_f32; 8];
+                let (rc, xc) = (row.chunks_exact(8), x.chunks_exact(8));
+                let (rt, xt) = (rc.remainder(), xc.remainder());
+                for (rw, xw) in rc.zip(xc) {
+                    for l in 0..8 {
+                        acc[l] += rw[l] * xw[l];
+                    }
+                }
+                let mut z = bias[r] + ((acc[0] + acc[4]) + (acc[1] + acc[5])) + ((acc[2] + acc[6]) + (acc[3] + acc[7]));
+                for (rw, xw) in rt.iter().zip(xt) {
+                    z += rw * xw;
                 }
                 b[r] = if k < last && z < 0.0 { 0.0 } else { z };
             }
@@ -67,8 +83,22 @@ impl Mlp {
         1.0 / (1.0 + (-a[0].clamp(-30.0, 30.0)).exp())
     }
 
-    /// Side A's win chance, read from both sides and averaged (side B's view is the encoding's side swap).
+    /// Side A's win chance, read from both sides and averaged (side B's view is the encoding's side swap); with
+    /// `SINGLE_VIEW` set, from side A's view only (half the cost: the nets are trained on both views).
     pub fn value(&self, st: &SimState3, specs: &[SpeciesSpec]) -> f64 {
+        self.value_view(st, specs, SINGLE_VIEW.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// `value`, from side A's view only when `single`.
+    pub fn value_view(&self, st: &SimState3, specs: &[SpeciesSpec], single: bool) -> f64 {
+        if single {
+            let p = match self.inputs {
+                MlpInputs::V2 => self.forward(&encode_state_v2(st, specs)),
+                MlpInputs::V1F => self.forward(&encode_state_f(st, specs)),
+                MlpInputs::V2F => self.forward(&encode_state_v2f(st, specs)),
+            };
+            return p as f64;
+        }
         let (p, q) = match self.inputs {
             MlpInputs::V2 => {
                 let x = encode_state_v2(st, specs);
@@ -144,6 +174,7 @@ impl ValueNet {
             w3: (0..H2).map(|_| gauss(s3)).collect(),
             b3: 0.0,
             big: None,
+            single_view: false,
         }
     }
 
@@ -178,7 +209,7 @@ impl ValueNet {
     #[inline]
     pub fn value(&self, st: &SimState3, specs: &[SpeciesSpec]) -> f64 {
         match &self.big {
-            Some(m) => m.value(st, specs),
+            Some(m) => m.value_view(st, specs, self.single_view || SINGLE_VIEW.load(std::sync::atomic::Ordering::Relaxed)),
             None => self.predict(&encode_state(st, specs)),
         }
     }
@@ -193,6 +224,9 @@ impl ValueNet {
     #[inline]
     pub fn predict_with(&self, x: &[f32; N_FEATURES], swap: fn(&[f32; N_FEATURES]) -> [f32; N_FEATURES]) -> f64 {
         let p = self.forward_raw(x) as f64;
+        if self.single_view || SINGLE_VIEW.load(std::sync::atomic::Ordering::Relaxed) {
+            return p;
+        }
         let q = self.forward_raw(&swap(x)) as f64;
         0.5 * (p + (1.0 - q))
     }
@@ -423,6 +457,7 @@ impl ValueNet {
             w3: parse_arr("w3", H2),
             b3,
             big: None,
+            single_view: false,
         }
     }
 

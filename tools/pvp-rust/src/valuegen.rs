@@ -104,7 +104,7 @@ pub fn generate(
                                 kept.push((*s, 0.5));
                             }
                         };
-                        crate::hidden::hidden_match_rec(&lg.specs, &lg.metas, sampler, ms, Some(net), pa, pb, iters, 1.0, guesses, &mut rng, &mut rec).0
+                        crate::hidden::hidden_match_rec(&lg.specs, &lg.metas, sampler, ms, [Some(net), Some(net)], pa, pb, iters, 1.0, guesses, &mut rng, &mut rec).0
                     } else {
                         let mut st = SimState3::new(&lg.specs, ta, tb, [2, 2]);
                         fast_forward(&mut st, &lg.specs);

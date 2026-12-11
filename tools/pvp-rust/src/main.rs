@@ -876,6 +876,10 @@ fn main() {
         std::process::exit(1);
     }
     let data_dir = arg_val(&args, "--data").map(PathBuf::from).unwrap_or_else(default_data_dir);
+    // --single-view (any command): nets read a position from side A's view only (half the evaluation cost).
+    if args.iter().any(|a| a == "--single-view") {
+        nn::SINGLE_VIEW.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     match args[1].as_str() {
         "verify" => cmd_verify(&data_dir),
         "train" => {
@@ -935,7 +939,9 @@ fn main() {
                 let minutes = arg_val(&args, "--minutes").and_then(|s| s.parse().ok());
                 valuegen::generate(&leagues, &net, num("--games", 100_000) as usize, num("--mcts", 128) as u32, wide, sample, form_share, hidden, minutes, num_threads(), num("--seed", 31), &out);
             } else {
-                let other = ValueNet::from_file(Path::new(&arg_val(&args, "--vs").expect("missing --vs (the other net)")));
+                let mut other = ValueNet::from_file(Path::new(&arg_val(&args, "--vs").expect("missing --vs (the other net)")));
+                // --vs-single-view: only the --vs net reads positions from one view.
+                other.single_view = args.iter().any(|a| a == "--vs-single-view");
                 let iters = num("--mcts", 128) as u32;
                 let vs_iters = num("--vs-mcts", iters as u64) as u32;
                 let games = num("--games", 2000) as usize;
@@ -1029,6 +1035,65 @@ fn main() {
             let mean_abs = rows.iter().map(|r| (r.rating[1] - r.rating[0]).abs()).sum::<f64>() / rows.len().max(1) as f64;
             println!("{flagged}/{} Pokémon move beyond chance (99 %); mean |deep − quick| {mean_abs:.1} rating points", rows.len());
         }
+        "nash-bench" => {
+            // Root Nash (ROOT_NASH) against the most visited option: 3v3 with everything visible, each pairing played twice
+            // (root Nash as A, then as B), each side's move from its own search.
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let (pairs, iters, seed) = (num("--games", 500) as usize, num("--iters", 2048) as u32, num("--seed", 13));
+            let pool = metas.iter().filter(|m| m.is_meta).count();
+            let field = metasim::Sampler::new(&metasim::zipf_weights(pool, 0.85), 0.20);
+            let t0 = Instant::now();
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let scores = std::sync::Mutex::new(Vec::new());
+            thread::scope(|sc| {
+                for _ in 0..num_threads() {
+                    sc.spawn(|| loop {
+                        let g = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if g >= pairs {
+                            break;
+                        }
+                        let mut rng = Rng::new(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ g as u64);
+                        let (ta, tb) = (field.sample_trio(&mut rng, &metas), field.sample_trio(&mut rng, &metas));
+                        let mut score = 0.0;
+                        for rm_side in 0..2usize {
+                            let mut st = SimState3::new(&specs, ta, tb, [2, 2]);
+                            mcts::fast_forward(&mut st, &specs);
+                            let mut plies = 0;
+                            while !st.is_terminal() && plies < 100 {
+                                let mut acts = [mcts::Act::Fast; 2];
+                                for side in 0..2 {
+                                    mcts::ROOT_NASH.with(|r| r.set(side == rm_side));
+                                    let (a0, a1, _, _) = mcts::mcts_search(&st, &specs, iters, Some(&net), 1.0, 0.90, &mut rng);
+                                    acts[side] = if side == 0 { a0 } else { a1 };
+                                }
+                                mcts::ROOT_NASH.with(|r| r.set(false));
+                                mcts::step_state(&mut st, &specs, acts[0], acts[1], &mut rng);
+                                mcts::fast_forward(&mut st, &specs);
+                                plies += 1;
+                            }
+                            let (w, _, _, _) = if st.is_terminal() { st.eval_terminal() } else { mcts::play_fast_rollout(st, &specs, &mut rng, 0.0) };
+                            score += match w {
+                                -1 => 0.5,
+                                x if x as usize == rm_side => 1.0,
+                                _ => 0.0,
+                            } / 2.0;
+                        }
+                        scores.lock().unwrap().push(score);
+                    });
+                }
+            });
+            let s = scores.into_inner().unwrap();
+            let n = s.len() as f64;
+            let m = s.iter().sum::<f64>() / n;
+            let sd = (s.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
+            println!("=== nash-bench {name}: {pairs} pairings × 2 games, {iters} simulations a decision ({:.0} s) ===", t0.elapsed().as_secs_f64());
+            println!("root Nash scored {:.1} % ± {:.1} against the most visited option (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
+        }
         "ismcts-bench" => {
             // SO-ISMCTS against one search per guessed world, both with hidden Pokémon and movesets: the same pairings
             // played twice (ISMCTS as A, then as B), teams and movesets drawn like the meta's.
@@ -1045,6 +1110,8 @@ fn main() {
             let wide = args.iter().any(|a| a == "--wide");
             // --beliefs: both sides use ISMCTS, and the tested side also updates beliefs at the opponent's telling choices.
             let beliefs = args.iter().any(|a| a == "--beliefs");
+            // --vs <net>: both sides use ISMCTS; the tested side judges with --nn, the other with this net.
+            let other = arg_val(&args, "--vs").map(|p| ValueNet::from_file(Path::new(&p)));
             let t0 = Instant::now();
             let next = std::sync::atomic::AtomicUsize::new(0);
             let out = std::sync::Mutex::new((Vec::new(), [(0.0f64, 0u64); 2]));
@@ -1065,11 +1132,18 @@ fn main() {
                                 if beliefs {
                                     hidden::ISMCTS_SIDES.with(|m| m.set(3));
                                     hidden::BELIEF_SIDES.with(|m| m.set(mask));
+                                } else if other.is_some() {
+                                    hidden::ISMCTS_SIDES.with(|m| m.set(3));
                                 } else {
                                     hidden::ISMCTS_SIDES.with(|m| m.set(mask));
                                 }
                                 let mut r = Rng::new(rng.next_u64());
-                                let (w, _) = hidden::hidden_match(&specs, &metas, &field, &ms, Some(&net), pa, pb, iters, 1.0, guesses, &mut r);
+                                let nets = match &other {
+                                    Some(o) if k == 0 => [Some(&net), Some(o)],
+                                    Some(o) => [Some(o), Some(&net)],
+                                    None => [Some(&net), Some(&net)],
+                                };
+                                let (w, _) = hidden::hidden_match_rec(&specs, &metas, &field, &ms, nets, pa, pb, iters, 1.0, guesses, &mut r, &mut |_| {});
                                 let is_side = k; // ISMCTS plays A in the first game, B in the second
                                 scores[k] = match w {
                                     -1 => 0.5,
@@ -1095,7 +1169,9 @@ fn main() {
             let m = scores.iter().sum::<f64>() / n;
             let sd = (scores.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
             println!("=== ismcts-bench {name}: {pairs} pairings × 2 games, {iters} simulations a decision, PIMC with {guesses} guesses ({:.0} s) ===", t0.elapsed().as_secs_f64());
-            if beliefs {
+            if other.is_some() {
+                println!("--nn net: score {:.1} % ± {:.1} against the --vs net, both with ISMCTS (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
+            } else if beliefs {
                 println!("ISMCTS with beliefs: score {:.1} % ± {:.1} against ISMCTS without (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
             } else {
                 println!("ISMCTS score {:.1} % ± {:.1} (draws half; 50 % = as good as one search per guessed world)", 100.0 * m, 196.0 * sd / n.sqrt());

@@ -344,17 +344,18 @@ pub fn hidden_match(
     guesses: u32,
     rng: &mut Rng,
 ) -> (i8, i32) {
-    hidden_match_rec(specs, metas, field, ms, net, ta, tb, iters, alpha, guesses, rng, &mut |_| {})
+    hidden_match_rec(specs, metas, field, ms, [net, net], ta, tb, iters, alpha, guesses, rng, &mut |_| {})
 }
 
-/// `hidden_match` that also hands `on_decision` the true battle state before each decision (training data).
+/// `hidden_match` with each side's own value net (`nets[side]`), handing `on_decision` the true battle state before
+/// each decision (training data).
 #[allow(clippy::too_many_arguments)]
 pub fn hidden_match_rec(
     specs: &[SpeciesSpec],
     metas: &[SpeciesMeta],
     field: &Sampler,
     ms: &Movesets,
-    net: Option<&ValueNet>,
+    nets: [Option<&ValueNet>; 2],
     ta: [usize; 3],
     tb: [usize; 3],
     iters: u32,
@@ -370,6 +371,11 @@ pub fn hidden_match_rec(
     let mut plies = 0u16;
     let belief_on = BELIEF_SIDES.with(|m| m.get());
     let mut beliefs: [Option<Belief>; 2] = [None, None];
+    let same_net = match nets {
+        [Some(x), Some(y)] => std::ptr::eq(x, y),
+        [None, None] => true,
+        _ => false,
+    };
     while !st.is_terminal() && plies < 100 {
         on_decision(&st);
         let un = [unknowns(&st, specs, ms, &seen, 0), unknowns(&st, specs, ms, &seen, 1)];
@@ -382,12 +388,13 @@ pub fn hidden_match_rec(
                 }
             }
         }
-        let (a0, a1) = if !blind(0) && !blind(1) {
-            let (a0, a1, _, _) = mcts_search(&st, specs, iters, net, alpha, 0.90, rng);
+        let (a0, a1) = if !blind(0) && !blind(1) && same_net {
+            let (a0, a1, _, _) = mcts_search(&st, specs, iters, nets[0], alpha, 0.90, rng);
             (a0, a1)
         } else {
             let mut acts = [Act::Fast; 2];
             for side in 0..2 {
+                let net = nets[side];
                 acts[side] = if !blind(side) {
                     let (a0, a1, _, _) = mcts_search(&st, specs, iters, net, alpha, 0.90, rng);
                     if side == 0 { a0 } else { a1 }
@@ -426,7 +433,7 @@ pub fn hidden_match_rec(
             if let Some(b) = beliefs[s].as_mut() {
                 if blind(s) && telling(&st, specs, b, s, obs) {
                     let t0 = std::time::Instant::now();
-                    b.update(&st, specs, ms, &seen, s, obs, net, rng);
+                    b.update(&st, specs, ms, &seen, s, obs, nets[s], rng);
                     // Counted with the ISMCTS decisions' time (the believing side pays it).
                     DECISION_TIME.with(|d| {
                         let mut v = d.get();
