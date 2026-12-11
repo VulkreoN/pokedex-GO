@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ValueModel(nn.Module):
-    def __init__(self, n_in: int, hidden: list[int]):
+    def __init__(self, n_in: int, hidden: list[int], heads: int = 1):
         super().__init__()
         self.register_buffer("mean", torch.zeros(n_in))
         self.register_buffer("std", torch.ones(n_in))
@@ -39,15 +39,19 @@ class ValueModel(nn.Module):
         for h in hidden:
             layers += [nn.Linear(width, h), nn.ReLU()]
             width = h
-        layers.append(nn.Linear(width, 1))
+        layers.append(nn.Linear(width, heads))
         self.net = nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.net((x - self.mean) / self.std).squeeze(-1)
+        """Logits: (n,) for one head; (n, 2) for two (win, rating)."""
+        out = self.net((x - self.mean) / self.std)
+        return out.squeeze(-1) if out.shape[-1] == 1 else out
 
 
-def export(model: ValueModel, n_in: int, hidden: list[int], info: dict, path: Path, features: str = "v2") -> None:
-    out = {"schema": 2, "kind": "value-mlp", "features": features, "arch": [n_in, *hidden, 1], **info}
+def export(model: ValueModel, n_in: int, hidden: list[int], info: dict, path: Path, features: str = "v2", heads: int = 1) -> None:
+    out = {"schema": 2, "kind": "value-mlp", "features": features, "arch": [n_in, *hidden, heads], **info}
+    if heads == 2:
+        out["outputs"] = ["win", "rating"]
     linears = [m for m in model.net if isinstance(m, nn.Linear)]
     for k, lin in enumerate(linears):
         w = lin.weight.detach().cpu().double()
@@ -100,6 +104,8 @@ def main() -> None:
     ap.add_argument("--target-mix", type=float, default=0.0)
     ap.add_argument("--features", default="", choices=["", "v1", "v2", "v1f", "v2f"], help="default: the data's own")
     ap.add_argument("--out", default="", help="folder for the model and the exported net (default: the first --data)")
+    ap.add_argument("--heads", type=int, default=0, help="2: win and final rating (data with ratings); default: 2 when the data has them")
+    ap.add_argument("--rating-weight", type=float, default=1.0, help="weight of the rating head's loss")
     args = ap.parse_args()
 
     # --data a,b,…: several runs of value-gen with the same encoding, trained together. Each keeps its last 2 % (whole
@@ -125,10 +131,15 @@ def main() -> None:
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     data = torch.from_numpy(raw).to(device)
     x, xs, q, y = data[:, :n_in], data[:, n_in : 2 * n_in], data[:, 2 * n_in], data[:, 2 * n_in + 1]
+    has_rating = bool(meta.get("rating")) and rec >= 2 * n_in + 3
+    rating = data[:, 2 * n_in + 2] if has_rating else None
+    args.heads = args.heads or (2 if has_rating else 1)
+    assert args.heads == 1 or has_rating, "--heads 2 needs data with final ratings (value-gen since gen 2)"
     args.features = args.features or meta.get("features", "v2")
     if args.features == "v1":
-        # The first 32 inputs are encode_state; B's view of them is exactly its swap.
+        # The first 32 inputs are encode_state; B's view of them is exactly its swap. Its format has one output.
         x, xs, n_in = x[:, :32].contiguous(), xs[:, :32].contiguous(), 32
+        args.heads = 1
     if args.features == "v2" and meta.get("features") == "v2f":
         # The first 77 inputs of v2f are encode_state_v2, and its swap swaps them as v2's does.
         x, xs, n_in = x[:, :77].contiguous(), xs[:, :77].contiguous(), 77
@@ -138,16 +149,23 @@ def main() -> None:
     print(f"{n} positions ({split} train, {n - split} validation) on {device}")
 
     hidden = [int(h) for h in args.hidden.split(",")]
-    model = ValueModel(n_in, hidden).to(device)
+    model = ValueModel(n_in, hidden, args.heads).to(device)
     with torch.no_grad():
         both = torch.cat([x[:split], xs[:split]])
         model.mean.copy_(both.mean(0))
         model.std.copy_(both.std(0).clamp_min(1e-3))
 
+    def win_logit(out: torch.Tensor) -> torch.Tensor:
+        return out if out.dim() == 1 else out[:, 0]
+
     def val_loss() -> tuple[float, float]:
         model.eval()
         with torch.no_grad():
-            p = 0.5 * (torch.sigmoid(model(x[split:])) + 1 - torch.sigmoid(model(xs[split:])))
+            oa, ob = model(x[split:]), model(xs[split:])
+            if args.heads == 2:
+                pr = 0.5 * (torch.sigmoid(oa[:, 1]) + 1 - torch.sigmoid(ob[:, 1]))
+                rating_mae[0] = float((pr - rating[split:]).abs().mean()) * 1000
+            p = 0.5 * (torch.sigmoid(win_logit(oa)) + 1 - torch.sigmoid(win_logit(ob)))
             p = p.clamp(1e-6, 1 - 1e-6)
             yy = y[split:]
             bce = float(-(yy * p.log() + (1 - yy) * (1 - p).log()).mean())
@@ -156,6 +174,7 @@ def main() -> None:
         model.train()
         return bce, acc
 
+    rating_mae = [float("nan")]
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
     steps = max(1, args.epochs * math.ceil(split / args.batch))
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=steps, pct_start=0.05)
@@ -172,7 +191,11 @@ def main() -> None:
             # Every position from both sides: swapping the sides swaps the result.
             inp = torch.cat([x[b], xs[b]])
             t = torch.cat([target[b], 1 - target[b]])
-            loss = bce(model(inp), t)
+            out = model(inp)
+            loss = bce(win_logit(out), t)
+            if args.heads == 2:
+                tr = torch.cat([rating[b], 1 - rating[b]])
+                loss = loss + args.rating_weight * bce(out[:, 1], tr)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -185,7 +208,8 @@ def main() -> None:
             best = v
             torch.save(model.state_dict(), ckpt)
             mark = " (best, saved)"
-        print(f"epoch {ep + 1}/{args.epochs}: train {float(run) / nb:.4f}, validation {v:.4f}, accuracy {acc:.3f}, {time.time() - te:.0f} s{mark}", flush=True)
+        extra = f", rating error {rating_mae[0]:.0f} pts" if args.heads == 2 else ""
+        print(f"epoch {ep + 1}/{args.epochs}: train {float(run) / nb:.4f}, validation {v:.4f}, accuracy {acc:.3f}{extra}, {time.time() - te:.0f} s{mark}", flush=True)
 
     model.load_state_dict(torch.load(ckpt, map_location=device))
     info = {"trainedAt": date.today().isoformat(), "positions": n, "valBce": round(best, 4), "mcts": meta.get("mcts"), "hidden": [m.get("hidden", 0) for m in metas]}
@@ -193,8 +217,8 @@ def main() -> None:
         out = folder / "valueNet_v1.json"
         export_v1(model, info, out)
     else:
-        out = folder / f"valueNet_{args.features}.json"
-        export(model, n_in, hidden, info, out, args.features)
+        out = folder / f"valueNet_{args.features}{'_2h' if args.heads == 2 else ''}.json"
+        export(model, n_in, hidden, info, out, args.features, args.heads)
     print(f"exported {out} ({out.stat().st_size / 1e6:.2f} MB)")
 
 

@@ -937,7 +937,42 @@ fn main() {
                 let hidden = arg_val(&args, "--hidden").and_then(|s| s.parse().ok());
                 // --minutes M: start no game after M minutes (a run that must fit a time budget).
                 let minutes = arg_val(&args, "--minutes").and_then(|s| s.parse().ok());
-                valuegen::generate(&leagues, &net, num("--games", 100_000) as usize, num("--mcts", 128) as u32, wide, sample, form_share, hidden, minutes, num_threads(), num("--seed", 31), &out);
+                // --opponents a.json,b.ts [--opp-share 0.3]: older nets playing one side of some games.
+                // --trios great=file.tsv,… [--trio-share 0.5]: realistic trios (lead, back, back per line, ids).
+                let opponents: Vec<ValueNet> = arg_val(&args, "--opponents")
+                    .map(|l| l.split(',').filter(|p| !p.is_empty()).map(|p| ValueNet::from_file(Path::new(p))).collect())
+                    .unwrap_or_default();
+                let trio_files: Vec<(String, String)> = arg_val(&args, "--trios")
+                    .map(|l| l.split(',').filter_map(|kv| kv.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect())
+                    .unwrap_or_default();
+                let trios: Vec<Vec<[usize; 3]>> = leagues
+                    .iter()
+                    .map(|lg| {
+                        let Some((_, file)) = trio_files.iter().find(|(k, _)| *k == lg.name) else { return Vec::new() };
+                        let row = |id: &str| lg.metas.iter().position(|m| m.id == id && m.base == m.idx);
+                        fs::read_to_string(file)
+                            .expect("--trios file")
+                            .lines()
+                            .filter_map(|l| {
+                                let c: Vec<&str> = l.split('\t').collect();
+                                Some([row(c.first()?)?, row(c.get(1)?)?, row(c.get(2)?)?])
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let fnum = |f: &str, d: f64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+                let extra = valuegen::GenExtra {
+                    opp_share: if opponents.is_empty() { 0.0 } else { fnum("--opp-share", 0.3) },
+                    opponents,
+                    trio_share: if trios.iter().all(|t| t.is_empty()) { 0.0 } else { fnum("--trio-share", 0.5) },
+                    trios,
+                };
+                for (lg, t) in leagues.iter().zip(&extra.trios) {
+                    if !t.is_empty() {
+                        println!("{}: {} realistic trios", lg.name, t.len());
+                    }
+                }
+                valuegen::generate(&leagues, &net, num("--games", 100_000) as usize, num("--mcts", 128) as u32, wide, sample, form_share, hidden, minutes, &extra, num_threads(), num("--seed", 31), &out);
             } else {
                 let mut other = ValueNet::from_file(Path::new(&arg_val(&args, "--vs").expect("missing --vs (the other net)")));
                 // --vs-single-view: only the --vs net reads positions from one view.

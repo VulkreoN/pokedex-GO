@@ -25,8 +25,20 @@ use crate::metasim::{zipf_weights, Movesets, Sampler};
 use crate::nn::ValueNet;
 use crate::types::Rng;
 
-/// Floats per position: both encodings, the search value, the outcome.
-pub const RECORD: usize = 2 * N_FEATURES_V2F + 2;
+/// Floats per position: both encodings, the search value, the outcome (1, 0.5, 0) and the final battle rating for A
+/// (0..1).
+pub const RECORD: usize = 2 * N_FEATURES_V2F + 3;
+
+/// Variety in the training games, so the net doesn't only learn to beat itself on random teams.
+#[derive(Default)]
+pub struct GenExtra {
+    /// Older nets: in `opp_share` of the games one side (drawn) is played with one of them.
+    pub opponents: Vec<ValueNet>,
+    pub opp_share: f64,
+    /// Per league (same order), realistic trios (rows); each side draws its trio from them in `trio_share` of games.
+    pub trios: Vec<Vec<[usize; 3]>>,
+    pub trio_share: f64,
+}
 
 pub struct LeagueData {
     pub name: String,
@@ -45,6 +57,7 @@ pub fn generate(
     form_share: f64,
     hidden: Option<u32>,
     minutes: Option<f64>,
+    extra: &GenExtra,
     threads: usize,
     seed: u64,
     out: &Path,
@@ -83,8 +96,21 @@ pub fn generate(
                     }
                     let li = g % leagues.len();
                     let (lg, sampler) = (&leagues[li], &samplers[li]);
-                    let mut ta = sampler.sample_trio(&mut rng, &lg.metas);
-                    let mut tb = sampler.sample_trio(&mut rng, &lg.metas);
+                    let realistic = extra.trios.get(li).filter(|t| !t.is_empty());
+                    let draw = |rng: &mut Rng| match realistic {
+                        Some(t) if rng.f64() < extra.trio_share => t[rng.usize(t.len())],
+                        _ => sampler.sample_trio(rng, &lg.metas),
+                    };
+                    let mut ta = draw(&mut rng);
+                    let mut tb = draw(&mut rng);
+                    // An older net on one side in `opp_share` of the games.
+                    let nets: [&ValueNet; 2] = if !extra.opponents.is_empty() && rng.f64() < extra.opp_share {
+                        let o = &extra.opponents[rng.usize(extra.opponents.len())];
+                        if rng.f64() < 0.5 { [o, net] } else { [net, o] }
+                    } else {
+                        [net, net]
+                    };
+                    let mixed = !std::ptr::eq(nets[0], nets[1]);
                     if !formers[li].is_empty() && rng.f64() < form_share {
                         let f = formers[li][rng.usize(formers[li].len())];
                         let team = if rng.f64() < 0.5 { &mut ta } else { &mut tb };
@@ -95,7 +121,7 @@ pub fn generate(
                         }
                     }
                     let mut kept: Vec<(SimState3, f64)> = Vec::new();
-                    let w = if let Some(guesses) = hidden {
+                    let (w, r0) = if let Some(guesses) = hidden {
                         let ms = &movesets[li];
                         let (pa, pb) = (ms.assign(ta, &mut rng), ms.assign(tb, &mut rng));
                         let mut keep_rng = Rng::new(rng.next_u64());
@@ -104,13 +130,16 @@ pub fn generate(
                                 kept.push((*s, 0.5));
                             }
                         };
-                        crate::hidden::hidden_match_rec(&lg.specs, &lg.metas, sampler, ms, [Some(net), Some(net)], pa, pb, iters, 1.0, guesses, &mut rng, &mut rec).0
+                        crate::hidden::hidden_match_rec(&lg.specs, &lg.metas, sampler, ms, [Some(nets[0]), Some(nets[1])], pa, pb, iters, 1.0, guesses, &mut rng, &mut rec)
                     } else {
                         let mut st = SimState3::new(&lg.specs, ta, tb, [2, 2]);
                         fast_forward(&mut st, &lg.specs);
                         let mut plies = 0;
                         while !st.is_terminal() && plies < 120 {
-                            let (a0, a1, v, _) = mcts_search(&st, &lg.specs, iters, Some(net), 1.0, 0.90, &mut rng);
+                            let (a0, mut a1, v, _) = mcts_search(&st, &lg.specs, iters, Some(nets[0]), 1.0, 0.90, &mut rng);
+                            if mixed {
+                                a1 = mcts_search(&st, &lg.specs, iters, Some(nets[1]), 1.0, 0.90, &mut rng).1;
+                            }
                             if rng.f64() < sample {
                                 kept.push((st, v));
                             }
@@ -118,9 +147,11 @@ pub fn generate(
                             fast_forward(&mut st, &lg.specs);
                             plies += 1;
                         }
-                        st.eval_terminal().0
+                        let (w, r0, _, _) = st.eval_terminal();
+                        (w, r0)
                     };
                     let y = if w == 0 { 1.0 } else if w == 1 { 0.0 } else { 0.5 };
+                    let rating = (r0 as f32 / 1000.0).clamp(0.0, 1.0);
                     let mut buf = Vec::with_capacity(kept.len() * RECORD);
                     for (p, v) in kept {
                         let x = encode_state_v2f(&p, &lg.specs);
@@ -128,6 +159,7 @@ pub fn generate(
                         buf.extend_from_slice(&swap_features_v2f(&x));
                         buf.push(v as f32);
                         buf.push(y);
+                        buf.push(rating);
                     }
                     if tx.send(buf).is_err() {
                         return;
@@ -152,8 +184,11 @@ pub fn generate(
     f.flush().unwrap();
     let total = fs::metadata(out.join("positions.f32")).map(|m| m.len() as usize / (4 * RECORD)).unwrap_or(0);
     let meta = format!(
-        "{{\"features\":\"v2f\",\"inputs\":{N_FEATURES_V2F},\"record\":{RECORD},\"positions\":{total},\"mcts\":{iters},\"wide\":{wide},\"hidden\":{},\"leagues\":[{}]}}\n",
+        "{{\"features\":\"v2f\",\"inputs\":{N_FEATURES_V2F},\"record\":{RECORD},\"positions\":{total},\"mcts\":{iters},\"wide\":{wide},\"hidden\":{},\"rating\":true,\"opponents\":{},\"oppShare\":{},\"trioShare\":{},\"leagues\":[{}]}}\n",
         hidden.unwrap_or(0),
+        extra.opponents.len(),
+        extra.opp_share,
+        extra.trio_share,
         leagues.iter().map(|l| format!("\"{}\"", l.name)).collect::<Vec<_>>().join(",")
     );
     fs::write(out.join("meta.json"), meta).unwrap();

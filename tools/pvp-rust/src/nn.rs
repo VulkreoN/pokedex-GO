@@ -80,16 +80,17 @@ impl Mlp {
             }
             std::mem::swap(&mut a, &mut b);
         }
-        1.0 / (1.0 + (-a[0].clamp(-30.0, 30.0)).exp())
+        let sig = |z: f32| 1.0 / (1.0 + (-z.clamp(-30.0, 30.0)).exp());
+        if self.layers.last().is_some_and(|l| l.0 == 2) {
+            // Two outputs (win, rating): the battle's reward as the searches count it (`engine::WIN_SHARE`).
+            let share = crate::engine::win_share() as f32;
+            return share * sig(a[0]) + (1.0 - share) * sig(a[1]);
+        }
+        sig(a[0])
     }
 
-    /// Side A's win chance, read from both sides and averaged (side B's view is the encoding's side swap); with
-    /// `SINGLE_VIEW` set, from side A's view only (half the cost: the nets are trained on both views).
-    pub fn value(&self, st: &SimState3, specs: &[SpeciesSpec]) -> f64 {
-        self.value_view(st, specs, SINGLE_VIEW.load(std::sync::atomic::Ordering::Relaxed))
-    }
-
-    /// `value`, from side A's view only when `single`.
+    /// Side A's value (its win chance, or with two outputs the battle's reward), read from both sides and averaged
+    /// (side B's view is the encoding's side swap), or from side A's view only when `single` (half the cost).
     pub fn value_view(&self, st: &SimState3, specs: &[SpeciesSpec], single: bool) -> f64 {
         if single {
             let p = match self.inputs {

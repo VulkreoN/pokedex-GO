@@ -1159,9 +1159,22 @@ impl SimState3 {
             1 => 0.0,
             _ => 0.5,
         };
-        let reward0 = 0.78 * win0 + 0.22 * (rating0 as f64 / 1000.0);
+        let share = win_share();
+        let reward0 = share * win0 + (1.0 - share) * (rating0 as f64 / 1000.0);
         (winner, rating0, win0, reward0)
     }
+}
+
+thread_local! {
+    /// The share of winning in a battle's reward, the rest being its rating (0..1000 scaled to 0..1). The searches
+    /// maximize this reward, and a two-output value net mixes its win and rating predictions the same way. 0.78 plays
+    /// to win; a lower share also values the margin (1v1 ratings, as PvPoke ranks by rating).
+    pub static WIN_SHARE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.78) };
+}
+
+#[inline]
+pub fn win_share() -> f64 {
+    WIN_SHARE.with(|w| w.get())
 }
 
 /// Exact O(1) static matchup heuristic matching `staticMatchup()` in `battleMcts.ts` (`-1..+1`).
