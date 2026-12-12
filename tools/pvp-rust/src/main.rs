@@ -1084,6 +1084,10 @@ fn main() {
             let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
             let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
             let _ = mcts::POLICY.set(nn::PolicyNet::from_file(Path::new(&arg_val(&args, "--policy").expect("missing --policy"))));
+            // --vs-policy <net>: the other side uses this policy instead of plain UCB (comparing two policies).
+            let vs_policy = arg_val(&args, "--vs-policy").map(|p| {
+                let _ = mcts::POLICY_ALT.set(nn::PolicyNet::from_file(Path::new(&p)));
+            });
             let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
             let (pairs, iters, seed) = (num("--games", 500) as usize, num("--iters", 512) as u32, num("--seed", 17));
             let vs_iters = num("--vs-iters", iters as u64) as u32;
@@ -1115,13 +1119,15 @@ fn main() {
                                     let mut acts = [mcts::Act::Fast; 2];
                                     for side in 0..2 {
                                         let on = side == pol_side;
-                                        mcts::USE_POLICY.with(|u| u.set(on));
+                                        mcts::USE_POLICY.with(|u| u.set(on || vs_policy.is_some()));
+                                        mcts::USE_ALT_POLICY.with(|u| u.set(!on && vs_policy.is_some()));
                                         let s0 = Instant::now();
                                         let (a0, a1, _, _) = mcts::mcts_search(&st, &specs, if on { iters } else { vs_iters }, Some(&net), 1.0, 0.90, &mut rng);
                                         t[usize::from(!on)] += s0.elapsed().as_secs_f64();
                                         acts[side] = if side == 0 { a0 } else { a1 };
                                     }
                                     mcts::USE_POLICY.with(|u| u.set(false));
+                                    mcts::USE_ALT_POLICY.with(|u| u.set(false));
                                     mcts::step_state(&mut st, &specs, acts[0], acts[1], &mut rng);
                                     mcts::fast_forward(&mut st, &specs);
                                     plies += 1;
@@ -1147,7 +1153,8 @@ fn main() {
             let m = s.iter().sum::<f64>() / n;
             let sd = (s.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
             println!("=== policy-bench {name}: {pairs} pairings × 2 games, policy {iters} vs UCB {vs_iters} simulations, c_puct {c_puct} ({:.0} s) ===", t0.elapsed().as_secs_f64());
-            println!("policy scored {:.1} % ± {:.1} against UCB (draws half); search time policy / UCB = {:.2}", 100.0 * m, 196.0 * sd / n.sqrt(), tt[0] / tt[1].max(1e-9));
+            let other = if vs_policy.is_some() { "the --vs-policy net" } else { "UCB" };
+            println!("policy scored {:.1} % ± {:.1} against {other} (draws half); search time policy / other = {:.2}", 100.0 * m, 196.0 * sd / n.sqrt(), tt[0] / tt[1].max(1e-9));
         }
         "nash-bench" => {
             // Root Nash (ROOT_NASH) against the most visited option: 3v3 with everything visible, each pairing played twice
@@ -1231,6 +1238,11 @@ fn main() {
                 let _ = mcts::POLICY.set(nn::PolicyNet::from_file(Path::new(&p)));
             });
             let c_puct: f64 = arg_val(&args, "--c-puct").and_then(|s| s.parse().ok()).unwrap_or(0.4);
+            // --vs-policy <net> (with --policy): both sides use a policy; the other side uses this one.
+            let vs_policy = arg_val(&args, "--vs-policy").map(|p| {
+                let _ = mcts::POLICY_ALT.set(nn::PolicyNet::from_file(Path::new(&p)));
+            });
+
             let t0 = Instant::now();
             let next = std::sync::atomic::AtomicUsize::new(0);
             let out = std::sync::Mutex::new((Vec::new(), [(0.0f64, 0u64); 2]));
@@ -1254,6 +1266,9 @@ fn main() {
                                     hidden::BELIEF_SIDES.with(|m| m.set(mask));
                                 } else if other.is_some() {
                                     hidden::ISMCTS_SIDES.with(|m| m.set(3));
+                                } else if with_policy.is_some() && vs_policy.is_some() {
+                                    hidden::ISMCTS_SIDES.with(|m| m.set(3));
+                                    hidden::ALT_POLICY_SIDES.with(|m| m.set(3 - mask));
                                 } else if with_policy.is_some() {
                                     hidden::ISMCTS_SIDES.with(|m| m.set(3));
                                     hidden::POLICY_SIDES.with(|p| p.set(Some(mask)));
@@ -1277,6 +1292,7 @@ fn main() {
                             hidden::ISMCTS_SIDES.with(|m| m.set(3));
                             hidden::BELIEF_SIDES.with(|m| m.set(0));
                             hidden::POLICY_SIDES.with(|p| p.set(None));
+                            hidden::ALT_POLICY_SIDES.with(|m| m.set(0));
                             let t = hidden::DECISION_TIME.with(|d| d.replace([(0.0, 0); 2]));
                             let mut o = out.lock().unwrap();
                             o.0.push((scores[0] + scores[1]) / 2.0);
@@ -1293,7 +1309,9 @@ fn main() {
             let m = scores.iter().sum::<f64>() / n;
             let sd = (scores.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
             println!("=== ismcts-bench {name}: {pairs} pairings × 2 games, {iters} simulations a decision, PIMC with {guesses} guesses ({:.0} s) ===", t0.elapsed().as_secs_f64());
-            if with_policy.is_some() {
+            if with_policy.is_some() && vs_policy.is_some() {
+                println!("--policy net: score {:.1} % ± {:.1} against the --vs-policy net, both with ISMCTS (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
+            } else if with_policy.is_some() {
                 println!("ISMCTS with the policy net (c_puct {c_puct}): score {:.1} % ± {:.1} against ISMCTS without (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
             } else if other.is_some() {
                 println!("--nn net: score {:.1} % ± {:.1} against the --vs net, both with ISMCTS (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());

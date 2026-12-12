@@ -320,10 +320,24 @@ pub fn pick_option(opts: &[(Act, u64)], rng: &mut Rng) -> Act {
 
 /// The policy net the searches use when `USE_POLICY` is set (loaded once per process).
 pub static POLICY: std::sync::OnceLock<crate::nn::PolicyNet> = std::sync::OnceLock::new();
+/// A second policy net, used instead where `USE_ALT_POLICY` is set (comparing two policies).
+pub static POLICY_ALT: std::sync::OnceLock<crate::nn::PolicyNet> = std::sync::OnceLock::new();
+
+thread_local! {
+    pub static USE_ALT_POLICY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The policy net this thread's searches use now, if any.
+pub fn active_policy() -> Option<&'static crate::nn::PolicyNet> {
+    if !USE_POLICY.with(|u| u.get()) {
+        return None;
+    }
+    if USE_ALT_POLICY.with(|u| u.get()) { POLICY_ALT.get() } else { POLICY.get() }
+}
 
 /// Puts the policy's priors on a simultaneous decision node (and a forced swap with a choice).
 fn attach_priors(nd: &mut Node, st: &SimState3, specs: &[SpeciesSpec]) {
-    let Some(pol) = POLICY.get() else { return };
+    let Some(pol) = active_policy() else { return };
     if !matches!(nd.phase, Phase::Simul | Phase::Forced) || (nd.na <= 1 && nd.nb <= 1) {
         return;
     }
@@ -1398,7 +1412,7 @@ pub fn mcts_search_root(
 
     let mut nodes = Vec::with_capacity((iterations as usize).min(4096) + 1);
     let mut pools: Vec<ShieldPool> = Vec::new();
-    let use_policy = USE_POLICY.with(|u| u.get()) && POLICY.get().is_some();
+    let use_policy = active_policy().is_some();
     let c_puct = C_PUCT.with(|c| c.get());
     nodes.push(make_node(&base, specs));
     let mut path: Vec<(u32, usize, usize)> = Vec::with_capacity(24);

@@ -14,9 +14,11 @@
 //!   without knowing which charged move is coming (its statistics are shared by the attacker's moves, as there).
 //!
 //! The opponent's choices are shared across worlds too (single observer): it plays as if it didn't know its own hidden
-//! Pokémon beyond which of its actions are legal. That is the known weakness of SO-ISMCTS.
+//! Pokémon beyond which of its actions are legal. That is the known weakness of SO-ISMCTS. Keeping its statistics
+//! apart per guessed world (so it knows its own team) was tried and scored 40.7 ± 1.4 % against this (Great League,
+//! 2048 simulations, with the policy): each world gets too few simulations, and the opponent it models plays worse.
 use crate::engine::{SimState3, SpeciesSpec};
-use crate::mcts::{fast_forward, legal_turn_actions, pick_option, step_node, Act, Phase, C_PUCT, POLICY, USE_POLICY};
+use crate::mcts::{active_policy, fast_forward, legal_turn_actions, pick_option, step_node, Act, Phase, C_PUCT};
 use crate::nn::ValueNet;
 use crate::types::Rng;
 
@@ -105,11 +107,13 @@ struct INode {
     pools: Vec<(u64, u64, usize)>,
     /// Policy priors already set (from the first world this node was visited in).
     primed: bool,
+    /// Those priors by (side, observed action), for statistics created later (other worlds, split opponent).
+    prior_of: Vec<(u8, u64, f32)>,
 }
 
 impl INode {
     fn new() -> Self {
-        INode { s: [Vec::new(), Vec::new()], children: Vec::new(), pool: None, pools: Vec::new(), primed: false }
+        INode { s: [Vec::new(), Vec::new()], children: Vec::new(), pool: None, pools: Vec::new(), primed: false, prior_of: Vec::new() }
     }
 }
 
@@ -185,7 +189,8 @@ pub fn search(
     rng: &mut Rng,
 ) -> Act {
     let mut nodes: Vec<INode> = vec![INode::new()];
-    let policy = if USE_POLICY.with(|u| u.get()) { POLICY.get() } else { None };
+    let policy = active_policy();
+
     let c_puct = C_PUCT.with(|c| c.get());
     let mut pools: Vec<[Stat; 2]> = Vec::new();
     // (node, A's stat, B's stat, defender's pool stat if a pooled shield node)
@@ -217,6 +222,7 @@ pub fn search(
                         for k in 0..legal_now[s].1 {
                             let a = legal_now[s].0[k];
                             let key = obs_key(&st, specs, s, a);
+                            nodes[nid].prior_of.push((s as u8, key, pr[k]));
                             let i = stat_index(&mut nodes[nid].s[s], key, a);
                             nodes[nid].s[s][i].prior = pr[k];
                         }
@@ -230,6 +236,11 @@ pub fn search(
                 for k in 0..n {
                     let key = obs_key(&st, specs, s, acts[k]);
                     let i = stat_index(&mut nodes[nid].s[s], key, acts[k]);
+                    if nodes[nid].s[s][i].prior < 0.0 {
+                        if let Some(&(_, _, p)) = nodes[nid].prior_of.iter().find(|&&(ps, pk, _)| ps as usize == s && pk == key) {
+                            nodes[nid].s[s][i].prior = p;
+                        }
+                    }
                     nodes[nid].s[s][i].avail += 1;
                     avail[k] = i;
                 }

@@ -26,6 +26,8 @@ thread_local! {
     /// Sides (bit 0: A, bit 1: B) whose searches use the policy net (`mcts::USE_POLICY`); `None` leaves
     /// `USE_POLICY` as the caller set it, for both.
     pub static POLICY_SIDES: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
+    /// Sides (bit 0: A, bit 1: B) whose searches use the second policy net (`mcts::POLICY_ALT`).
+    pub static ALT_POLICY_SIDES: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
     /// Seconds spent and decisions taken without full information on this thread, [per guessed world, ISMCTS].
     pub static DECISION_TIME: std::cell::Cell<[(f64, u64); 2]> = const { std::cell::Cell::new([(0.0, 0); 2]) };
 }
@@ -379,7 +381,8 @@ pub fn hidden_match_rec(
         [Some(x), Some(y)] => std::ptr::eq(x, y),
         [None, None] => true,
         _ => false,
-    } && !matches!(policy_sides, Some(1) | Some(2));
+    } && !matches!(policy_sides, Some(1) | Some(2))
+        && !matches!(ALT_POLICY_SIDES.with(|m| m.get()), 1 | 2);
     let caller_policy = crate::mcts::USE_POLICY.with(|u| u.get());
     while !st.is_terminal() && plies < 100 {
         on_decision(&st);
@@ -403,6 +406,8 @@ pub fn hidden_match_rec(
                 if let Some(m) = policy_sides {
                     crate::mcts::USE_POLICY.with(|u| u.set((m >> side) & 1 == 1));
                 }
+                let alt = ALT_POLICY_SIDES.with(|m| m.get());
+                crate::mcts::USE_ALT_POLICY.with(|u| u.set((alt >> side) & 1 == 1));
                 acts[side] = if !blind(side) {
                     let (a0, a1, _, _) = mcts_search(&st, specs, iters, net, alpha, 0.90, rng);
                     if side == 0 { a0 } else { a1 }
@@ -434,6 +439,7 @@ pub fn hidden_match_rec(
                 };
             }
             crate::mcts::USE_POLICY.with(|u| u.set(caller_policy));
+            crate::mcts::USE_ALT_POLICY.with(|u| u.set(false));
             (acts[0], acts[1])
         };
         // Each believing side learns from the opponent's telling choices (before its charged move is revealed).
