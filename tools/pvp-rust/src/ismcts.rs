@@ -16,7 +16,7 @@
 //! The opponent's choices are shared across worlds too (single observer): it plays as if it didn't know its own hidden
 //! Pokémon beyond which of its actions are legal. That is the known weakness of SO-ISMCTS.
 use crate::engine::{SimState3, SpeciesSpec};
-use crate::mcts::{fast_forward, legal_turn_actions, pick_option, step_node, Act, Phase};
+use crate::mcts::{fast_forward, legal_turn_actions, pick_option, step_node, Act, Phase, C_PUCT, POLICY, USE_POLICY};
 use crate::nn::ValueNet;
 use crate::types::Rng;
 
@@ -91,6 +91,8 @@ struct Stat {
     w: f64,
     /// Visits of the node in which this action was available.
     avail: u32,
+    /// Policy prior (PUCT, when `mcts::USE_POLICY`), from the first world the node was visited in; negative: none.
+    prior: f32,
 }
 
 struct INode {
@@ -101,11 +103,13 @@ struct INode {
     pool: Option<usize>,
     /// The pools of this node's shield children, by the joint action with the attacker's charged move hidden.
     pools: Vec<(u64, u64, usize)>,
+    /// Policy priors already set (from the first world this node was visited in).
+    primed: bool,
 }
 
 impl INode {
     fn new() -> Self {
-        INode { s: [Vec::new(), Vec::new()], children: Vec::new(), pool: None, pools: Vec::new() }
+        INode { s: [Vec::new(), Vec::new()], children: Vec::new(), pool: None, pools: Vec::new(), primed: false }
     }
 }
 
@@ -114,10 +118,37 @@ fn stat_index(stats: &mut Vec<Stat>, key: u64, act: Act) -> usize {
     match stats.iter().position(|s| s.key == key) {
         Some(i) => i,
         None => {
-            stats.push(Stat { key, act, n: 0, w: 0.0, avail: 0 });
+            stats.push(Stat { key, act, n: 0, w: 0.0, avail: 0, prior: -1.0 });
             stats.len() - 1
         }
     }
+}
+
+/// Availability PUCT among `avail`: an option's prior (uniform when it has none) weighs its exploration term, with the
+/// visits it was available in standing for the parent's visits.
+fn select_puct(stats: &[Stat], avail: &[usize], maximize: bool, c: f64) -> usize {
+    let (nsum, wsum) = avail.iter().fold((0u32, 0.0f64), |(n, w), &i| (n + stats[i].n, w + stats[i].w));
+    let mean = if nsum > 0 { wsum / nsum as f64 } else { 0.5 };
+    let fpu = if maximize { mean } else { 1.0 - mean };
+    let uniform = 1.0 / avail.len().max(1) as f64;
+    let mut best = avail[0];
+    let mut best_u = f64::NEG_INFINITY;
+    for &i in avail {
+        let s = &stats[i];
+        let q = if s.n == 0 {
+            fpu
+        } else {
+            let m = s.w / s.n as f64;
+            if maximize { m } else { 1.0 - m }
+        };
+        let p = if s.prior >= 0.0 { s.prior as f64 } else { uniform };
+        let u = q + c * p * (s.avail.max(1) as f64).sqrt() / (1.0 + s.n as f64);
+        if u > best_u {
+            best_u = u;
+            best = i;
+        }
+    }
+    best
 }
 
 /// Availability UCB among `avail` (indices into `stats`, all counted as available this visit); `maximize` for side A.
@@ -154,6 +185,8 @@ pub fn search(
     rng: &mut Rng,
 ) -> Act {
     let mut nodes: Vec<INode> = vec![INode::new()];
+    let policy = if USE_POLICY.with(|u| u.get()) { POLICY.get() } else { None };
+    let c_puct = C_PUCT.with(|c| c.get());
     let mut pools: Vec<[Stat; 2]> = Vec::new();
     // (node, A's stat, B's stat, defender's pool stat if a pooled shield node)
     let mut path: Vec<(usize, usize, usize, Option<(usize, usize)>)> = Vec::with_capacity(MAX_DEPTH as usize + 1);
@@ -169,8 +202,30 @@ pub fn search(
             let mut keys = [0u64; 2];
             let mut idx = [0usize; 2];
             let mut pooled = None;
+            let mut legal_now = [([Act::Fast; 6], 0usize); 2];
             for s in 0..2 {
-                let (acts, n) = legal(&st, specs, s, phase);
+                legal_now[s] = legal(&st, specs, s, phase);
+            }
+            // Priors once per node, from the world it is first visited in again (most leaves are visited once).
+            if let (Some(pol), false, Phase::Simul | Phase::Forced) = (policy, nodes[nid].primed, phase) {
+                if !nodes[nid].s[0].is_empty() || !nodes[nid].s[1].is_empty() {
+                    let codes = |s: usize| legal_now[s].0[..legal_now[s].1].iter().map(|a| a.code()).collect::<Vec<u8>>();
+                    let (ca, cb) = (codes(0), codes(1));
+                    let (mut pa, mut pb) = ([-1.0_f32; 6], [-1.0_f32; 6]);
+                    pol.priors_both(&st, specs, &ca, &cb, &mut pa, &mut pb);
+                    for (s, pr) in [(0usize, pa), (1usize, pb)] {
+                        for k in 0..legal_now[s].1 {
+                            let a = legal_now[s].0[k];
+                            let key = obs_key(&st, specs, s, a);
+                            let i = stat_index(&mut nodes[nid].s[s], key, a);
+                            nodes[nid].s[s][i].prior = pr[k];
+                        }
+                    }
+                    nodes[nid].primed = true;
+                }
+            }
+            for s in 0..2 {
+                let (acts, n) = legal_now[s];
                 let mut avail = [0usize; 6];
                 for k in 0..n {
                     let key = obs_key(&st, specs, s, acts[k]);
@@ -190,6 +245,8 @@ pub fn search(
                     let i = stat_index(&mut nodes[nid].s[s], obs_key(&st, specs, s, act), act);
                     pooled = Some((p, pi));
                     idx[s] = i;
+                } else if nodes[nid].primed {
+                    idx[s] = select_puct(&nodes[nid].s[s], &avail[..n], s == 0, c_puct);
                 } else {
                     idx[s] = select(&nodes[nid].s[s], &avail[..n], s == 0, exploration, rng);
                 }
@@ -224,8 +281,8 @@ pub fn search(
                         Some(&(_, _, p)) => p,
                         None => {
                             pools.push([
-                                Stat { key: (3 << 32) | 1, act: Act::Shield(true), n: 0, w: 0.0, avail: 0 },
-                                Stat { key: 3 << 32, act: Act::Shield(false), n: 0, w: 0.0, avail: 0 },
+                                Stat { key: (3 << 32) | 1, act: Act::Shield(true), n: 0, w: 0.0, avail: 0, prior: -1.0 },
+                                Stat { key: 3 << 32, act: Act::Shield(false), n: 0, w: 0.0, avail: 0, prior: -1.0 },
                             ]);
                             parent.pools.push((bk[0], bk[1], pools.len() - 1));
                             pools.len() - 1

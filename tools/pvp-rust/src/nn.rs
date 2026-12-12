@@ -54,7 +54,15 @@ pub static SINGLE_VIEW: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 const MLP_MAX_WIDTH: usize = 512;
 
 impl Mlp {
-    pub fn forward(&self, x: &[f32]) -> f32 {
+    /// The last layer's raw outputs (logits) into `out` (as many as it has); returns how many.
+    pub fn outputs(&self, x: &[f32], out: &mut [f32]) -> usize {
+        let (a, n) = self.run(x);
+        let n = n.min(out.len());
+        out[..n].copy_from_slice(&a[..n]);
+        n
+    }
+
+    fn run(&self, x: &[f32]) -> ([f32; MLP_MAX_WIDTH], usize) {
         let mut a = [0.0_f32; MLP_MAX_WIDTH];
         let mut b = [0.0_f32; MLP_MAX_WIDTH];
         a[..x.len()].copy_from_slice(x);
@@ -80,6 +88,11 @@ impl Mlp {
             }
             std::mem::swap(&mut a, &mut b);
         }
+        (a, self.layers.last().map_or(0, |l| l.0))
+    }
+
+    pub fn forward(&self, x: &[f32]) -> f32 {
+        let (a, _) = self.run(x);
         let sig = |z: f32| 1.0 / (1.0 + (-z.clamp(-30.0, 30.0)).exp());
         if self.layers.last().is_some_and(|l| l.0 == 2) {
             // Two outputs (win, rating): the battle's reward as the searches count it (`engine::WIN_SHARE`).
@@ -505,3 +518,53 @@ impl ValueNet {
         )
     }
 }
+
+/// The policy net (tools/pvp-train/train_policy.py): from `encode_state_v2` of a side's view, a logit per `Act::code`
+/// (9), turned into prior probabilities over that side's legal options for the search (PUCT).
+pub struct PolicyNet {
+    pub mlp: Mlp,
+}
+
+impl PolicyNet {
+    pub fn from_file(path: &std::path::Path) -> Self {
+        let raw = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("policy net {}: {e}", path.display()));
+        Self::from_text(&raw)
+    }
+
+    pub fn from_text(raw: &str) -> Self {
+        let mlp = Mlp::from_text(raw);
+        assert_eq!(mlp.layers.last().map(|l| l.0), Some(9), "a policy net has 9 outputs");
+        PolicyNet { mlp }
+    }
+
+    /// Prior probabilities of both sides' options (`codes_a`, `codes_b`) in `st`: softmaxes of their logits, from one
+    /// encoding of the state (B's view is its side swap).
+    pub fn priors_both(&self, st: &SimState3, specs: &[SpeciesSpec], codes_a: &[u8], codes_b: &[u8], out_a: &mut [f32], out_b: &mut [f32]) {
+        let x = encode_state_v2(st, specs);
+        if codes_a.len() > 1 {
+            Self::softmax_of(&self.logits(&x), codes_a, out_a);
+        }
+        if codes_b.len() > 1 {
+            Self::softmax_of(&self.logits(&swap_features_v2(&x)), codes_b, out_b);
+        }
+    }
+
+    fn logits(&self, x: &[f32]) -> [f32; 9] {
+        let mut logits = [0.0_f32; 9];
+        self.mlp.outputs(x, &mut logits);
+        logits
+    }
+
+    fn softmax_of(logits: &[f32; 9], codes: &[u8], out: &mut [f32]) {
+        let top = codes.iter().map(|&c| logits[c as usize]).fold(f32::NEG_INFINITY, f32::max);
+        let mut sum = 0.0;
+        for (i, &c) in codes.iter().enumerate() {
+            out[i] = (logits[c as usize] - top).exp();
+            sum += out[i];
+        }
+        for p in out[..codes.len()].iter_mut() {
+            *p /= sum.max(1e-12);
+        }
+    }
+}
+

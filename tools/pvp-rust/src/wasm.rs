@@ -1,6 +1,8 @@
 //! The strong bot for the browser: this crate built as WebAssembly (`pnpm rust:wasm`), with no dependency and a few
 //! raw `extern "C"` functions over one shared byte buffer. JavaScript writes into the buffer `pvp_io` returns, then:
 //! - `pvp_load_net(len)`: the 3v3 value net's weights (`pvpNnWeights` JSON);
+//! - `pvp_load_policy(len)`: the policy net (`pvpPolicyWeights` JSON): every search then explores by PUCT with its
+//!   priors (it beat plain UCB by 14 points at equal time with everything visible, 8 with hidden teams);
 //! - `pvp_load_team(len)`: the six fighters as league rows (`league-*.tsv` format; A's three, then B's three);
 //! - `pvp_decide(len, iters, wide, seed)`: the battle state as little-endian `i32`s (layout below), returns both sides'
 //!   decisions as `Act::code()`, side A's in the low byte and side B's in the next one;
@@ -19,7 +21,7 @@ use std::cell::RefCell;
 
 use crate::engine::{PendingShield, SideState, SimState3, SpeciesSpec};
 use crate::loader::parse_league;
-use crate::mcts::{legal_turn_actions, mcts_search_root, pick_option, Act, MIX_SHARE, ROOT_MIX, WIDE_SWITCHES};
+use crate::mcts::{legal_turn_actions, mcts_search_root, pick_option, Act, C_PUCT, MIX_SHARE, POLICY, ROOT_MIX, USE_POLICY, WIDE_SWITCHES};
 use crate::nn::ValueNet;
 use crate::types::Rng;
 
@@ -58,6 +60,15 @@ pub extern "C" fn pvp_load_net(len: usize) -> i32 {
         let net = ValueNet::from_text(&text(&b, len));
         b.net = Some(net);
         1
+    })
+}
+
+/// Returns 1 when the policy net is loaded (it can be loaded once).
+#[no_mangle]
+pub extern "C" fn pvp_load_policy(len: usize) -> i32 {
+    BOT.with(|b| {
+        let b = b.borrow();
+        i32::from(POLICY.set(crate::nn::PolicyNet::from_text(&text(&b, len))).is_ok() || POLICY.get().is_some())
     })
 }
 
@@ -214,9 +225,14 @@ pub extern "C" fn pvp_decide(len: usize, iters: u32, wide: u32, seed: u32) -> i3
 /// down to 50 % of the top visits scored 31.9 % against always-top play, 80 % scored 46.1 %, 95 % scored 50.2 %.
 const SITE_MIX_SHARE: f64 = 0.95;
 
+/// PUCT's constant on the site: the best of 0.2 to 3 at equal simulations (`policy-bench`).
+const SITE_C_PUCT: f64 = 0.4;
+
 fn site_mixing() {
     ROOT_MIX.with(|m| m.set(true));
     MIX_SHARE.with(|m| m.set(SITE_MIX_SHARE));
+    USE_POLICY.with(|u| u.set(POLICY.get().is_some()));
+    C_PUCT.with(|c| c.set(SITE_C_PUCT));
 }
 
 /// `side`'s decision for the state in the buffer, guessing the opponent's unseen Pokémon (see the module notes).

@@ -139,6 +139,8 @@ export function wasmBattleState(view: TeamDecisionView, pending?: RustPendingShi
 /** The strong bot, instantiated from `pvp.wasm`. */
 export interface PvpBot {
   loadNet(json: string): void;
+  /** The policy net (`PVP_POLICY_WEIGHTS`): the bot's searches then explore the likely best options first (PUCT). */
+  loadPolicy(json: string): void;
   /** The six fighters of the battle: side A's three, then side B's. */
   loadTeams(teamA: Fighter[], teamB: Fighter[]): void;
   /** Both sides' decisions (`Act` codes) for a state: `iters` MCTS iterations, swaps on every turn when `wide`. */
@@ -167,6 +169,7 @@ interface PvpBotExports {
   memory: WebAssembly.Memory;
   pvp_io(len: number): number;
   pvp_load_net(len: number): number;
+  pvp_load_policy(len: number): number;
   pvp_load_team(len: number): number;
   pvp_decide(len: number, iters: number, wide: number, seed: number): number;
   pvp_load_pool(len: number): number;
@@ -186,6 +189,9 @@ export async function instantiatePvpBot(bytes: BufferSource): Promise<PvpBot> {
   return {
     loadNet: (json) => {
       x.pvp_load_net(put(enc.encode(json)));
+    },
+    loadPolicy: (json) => {
+      x.pvp_load_policy(put(enc.encode(json)));
     },
     loadTeams: (teamA, teamB) => {
       const rows = [...teamA, ...teamB].map((f, idx) => rustLeagueRow(f, { idx })).join('\n');

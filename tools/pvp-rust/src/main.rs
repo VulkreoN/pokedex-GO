@@ -876,6 +876,10 @@ fn main() {
         std::process::exit(1);
     }
     let data_dir = arg_val(&args, "--data").map(PathBuf::from).unwrap_or_else(default_data_dir);
+    // --policy <policyNet.json> (any command): the searches explore by PUCT with this policy net.
+    if let Some(p) = arg_val(&args, "--policy") {
+        let _ = mcts::POLICY.set(nn::PolicyNet::from_file(Path::new(&p)));
+    }
     // --single-view (any command): nets read a position from side A's view only (half the evaluation cost).
     if args.iter().any(|a| a == "--single-view") {
         nn::SINGLE_VIEW.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1070,6 +1074,81 @@ fn main() {
             let mean_abs = rows.iter().map(|r| (r.rating[1] - r.rating[0]).abs()).sum::<f64>() / rows.len().max(1) as f64;
             println!("{flagged}/{} Pokémon move beyond chance (99 %); mean |deep − quick| {mean_abs:.1} rating points", rows.len());
         }
+        "policy-bench" => {
+            // The policy net (PUCT) against plain UCB: 3v3 with everything visible, each pairing played twice (the
+            // policy side as A, then as B), each side's move from its own search; --iters for the policy side,
+            // --vs-iters for the other (equal time: give UCB the policy's extra cost).
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let _ = mcts::POLICY.set(nn::PolicyNet::from_file(Path::new(&arg_val(&args, "--policy").expect("missing --policy"))));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let (pairs, iters, seed) = (num("--games", 500) as usize, num("--iters", 512) as u32, num("--seed", 17));
+            let vs_iters = num("--vs-iters", iters as u64) as u32;
+            let c_puct: f64 = arg_val(&args, "--c-puct").and_then(|s| s.parse().ok()).unwrap_or(1.5);
+            let pool = metas.iter().filter(|m| m.is_meta).count();
+            let field = metasim::Sampler::new(&metasim::zipf_weights(pool, 0.85), 0.20);
+            let t0 = Instant::now();
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let scores = std::sync::Mutex::new(Vec::new());
+            let times = std::sync::Mutex::new([0.0f64; 2]);
+            thread::scope(|sc| {
+                for _ in 0..num_threads() {
+                    sc.spawn(|| {
+                        mcts::C_PUCT.with(|c| c.set(c_puct));
+                        let mut t = [0.0f64; 2];
+                        loop {
+                            let g = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if g >= pairs {
+                                break;
+                            }
+                            let mut rng = Rng::new(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ g as u64);
+                            let (ta, tb) = (field.sample_trio(&mut rng, &metas), field.sample_trio(&mut rng, &metas));
+                            let mut score = 0.0;
+                            for pol_side in 0..2usize {
+                                let mut st = SimState3::new(&specs, ta, tb, [2, 2]);
+                                mcts::fast_forward(&mut st, &specs);
+                                let mut plies = 0;
+                                while !st.is_terminal() && plies < 100 {
+                                    let mut acts = [mcts::Act::Fast; 2];
+                                    for side in 0..2 {
+                                        let on = side == pol_side;
+                                        mcts::USE_POLICY.with(|u| u.set(on));
+                                        let s0 = Instant::now();
+                                        let (a0, a1, _, _) = mcts::mcts_search(&st, &specs, if on { iters } else { vs_iters }, Some(&net), 1.0, 0.90, &mut rng);
+                                        t[usize::from(!on)] += s0.elapsed().as_secs_f64();
+                                        acts[side] = if side == 0 { a0 } else { a1 };
+                                    }
+                                    mcts::USE_POLICY.with(|u| u.set(false));
+                                    mcts::step_state(&mut st, &specs, acts[0], acts[1], &mut rng);
+                                    mcts::fast_forward(&mut st, &specs);
+                                    plies += 1;
+                                }
+                                let (w, _, _, _) = if st.is_terminal() { st.eval_terminal() } else { mcts::play_fast_rollout(st, &specs, &mut rng, 0.0) };
+                                score += match w {
+                                    -1 => 0.5,
+                                    x if x as usize == pol_side => 1.0,
+                                    _ => 0.0,
+                                } / 2.0;
+                            }
+                            scores.lock().unwrap().push(score);
+                        }
+                        let mut tt = times.lock().unwrap();
+                        tt[0] += t[0];
+                        tt[1] += t[1];
+                    });
+                }
+            });
+            let s = scores.into_inner().unwrap();
+            let tt = times.into_inner().unwrap();
+            let n = s.len() as f64;
+            let m = s.iter().sum::<f64>() / n;
+            let sd = (s.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
+            println!("=== policy-bench {name}: {pairs} pairings × 2 games, policy {iters} vs UCB {vs_iters} simulations, c_puct {c_puct} ({:.0} s) ===", t0.elapsed().as_secs_f64());
+            println!("policy scored {:.1} % ± {:.1} against UCB (draws half); search time policy / UCB = {:.2}", 100.0 * m, 196.0 * sd / n.sqrt(), tt[0] / tt[1].max(1e-9));
+        }
         "nash-bench" => {
             // Root Nash (ROOT_NASH) against the most visited option: 3v3 with everything visible, each pairing played twice
             // (root Nash as A, then as B), each side's move from its own search.
@@ -1147,6 +1226,11 @@ fn main() {
             let beliefs = args.iter().any(|a| a == "--beliefs");
             // --vs <net>: both sides use ISMCTS; the tested side judges with --nn, the other with this net.
             let other = arg_val(&args, "--vs").map(|p| ValueNet::from_file(Path::new(&p)));
+            // --policy <net> [--c-puct c]: both sides use ISMCTS; the tested side also uses the policy net (PUCT).
+            let with_policy = arg_val(&args, "--policy").map(|p| {
+                let _ = mcts::POLICY.set(nn::PolicyNet::from_file(Path::new(&p)));
+            });
+            let c_puct: f64 = arg_val(&args, "--c-puct").and_then(|s| s.parse().ok()).unwrap_or(0.4);
             let t0 = Instant::now();
             let next = std::sync::atomic::AtomicUsize::new(0);
             let out = std::sync::Mutex::new((Vec::new(), [(0.0f64, 0u64); 2]));
@@ -1154,6 +1238,7 @@ fn main() {
                 for _ in 0..num_threads() {
                     sc.spawn(|| {
                         mcts::WIDE_SWITCHES.with(|w| w.set(wide));
+                        mcts::C_PUCT.with(|c| c.set(c_puct));
                         loop {
                             let g = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                             if g >= pairs {
@@ -1169,6 +1254,9 @@ fn main() {
                                     hidden::BELIEF_SIDES.with(|m| m.set(mask));
                                 } else if other.is_some() {
                                     hidden::ISMCTS_SIDES.with(|m| m.set(3));
+                                } else if with_policy.is_some() {
+                                    hidden::ISMCTS_SIDES.with(|m| m.set(3));
+                                    hidden::POLICY_SIDES.with(|p| p.set(Some(mask)));
                                 } else {
                                     hidden::ISMCTS_SIDES.with(|m| m.set(mask));
                                 }
@@ -1188,6 +1276,7 @@ fn main() {
                             }
                             hidden::ISMCTS_SIDES.with(|m| m.set(3));
                             hidden::BELIEF_SIDES.with(|m| m.set(0));
+                            hidden::POLICY_SIDES.with(|p| p.set(None));
                             let t = hidden::DECISION_TIME.with(|d| d.replace([(0.0, 0); 2]));
                             let mut o = out.lock().unwrap();
                             o.0.push((scores[0] + scores[1]) / 2.0);
@@ -1204,7 +1293,9 @@ fn main() {
             let m = scores.iter().sum::<f64>() / n;
             let sd = (scores.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
             println!("=== ismcts-bench {name}: {pairs} pairings × 2 games, {iters} simulations a decision, PIMC with {guesses} guesses ({:.0} s) ===", t0.elapsed().as_secs_f64());
-            if other.is_some() {
+            if with_policy.is_some() {
+                println!("ISMCTS with the policy net (c_puct {c_puct}): score {:.1} % ± {:.1} against ISMCTS without (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
+            } else if other.is_some() {
                 println!("--nn net: score {:.1} % ± {:.1} against the --vs net, both with ISMCTS (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
             } else if beliefs {
                 println!("ISMCTS with beliefs: score {:.1} % ± {:.1} against ISMCTS without (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());

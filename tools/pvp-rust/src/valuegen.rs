@@ -20,14 +20,27 @@ use std::thread;
 use crate::engine::{SimState3, SpeciesSpec};
 use crate::features::{encode_state_v2f, swap_features_v2f, N_FEATURES_V2F};
 use crate::loader::SpeciesMeta;
-use crate::mcts::{arena_game_iters, fast_forward, mcts_search, step_state, WIDE_SWITCHES};
+use crate::mcts::{arena_game_iters, fast_forward, mcts_search_root, step_state, Act, WIDE_SWITCHES};
 use crate::metasim::{zipf_weights, Movesets, Sampler};
 use crate::nn::ValueNet;
 use crate::types::Rng;
 
-/// Floats per position: both encodings, the search value, the outcome (1, 0.5, 0) and the final battle rating for A
-/// (0..1).
-pub const RECORD: usize = 2 * N_FEATURES_V2F + 3;
+/// Floats per position: both encodings, the search value, the outcome (1, 0.5, 0), the final battle rating for A
+/// (0..1), then A's and B's root visit shares by `Act::code` (9 each; all zero where no search saw everything, as in
+/// GBL-style games): the policy targets.
+pub const RECORD: usize = 2 * N_FEATURES_V2F + 3 + 18;
+
+/// A side's root visits as shares by `Act::code`.
+fn visit_shares(opts: &[(Act, u32, f64)]) -> [f32; 9] {
+    let mut out = [0.0_f32; 9];
+    let total: u32 = opts.iter().map(|o| o.1).sum();
+    if total > 0 {
+        for &(a, n, _) in opts {
+            out[a.code() as usize] += n as f32 / total as f32;
+        }
+    }
+    out
+}
 
 /// Variety in the training games, so the net doesn't only learn to beat itself on random teams.
 #[derive(Default)]
@@ -120,14 +133,14 @@ pub fn generate(
                             team[k] = f;
                         }
                     }
-                    let mut kept: Vec<(SimState3, f64)> = Vec::new();
+                    let mut kept: Vec<(SimState3, f64, [f32; 9], [f32; 9])> = Vec::new();
                     let (w, r0) = if let Some(guesses) = hidden {
                         let ms = &movesets[li];
                         let (pa, pb) = (ms.assign(ta, &mut rng), ms.assign(tb, &mut rng));
                         let mut keep_rng = Rng::new(rng.next_u64());
                         let mut rec = |s: &SimState3| {
                             if keep_rng.f64() < sample {
-                                kept.push((*s, 0.5));
+                                kept.push((*s, 0.5, [0.0; 9], [0.0; 9]));
                             }
                         };
                         crate::hidden::hidden_match_rec(&lg.specs, &lg.metas, sampler, ms, [Some(nets[0]), Some(nets[1])], pa, pb, iters, 1.0, guesses, &mut rng, &mut rec)
@@ -136,12 +149,16 @@ pub fn generate(
                         fast_forward(&mut st, &lg.specs);
                         let mut plies = 0;
                         while !st.is_terminal() && plies < 120 {
-                            let (a0, mut a1, v, _) = mcts_search(&st, &lg.specs, iters, Some(nets[0]), 1.0, 0.90, &mut rng);
+                            let ((a0, mut a1, v, _), rs) = mcts_search_root(&st, &lg.specs, iters, Some(nets[0]), 1.0, 0.90, &mut rng);
+                            let pa = visit_shares(&rs.a);
+                            let mut pb = visit_shares(&rs.b);
                             if mixed {
-                                a1 = mcts_search(&st, &lg.specs, iters, Some(nets[1]), 1.0, 0.90, &mut rng).1;
+                                let ((_, b1, _, _), rs1) = mcts_search_root(&st, &lg.specs, iters, Some(nets[1]), 1.0, 0.90, &mut rng);
+                                a1 = b1;
+                                pb = visit_shares(&rs1.b);
                             }
                             if rng.f64() < sample {
-                                kept.push((st, v));
+                                kept.push((st, v, pa, pb));
                             }
                             step_state(&mut st, &lg.specs, a0, a1, &mut rng);
                             fast_forward(&mut st, &lg.specs);
@@ -153,13 +170,15 @@ pub fn generate(
                     let y = if w == 0 { 1.0 } else if w == 1 { 0.0 } else { 0.5 };
                     let rating = (r0 as f32 / 1000.0).clamp(0.0, 1.0);
                     let mut buf = Vec::with_capacity(kept.len() * RECORD);
-                    for (p, v) in kept {
+                    for (p, v, pa, pb) in kept {
                         let x = encode_state_v2f(&p, &lg.specs);
                         buf.extend_from_slice(&x);
                         buf.extend_from_slice(&swap_features_v2f(&x));
                         buf.push(v as f32);
                         buf.push(y);
                         buf.push(rating);
+                        buf.extend_from_slice(&pa);
+                        buf.extend_from_slice(&pb);
                     }
                     if tx.send(buf).is_err() {
                         return;
@@ -184,7 +203,7 @@ pub fn generate(
     f.flush().unwrap();
     let total = fs::metadata(out.join("positions.f32")).map(|m| m.len() as usize / (4 * RECORD)).unwrap_or(0);
     let meta = format!(
-        "{{\"features\":\"v2f\",\"inputs\":{N_FEATURES_V2F},\"record\":{RECORD},\"positions\":{total},\"mcts\":{iters},\"wide\":{wide},\"hidden\":{},\"rating\":true,\"opponents\":{},\"oppShare\":{},\"trioShare\":{},\"leagues\":[{}]}}\n",
+        "{{\"features\":\"v2f\",\"inputs\":{N_FEATURES_V2F},\"record\":{RECORD},\"positions\":{total},\"mcts\":{iters},\"wide\":{wide},\"hidden\":{},\"rating\":true,\"policy\":true,\"opponents\":{},\"oppShare\":{},\"trioShare\":{},\"leagues\":[{}]}}\n",
         hidden.unwrap_or(0),
         extra.opponents.len(),
         extra.opp_share,

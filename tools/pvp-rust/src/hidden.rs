@@ -23,6 +23,9 @@ thread_local! {
     /// worlds from it. Off: in Great League self-play it scored 50.8 ± 1.1 % against ISMCTS without (51.1 ± 1.2 % with
     /// 16 searches of 256 simulations and a 0.05 floor), i.e. nothing measurable, for up to 20 % more time.
     pub static BELIEF_SIDES: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    /// Sides (bit 0: A, bit 1: B) whose searches use the policy net (`mcts::USE_POLICY`); `None` leaves
+    /// `USE_POLICY` as the caller set it, for both.
+    pub static POLICY_SIDES: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
     /// Seconds spent and decisions taken without full information on this thread, [per guessed world, ISMCTS].
     pub static DECISION_TIME: std::cell::Cell<[(f64, u64); 2]> = const { std::cell::Cell::new([(0.0, 0); 2]) };
 }
@@ -371,11 +374,13 @@ pub fn hidden_match_rec(
     let mut plies = 0u16;
     let belief_on = BELIEF_SIDES.with(|m| m.get());
     let mut beliefs: [Option<Belief>; 2] = [None, None];
+    let policy_sides = POLICY_SIDES.with(|p| p.get());
     let same_net = match nets {
         [Some(x), Some(y)] => std::ptr::eq(x, y),
         [None, None] => true,
         _ => false,
-    };
+    } && !matches!(policy_sides, Some(1) | Some(2));
+    let caller_policy = crate::mcts::USE_POLICY.with(|u| u.get());
     while !st.is_terminal() && plies < 100 {
         on_decision(&st);
         let un = [unknowns(&st, specs, ms, &seen, 0), unknowns(&st, specs, ms, &seen, 1)];
@@ -395,6 +400,9 @@ pub fn hidden_match_rec(
             let mut acts = [Act::Fast; 2];
             for side in 0..2 {
                 let net = nets[side];
+                if let Some(m) = policy_sides {
+                    crate::mcts::USE_POLICY.with(|u| u.set((m >> side) & 1 == 1));
+                }
                 acts[side] = if !blind(side) {
                     let (a0, a1, _, _) = mcts_search(&st, specs, iters, net, alpha, 0.90, rng);
                     if side == 0 { a0 } else { a1 }
@@ -425,6 +433,7 @@ pub fn hidden_match_rec(
                     act
                 };
             }
+            crate::mcts::USE_POLICY.with(|u| u.set(caller_policy));
             (acts[0], acts[1])
         };
         // Each believing side learns from the opponent's telling choices (before its charged move is revealed).

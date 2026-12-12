@@ -14,6 +14,7 @@ export * from './battleNn.js';
 export * from './battleShow6.js';
 export * from './battleRust.js';
 export * from './data/pvpNnWeights.js';
+export * from './data/pvpPolicyWeights.js';
 export * from './data/pvpMeta3v3.js';
 export * from './battleMcts.js';
 export * from './ivDeepDive.js';
