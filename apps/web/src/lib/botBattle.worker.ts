@@ -22,7 +22,7 @@ self.onmessage = async (event: MessageEvent<BotBattleRequest>) => {
   try {
     const bot = await loadPvpBot();
     bot.loadTeams(req.teamA, req.teamB);
-    const d = wasmDecider(bot, { iters: SITE_BOT_ITERS, seed: req.seed, ...(req.hidden ? { hidden: req.hidden } : {}) });
+    const d = wasmDecider(bot, { iters: SITE_BOT_ITERS, seed: req.seed, buffMode: req.buffMode, ...(req.hidden ? { hidden: req.hidden } : {}) });
     const result = simulateTeam(req.teamA, req.teamB, {
       shields: req.shields,
       buffMode: req.buffMode,

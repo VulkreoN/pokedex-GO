@@ -106,6 +106,7 @@ def main() -> None:
     ap.add_argument("--out", default="", help="folder for the model and the exported net (default: the first --data)")
     ap.add_argument("--heads", type=int, default=0, help="2: win and final rating (data with ratings); default: 2 when the data has them")
     ap.add_argument("--rating-weight", type=float, default=1.0, help="weight of the rating head's loss")
+    ap.add_argument("--win-share", type=float, default=0.78, help="match engine::WIN_SHARE for 1-head reward target (1.0 = pure win)")
     args = ap.parse_args()
 
     # --data a,b,…: several runs of value-gen with the same encoding, trained together. Each keeps its last 2 % (whole
@@ -145,8 +146,14 @@ def main() -> None:
         x, xs, n_in = x[:, :77].contiguous(), xs[:, :77].contiguous(), 77
     if args.features in ("v1", "v1f") and args.hidden == "256,128":
         args.hidden = "48,24"
-    target = args.target_mix * q + (1 - args.target_mix) * y
-    print(f"{n} positions ({split} train, {n - split} validation) on {device}")
+    if args.heads == 1 and has_rating and args.win_share < 0.999:
+        # Match `engine::eval_terminal().3` (`WIN_SHARE * win + (1 - WIN_SHARE) * rating`), avoiding scale mismatch
+        # where a 1-head pure-win net predicts 0.99 for a non-terminal state while a real close win scores 0.90!
+        outcome = args.win_share * y + (1.0 - args.win_share) * rating
+    else:
+        outcome = y
+    target = args.target_mix * q + (1 - args.target_mix) * outcome
+    print(f"{n} positions ({split} train, {len(raw) - split} validation) on {device} (heads={args.heads}, win_share={args.win_share}, target_mix={args.target_mix}, batch={args.batch})")
 
     hidden = [int(h) for h in args.hidden.split(",")]
     model = ValueModel(n_in, hidden, args.heads).to(device)
@@ -167,10 +174,10 @@ def main() -> None:
                 rating_mae[0] = float((pr - rating[split:]).abs().mean()) * 1000
             p = 0.5 * (torch.sigmoid(win_logit(oa)) + 1 - torch.sigmoid(win_logit(ob)))
             p = p.clamp(1e-6, 1 - 1e-6)
-            yy = y[split:]
+            yy = outcome[split:] if args.heads == 1 else y[split:]
             bce = float(-(yy * p.log() + (1 - yy) * (1 - p).log()).mean())
-            dec = yy != 0.5
-            acc = float(((p > 0.5) == (yy > 0.5))[dec].float().mean())
+            dec = y[split:] != 0.5
+            acc = float(((p > 0.5) == (y[split:] > 0.5))[dec].float().mean())
         model.train()
         return bce, acc
 

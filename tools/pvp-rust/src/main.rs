@@ -42,6 +42,7 @@ mod catchbench;
 mod duelref;
 mod hidden;
 mod ismcts;
+mod puzzles;
 mod engine;
 mod features;
 mod loader;
@@ -884,6 +885,16 @@ fn main() {
     if args.iter().any(|a| a == "--single-view") {
         nn::SINGLE_VIEW.store(true, std::sync::atomic::Ordering::Relaxed);
     }
+    // --buffs guaranteed|random|always|never (any command): probabilistic charged-move buffs (default: guaranteed).
+    if let Some(bm) = arg_val(&args, "--buffs") {
+        let code = match bm.as_str() {
+            "random" => 1,
+            "always" => 2,
+            "never" => 3,
+            _ => 0,
+        };
+        engine::set_buff_mode(code);
+    }
     match args[1].as_str() {
         "verify" => cmd_verify(&data_dir),
         "train" => {
@@ -1091,7 +1102,8 @@ fn main() {
             let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
             let (pairs, iters, seed) = (num("--games", 500) as usize, num("--iters", 512) as u32, num("--seed", 17));
             let vs_iters = num("--vs-iters", iters as u64) as u32;
-            let c_puct: f64 = arg_val(&args, "--c-puct").and_then(|s| s.parse().ok()).unwrap_or(1.5);
+            let wide = args.iter().any(|a| a == "--wide");
+            let c_puct: f64 = arg_val(&args, "--c-puct").and_then(|s| s.parse().ok()).unwrap_or(0.4);
             let pool = metas.iter().filter(|m| m.is_meta).count();
             let field = metasim::Sampler::new(&metasim::zipf_weights(pool, 0.85), 0.20);
             let t0 = Instant::now();
@@ -1101,6 +1113,7 @@ fn main() {
             thread::scope(|sc| {
                 for _ in 0..num_threads() {
                     sc.spawn(|| {
+                        mcts::WIDE_SWITCHES.with(|w| w.set(wide));
                         mcts::C_PUCT.with(|c| c.set(c_puct));
                         let mut t = [0.0f64; 2];
                         loop {
@@ -1242,6 +1255,17 @@ fn main() {
             let vs_policy = arg_val(&args, "--vs-policy").map(|p| {
                 let _ = mcts::POLICY_ALT.set(nn::PolicyNet::from_file(Path::new(&p)));
             });
+            // --opp-buckets: tested side uses 3-class strategic opponent bucketing in SO-ISMCTS (Q2 test).
+            let opp_buckets = args.iter().any(|a| a == "--opp-buckets");
+            // --ismcts-shields: tested side uses SO-ISMCTS Nash shield search instead of PIMC-2.
+            let ismcts_shields = args.iter().any(|a| a == "--ismcts-shields");
+            // --prior-cmp: tested side averages 8 worlds of PUCT priors vs old 1-world frozen prior.
+            let prior_cmp = args.iter().any(|a| a == "--prior-cmp");
+            // --vs-perfect: opponent has full information (knows its own team and ours), testing real exploitability.
+            let vs_perfect = args.iter().any(|a| a == "--vs-perfect");
+            // --all-opp-buckets / --all-ismcts-shields: apply to tested side in --vs-perfect mode.
+            let all_opp_buckets = args.iter().any(|a| a == "--all-opp-buckets");
+            let all_ismcts_shields = args.iter().any(|a| a == "--all-ismcts-shields");
 
             let t0 = Instant::now();
             let next = std::sync::atomic::AtomicUsize::new(0);
@@ -1261,7 +1285,24 @@ fn main() {
                             let (pa, pb) = (ms.assign(ta, &mut rng), ms.assign(tb, &mut rng));
                             let mut scores = [0.0f64; 2];
                             for (k, mask) in [1u8, 2u8].into_iter().enumerate() {
-                                if beliefs {
+                                if vs_perfect {
+                                    hidden::ISMCTS_SIDES.with(|m| m.set(mask));
+                                    hidden::PERFECT_SIDES.with(|m| m.set(3 - mask));
+                                    hidden::OPP_BUCKET_SIDES.with(|m| m.set(if all_opp_buckets || opp_buckets { mask } else { 0 }));
+                                    hidden::ISMCTS_SHIELD_SIDES.with(|m| m.set(if all_ismcts_shields || ismcts_shields { mask } else { 0 }));
+                                    if prior_cmp {
+                                        hidden::PRIOR_SAMPLE_SIDES.with(|p| p.set([1, 1]));
+                                    }
+                                } else if opp_buckets {
+                                    hidden::ISMCTS_SIDES.with(|m| m.set(3));
+                                    hidden::OPP_BUCKET_SIDES.with(|m| m.set(mask));
+                                } else if ismcts_shields {
+                                    hidden::ISMCTS_SIDES.with(|m| m.set(3));
+                                    hidden::ISMCTS_SHIELD_SIDES.with(|m| m.set(mask));
+                                } else if prior_cmp {
+                                    hidden::ISMCTS_SIDES.with(|m| m.set(3));
+                                    hidden::PRIOR_SAMPLE_SIDES.with(|p| p.set(if k == 0 { [8, 1] } else { [1, 8] }));
+                                } else if beliefs {
                                     hidden::ISMCTS_SIDES.with(|m| m.set(3));
                                     hidden::BELIEF_SIDES.with(|m| m.set(mask));
                                 } else if other.is_some() {
@@ -1282,7 +1323,7 @@ fn main() {
                                     None => [Some(&net), Some(&net)],
                                 };
                                 let (w, _) = hidden::hidden_match_rec(&specs, &metas, &field, &ms, nets, pa, pb, iters, 1.0, guesses, &mut r, &mut |_| {});
-                                let is_side = k; // ISMCTS plays A in the first game, B in the second
+                                let is_side = k; // tested side plays A in the first game, B in the second
                                 scores[k] = match w {
                                     -1 => 0.5,
                                     x if x as usize == is_side => 1.0,
@@ -1293,6 +1334,10 @@ fn main() {
                             hidden::BELIEF_SIDES.with(|m| m.set(0));
                             hidden::POLICY_SIDES.with(|p| p.set(None));
                             hidden::ALT_POLICY_SIDES.with(|m| m.set(0));
+                            hidden::OPP_BUCKET_SIDES.with(|m| m.set(0));
+                            hidden::ISMCTS_SHIELD_SIDES.with(|m| m.set(0));
+                            hidden::PRIOR_SAMPLE_SIDES.with(|p| p.set([0, 0]));
+                            hidden::PERFECT_SIDES.with(|m| m.set(0));
                             let t = hidden::DECISION_TIME.with(|d| d.replace([(0.0, 0); 2]));
                             let mut o = out.lock().unwrap();
                             o.0.push((scores[0] + scores[1]) / 2.0);
@@ -1308,8 +1353,16 @@ fn main() {
             let n = scores.len() as f64;
             let m = scores.iter().sum::<f64>() / n;
             let sd = (scores.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
-            println!("=== ismcts-bench {name}: {pairs} pairings × 2 games, {iters} simulations a decision, PIMC with {guesses} guesses ({:.0} s) ===", t0.elapsed().as_secs_f64());
-            if with_policy.is_some() && vs_policy.is_some() {
+            println!("=== ismcts-bench {name}: {pairs} pairings × 2 games, {iters} simulations a decision, PIMC with {guesses} guesses{} ({:.0} s) ===", if wide { ", wide" } else { "" }, t0.elapsed().as_secs_f64());
+            if vs_perfect {
+                println!("hidden SO-ISMCTS{} vs PERFECT-INFO opponent: {:.1} % ± {:.1}", if opp_buckets || all_opp_buckets { " + opp-buckets" } else if ismcts_shields || all_ismcts_shields { " + ismcts-shields" } else if prior_cmp { " (1-world frozen prior)" } else { "" }, 100.0 * m, 196.0 * sd / n.sqrt());
+            } else if opp_buckets {
+                println!("SO-ISMCTS + opp-buckets: score {:.1} % ± {:.1} against plain SO-ISMCTS (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
+            } else if ismcts_shields {
+                println!("SO-ISMCTS + ismcts-shields: score {:.1} % ± {:.1} against PIMC-2 shields (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
+            } else if prior_cmp {
+                println!("SO-ISMCTS averaged priors (8 worlds): score {:.1} % ± {:.1} against frozen 1-world prior (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
+            } else if with_policy.is_some() && vs_policy.is_some() {
                 println!("--policy net: score {:.1} % ± {:.1} against the --vs-policy net, both with ISMCTS (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
             } else if with_policy.is_some() {
                 println!("ISMCTS with the policy net (c_puct {c_puct}): score {:.1} % ± {:.1} against ISMCTS without (draws half)", 100.0 * m, 196.0 * sd / n.sqrt());
@@ -1563,6 +1616,129 @@ fn main() {
                     arg_val(&args, "--dump-tables").map(PathBuf::from).as_deref(),
                 );
             }
+        }
+        "puzzles" => {
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let iters = arg_val(&args, "--iters").and_then(|s| s.parse().ok()).unwrap_or(512u32);
+            puzzles::run_cli(&net, iters, mcts::POLICY.get().is_some());
+        }
+        "holdout-bench" => {
+            // Frozen multi-league hold-out evaluation: fresh untouched seed (2026_9999), balanced across Great/Ultra/Master,
+            // wide switches (matching the site), synergistic teams (rejecting triple-shared-weakness Zipf teams).
+            let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
+            let vs_net = arg_val(&args, "--vs").map(|p| ValueNet::from_file(Path::new(&p)));
+            let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let pairs_per_league = num("--pairs", 100) as usize;
+            let iters = num("--iters", 512) as u32;
+            let vs_iters = num("--vs-iters", iters as u64) as u32;
+            let c_puct: f64 = arg_val(&args, "--c-puct").and_then(|s| s.parse().ok()).unwrap_or(0.4);
+            let compare_policy = args.iter().any(|a| a == "--vs-ucb");
+            let t0 = Instant::now();
+            println!(
+                "=== Frozen Hold-Out Bench (seed 20269999, wide, synergistic teams, {pairs_per_league} pairs × 2 / league, MCTS{iters} vs MCTS{vs_iters}) ==="
+            );
+            let mut grand_sum = 0.0;
+            let mut grand_n = 0usize;
+            for (name, cp) in [("great", 1500u16), ("ultra", 2500), ("master", 10000)] {
+                let metas = load_league(&league_file(&data_dir, "league", name, cp));
+                let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+                let pool = metas.iter().filter(|m| m.is_meta).count();
+                let field = metasim::Sampler::new(&metasim::zipf_weights(pool, 0.85), 0.15);
+                // Reject teams where all 3 Pokémon share a weakness to the same attacking type (unrealistic random teams).
+                let is_synergistic = |t: [usize; 3]| -> bool {
+                    (0..18i8).all(|atk_t| {
+                        let weak = t
+                            .iter()
+                            .filter(|&&i| types::gm_effectiveness(atk_t, specs[i].types) > 1.05)
+                            .count();
+                        weak < 3
+                    })
+                };
+                let draw_syn = |rng: &mut Rng| -> [usize; 3] {
+                    for _ in 0..40 {
+                        let t = field.sample_trio(rng, &metas);
+                        if is_synergistic(t) {
+                            return t;
+                        }
+                    }
+                    field.sample_trio(rng, &metas)
+                };
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                let scores = std::sync::Mutex::new(Vec::new());
+                let times = std::sync::Mutex::new([0.0f64; 2]);
+                thread::scope(|sc| {
+                    for _ in 0..num_threads() {
+                        sc.spawn(|| {
+                            mcts::WIDE_SWITCHES.with(|w| w.set(true));
+                            mcts::C_PUCT.with(|c| c.set(c_puct));
+                            let mut t = [0.0f64; 2];
+                            loop {
+                                let g = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                if g >= pairs_per_league {
+                                    break;
+                                }
+                                let mut rng = Rng::new((20_269_999u64 ^ (cp as u64 * 1_000_003)).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ g as u64);
+                                let (ta, tb) = (draw_syn(&mut rng), draw_syn(&mut rng));
+                                let mut score = 0.0;
+                                for cand_side in 0..2usize {
+                                    let mut st = SimState3::new(&specs, ta, tb, [2, 2]);
+                                    mcts::fast_forward(&mut st, &specs);
+                                    let mut plies = 0;
+                                    while !st.is_terminal() && plies < 120 {
+                                        let mut acts = [mcts::Act::Fast; 2];
+                                        for side in 0..2 {
+                                            let is_cand = side == cand_side;
+                                            let use_pol = if compare_policy { is_cand } else { mcts::POLICY.get().is_some() };
+                                            mcts::USE_POLICY.with(|u| u.set(use_pol));
+                                            let n_cur = if is_cand { &net } else { vs_net.as_ref().unwrap_or(&net) };
+                                            let it_cur = if is_cand { iters } else { vs_iters };
+                                            let s0 = Instant::now();
+                                            let (a0, a1, _, _) = mcts::mcts_search(&st, &specs, it_cur, Some(n_cur), 1.0, 0.90, &mut rng);
+                                            t[usize::from(!is_cand)] += s0.elapsed().as_secs_f64();
+                                            acts[side] = if side == 0 { a0 } else { a1 };
+                                        }
+                                        mcts::step_state(&mut st, &specs, acts[0], acts[1], &mut rng);
+                                        mcts::fast_forward(&mut st, &specs);
+                                        plies += 1;
+                                    }
+                                    let (w, _, _, _) = if st.is_terminal() { st.eval_terminal() } else { mcts::play_fast_rollout(st, &specs, &mut rng, 0.0) };
+                                    score += match w {
+                                        -1 => 0.5,
+                                        x if x as usize == cand_side => 1.0,
+                                        _ => 0.0,
+                                    } / 2.0;
+                                }
+                                scores.lock().unwrap().push(score);
+                            }
+                            let mut tt = times.lock().unwrap();
+                            tt[0] += t[0];
+                            tt[1] += t[1];
+                        });
+                    }
+                });
+                let s = scores.into_inner().unwrap();
+                let tt = times.into_inner().unwrap();
+                let n = s.len() as f64;
+                let m = s.iter().sum::<f64>() / n;
+                let sd = (s.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
+                grand_sum += s.iter().sum::<f64>();
+                grand_n += s.len();
+                println!(
+                    "  {:<6}: {:5.1} % ± {:4.1} | time ratio cand/base = {:.2}× ({:.1}s vs {:.1}s)",
+                    name,
+                    100.0 * m,
+                    196.0 * sd / n.sqrt(),
+                    tt[0] / tt[1].max(1e-6),
+                    tt[0],
+                    tt[1]
+                );
+            }
+            println!(
+                "  ALL   : {:5.1} % over {} pairs × 2 games ({:.0} s)",
+                100.0 * grand_sum / grand_n.max(1) as f64,
+                grand_n,
+                t0.elapsed().as_secs_f64()
+            );
         }
         "show6" => {
             let cp = arg_val(&args, "--league").and_then(|s| s.parse().ok()).unwrap_or(1500);

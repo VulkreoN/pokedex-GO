@@ -11,6 +11,7 @@
  * (calling `simulate(..., { recordFrames: false })`) so any 1v1 solves in ~10–40 ms right inside the browser.
  */
 import {
+  CHARGED_ANIM_TICKS,
   MAX_BATTLE_TURNS,
   damage,
   initSide,
@@ -136,8 +137,10 @@ function ratingOf(s: [SideState, SideState]): number {
   return 500 * (1 - l1) + 500 * l0;
 }
 
-function rollout(s: [SideState, SideState], turn: number, buffMode: BuffMode): number {
-  if (s[0].hp <= 0 || s[1].hp <= 0 || turn >= MAX_BATTLE_TURNS) return ratingOf(s);
+const CM_CLOCK_STEP = 1 + CHARGED_ANIM_TICKS;
+
+function rollout(s: [SideState, SideState], clock: number, buffMode: BuffMode): number {
+  if (s[0].hp <= 0 || s[1].hp <= 0 || clock >= MAX_BATTLE_TURNS) return ratingOf(s);
   const mk = (st: SideState): Fighter => ({
     ...st.f,
     hp: st.hpMax,
@@ -150,7 +153,7 @@ function rollout(s: [SideState, SideState], turn: number, buffMode: BuffMode): n
   return simulate(mk(s[0]), mk(s[1]), {
     recordFrames: false,
     buffMode: buffMode === 'random' ? 'guaranteed' : buffMode,
-    maxTurns: Math.max(1, MAX_BATTLE_TURNS - turn),
+    maxTurns: Math.max(1, MAX_BATTLE_TURNS - clock),
   }).rating[0];
 }
 
@@ -225,22 +228,24 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
   const stateKey = (s: [SideState, SideState], depth: number) =>
     `${depth}|${s[0].hp}|${s[1].hp}|${s[0].energy}|${s[1].energy}|${s[0].shields}|${s[1].shields}|${s[0].atkStage}|${s[0].defStage}|${s[1].atkStage}|${s[1].defStage}|${s[0].busy}|${s[1].busy}|${s[0].f.form ?? ''}|${s[1].f.form ?? ''}`;
 
-  const solve = (state: [SideState, SideState], turn: number, depth: number): number => {
+  const solve = (state: [SideState, SideState], turn: number, clock: number, depth: number): number => {
     const s = clonePair(state);
     let t = turn;
+    let clk = clock;
     // Fast-forward forced turns with zero branching.
-    while (t < MAX_BATTLE_TURNS && s[0].hp > 0 && s[1].hp > 0 && !canThrowAny(s[0]) && !canThrowAny(s[1])) {
+    while (clk < MAX_BATTLE_TURNS && t < MAX_BATTLE_TURNS && s[0].hp > 0 && s[1].hp > 0 && !canThrowAny(s[0]) && !canThrowAny(s[1])) {
       stepFastTurn(s);
       t++;
+      clk++;
     }
-    if (s[0].hp <= 0 || s[1].hp <= 0 || t >= MAX_BATTLE_TURNS) return ratingOf(s);
+    if (s[0].hp <= 0 || s[1].hp <= 0 || clk >= MAX_BATTLE_TURNS || t >= MAX_BATTLE_TURNS) return ratingOf(s);
     if (depth >= maxDepth) {
       truncated = true;
-      return rollout(s, t, buffMode);
+      return rollout(s, clk, buffMode);
     }
     if (nodes >= maxNodes) {
       truncated = true;
-      return rollout(s, t, buffMode);
+      return rollout(s, clk, buffMode);
     }
 
     const key = stateKey(s, depth);
@@ -254,9 +259,9 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
     let val: number;
 
     if (r0 && !r1) {
-      val = solveSingle(s, t, depth, 0);
+      val = solveSingle(s, t, clk, depth, 0);
     } else if (r1 && !r0) {
-      val = solveSingle(s, t, depth, 1);
+      val = solveSingle(s, t, clk, depth, 1);
     } else {
       // Both ready simultaneously (CMP possibility): compare [fast, bestThrow] for each side as a 2×2 game.
       const m0 = [...s[0].f.charged].filter((m) => m.energy <= s[0].energy).sort((x, y) => damage(s[0].f, s[0].atkStage, s[1].f, s[1].defStage, y) - damage(s[0].f, s[0].atkStage, s[1].f, s[1].defStage, x))[0]!;
@@ -280,7 +285,7 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
           const s1 = clonePair(sc);
           resolveChargedMove(s1, first, mf, t, { buffMode, rng: () => 0.5, cmp: true, shieldOverride: shF });
           let vAfter: number;
-          if (s1[second].hp <= 0 || t + 1 >= MAX_BATTLE_TURNS) {
+          if (s1[second].hp <= 0 || clk + CM_CLOCK_STEP >= MAX_BATTLE_TURNS || t + 1 >= MAX_BATTLE_TURNS) {
             vAfter = ratingOf(s1);
           } else {
             const shOptsS = s1[first].shields > 0 ? [true, false] : [false];
@@ -288,7 +293,7 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
             for (const shS of shOptsS) {
               const s2 = clonePair(s1);
               resolveChargedMove(s2, second, ms, t + 1, { buffMode, rng: () => 0.5, cmp: true, shieldOverride: shS });
-              const vv = solve(s2, t + 2, depth + 2);
+              const vv = solve(s2, t + 2, clk + 2 * CM_CLOCK_STEP, depth + 2);
               bestS = second === 0 ? Math.min(bestS, vv) : Math.max(bestS, vv);
             }
             vAfter = bestS;
@@ -302,19 +307,19 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
         const o = (1 - c) as 0 | 1;
         if (s[o].shields <= 0) {
           const { next, nextTurn } = applySingleThrow(s, t, c, mv, false, buffMode);
-          return solve(next, nextTurn, depth + 1);
+          return solve(next, nextTurn, clk + CM_CLOCK_STEP, depth + 1);
         }
         const aSh = applySingleThrow(s, t, c, mv, true, buffMode);
         const aNo = applySingleThrow(s, t, c, mv, false, buffMode);
-        const vSh = solve(aSh.next, aSh.nextTurn, depth + 1);
-        const vNo = solve(aNo.next, aNo.nextTurn, depth + 1);
+        const vSh = solve(aSh.next, aSh.nextTurn, clk + CM_CLOCK_STEP, depth + 1);
+        const vNo = solve(aNo.next, aNo.nextTurn, clk + CM_CLOCK_STEP, depth + 1);
         return c === 0 ? Math.min(vSh, vNo) : Math.max(vSh, vNo);
       };
 
       if (!canFast0 && !canFast1) {
         val = evalCmp();
       } else {
-        const a00 = canFast0 && canFast1 ? solve(bothFast, t + 1, depth + 1) : evalCmp();
+        const a00 = canFast0 && canFast1 ? solve(bothFast, t + 1, clk + 1, depth + 1) : evalCmp();
         const a01 = canFast0 ? evalThrowOnly(1, m1) : evalCmp();
         const a10 = canFast1 ? evalThrowOnly(0, m0) : evalCmp();
         const a11 = evalCmp();
@@ -326,7 +331,7 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
     return val;
   };
 
-  const solveSingle = (s: [SideState, SideState], t: number, depth: number, c: 0 | 1): number => {
+  const solveSingle = (s: [SideState, SideState], t: number, clk: number, depth: number, c: 0 | 1): number => {
     const o = (1 - c) as 0 | 1;
     const isMax = c === 0;
     const usable = [...s[c].f.charged]
@@ -338,7 +343,7 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
     if (s[c].energy < 100) {
       const nextF = clonePair(s);
       stepFastTurn(nextF);
-      holdVal = solve(nextF, t + 1, depth + 1);
+      holdVal = solve(nextF, t + 1, clk + 1, depth + 1);
     }
 
     // Option 2: throw a charged move.
@@ -349,12 +354,12 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
         let vMv: number;
         if (s[o].shields === 0) {
           const { next, nextTurn } = applySingleThrow(s, t, c, mv, false, buffMode);
-          vMv = solve(next, nextTurn, depth + 1);
+          vMv = solve(next, nextTurn, clk + CM_CLOCK_STEP, depth + 1);
         } else {
           const rSh = applySingleThrow(s, t, c, mv, true, buffMode);
           const rNo = applySingleThrow(s, t, c, mv, false, buffMode);
-          const vSh = solve(rSh.next, rSh.nextTurn, depth + 1);
-          const vNo = solve(rNo.next, rNo.nextTurn, depth + 1);
+          const vSh = solve(rSh.next, rSh.nextTurn, clk + CM_CLOCK_STEP, depth + 1);
+          const vNo = solve(rNo.next, rNo.nextTurn, clk + CM_CLOCK_STEP, depth + 1);
           // Defender chooses whether to shield.
           vMv = isMax ? Math.min(vSh, vNo) : Math.max(vSh, vNo);
         }
@@ -368,10 +373,10 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
       const cNo = applySingleThrow(s, t, c, cheap, false, buffMode);
       const nSh = applySingleThrow(s, t, c, nuke, true, buffMode);
       const nNo = applySingleThrow(s, t, c, nuke, false, buffMode);
-      const m00 = solve(cSh.next, cSh.nextTurn, depth + 1);
-      const m01 = solve(cNo.next, cNo.nextTurn, depth + 1);
-      const m10 = solve(nSh.next, nSh.nextTurn, depth + 1);
-      const m11 = solve(nNo.next, nNo.nextTurn, depth + 1);
+      const m00 = solve(cSh.next, cSh.nextTurn, clk + CM_CLOCK_STEP, depth + 1);
+      const m01 = solve(cNo.next, cNo.nextTurn, clk + CM_CLOCK_STEP, depth + 1);
+      const m10 = solve(nSh.next, nSh.nextTurn, clk + CM_CLOCK_STEP, depth + 1);
+      const m11 = solve(nNo.next, nNo.nextTurn, clk + CM_CLOCK_STEP, depth + 1);
 
       // Flip payoffs when side 1 is attacking (so row player in solveZeroSum2x2 always maximizes).
       const eq = isMax
@@ -406,7 +411,7 @@ export function solveNash1v1(a: Fighter, b: Fighter, options: NashOptions = {}):
     return isMax ? Math.max(holdVal, throwVal) : Math.min(holdVal, throwVal);
   };
 
-  const root = solve([initSide(a), initSide(b)], 0, 0);
+  const root = solve([initSide(a), initSide(b)], 0, 0, 0);
   const r0 = Math.max(0, Math.min(1000, Math.round(root)));
   const r1 = 1000 - r0;
   const elapsedMs = Math.round(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - started) * 10) / 10;

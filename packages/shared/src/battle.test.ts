@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHARGED_ANIM_TICKS,
+  MAX_BATTLE_TURNS,
   analyzeBreakpoints,
   baitScenarios,
   cmpFirst,
@@ -283,7 +285,7 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     expect(r.shieldsUsed[1]).toBeLessThanOrEqual(2);
     // Azumarill vs Lanturn is a bad lead, so side A should switch at least once (voluntary or forced).
     expect(r.switches[0]).toBeGreaterThanOrEqual(1);
-    expect(r.alive[0] === 0 || r.alive[1] === 0 || r.turns >= 480).toBe(true);
+    expect(r.alive[0] === 0 || r.alive[1] === 0 || r.clock >= MAX_BATTLE_TURNS || r.turns >= MAX_BATTLE_TURNS).toBe(true);
   });
 
   it('supports interactive live player-vs-AI battle with shield prompt', () => {
@@ -717,12 +719,13 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     const teamA = [azumarill(2), medicham(2), skarmory(2)];
     const teamB = [lanturn(2), skarmory(2), medicham(2)];
     bot.loadTeams(teamA, teamB);
-    // The state the bot reads: turn, no shield pending, then both sides.
-    const state = wasmBattleState({ turn: 0, tr: [
+    // The state the bot reads: [turn, clock, afterCharged], no shield pending, then both sides.
+    const state = wasmBattleState({ turn: 0, clock: 20, afterCharged: true, tr: [
       { team: [], active: 0, shields: 2, shieldsUsed: 0, switchCd: 0, switches: 0, justSwitchedIn: 99 },
       { team: [], active: 0, shields: 2, shieldsUsed: 0, switchCd: 0, switches: 0, justSwitchedIn: 99 },
     ] });
-    expect(state.length).toBe(1 + 8 + 2 * (4 + 3 * 9));
+    expect(state.length).toBe(3 + 8 + 2 * (4 + 3 * 9));
+    expect([state[0], state[1], state[2]]).toEqual([0, 20, 1]);
     const bots = wasmDecider(bot, { iters: 64 });
     const res = simulateTeam(teamA, teamB, { recordFrames: false, deciders: [bots, bots] });
     expect(res.turns).toBeGreaterThan(0);
@@ -775,6 +778,18 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     expect(res.alive.some((n) => n === 0)).toBe(true);
     const r = botDuel(bot, azumarill(1), medicham(1), { games: 2, iters: 128, seed: 3 });
     expect(simulate(azumarill(1), medicham(1), { overrides: r.sample, seed: r.sampleSeed, recordFrames: false }).rating[0]).toBe(r.sampleRating);
+    // Probabilistic buff modes are forwarded to the WASM bot so it searches the same rules the TS engine plays.
+    const scaldAzu = azumarill(2, true, { charged: [SCALD, PLAY_ROUGH] });
+    bot.loadTeams([scaldAzu, medicham(2), skarmory(2)], teamB);
+    const dRand = wasmDecider(bot, { iters: 64, buffMode: 'random', seed: 9 });
+    const resRand = simulateTeam([scaldAzu, medicham(2), skarmory(2)], teamB, {
+      buffMode: 'random',
+      seed: 9,
+      recordFrames: false,
+      deciders: [dRand, dRand],
+    });
+    expect(resRand.alive.some((n) => n === 0)).toBe(true);
+    bot.setBuffMode('guaranteed');
   });
 
   it('plays with hidden information: each side guesses the unseen Pokémon among a pool', async () => {
@@ -830,7 +845,7 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     ];
     for (const [ta, tb] of pairs) {
       bot.loadTeams(ta, tb);
-      for (let variant = 0; variant < 5; variant++) {
+      for (let variant = 0; variant < 6; variant++) {
         const d = scriptedDecider(variant);
         const ts = simulateTeam(ta, tb, { shields: [2, 2], buffMode: 'guaranteed', deciders: [d, d] });
         const last = ts.frames[ts.frames.length - 1]!;
@@ -845,6 +860,89 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
         });
       }
     }
+  });
+
+  it('supports 0-turn post-charged switch in simulateTeam and createLiveBattle (live GBL rule)', () => {
+    // 1-turn Water Gun (4 dmg vs Fire) vs 2-turn Ember: after a Charged Move, switching in takes 0 turns so Water Gun
+    // lands immediately on the switch turn; mid-battle (no preceding Charged Move), switching takes 1 turn.
+    const wg = mv('WATER_GUN', 'water', 3, 0, 3, 1);
+    const ember = mv('EMBER', 'fire', 7, 0, 7, 2);
+    const cheapChg = mv('SURF', 'water', 40, 35, 0, 1);
+    const leadA: Fighter = { ...azumarill(0), fast: ember, charged: [cheapChg], startEnergy: 35, hp: 100 };
+    const benchA: Fighter = { ...azumarill(0), fast: wg, charged: [cheapChg], hp: 100 };
+    const oppB: Fighter = { ...skarmory(1), types: ['fire', 'flying'], atk: 130, def: 120, cmpAtk: 130, fast: ember, charged: [cheapChg], hp: 100 };
+
+    // Case 1: Throw Charged Move on turn 0, then switch immediately on the post-charged turn (afterCharged === true).
+    let sawAfterCharged = false;
+    const decPostCm: TeamDecider = {
+      turn: (v, side) => {
+        if (side === 0 && v.turn === 0) return { kind: 'charged', move: 0 };
+        if (side === 0 && v.afterCharged) {
+          sawAfterCharged = true;
+          return { kind: 'switch', to: 1 };
+        }
+        return { kind: 'fast' };
+      },
+      shield: () => true,
+      forced: (v, side) => v.tr[side].team.findIndex((m, i) => i !== v.tr[side].active && m.hp > 0),
+    };
+    const rPost = simulateTeam([leadA, benchA], [oppB], { shields: [0, 1], deciders: [decPostCm, { turn: () => ({ kind: 'fast' }), shield: () => true, forced: () => 0 }] });
+    expect(sawAfterCharged).toBe(true);
+    // Frame index 0: initial; Frame 1 (turn 1): shielded charged move (1 dmg -> oppB 99 HP); Frame 2 (turn 2): 0-turn switch + Water Gun lands!
+    const fAfterSwitch = rPost.frames.find((f) => f.turn === 2)!;
+    expect(fAfterSwitch.active[0]).toBe(1);
+    expect(fAfterSwitch.hp[1]).toBeLessThan(99);
+
+    // Case 2: Mid-battle switch on turn 0 (afterCharged === false) takes 1 full turn -> no Water Gun damage on turn 1.
+    const decMid: TeamDecider = {
+      turn: (v, side) => (side === 0 && v.turn === 0 ? { kind: 'switch', to: 1 } : { kind: 'fast' }),
+      shield: () => false,
+      forced: (v, side) => v.tr[side].team.findIndex((m, i) => i !== v.tr[side].active && m.hp > 0),
+    };
+    const rMid = simulateTeam([leadA, benchA], [oppB], { shields: [0, 0], deciders: [decMid, { turn: () => ({ kind: 'fast' }), shield: () => false, forced: () => 0 }] });
+    const fMidSwitch = rMid.frames.find((f) => f.turn === 1)!;
+    expect(fMidSwitch.active[0]).toBe(1);
+    expect(fMidSwitch.hp[1]).toBe(100);
+
+    // Case 3: Interactive createLiveBattle also honors 0-turn switch right after a Charged Move.
+    const live = createLiveBattle([leadA, benchA], [oppB], { shields: [0, 1] });
+    let snap = live.step({ kind: 'charged', index: 0 });
+    expect(snap.frame.hp[1]).toBe(99); // Shielded (1 dmg)
+    snap = live.step({ kind: 'switch', toIndex: 1 });
+    expect(snap.frame.active[0]).toBe(1);
+    expect(snap.frame.hp[1]).toBeLessThan(99); // Water Gun landed on the 0-turn switch!
+  });
+
+  it('tracks the real-time 270 s (540-tick) battle clock with +20 ticks (10 s) per charged move in 1v1 and 3v3', () => {
+    expect(MAX_BATTLE_TURNS).toBe(540);
+    expect(CHARGED_ANIM_TICKS).toBe(19);
+    // Tanky low-damage mirror with cheap Charged Moves: reaches 270 s timeout via Charged Move animations well before 540 discrete turns.
+    const tickle = mv('SPLASH_FAST', 'water', 0, 0, 10, 1);
+    const poke = mv('STRUGGLE_TEST', 'water', 1, 35, 0, 1);
+    const tank: Fighter = {
+      ...azumarill(2),
+      atk: 10,
+      def: 500,
+      cmpAtk: 10,
+      hp: 2000,
+      fast: tickle,
+      charged: [poke],
+      strategy: 'straight',
+      bait: false,
+    };
+    const r1 = simulate(tank, tank);
+    expect(r1.clock).toBeGreaterThanOrEqual(MAX_BATTLE_TURNS);
+    expect(r1.turns).toBeLessThan(MAX_BATTLE_TURNS);
+    const chargedCount1 = r1.events.filter((e) => e.kind === 'charged').length;
+    expect(chargedCount1).toBeGreaterThan(10);
+    // Every Charged Move adds CHARGED_ANIM_TICKS (19) extra ticks on top of the 1 discrete turn (+20 total = 10.0 s).
+    expect(r1.clock).toBe(r1.turns + chargedCount1 * CHARGED_ANIM_TICKS);
+
+    const r3 = simulateTeam([tank], [tank], { shields: [2, 2] });
+    expect(r3.clock).toBeGreaterThanOrEqual(MAX_BATTLE_TURNS);
+    expect(r3.turns).toBeLessThan(MAX_BATTLE_TURNS);
+    const chargedCount3 = r3.events.filter((e) => e.kind === 'charged').length;
+    expect(r3.clock).toBe(r3.turns + chargedCount3 * CHARGED_ANIM_TICKS);
   });
 
   it('draws Show 6 lines in their equilibrium proportions', () => {

@@ -131,6 +131,8 @@ interface SimTrainer {
 interface SimState {
   tr: [SimTrainer, SimTrainer];
   turn: number;
+  clock: number;
+  afterCharged: boolean;
   /** When set, we are paused right inside a charged-move shield prompt (non-peeking!). */
   pendingShield: {
     attacker: 0 | 1;
@@ -197,6 +199,8 @@ function cloneState(st: SimState): SimState {
   return {
     tr: [cloneTrainer(st.tr[0]), cloneTrainer(st.tr[1])],
     turn: st.turn,
+    clock: st.clock,
+    afterCharged: st.afterCharged,
     pendingShield: st.pendingShield ? { ...st.pendingShield } : null,
   };
 }
@@ -216,7 +220,7 @@ function aliveIndices(t: SimTrainer, excludeActive: boolean): number[] {
 }
 
 function isTerminal(st: SimState): boolean {
-  return st.turn >= MAX_BATTLE_TURNS || !hasAlive(st.tr[0]) || !hasAlive(st.tr[1]);
+  return st.clock >= MAX_BATTLE_TURNS || st.turn >= MAX_BATTLE_TURNS || !hasAlive(st.tr[0]) || !hasAlive(st.tr[1]);
 }
 
 function evalTerminal(st: SimState): { winner: 0 | 1 | null; rating0: number; win0: number; reward0: number } {
@@ -302,11 +306,12 @@ function doSwitch(t: SimTrainer, toIndex: number, forced: boolean): { fromIndex:
   return { fromIndex, toIndex };
 }
 
-function tickTimers(tr: [SimTrainer, SimTrainer], chargedAnim: boolean) {
+function tickTimers(st: SimState, chargedAnim: boolean) {
   const step = chargedAnim ? 1 + CHARGED_ANIM_SWITCH_TICKS : 1;
+  st.clock += step;
   for (const i of [0, 1] as const) {
-    if (tr[i].switchCd > 0) tr[i].switchCd = Math.max(0, tr[i].switchCd - step);
-    tr[i].justSwitchedIn++;
+    if (st.tr[i].switchCd > 0) st.tr[i].switchCd = Math.max(0, st.tr[i].switchCd - step);
+    st.tr[i].justSwitchedIn++;
   }
 }
 
@@ -321,6 +326,7 @@ function pushFrame(st: SimState, actions: TeamFrameAction[], sink?: TraceSink) {
   const b = st.tr[1].team[st.tr[1].active]!;
   sink.frames.push({
     turn: st.turn,
+    clock: st.clock,
     active: [st.tr[0].active, st.tr[1].active],
     roster: [
       st.tr[0].team.map((m) => ({ hp: m.hp, hpMax: m.hpMax, energy: m.energy, form: m.f.form })),
@@ -408,7 +414,7 @@ function resolvePendingShield(st: SimState, useShield: boolean, buffMode: BuffMo
   }
 
   st.turn++;
-  tickTimers(st.tr, true);
+  tickTimers(st, true);
   for (const side of [0, 1] as const) {
     const hpShift = checkHpFormChange(pair[side]);
     if (hpShift && sink) {
@@ -423,7 +429,8 @@ function resolvePendingShield(st: SimState, useShield: boolean, buffMode: BuffMo
   pushFrame(st, actions, sink);
 
   // Queue the second CMP charged move immediately if both fighters survived.
-  if (ps.queuedCmpMove && pair[0].hp > 0 && pair[1].hp > 0 && st.turn < MAX_BATTLE_TURNS) {
+  if (ps.queuedCmpMove && pair[0].hp > 0 && pair[1].hp > 0 && st.clock < MAX_BATTLE_TURNS && st.turn < MAX_BATTLE_TURNS) {
+    st.afterCharged = false;
     const second = def;
     const first = atk;
     const canShield2 = st.tr[first].shields > 0 && !hasDisguise(pair[first]);
@@ -441,6 +448,8 @@ function resolvePendingShield(st: SimState, useShield: boolean, buffMode: BuffMo
     if (!canShield2) {
       resolvePendingShield(st, false, buffMode, rng, sink);
     }
+  } else {
+    st.afterCharged = pair[0].hp > 0 && pair[1].hp > 0;
   }
 }
 
@@ -459,6 +468,7 @@ function fastForward(st: SimState, buffMode: BuffMode, rng: () => number, sink?:
     const dead0 = st.tr[0].team[st.tr[0].active]!.hp <= 0;
     const dead1 = st.tr[1].team[st.tr[1].active]!.hp <= 0;
     if (dead0 || dead1) {
+      st.afterCharged = false;
       const opt0 = dead0 ? aliveIndices(st.tr[0], true) : [];
       const opt1 = dead1 ? aliveIndices(st.tr[1], true) : [];
       if (opt0.length > 1 || opt1.length > 1) return; // Real forced-switch choice!
@@ -549,7 +559,8 @@ function stepFastTick(st: SimState, switched: [boolean, boolean], sink?: TraceSi
   }
 
   st.turn++;
-  tickTimers(st.tr, false);
+  tickTimers(st, false);
+  st.afterCharged = false;
   for (const side of [0, 1] as const) {
     const hpShift = checkHpFormChange(pair[side]);
     if (hpShift && sink) {
@@ -597,7 +608,7 @@ function legalTurnActions(st: SimState, side: 0 | 1): MctsAction[] {
       const isDebuffed = act.atkStage <= -2 || act.defStage <= -2;
       const isCatchWindow = opp.busy === 0 && opp.energy >= oppMinCost && opp.energy - opp.f.fast.energyGain < oppMinCost;
       const isBadCheck = st.turn > 0 && st.turn % 12 === 0 && staticMatchup(act, opp, me.shields, op.shields) < -0.1;
-      if (isOpening || isCounterSwap || isDebuffed || isCatchWindow || isBadCheck) {
+      if (isOpening || isCounterSwap || isDebuffed || isCatchWindow || isBadCheck || st.afterCharged) {
         for (const bi of bench) actions.push({ kind: 'switch', toIndex: bi });
       }
     }
@@ -613,6 +624,8 @@ function applySimultaneous(
   rng: () => number,
   sink?: TraceSink,
 ) {
+  const zeroTurnSw = st.afterCharged;
+  st.afterCharged = false;
   const actions: TeamFrameAction[] = [];
   const switched: [boolean, boolean] = [false, false];
   const chosen: [MctsAction, MctsAction] = [act0, act1];
@@ -629,6 +642,7 @@ function applySimultaneous(
       }
     }
   }
+  const swBusy: [boolean, boolean] = [switched[0] && !zeroTurnSw, switched[1] && !zeroTurnSw];
 
   const pair: [SideState, SideState] = [st.tr[0].team[st.tr[0].active]!, st.tr[1].team[st.tr[1].active]!];
   const moveOf = (i: 0 | 1): BattleMove | null => {
@@ -669,7 +683,7 @@ function applySimultaneous(
     const c: 0 | 1 = m0 ? 0 : 1;
     const o: 0 | 1 = (1 - c) as 0 | 1;
     const cm = (m0 ?? m1)!;
-    const startedFast = !switched[o] && pair[o].busy === 0;
+    const startedFast = !swBusy[o] && pair[o].busy === 0;
     if (startedFast) pair[o].busy = Math.max(1, pair[o].f.fast.turns);
     const freeTurns = pair[o].busy > 0 ? Math.max(0, pair[o].busy - 1) : 0;
     if (sink && actions.length) {
@@ -693,8 +707,8 @@ function applySimultaneous(
     return;
   }
 
-  // 4. Both threw fast moves (or swapped).
-  stepFastTick(st, switched, sink, actions);
+  // 4. Both threw fast moves (or swapped; 0-turn post-charged switch immediately starts its fast move!).
+  stepFastTick(st, swBusy, sink, actions);
 }
 
 /**
@@ -945,6 +959,7 @@ function applyNodeStep(
     return;
   }
   if (node.phase === 'forced_switch') {
+    st.afterCharged = false;
     const actions: TeamFrameAction[] = [];
     if (a0.kind === 'switch' && st.tr[0].team[st.tr[0].active]!.hp <= 0) {
       const sw = doSwitch(st.tr[0], a0.toIndex, true);
@@ -996,6 +1011,8 @@ export function solveMcts3v3(teamA: Fighter[], teamB: Fighter[], options: MctsOp
   const baseState: SimState = {
     tr: [mkTrainer(teamA, shields[0]), mkTrainer(teamB, shields[1])],
     turn: 0,
+    clock: 0,
+    afterCharged: false,
     pendingShield: null,
   };
   fastForward(baseState, buffMode, rng);
@@ -1051,6 +1068,7 @@ export function solveMcts3v3(teamA: Fighter[], teamB: Fighter[], options: MctsOp
         const d0 = st.tr[0].team[st.tr[0].active]!.hp <= 0;
         const d1 = st.tr[1].team[st.tr[1].active]!.hp <= 0;
         if (d0 || d1) {
+          st.afterCharged = false;
           if (d0) doSwitch(st.tr[0], rolloutForcedSwitch(st.tr[0], st.tr[1], rng), true);
           if (d1) doSwitch(st.tr[1], rolloutForcedSwitch(st.tr[1], st.tr[0], rng), true);
         } else {
@@ -1091,6 +1109,8 @@ export function solveMcts3v3(teamA: Fighter[], teamB: Fighter[], options: MctsOp
   const replayState: SimState = {
     tr: [mkTrainer(teamA, shields[0]), mkTrainer(teamB, shields[1])],
     turn: 0,
+    clock: 0,
+    afterCharged: false,
     pendingShield: null,
   };
   const sink: TraceSink = { events: [], frames: [] };
@@ -1158,6 +1178,7 @@ export function solveMcts3v3(teamA: Fighter[], teamB: Fighter[], options: MctsOp
       const d0 = replayState.tr[0].team[replayState.tr[0].active]!.hp <= 0;
       const d1 = replayState.tr[1].team[replayState.tr[1].active]!.hp <= 0;
       if (d0 || d1) {
+        replayState.afterCharged = false;
         const acts: TeamFrameAction[] = [];
         if (d0) {
           const to = rolloutForcedSwitch(replayState.tr[0], replayState.tr[1], noExploreRng);
@@ -1190,6 +1211,7 @@ export function solveMcts3v3(teamA: Fighter[], teamB: Fighter[], options: MctsOp
   const bestReplay: TeamBattleResult = {
     winner: end.winner,
     turns: replayState.turn,
+    clock: replayState.clock,
     rating: [end.rating0, 1000 - end.rating0],
     alive: [
       replayState.tr[0].team.filter((m) => m.hp > 0).length,

@@ -28,6 +28,14 @@ thread_local! {
     pub static POLICY_SIDES: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
     /// Sides (bit 0: A, bit 1: B) whose searches use the second policy net (`mcts::POLICY_ALT`).
     pub static ALT_POLICY_SIDES: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    /// Sides (bit 0: A, bit 1: B) that use strategic opponent bucketing in SO-ISMCTS (`ismcts::OPP_BUCKETS`).
+    pub static OPP_BUCKET_SIDES: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    /// Sides (bit 0: A, bit 1: B) that use SO-ISMCTS Nash shield search (`ismcts::search_shield`) instead of PIMC-2.
+    pub static ISMCTS_SHIELD_SIDES: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    /// Per-side `ismcts::PRIOR_SAMPLES` override (0 = keep default 8; e.g. `[8, 1]` compares averaged vs old frozen 1-world prior).
+    pub static PRIOR_SAMPLE_SIDES: std::cell::Cell<[u16; 2]> = const { std::cell::Cell::new([0, 0]) };
+    /// Sides (bit 0: A, bit 1: B) given full information (`mcts_search`), to test hidden-info play against an omniscient opponent.
+    pub static PERFECT_SIDES: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
     /// Seconds spent and decisions taken without full information on this thread, [per guessed world, ISMCTS].
     pub static DECISION_TIME: std::cell::Cell<[(f64, u64); 2]> = const { std::cell::Cell::new([(0.0, 0); 2]) };
 }
@@ -382,12 +390,19 @@ pub fn hidden_match_rec(
         [None, None] => true,
         _ => false,
     } && !matches!(policy_sides, Some(1) | Some(2))
-        && !matches!(ALT_POLICY_SIDES.with(|m| m.get()), 1 | 2);
+        && !matches!(ALT_POLICY_SIDES.with(|m| m.get()), 1 | 2)
+        && PERFECT_SIDES.with(|m| m.get()) == 0;
+    let perfect_sides = PERFECT_SIDES.with(|m| m.get());
+    let opp_bucket_sides = OPP_BUCKET_SIDES.with(|m| m.get());
+    let ismcts_shield_sides = ISMCTS_SHIELD_SIDES.with(|m| m.get());
+    let prior_samples = PRIOR_SAMPLE_SIDES.with(|m| m.get());
     let caller_policy = crate::mcts::USE_POLICY.with(|u| u.get());
+    let caller_opp_buckets = crate::ismcts::OPP_BUCKETS.with(|b| b.get());
+    let caller_prior_samples = crate::ismcts::PRIOR_SAMPLES.with(|p| p.get());
     while !st.is_terminal() && plies < 100 {
         on_decision(&st);
         let un = [unknowns(&st, specs, ms, &seen, 0), unknowns(&st, specs, ms, &seen, 1)];
-        let blind = |s: usize| !un[s].0.is_empty() || !un[s].1.is_empty();
+        let blind = |s: usize| ((perfect_sides >> s) & 1 == 0) && (!un[s].0.is_empty() || !un[s].1.is_empty());
         for s in 0..2 {
             if (belief_on >> s) & 1 == 1 && blind(s) {
                 match beliefs[s].as_mut() {
@@ -408,13 +423,18 @@ pub fn hidden_match_rec(
                 }
                 let alt = ALT_POLICY_SIDES.with(|m| m.get());
                 crate::mcts::USE_ALT_POLICY.with(|u| u.set((alt >> side) & 1 == 1));
+                crate::ismcts::OPP_BUCKETS.with(|b| b.set((opp_bucket_sides >> side) & 1 == 1));
+                crate::ismcts::PRIOR_SAMPLES.with(|p| p.set(if prior_samples[side] > 0 { prior_samples[side] } else { caller_prior_samples }));
                 acts[side] = if !blind(side) {
                     let (a0, a1, _, _) = mcts_search(&st, specs, iters, net, alpha, 0.90, rng);
                     if side == 0 { a0 } else { a1 }
                 } else {
                     let t0 = std::time::Instant::now();
-                    let ismcts = ISMCTS_SIDES.with(|m| (m.get() >> side) & 1 == 1) && st.pending.is_none() && net.is_some();
-                    let act = if ismcts {
+                    let use_ismcts_turn = ISMCTS_SIDES.with(|m| (m.get() >> side) & 1 == 1) && st.pending.is_none() && net.is_some();
+                    let use_ismcts_shield =
+                        ((ismcts_shield_sides >> side) & 1 == 1) && st.pending.is_some() && net.is_some();
+                    let ismcts = use_ismcts_turn || use_ismcts_shield;
+                    let act = if use_ismcts_turn {
                         let (us, ur) = (&un[side].0, &un[side].1);
                         let belief = beliefs[side].as_ref();
                         let mut world = |r: &mut Rng| match belief {
@@ -422,6 +442,14 @@ pub fn hidden_match_rec(
                             None => sample_world(&st, specs, metas, field, ms, &seen, side, us, ur, r),
                         };
                         crate::ismcts::search(specs, side, iters, net.unwrap(), 0.90, &mut world, rng)
+                    } else if use_ismcts_shield {
+                        let (us, ur) = (&un[side].0, &un[side].1);
+                        let belief = beliefs[side].as_ref();
+                        let mut world = |r: &mut Rng| match belief {
+                            Some(b) => b.world(&st, specs, side, us, ur, r),
+                            None => sample_world(&st, specs, metas, field, ms, &seen, side, us, ur, r),
+                        };
+                        crate::ismcts::search_shield(specs, side, iters, net.unwrap(), 0.90, &mut world, rng)
                     } else {
                         // A shield prompt: per-world searches, whose root solves the shield guessing game (with ISMCTS
                         // on, at most 2 worlds: the best setting at the same budget).
@@ -440,6 +468,8 @@ pub fn hidden_match_rec(
             }
             crate::mcts::USE_POLICY.with(|u| u.set(caller_policy));
             crate::mcts::USE_ALT_POLICY.with(|u| u.set(false));
+            crate::ismcts::OPP_BUCKETS.with(|b| b.set(caller_opp_buckets));
+            crate::ismcts::PRIOR_SAMPLES.with(|p| p.set(caller_prior_samples));
             (acts[0], acts[1])
         };
         // Each believing side learns from the opponent's telling choices (before its charged move is revealed).

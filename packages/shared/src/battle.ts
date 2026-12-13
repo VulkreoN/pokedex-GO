@@ -212,6 +212,8 @@ export type FrameAction =
 /** Full snapshot at the end of a single 0.5 s turn (used for instant arena playback & timeline scrubbing). */
 export interface BattleFrame {
   turn: number;
+  /** Real elapsed battle clock in half-second ticks (+1 per fast turn, +20 = 10.0 s per charged move). */
+  clock?: number;
   hp: [number, number];
   energy: [number, number];
   shields: [number, number];
@@ -231,6 +233,8 @@ export interface BattleResult {
   energy: [number, number];
   stages: [[number, number], [number, number]];
   turns: number;
+  /** Real elapsed match time in half-second ticks (+1 fast turn, +20 = 10.0 s charged move; timeout at 540 = 270 s). */
+  clock: number;
   /** Charged moves, form changes, and faints. */
   events: BattleEvent[];
   /** Per-turn state snapshots for animated playback & timeline (empty when `recordFrames: false`). */
@@ -317,7 +321,10 @@ export function fighterStats(
   };
 }
 
-export const MAX_BATTLE_TURNS = 480; // 4 minutes (240 s)
+/** Niantic `COMBAT_SETTINGS.roundDurationSeconds = 270.0` (4 min 30 s = 540 half-second ticks, real-time clock). */
+export const MAX_BATTLE_TURNS = 540; // 4 minutes 30 seconds (270 s)
+/** Extra half-second ticks during a Charged Move minigame + animation (+1 turn + 19 = 20 ticks = 10.0 s). */
+export const CHARGED_ANIM_TICKS = 19;
 export const stageMult = (s: number) => (s >= 0 ? (4 + s) / 4 : 4 / (4 - s));
 export const clampStage = (s: number) => Math.max(-4, Math.min(4, s));
 
@@ -1111,9 +1118,10 @@ export function resolveChargedMove(
   };
 }
 
-function snapshotFrame(s: [SideState, SideState], turn: number, actions: FrameAction[]): BattleFrame {
+function snapshotFrame(s: [SideState, SideState], turn: number, actions: FrameAction[], clock = turn): BattleFrame {
   return {
     turn,
+    clock,
     hp: [s[0].hp, s[1].hp],
     energy: [s[0].energy, s[1].energy],
     shields: [s[0].shields, s[1].shields],
@@ -1145,10 +1153,12 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
   for (const ov of options.overrides ?? []) overrideMap.set(`${ov.turn}:${ov.side}`, ov);
   const ovFor = (trn: number, side: 0 | 1) => overrideMap.get(`${trn}:${side}`);
 
-  if (recordFrames) frames.push(snapshotFrame(s, 0, []));
+  if (recordFrames) frames.push(snapshotFrame(s, 0, [], 0));
 
   let turn = 0;
-  while (turn < maxTurns && s[0].hp > 0 && s[1].hp > 0) {
+  let clock = 0;
+  const cmClockStep = 1 + CHARGED_ANIM_TICKS;
+  while (clock < MAX_BATTLE_TURNS && turn < maxTurns && s[0].hp > 0 && s[1].hp > 0) {
     const actions: FrameAction[] = [];
     const charged: [BattleMove | null, BattleMove | null] = [null, null];
     const mults: [number, number] = [1, 1];
@@ -1188,6 +1198,7 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
       events.push(...r1.formEvents, r1.event);
       actions.push(...r1.formActions, r1.action);
       turn++;
+      clock += cmClockStep;
       if (s[0].hp <= 0 || s[1].hp <= 0) {
         for (const side of [0, 1] as const) {
           if (s[side].hp <= 0) {
@@ -1195,13 +1206,13 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
             actions.push({ side, kind: 'fainted' });
           }
         }
-        if (recordFrames) frames.push(snapshotFrame(s, turn, actions));
+        if (recordFrames) frames.push(snapshotFrame(s, turn, actions, clock));
         break;
       }
-      if (recordFrames) frames.push(snapshotFrame(s, turn, actions));
+      if (recordFrames) frames.push(snapshotFrame(s, turn, actions, clock));
 
       // Second queued charged move executes immediately on the following turn (no fast move between CMP throws).
-      if (turn < maxTurns && s[0].hp > 0 && s[1].hp > 0) {
+      if (clock < MAX_BATTLE_TURNS && turn < maxTurns && s[0].hp > 0 && s[1].hp > 0) {
         const actions2: FrameAction[] = [];
         const r2 = resolveChargedMove(s, second, charged[second]!, turn, {
           buffMode,
@@ -1213,13 +1224,14 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
         events.push(...r2.formEvents, r2.event);
         actions2.push(...r2.formActions, r2.action);
         turn++;
+        clock += cmClockStep;
         for (const side of [0, 1] as const) {
           if (s[side].hp <= 0) {
             events.push({ turn, side, kind: 'fainted', hp: [s[0].hp, s[1].hp] });
             actions2.push({ side, kind: 'fainted' });
           }
         }
-        if (recordFrames) frames.push(snapshotFrame(s, turn, actions2));
+        if (recordFrames) frames.push(snapshotFrame(s, turn, actions2, clock));
         if (s[0].hp <= 0 || s[1].hp <= 0) break;
       }
       continue;
@@ -1279,13 +1291,14 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
       }
 
       turn++;
+      clock += cmClockStep;
       for (const side of [0, 1] as const) {
         if (s[side].hp === 0) {
           events.push({ turn, side, kind: 'fainted', hp: [s[0].hp, s[1].hp] });
           actions.push({ side, kind: 'fainted' });
         }
       }
-      if (recordFrames) frames.push(snapshotFrame(s, turn, actions));
+      if (recordFrames) frames.push(snapshotFrame(s, turn, actions, clock));
       if (s[0].hp <= 0 || s[1].hp <= 0) break;
       continue;
     }
@@ -1331,6 +1344,7 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
     }
 
     turn++;
+    clock++;
     for (const side of [0, 1] as const) {
       const hpShift = checkHpFormChange(s[side]);
       if (hpShift) {
@@ -1342,7 +1356,7 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
         if (recordFrames) actions.push({ side, kind: 'fainted' });
       }
     }
-    if (recordFrames) frames.push(snapshotFrame(s, turn, actions));
+    if (recordFrames) frames.push(snapshotFrame(s, turn, actions, clock));
     if (s[0].hp <= 0 || s[1].hp <= 0) break;
   }
 
@@ -1372,6 +1386,7 @@ export function simulate(a: Fighter, b: Fighter, options: SimulateOptions = {}):
       [s[1].atkStage, s[1].defStage],
     ],
     turns: turn,
+    clock,
     events,
     frames,
     fastHits: [s[0].fastHits, s[1].fastHits],

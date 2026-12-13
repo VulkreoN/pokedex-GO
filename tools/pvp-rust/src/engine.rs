@@ -1,6 +1,52 @@
 //! Stack-allocated, zero-heap-allocation Pokémon GO PvP battle engine mirroring
 //! `packages/shared/src/battle.ts` & `battleTeam.ts` bit-for-bit (incl. all 5 form changes).
 use std::cmp::Ordering;
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering as AtomOrd};
+
+/// Buff application mode matching `BuffMode` in `packages/shared/src/battle.ts`:
+/// 0 = guaranteed (buff_chance >= 1.0 only, default for deterministic 1v1 & parity),
+/// 1 = random (real Pokémon GO rules: roll probabilistic buffs < 1.0),
+/// 2 = always (any buff_chance > 0 applies),
+/// 3 = never (no stat stage buffs/debuffs from charged moves).
+pub static BUFF_MODE: AtomicU8 = AtomicU8::new(0);
+
+#[inline(always)]
+pub fn buff_mode() -> u8 {
+    BUFF_MODE.load(AtomOrd::Relaxed)
+}
+
+#[inline(always)]
+pub fn set_buff_mode(mode: u8) {
+    BUFF_MODE.store(mode.min(3), AtomOrd::Relaxed);
+}
+
+static NEXT_BUFF_THREAD_SEED: AtomicU64 = AtomicU64::new(1);
+
+thread_local! {
+    static BUFF_RNG: std::cell::Cell<u64> = std::cell::Cell::new(
+        NEXT_BUFF_THREAD_SEED.fetch_add(1, AtomOrd::Relaxed).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+    );
+}
+
+/// Seed the per-thread probabilistic-buff RNG (used by WASM for deterministic replay when `BUFF_MODE == 1`).
+#[allow(dead_code)]
+#[inline(always)]
+pub fn seed_buff_rng(seed: u64) {
+    BUFF_RNG.with(|c| c.set(seed.wrapping_add(0x9e37_79b9_7f4a_7c15)));
+}
+
+#[inline(always)]
+fn next_buff_roll() -> f64 {
+    BUFF_RNG.with(|c| {
+        let s = c.get().wrapping_add(0x9e37_79b9_7f4a_7c15);
+        c.set(s);
+        let mut z = s;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+        (z >> 11) as f64 * (1.0 / ((1u64 << 53) as f64))
+    })
+}
 
 use crate::types::{
     clamp_stage, cmp_tie_coin, gm_effectiveness, stage_mult, CHARGED_ANIM_SWITCH_TICKS, CMP_TIE_SEED,
@@ -370,7 +416,6 @@ pub fn decide_shield(
     false
 }
 
-/// Exact mirror of `decideChargedMove()` in `packages/shared/src/battle.ts` (for 1v1 parity & straight/optimal).
 thread_local! {
     /// The simple AI's form-specific timing rules taken from PvPoke on 2026-12-10 (Aegislash builds energy in Shield
     /// form, Minior waits for the Core forms, energy is stacked against an armed Cramorant). On by default; `duel-ref`
@@ -383,6 +428,7 @@ fn form_rules() -> bool {
     FORM_RULES.with(|f| f.get())
 }
 
+/// Exact mirror of `decideChargedMove()` in `packages/shared/src/battle.ts` (for 1v1 parity & straight/optimal).
 pub fn decide_charged_move(
     me: &SideState,
     me_sp: &SpeciesSpec,
@@ -817,8 +863,16 @@ pub fn resolve_charged_move(
         me.form_state = if (me.hp as f64) > (me.hp_max as f64) * 0.5 { 1 } else { 2 };
     }
 
-    // Guaranteed stat stage buffs / debuffs (apply through shields).
-    if mv.buff_chance >= 1.0 {
+    // Stat stage buffs / debuffs (apply through shields in Pokémon GO; mode matches `battle.ts`).
+    let has_buff = mv.self_atk != 0 || mv.self_def != 0 || mv.opp_atk != 0 || mv.opp_def != 0;
+    let apply_buff = has_buff
+        && match buff_mode() {
+            2 => mv.buff_chance > 0.0,
+            3 => false,
+            1 => mv.buff_chance >= 1.0 || (mv.buff_chance > 0.0 && next_buff_roll() < mv.buff_chance),
+            _ => mv.buff_chance >= 1.0,
+        };
+    if apply_buff {
         if mv.self_atk != 0 || mv.self_def != 0 {
             me.atk_stage = clamp_stage(me.atk_stage + mv.self_atk);
             me.def_stage = clamp_stage(me.def_stage + mv.self_def);
@@ -870,8 +924,10 @@ pub fn simulate_1v1(specs: &[SpeciesSpec], a_idx: usize, b_idx: usize, sa: u8, s
     let mut a = SideState::new(a_idx as u16, sp_a, sa, optimal);
     let mut b = SideState::new(b_idx as u16, sp_b, sb, optimal);
     let mut turn: u16 = 0;
+    let mut clock: u16 = 0;
+    let cm_clock_step: u16 = 1 + CHARGED_ANIM_SWITCH_TICKS;
 
-    while turn < MAX_BATTLE_TURNS && a.hp > 0 && b.hp > 0 {
+    while clock < MAX_BATTLE_TURNS && turn < MAX_BATTLE_TURNS && a.hp > 0 && b.hp > 0 {
         let ca = if a.busy == 0 { decide_charged_move(&a, sp_a, &b, sp_b) } else { None };
         let cb = if b.busy == 0 { decide_charged_move(&b, sp_b, &a, sp_a) } else { None };
 
@@ -885,12 +941,14 @@ pub fn simulate_1v1(specs: &[SpeciesSpec], a_idx: usize, b_idx: usize, sa: u8, s
             if a_first {
                 resolve_charged_move(&mut a, sp_a, &mut b, sp_b, &ma, None, 1.0);
                 turn += 1;
+                clock = clock.saturating_add(cm_clock_step);
                 if a.hp <= 0 || b.hp <= 0 {
                     break;
                 }
-                if turn < MAX_BATTLE_TURNS {
+                if clock < MAX_BATTLE_TURNS && turn < MAX_BATTLE_TURNS {
                     resolve_charged_move(&mut b, sp_b, &mut a, sp_a, &mb, None, 1.0);
                     turn += 1;
+                    clock = clock.saturating_add(cm_clock_step);
                     if a.hp <= 0 || b.hp <= 0 {
                         break;
                     }
@@ -898,12 +956,14 @@ pub fn simulate_1v1(specs: &[SpeciesSpec], a_idx: usize, b_idx: usize, sa: u8, s
             } else {
                 resolve_charged_move(&mut b, sp_b, &mut a, sp_a, &mb, None, 1.0);
                 turn += 1;
+                clock = clock.saturating_add(cm_clock_step);
                 if a.hp <= 0 || b.hp <= 0 {
                     break;
                 }
-                if turn < MAX_BATTLE_TURNS {
+                if clock < MAX_BATTLE_TURNS && turn < MAX_BATTLE_TURNS {
                     resolve_charged_move(&mut a, sp_a, &mut b, sp_b, &ma, None, 1.0);
                     turn += 1;
+                    clock = clock.saturating_add(cm_clock_step);
                     if a.hp <= 0 || b.hp <= 0 {
                         break;
                     }
@@ -929,6 +989,7 @@ pub fn simulate_1v1(specs: &[SpeciesSpec], a_idx: usize, b_idx: usize, sa: u8, s
                 b.busy = 0;
             }
             turn += 1;
+            clock = clock.saturating_add(cm_clock_step);
             if a.hp <= 0 || b.hp <= 0 {
                 break;
             }
@@ -952,6 +1013,7 @@ pub fn simulate_1v1(specs: &[SpeciesSpec], a_idx: usize, b_idx: usize, sa: u8, s
                 a.busy = 0;
             }
             turn += 1;
+            clock = clock.saturating_add(cm_clock_step);
             if a.hp <= 0 || b.hp <= 0 {
                 break;
             }
@@ -977,6 +1039,7 @@ pub fn simulate_1v1(specs: &[SpeciesSpec], a_idx: usize, b_idx: usize, sa: u8, s
             b.energy = (b.energy + b.cur_fast(sp_b).energy_gain).min(100);
         }
         turn += 1;
+        clock = clock.saturating_add(1);
         a.check_hp_form_change(sp_a);
         b.check_hp_form_change(sp_b);
         if a.hp <= 0 || b.hp <= 0 {
@@ -1087,7 +1150,12 @@ pub struct PendingShield {
 #[derive(Clone, Copy)]
 pub struct SimState3 {
     pub tr: [Trainer3; 2],
+    /// Action turn counter (+1 per fast tick or charged move).
     pub turn: u16,
+    /// Real match clock in half-second ticks (+1 on fast ticks, +20 = 10.0 s on each charged move; timeout at 540 = 270 s).
+    pub clock: u16,
+    /// True on the turn immediately following a Charged Move sequence (when both sides survived): voluntary switches cost 0 turns.
+    pub after_charged: bool,
     pub pending: Option<PendingShield>,
 }
 
@@ -1096,6 +1164,8 @@ impl SimState3 {
         Self {
             tr: [Trainer3::new(specs, a, shields[0]), Trainer3::new(specs, b, shields[1])],
             turn: 0,
+            clock: 0,
+            after_charged: false,
             pending: None,
         }
     }
@@ -1115,12 +1185,16 @@ impl SimState3 {
     }
 
     pub fn is_terminal(&self) -> bool {
-        self.turn >= MAX_BATTLE_TURNS || !self.tr[0].has_alive() || !self.tr[1].has_alive()
+        self.clock >= MAX_BATTLE_TURNS
+            || self.turn >= MAX_BATTLE_TURNS
+            || !self.tr[0].has_alive()
+            || !self.tr[1].has_alive()
     }
 
     #[inline(always)]
     pub fn tick_timers(&mut self, charged_anim: bool) {
         let step = if charged_anim { 1 + CHARGED_ANIM_SWITCH_TICKS } else { 1 };
+        self.clock = self.clock.saturating_add(step);
         for i in 0..2 {
             self.tr[i].switch_cd = self.tr[i].switch_cd.saturating_sub(step);
             self.tr[i].just_switched_in = self.tr[i].just_switched_in.saturating_add(1);

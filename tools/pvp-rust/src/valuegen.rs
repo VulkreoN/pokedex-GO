@@ -30,13 +30,16 @@ use crate::types::Rng;
 /// GBL-style games): the policy targets.
 pub const RECORD: usize = 2 * N_FEATURES_V2F + 3 + 18;
 
-/// A side's root visits as shares by `Act::code`.
+/// A side's root visits as shares by `Act::code`. Illegal options are marked `-1.0` so policy training
+/// (`train_policy.py`) distinguishes a legal option that received 0 visits under PUCT from an illegal one.
 fn visit_shares(opts: &[(Act, u32, f64)]) -> [f32; 9] {
-    let mut out = [0.0_f32; 9];
+    let mut out = [-1.0_f32; 9];
     let total: u32 = opts.iter().map(|o| o.1).sum();
     if total > 0 {
         for &(a, n, _) in opts {
-            out[a.code() as usize] += n as f32 / total as f32;
+            let slot = &mut out[a.code() as usize];
+            let share = n as f32 / total as f32;
+            *slot = if *slot < 0.0 { share } else { *slot + share };
         }
     }
     out
@@ -140,7 +143,7 @@ pub fn generate(
                         let mut keep_rng = Rng::new(rng.next_u64());
                         let mut rec = |s: &SimState3| {
                             if keep_rng.f64() < sample {
-                                kept.push((*s, 0.5, [0.0; 9], [0.0; 9]));
+                                kept.push((*s, 0.5, [-1.0; 9], [-1.0; 9]));
                             }
                         };
                         crate::hidden::hidden_match_rec(&lg.specs, &lg.metas, sampler, ms, [Some(nets[0]), Some(nets[1])], pa, pb, iters, 1.0, guesses, &mut rng, &mut rec)
@@ -203,7 +206,7 @@ pub fn generate(
     f.flush().unwrap();
     let total = fs::metadata(out.join("positions.f32")).map(|m| m.len() as usize / (4 * RECORD)).unwrap_or(0);
     let meta = format!(
-        "{{\"features\":\"v2f\",\"inputs\":{N_FEATURES_V2F},\"record\":{RECORD},\"positions\":{total},\"mcts\":{iters},\"wide\":{wide},\"hidden\":{},\"rating\":true,\"policy\":true,\"opponents\":{},\"oppShare\":{},\"trioShare\":{},\"leagues\":[{}]}}\n",
+        "{{\"features\":\"v2f\",\"inputs\":{N_FEATURES_V2F},\"record\":{RECORD},\"positions\":{total},\"mcts\":{iters},\"wide\":{wide},\"hidden\":{},\"rating\":true,\"policy\":true,\"policyMask\":true,\"opponents\":{},\"oppShare\":{},\"trioShare\":{},\"leagues\":[{}]}}\n",
         hidden.unwrap_or(0),
         extra.opponents.len(),
         extra.opp_share,

@@ -4,7 +4,7 @@
 //! that depends on nothing but the board (`parity3v3-<league>.tsv`): throw the first charged move as soon as it is
 //! affordable, send the first living bench Pokémon after a faint; variant 0 never shields, 1 always shields, 2 also
 //! swaps to its first living bench Pokémon on turn 10, 3 also throws the last charged move it can afford and swaps
-//! again on turn 120, 4 tries to swap every 7 turns from turn 10. This replays them in the Rust 3v3 engine (the one the strong
+//! again on turn 120, 4 tries to swap every 7 turns from turn 10, 5 swaps immediately on any 0-turn post-charged window. This replays them in the Rust 3v3 engine (the one the strong
 //! bot searches in) and compares how they end: winner, turns, every Pokémon's HP and energy, shields left.
 use std::fs;
 use std::path::Path;
@@ -25,6 +25,7 @@ fn policy(st: &SimState3, specs: &[SpeciesSpec], side: usize, variant: u8) -> Ac
         2 => st.turn == 10,
         3 => st.turn == 10 || st.turn == 120,
         4 => st.turn >= 10 && st.turn % 7 == 0,
+        5 => st.after_charged,
         _ => false,
     };
     if swap_turn && t.switch_cd == 0 && me.busy == 0 {
@@ -53,8 +54,10 @@ fn policy(st: &SimState3, specs: &[SpeciesSpec], side: usize, variant: u8) -> Ac
 pub fn play(specs: &[SpeciesSpec], ta: [usize; 3], tb: [usize; 3], variant: u8) -> (i8, u16, Vec<i32>, Vec<i32>, [u8; 2]) {
     // Swaps are possible on any turn in TypeScript: the search's swap windows must not hide a decision point here.
     WIDE_SWITCHES.with(|w| w.set(true));
-    // CMP ties by the engines' shared fixed coin, so both play the very same battle.
+    // CMP ties by the engines' shared fixed coin, and guaranteed-only buffs, so both play the very same battle.
     let seeded = SEEDED_CMP_COIN.with(|c| c.replace(true));
+    let prev_buff = crate::engine::buff_mode();
+    crate::engine::set_buff_mode(0);
     let mut st = SimState3::new(specs, ta, tb, [2, 2]);
     let mut rng = Rng::new(1);
     fast_forward(&mut st, specs);
@@ -98,6 +101,7 @@ pub fn play(specs: &[SpeciesSpec], ta: [usize; 3], tb: [usize; 3], variant: u8) 
     }
     WIDE_SWITCHES.with(|w| w.set(false));
     SEEDED_CMP_COIN.with(|c| c.set(seeded));
+    crate::engine::set_buff_mode(prev_buff);
     let (winner, _, _, _) = st.eval_terminal();
     let hp = st.tr.iter().flat_map(|t| t.team.iter().map(|m| m.hp)).collect();
     let en = st.tr.iter().flat_map(|t| t.team.iter().map(|m| m.energy)).collect();

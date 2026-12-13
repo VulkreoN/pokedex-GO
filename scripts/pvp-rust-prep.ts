@@ -318,7 +318,7 @@ async function main() {
       };
       const ta = pick();
       const tb = pick();
-      const variant = k % 5;
+      const variant = k % 6;
       const policy = scripted(variant);
       const res = simulateTeam(
         ta.map((i) => builtRows[i]!.fighter),

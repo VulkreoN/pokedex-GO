@@ -116,7 +116,7 @@ export interface RustPendingShield {
 
 /** The battle state as `pvp_decide` reads it (layout in tools/pvp-rust/src/wasm.rs). */
 export function wasmBattleState(view: TeamDecisionView, pending?: RustPendingShield): Int32Array {
-  const out: number[] = [view.turn];
+  const out: number[] = [view.turn, view.clock ?? view.turn, view.afterCharged ? 1 : 0];
   if (pending) {
     out.push(1, pending.attacker, 1 - pending.attacker, pending.slot, pending.energyBefore, pending.cmp ? 1 : 0, pending.queuedSlot !== undefined ? 1 : 0, pending.queuedSlot ?? 0);
   } else {
@@ -141,6 +141,8 @@ export interface PvpBot {
   loadNet(json: string): void;
   /** The policy net (`PVP_POLICY_WEIGHTS`): the bot's searches then explore the likely best options first (PUCT). */
   loadPolicy(json: string): void;
+  /** Buff mode the bot searches under (must match the engine's `buffMode`). */
+  setBuffMode(mode: BuffMode): void;
   /** The six fighters of the battle: side A's three, then side B's. */
   loadTeams(teamA: Fighter[], teamB: Fighter[]): void;
   /** Both sides' decisions (`Act` codes) for a state: `iters` MCTS iterations, swaps on every turn when `wide`. */
@@ -170,6 +172,7 @@ interface PvpBotExports {
   pvp_io(len: number): number;
   pvp_load_net(len: number): number;
   pvp_load_policy(len: number): number;
+  pvp_set_buff_mode?(mode: number): number;
   pvp_load_team(len: number): number;
   pvp_decide(len: number, iters: number, wide: number, seed: number): number;
   pvp_load_pool(len: number): number;
@@ -192,6 +195,10 @@ export async function instantiatePvpBot(bytes: BufferSource): Promise<PvpBot> {
     },
     loadPolicy: (json) => {
       x.pvp_load_policy(put(enc.encode(json)));
+    },
+    setBuffMode: (mode) => {
+      const code = mode === 'random' ? 1 : mode === 'always' ? 2 : mode === 'never' ? 3 : 0;
+      x.pvp_set_buff_mode?.(code);
     },
     loadTeams: (teamA, teamB) => {
       const rows = [...teamA, ...teamB].map((f, idx) => rustLeagueRow(f, { idx })).join('\n');
@@ -243,6 +250,8 @@ export interface WasmDeciderOptions {
   hidden?: { pools: [Fighter[], Fighter[]]; weights?: [number[], number[]]; guesses?: number };
   /** Swaps considered on every turn, not only in the usual windows (default true: it catches far better). */
   wide?: boolean;
+  /** Buff rules the bot searches under (default `'guaranteed'`, matching `simulateTeam`). */
+  buffMode?: BuffMode;
   seed?: number;
 }
 
@@ -254,6 +263,7 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
   const iters = opts.iters ?? 512;
   const wide = opts.wide ?? true;
   const seed = opts.seed ?? 1;
+  bot.setBuffMode(opts.buffMode ?? 'guaranteed');
   let lastKey = '';
   let last: [number, number] = [0, 0];
   // Members each side has shown (been active), so the other side knows them.
@@ -419,7 +429,7 @@ export function botDuel(bot: PvpBot, a: Fighter, b: Fighter, opts: BotDuelOption
   const runs: { rating: number; winner: 0 | 1 | null; log: Map<string, SandboxOverride>; seed: number }[] = [];
   for (let g = 0; g < games; g++) {
     const seed = base + g;
-    const d = wasmDecider(duelBot, { iters: opts.iters ?? 2048, seed, ...(hidden ? { hidden } : {}) });
+    const d = wasmDecider(duelBot, { iters: opts.iters ?? 2048, seed, ...(opts.buffMode ? { buffMode: opts.buffMode } : {}), ...(hidden ? { hidden } : {}) });
     const log = new Map<string, SandboxOverride>();
     const note = (turn: number, side: 0 | 1, patch: Partial<SandboxOverride>) => {
       const key = `${turn}:${side}`;
@@ -483,7 +493,8 @@ export function botDuel(bot: PvpBot, a: Fighter, b: Fighter, opts: BotDuelOption
  * against `pvpBot.wasm`): throw the first charged move as soon as it is affordable, send the first living bench Pokémon
  * after a faint, never shield into an intact Disguise. Variant 0 never shields, 1 always shields, 2 also swaps to its
  * first living bench Pokémon on turn 10, 3 also throws the last charged move it can afford and swaps again on turn 120,
- * 4 tries to swap every 7 turns from turn 10 (so the swap cooldown and its ticks during charged moves matter).
+ * 4 tries to swap every 7 turns from turn 10 (so the swap cooldown and its ticks during charged moves matter),
+ * 5 swaps immediately on any 0-turn post-charged switch window.
  * Mirrors `policy` in tools/pvp-rust/src/parity3v3.rs.
  */
 export function scriptedDecider(variant: number): TeamDecider {
@@ -492,7 +503,15 @@ export function scriptedDecider(variant: number): TeamDecider {
       const t = v.tr[side];
       const me = t.team[t.active]!;
       const swapTurn =
-        variant === 2 ? v.turn === 10 : variant === 3 ? v.turn === 10 || v.turn === 120 : variant === 4 ? v.turn >= 10 && v.turn % 7 === 0 : false;
+        variant === 2
+          ? v.turn === 10
+          : variant === 3
+            ? v.turn === 10 || v.turn === 120
+            : variant === 4
+              ? v.turn >= 10 && v.turn % 7 === 0
+              : variant === 5
+                ? Boolean(v.afterCharged)
+                : false;
       if (swapTurn && t.switchCd === 0 && me.busy === 0) {
         const to = t.team.findIndex((m, i) => i !== t.active && m.hp > 0);
         if (to >= 0) return { kind: 'switch', to };

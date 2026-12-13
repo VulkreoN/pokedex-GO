@@ -117,8 +117,8 @@ pub extern "C" fn pvp_load_pool(len: usize) -> i32 {
     })
 }
 
-/// Words of the state layout read by `read_state`.
-const STATE_WORDS: usize = 1 + 8 + 2 * (4 + 3 * 9);
+/// Words of the state layout read by `read_state`: `[turn, clock, after_charged]`, `pending[8]`, 2 × trainer.
+const STATE_WORDS: usize = 3 + 8 + 2 * (4 + 3 * 9);
 
 fn read_state(ints: &[i32], specs: &[SpeciesSpec]) -> SimState3 {
     let mut st = SimState3::new(specs, [0, 1, 2], [3, 4, 5], [2, 2]);
@@ -129,6 +129,8 @@ fn read_state(ints: &[i32], specs: &[SpeciesSpec]) -> SimState3 {
         v
     };
     st.turn = next() as u16;
+    st.clock = next() as u16;
+    st.after_charged = next() != 0;
     let pend = [next(), next(), next(), next(), next(), next(), next(), next()];
     for t in 0..2 {
         let tr = &mut st.tr[t];
@@ -195,10 +197,18 @@ fn forced_choice(st: &SimState3, specs: &[SpeciesSpec], side: usize) -> Option<A
     }
 }
 
+/// Sets buff application mode: 0 = guaranteed (default), 1 = random, 2 = always, 3 = never.
+#[no_mangle]
+pub extern "C" fn pvp_set_buff_mode(mode: u32) -> i32 {
+    crate::engine::set_buff_mode(mode.min(3) as u8);
+    crate::engine::buff_mode() as i32
+}
+
 /// Both sides' decisions for the state in the buffer (`len` bytes of `i32`s): A's code in the low byte, B's next.
 #[no_mangle]
 pub extern "C" fn pvp_decide(len: usize, iters: u32, wide: u32, seed: u32) -> i32 {
     site_mixing();
+    crate::engine::seed_buff_rng(seed as u64 ^ 0x243f_6a88);
     BOT.with(|b| {
         let b = b.borrow();
         if b.specs.len() < 6 {
@@ -239,6 +249,7 @@ fn site_mixing() {
 #[no_mangle]
 pub extern "C" fn pvp_decide_hidden(len: usize, side: u32, iters: u32, wide: u32, seed: u32, guesses: u32) -> i32 {
     site_mixing();
+    crate::engine::seed_buff_rng(seed as u64 ^ 0x85a3_08d3);
     BOT.with(|b| {
         let b = b.borrow();
         if b.specs.len() < 6 {

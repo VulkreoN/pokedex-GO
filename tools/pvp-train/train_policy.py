@@ -45,11 +45,11 @@ class PolicyModel(nn.Module):
         return self.net((x - self.mean) / self.std)
 
 
-def masked_ce(logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-    """Cross-entropy against `target` shares, over the options with a share (the others are masked out)."""
-    mask = target > 0
-    logits = logits.masked_fill(~mask, -1e9)
-    return -(target * torch.log_softmax(logits, dim=1)).sum(1).mean()
+def masked_ce(logits: torch.Tensor, target: torch.Tensor, legal_mask: torch.Tensor) -> torch.Tensor:
+    """Cross-entropy against `target` visit shares over all legal options (including legal 0-visit options)."""
+    logits = logits.masked_fill(~legal_mask, -1e9)
+    probs = target.clamp_min(0.0)
+    return -(probs * torch.log_softmax(logits, dim=1)).sum(1).mean()
 
 
 def export(model: PolicyModel, n_in: int, hidden: list[int], info: dict, path: Path) -> None:
@@ -84,22 +84,38 @@ def main() -> None:
     assert all(m.get("policy") for m in metas), "the data needs policy targets (value-gen since gen 3)"
     rec, n_in = metas[0]["record"], metas[0]["inputs"]
     parts, val_parts = [], []
-    for f in folders:
+    mask_parts, val_mask_parts = [], []
+    for f, m in zip(folders, metas):
         raw = np.fromfile(f / "positions.f32", dtype=np.float32)
         raw = raw[: (len(raw) // rec) * rec].reshape(-1, rec)
         pa = raw[:, 2 * n_in + 3 : 2 * n_in + 3 + CODES]
-        raw = raw[pa.sum(1) > 0.5]  # positions searched with everything visible
+        pb = raw[:, 2 * n_in + 3 + CODES : 2 * n_in + 3 + 2 * CODES]
+        has_mask = bool(m.get("policyMask"))
+        if has_mask:
+            keep = (pa >= 0).any(1)
+            raw, pa, pb = raw[keep], pa[keep], pb[keep]
+            ma, mb = pa >= 0, pb >= 0
+        else:
+            keep = pa.sum(1) > 0.5
+            raw, pa, pb = raw[keep], pa[keep], pb[keep]
+            # Legacy files wrote 0 for both illegal and 0-visit options.
+            ma, mb = pa > 0, pb > 0
         cut = int(len(raw) * 0.98)
         parts.append(raw[:cut])
         val_parts.append(raw[cut:])
-        print(f"{f}: {len(raw)} positions with policy targets")
+        mask_parts.append(np.concatenate([ma[:cut], mb[:cut]], axis=1))
+        val_mask_parts.append(np.concatenate([ma[cut:], mb[cut:]], axis=1))
+        print(f"{f}: {len(raw)} positions with policy targets ({'explicit legal mask' if has_mask else 'legacy visits>0 mask'})")
     raw = np.concatenate(parts + val_parts)
+    masks_np = np.concatenate(mask_parts + val_mask_parts)
     split = sum(len(p) for p in parts)
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     data = torch.from_numpy(raw).to(device)
+    masks = torch.from_numpy(masks_np).to(device)
     x, xs = data[:, :V2].contiguous(), data[:, n_in : n_in + V2].contiguous()
     pa = data[:, 2 * n_in + 3 : 2 * n_in + 3 + CODES].contiguous()
     pb = data[:, 2 * n_in + 3 + CODES : 2 * n_in + 3 + 2 * CODES].contiguous()
+    ma, mb = masks[:, :CODES].contiguous(), masks[:, CODES:].contiguous()
     print(f"{len(raw)} positions ({split} train, {len(raw) - split} validation) on {device}")
 
     hidden = [int(h) for h in args.hidden.split(",")]
@@ -113,12 +129,13 @@ def main() -> None:
         model.eval()
         with torch.no_grad():
             xv, tv = torch.cat([x[split:], xs[split:]]), torch.cat([pa[split:], pb[split:]])
+            mv = torch.cat([ma[split:], mb[split:]])
             lg = model(xv)
-            loss = float(masked_ce(lg, tv))
-            choose = tv.sum(1) > 0
-            masked = lg.masked_fill(tv <= 0, -1e9)
-            # Some position has several options with a choice to make: how often the net's top is the search's top.
-            real = choose & ((tv > 0).sum(1) > 1)
+            loss = float(masked_ce(lg, tv, mv))
+            choose = mv.any(1)
+            masked = lg.masked_fill(~mv, -1e9)
+            # Some position has several legal options: how often the net's top is the search's top.
+            real = choose & (mv.sum(1) > 1)
             top = float((masked.argmax(1) == tv.argmax(1))[real].float().mean())
         model.train()
         return loss, top
@@ -136,7 +153,7 @@ def main() -> None:
         order = torch.randperm(split, device=device)
         for k in range(0, split, args.batch):
             b = order[k : k + args.batch]
-            loss = masked_ce(model(torch.cat([x[b], xs[b]])), torch.cat([pa[b], pb[b]]))
+            loss = masked_ce(model(torch.cat([x[b], xs[b]])), torch.cat([pa[b], pb[b]]), torch.cat([ma[b], mb[b]]))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()

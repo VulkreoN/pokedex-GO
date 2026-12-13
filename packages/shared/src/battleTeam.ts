@@ -3,6 +3,7 @@
  * plus fast team-vs-meta analyzer (coverage / bulk / safety / consistency grades A–F & teammate suggestions).
  */
 import {
+  CHARGED_ANIM_TICKS,
   MAX_BATTLE_TURNS,
   checkHpFormChange,
   createRng,
@@ -32,8 +33,8 @@ import { effectiveness } from './typeChart.js';
 
 /** Current Pokémon GO Battle League switch cooldown since Sept. 2025: 45 seconds = 90 turns. */
 export const SWITCH_COOLDOWN_TURNS = 90;
-/** Switch clock keeps ticking during Charged Move minigame animations (~9 s = 18 half-second ticks). */
-export const CHARGED_ANIM_SWITCH_TICKS = 18;
+/** Extra half-second ticks during Charged Move minigame + animation (+1 turn + 19 = 20 ticks = 10.0 s, verified on 60 fps VODs). */
+export const CHARGED_ANIM_SWITCH_TICKS = CHARGED_ANIM_TICKS;
 
 export type TeamFrameAction =
   | FrameAction
@@ -55,6 +56,8 @@ export interface TeamMemberSnapshot {
 
 export interface TeamBattleFrame {
   turn: number;
+  /** Real elapsed match clock in half-second ticks (+1 fast turn, +20 = 10.0 s charged move). */
+  clock?: number;
   active: [number, number];
   /** HP, energy & form of every member on each side (length 1..3). */
   roster: [TeamMemberSnapshot[], TeamMemberSnapshot[]];
@@ -119,6 +122,8 @@ export type TeamBattleEvent =
 export interface TeamBattleResult {
   winner: 0 | 1 | null;
   turns: number;
+  /** Real elapsed match clock in half-second ticks (+1 fast turn, +20 = 10.0 s charged move; timeout at 540 = 270 s). */
+  clock: number;
   alive: [number, number];
   hpPercent: [number, number];
   shieldsUsed: [number, number];
@@ -145,9 +150,13 @@ export interface TeamSimulateOptions {
 /** One side's choice for a turn, committed against the board before either side acts. */
 export type TeamTurnChoice = { kind: 'fast' } | { kind: 'charged'; move: number } | { kind: 'switch'; to: number };
 
-/** The board a decider reads: both trainers and the turn. Deciders must not change it. */
+/** The board a decider reads: both trainers, the turn, real clock, and post-charged 0-turn switch window. */
 export interface TeamDecisionView {
   turn: number;
+  /** Real elapsed match clock in half-second ticks (`clock >= 540` = 270 s timeout). */
+  clock?: number;
+  /** True on the turn immediately following a Charged Move sequence when both sides survived (0-turn switch window). */
+  afterCharged?: boolean;
   tr: readonly [TeamTrainerState, TeamTrainerState];
   /** What happened so far (charged moves thrown, swaps, faints): what each side has seen of the other. */
   events?: readonly TeamBattleEvent[];
@@ -444,11 +453,12 @@ function validChoice(t: TrainerState, c: TeamTurnChoice): TeamTurnChoice {
   return c;
 }
 
-function makeTeamFrame(tr: [TrainerState, TrainerState], turn: number, actions: TeamFrameAction[]): TeamBattleFrame {
+function makeTeamFrame(tr: [TrainerState, TrainerState], turn: number, actions: TeamFrameAction[], clock = turn): TeamBattleFrame {
   const a = tr[0].team[tr[0].active]!;
   const b = tr[1].team[tr[1].active]!;
   return {
     turn,
+    clock,
     active: [tr[0].active, tr[1].active],
     roster: [
       tr[0].team.map((m) => ({ hp: m.hp, hpMax: m.hpMax, energy: m.energy, form: m.f.form })),
@@ -511,17 +521,19 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
   const frames: TeamBattleFrame[] = [];
   const hasAlive = (i: 0 | 1) => tr[i].team.some((m) => m.hp > 0);
 
-  if (recordFrames) frames.push(makeTeamFrame(tr, 0, []));
+  if (recordFrames) frames.push(makeTeamFrame(tr, 0, [], 0));
 
   let turn = 0;
-  while (turn < maxTurns && hasAlive(0) && hasAlive(1)) {
+  let clock = 0;
+  let afterCharged = false;
+  while (clock < MAX_BATTLE_TURNS && turn < maxTurns && hasAlive(0) && hasAlive(1)) {
     const actions: TeamFrameAction[] = [];
 
     // Forced switches after KO.
     let didForced = false;
     for (const i of [0, 1] as const) {
       if (tr[i].team[tr[i].active]!.hp <= 0) {
-        const pick = options.deciders?.[i]?.forced({ turn, tr, events }, i);
+        const pick = options.deciders?.[i]?.forced({ turn, clock, afterCharged: false, tr, events }, i);
         const next =
           pick !== undefined && pick !== tr[i].active && (tr[i].team[pick]?.hp ?? 0) > 0
             ? { idx: pick }
@@ -534,19 +546,24 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
         }
       }
     }
-    if (didForced && recordFrames) {
-      frames.push(makeTeamFrame(tr, turn, actions));
-      continue;
+    if (didForced) {
+      afterCharged = false;
+      if (recordFrames) {
+        frames.push(makeTeamFrame(tr, turn, actions, clock));
+        continue;
+      }
     }
 
     // True simultaneous 0.5 s GBL tick: both trainers commit their switch or charged decision
     // against the PRE-TURN board state (neither can peek at a same-turn swap -> authentic CATCH! plays).
     const prePair = syncShieldsIn(tr);
+    const zeroTurnSw = afterCharged;
     // A decider's choice for each side, read before either side acts.
     const chosen = ([0, 1] as const).map((i) => {
       const d = options.deciders?.[i];
-      return d ? validChoice(tr[i], d.turn({ turn, tr, events }, i)) : null;
+      return d ? validChoice(tr[i], d.turn({ turn, clock, afterCharged, tr, events }, i)) : null;
     });
+    afterCharged = false;
     const wantSwitch: [number | null, number | null] = [
       chosen[0] ? (chosen[0].kind === 'switch' ? chosen[0].to : null) : maybeAiVoluntarySwitch(tr[0], tr[1], turn),
       chosen[1] ? (chosen[1].kind === 'switch' ? chosen[1].to : null) : maybeAiVoluntarySwitch(tr[1], tr[0], turn),
@@ -560,7 +577,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
     const charged: [BattleMove | null, BattleMove | null] = [chargedOf(0), chargedOf(1)];
     const shieldOf = (def: 0 | 1, move: BattleMove, energyBefore: number, ctx: { cmp: boolean; queued?: BattleMove } = { cmp: false }) => {
       const d = options.deciders?.[def];
-      if (d && tr[def].shields > 0) return d.shield({ turn, tr, events }, def, move, energyBefore, ctx);
+      if (d && tr[def].shields > 0) return d.shield({ turn, clock, afterCharged: false, tr, events }, def, move, energyBefore, ctx);
       return decideTeamShield(tr[def], tr[(1 - def) as 0 | 1], move, energyBefore);
     };
 
@@ -574,10 +591,12 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
         actions.push({ side: i, kind: 'switch', ...sw, forced: false, name: tr[i].team[target]!.f.name });
       }
     }
+    const swBusy: [boolean, boolean] = [switched[0] && !zeroTurnSw, switched[1] && !zeroTurnSw];
     const pair = syncShieldsIn(tr);
 
     const tickTimers = (chargedAnim = false) => {
       const cdStep = chargedAnim ? 1 + CHARGED_ANIM_SWITCH_TICKS : 1;
+      clock += cdStep;
       for (const i of [0, 1] as const) {
         if (tr[i].switchCd > 0) tr[i].switchCd = Math.max(0, tr[i].switchCd - cdStep);
         tr[i].justSwitchedIn++;
@@ -605,18 +624,19 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
       turn++;
       tickTimers(true);
       if (pair[0].hp <= 0 || pair[1].hp <= 0) {
+        afterCharged = false;
         for (const side of [0, 1] as const) {
           if (pair[side].hp <= 0) {
             events.push({ turn, side, slot: tr[side].active, kind: 'fainted' });
             actions.push({ side, kind: 'fainted' });
           }
         }
-        if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions));
+        if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions, clock));
         continue;
       }
-      if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions));
+      if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions, clock));
 
-      if (turn < maxTurns && pair[0].hp > 0 && pair[1].hp > 0) {
+      if (clock < MAX_BATTLE_TURNS && turn < maxTurns && pair[0].hp > 0 && pair[1].hp > 0) {
         const actions2: TeamFrameAction[] = [];
         syncShieldsIn(tr);
         const uc2 = tacticalUndercharge(pair[second], pair[first], charged[second]!, hasBench(first));
@@ -634,13 +654,16 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
         actions2.push(...r2.formActions, r2.action);
         turn++;
         tickTimers(true);
+        afterCharged = pair[0].hp > 0 && pair[1].hp > 0;
         for (const side of [0, 1] as const) {
           if (pair[side].hp <= 0) {
             events.push({ turn, side, slot: tr[side].active, kind: 'fainted' });
             actions2.push({ side, kind: 'fainted' });
           }
         }
-        if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions2));
+        if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions2, clock));
+      } else {
+        afterCharged = pair[0].hp > 0 && pair[1].hp > 0;
       }
       continue;
     }
@@ -651,7 +674,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
       const op = pair[o];
       const me = pair[c];
 
-      const startedHere = !switched[o] && op.busy === 0;
+      const startedHere = !swBusy[o] && op.busy === 0;
       if (startedHere) op.busy = Math.max(1, op.f.fast.turns);
       const freeTurns = op.busy > 0 ? Math.max(0, op.busy - 1) : 0;
 
@@ -696,6 +719,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
 
       turn++;
       tickTimers(true);
+      afterCharged = pair[0].hp > 0 && pair[1].hp > 0;
       for (const side of [0, 1] as const) {
         const hpShift = checkHpFormChange(pair[side]);
         if (hpShift) {
@@ -707,20 +731,20 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
           actions.push({ side, kind: 'fainted' });
         }
       }
-      if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions));
+      if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions, clock));
       continue;
     }
 
-    // Fast move turn (switching side stays occupied for this 1 turn).
+    // Fast move turn (mid-battle switch occupies 1 turn; post-charged 0-turn switch starts its fast move immediately!).
     for (const i of [0, 1] as const) {
-      if (!switched[i] && pair[i].busy === 0) {
+      if (!swBusy[i] && pair[i].busy === 0) {
         pair[i].busy = Math.max(1, pair[i].f.fast.turns);
         if (recordFrames && pair[i].f.fast.turns > 1) {
           actions.push({ side: i, kind: 'fast_start', move: pair[i].f.fast.id, moveType: pair[i].f.fast.type, turns: pair[i].f.fast.turns });
         }
       }
     }
-    const landing = ([0, 1] as const).filter((i) => !switched[i] && pair[i].busy > 0 && --pair[i].busy === 0);
+    const landing = ([0, 1] as const).filter((i) => !swBusy[i] && pair[i].busy > 0 && --pair[i].busy === 0);
     const hits = landing.map((i) => {
       const me = pair[i];
       const op = pair[(1 - i) as 0 | 1];
@@ -760,7 +784,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
         if (recordFrames) actions.push({ side, kind: 'fainted' });
       }
     }
-    if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions));
+    if (recordFrames) frames.push(makeTeamFrame(tr, turn, actions, clock));
   }
 
   const alive: [number, number] = [
@@ -793,6 +817,7 @@ export function simulateTeam(teamA: Fighter[], teamB: Fighter[], options: TeamSi
   return {
     winner,
     turns: turn,
+    clock,
     alive,
     hpPercent: [Math.round(s0 * 1000) / 10, Math.round(s1 * 1000) / 10],
     shieldsUsed: [tr[0].shieldsUsed, tr[1].shieldsUsed],
@@ -862,7 +887,7 @@ export function createLiveBattle(
   // The AI's shield call: its decider's (e.g. the strong bot) when it has one and a shield left, else the built-in rule.
   const aiShield = (move: BattleMove, energyBefore: number, ctx: { cmp: boolean; queued?: BattleMove }) =>
     options.aiDecider && tr[1].shields > 0
-      ? options.aiDecider.shield({ turn, tr, events }, 1, move, energyBefore, ctx)
+      ? options.aiDecider.shield({ turn, clock, afterCharged: false, tr, events }, 1, move, energyBefore, ctx)
       : decideTeamShield(tr[1], tr[0], move, energyBefore);
 
   const mk = (list: Fighter[], shields: number): TrainerState => ({
@@ -878,7 +903,9 @@ export function createLiveBattle(
   const tr: [TrainerState, TrainerState] = [mk(playerTeam, sh[0]), mk(aiTeam, sh[1])];
   const events: TeamBattleEvent[] = [];
   let turn = 0;
-  let lastFrame = makeTeamFrame(tr, 0, []);
+  let clock = 0;
+  let afterCharged = false;
+  let lastFrame = makeTeamFrame(tr, 0, [], 0);
   let pendingShieldState: {
     move: BattleMove;
     energyBefore: number;
@@ -896,6 +923,7 @@ export function createLiveBattle(
   const hasAlive = (i: 0 | 1) => tr[i].team.some((m) => m.hp > 0);
   const tickTimers = (chargedAnim = false) => {
     const cdStep = chargedAnim ? 1 + CHARGED_ANIM_SWITCH_TICKS : 1;
+    clock += cdStep;
     for (const i of [0, 1] as const) {
       if (tr[i].switchCd > 0) tr[i].switchCd = Math.max(0, tr[i].switchCd - cdStep);
       tr[i].justSwitchedIn++;
@@ -905,7 +933,7 @@ export function createLiveBattle(
   const checkEnd = (actions: TeamFrameAction[]) => {
     const aAlive = hasAlive(0);
     const bAlive = hasAlive(1);
-    if (!aAlive || !bAlive || turn >= MAX_BATTLE_TURNS) {
+    if (!aAlive || !bAlive || clock >= MAX_BATTLE_TURNS || turn >= MAX_BATTLE_TURNS) {
       finished = true;
       const c0 = tr[0].team.filter((m) => m.hp > 0).length;
       const c1 = tr[1].team.filter((m) => m.hp > 0).length;
@@ -916,7 +944,8 @@ export function createLiveBattle(
     }
     // AI forced switch immediately.
     if (tr[1].team[tr[1].active]!.hp <= 0) {
-      const pick = options.aiDecider?.forced({ turn, tr, events }, 1);
+      afterCharged = false;
+      const pick = options.aiDecider?.forced({ turn, clock, afterCharged: false, tr, events }, 1);
       const next =
         pick !== undefined && pick !== tr[1].active && (tr[1].team[pick]?.hp ?? 0) > 0 ? { idx: pick } : pickBestSwitchIn(tr[1], tr[0], true);
       if (next) {
@@ -927,6 +956,7 @@ export function createLiveBattle(
     }
     // Player forced switch: auto-enter if only 1 left, else prompt.
     if (tr[0].team[tr[0].active]!.hp <= 0) {
+      afterCharged = false;
       const candidates = tr[0].team.map((m, idx) => (m.hp > 0 ? idx : -1)).filter((idx) => idx >= 0);
       if (candidates.length === 1) {
         const sw = performSwitch(tr[0], candidates[0]!, true);
@@ -1007,7 +1037,7 @@ export function createLiveBattle(
     tickTimers(true);
 
     // If player won't faint and had queued a CMP charged move right behind AI's, fire it automatically!
-    if (ps.playerCmpMove && pair[0].hp > 0 && pair[1].hp > 0 && turn < maxTurnsSafe()) {
+    if (ps.playerCmpMove && pair[0].hp > 0 && pair[1].hp > 0 && clock < MAX_BATTLE_TURNS && turn < maxTurnsSafe()) {
       syncShieldsIn(tr);
       const r2 = resolveChargedMove(pair, 0, ps.playerCmpMove, turn, {
         buffMode,
@@ -1024,6 +1054,7 @@ export function createLiveBattle(
       tickTimers(true);
     }
 
+    afterCharged = pair[0].hp > 0 && pair[1].hp > 0;
     for (const side of [0, 1] as const) {
       if (pair[side].hp === 0) {
         events.push({ turn, side, slot: tr[side].active, kind: 'fainted' });
@@ -1031,7 +1062,7 @@ export function createLiveBattle(
       }
     }
     checkEnd(actions);
-    lastFrame = makeTeamFrame(tr, turn, actions);
+    lastFrame = makeTeamFrame(tr, turn, actions, clock);
     return snapshot();
   };
 
@@ -1047,10 +1078,11 @@ export function createLiveBattle(
       if (!pendingSwitch || finished) return snapshot();
       if (toIndex < 0 || toIndex >= tr[0].team.length || tr[0].team[toIndex]!.hp <= 0) return snapshot();
       pendingSwitch = false;
+      afterCharged = false;
       const sw = performSwitch(tr[0], toIndex, true);
       const actions: TeamFrameAction[] = [{ side: 0, kind: 'switch', ...sw, forced: true, name: tr[0].team[toIndex]!.f.name }];
       events.push({ turn, side: 0, slot: toIndex, kind: 'switch', ...sw, forced: true });
-      lastFrame = makeTeamFrame(tr, turn, actions);
+      lastFrame = makeTeamFrame(tr, turn, actions, clock);
       return snapshot();
     },
     step(cmd) {
@@ -1059,7 +1091,9 @@ export function createLiveBattle(
 
       // Simultaneous GBL tick: AI commits its switch or charged move BEFORE seeing the player's same-turn swap!
       const prePair = syncShieldsIn(tr);
-      const aiChoice = options.aiDecider ? validChoice(tr[1], options.aiDecider.turn({ turn, tr, events }, 1)) : null;
+      const zeroTurnSw = afterCharged;
+      const aiChoice = options.aiDecider ? validChoice(tr[1], options.aiDecider.turn({ turn, clock, afterCharged, tr, events }, 1)) : null;
+      afterCharged = false;
       const aiTarget = aiChoice
         ? aiChoice.kind === 'switch'
           ? aiChoice.to
@@ -1092,6 +1126,10 @@ export function createLiveBattle(
         actions.push({ side: 1, kind: 'switch', ...sw, forced: false, name: tr[1].team[aiTarget]!.f.name });
       }
 
+      const playerSwBusy = playerSwitched && !zeroTurnSw;
+      const aiSwBusy = aiSwitched && !zeroTurnSw;
+      const playerAutoFast = cmd.kind === 'fast' || (playerSwitched && zeroTurnSw);
+
       const pair = syncShieldsIn(tr);
       const pMove =
         !playerSwitched && cmd.kind === 'charged' && pair[0].busy === 0
@@ -1118,7 +1156,8 @@ export function createLiveBattle(
           actions.push(...r1.formActions, r1.action);
           turn++;
           tickTimers(true);
-          if (pair[0].hp <= 0 || pair[1].hp <= 0) {
+          if (pair[0].hp <= 0 || pair[1].hp <= 0 || clock >= MAX_BATTLE_TURNS || turn >= maxTurnsSafe()) {
+            afterCharged = pair[0].hp > 0 && pair[1].hp > 0;
             for (const side of [0, 1] as const) {
               if (pair[side].hp <= 0) {
                 events.push({ turn, side, slot: tr[side].active, kind: 'fainted' });
@@ -1126,10 +1165,10 @@ export function createLiveBattle(
               }
             }
             checkEnd(actions);
-            lastFrame = makeTeamFrame(tr, turn, actions);
+            lastFrame = makeTeamFrame(tr, turn, actions, clock);
             return snapshot();
           }
-          lastFrame = makeTeamFrame(tr, turn, actions);
+          lastFrame = makeTeamFrame(tr, turn, actions, clock);
           // Now AI throws its CMP-queued charged move — prompt player whenever they have shields (even with Mimikyu Disguise!).
           pendingShieldState = { move: aiMove, energyBefore: pair[1].energy, playerStartedFast: false, playerFreeTurns: 0, playerCaught: false, cmp: true };
           if (tr[0].shields > 0) return snapshot();
@@ -1142,7 +1181,7 @@ export function createLiveBattle(
       }
 
       if (pMove) {
-        const startedHere = !aiSwitched && pair[1].busy === 0;
+        const startedHere = !aiSwBusy && pair[1].busy === 0;
         if (startedHere) pair[1].busy = Math.max(1, pair[1].f.fast.turns);
         const freeTurns = pair[1].busy > 0 ? Math.max(0, pair[1].busy - 1) : 0;
         const res = resolveChargedMove(pair, 0, pMove, turn, {
@@ -1182,6 +1221,7 @@ export function createLiveBattle(
         }
         turn++;
         tickTimers(true);
+        afterCharged = pair[0].hp > 0 && pair[1].hp > 0;
         for (const side of [0, 1] as const) {
           if (pair[side].hp === 0) {
             events.push({ turn, side, slot: tr[side].active, kind: 'fainted' });
@@ -1189,12 +1229,12 @@ export function createLiveBattle(
           }
         }
         checkEnd(actions);
-        lastFrame = makeTeamFrame(tr, turn, actions);
+        lastFrame = makeTeamFrame(tr, turn, actions, clock);
         return snapshot();
       }
 
       if (aiMove) {
-        const playerStartedFast = !playerSwitched && cmd.kind === 'fast' && pair[0].busy === 0;
+        const playerStartedFast = !playerSwBusy && playerAutoFast && pair[0].busy === 0;
         if (playerStartedFast) pair[0].busy = Math.max(1, pair[0].f.fast.turns);
         const playerFreeTurns = pair[0].busy > 0 ? Math.max(0, pair[0].busy - 1) : 0;
         pendingShieldState = { move: aiMove, energyBefore: pair[1].energy, playerStartedFast, playerFreeTurns, playerCaught: playerSwitched, cmp: false };
@@ -1202,16 +1242,16 @@ export function createLiveBattle(
         return finishAiCharged(false);
       }
 
-      // Fast moves / idle.
-      if (!playerSwitched && cmd.kind === 'fast' && pair[0].busy === 0) {
+      // Fast moves / idle (post-charged 0-turn switch starts its fast move immediately!).
+      if (!playerSwBusy && playerAutoFast && pair[0].busy === 0) {
         pair[0].busy = Math.max(1, pair[0].f.fast.turns);
         if (pair[0].f.fast.turns > 1) actions.push({ side: 0, kind: 'fast_start', move: pair[0].f.fast.id, moveType: pair[0].f.fast.type, turns: pair[0].f.fast.turns });
       }
-      if (!aiSwitched && pair[1].busy === 0) {
+      if (!aiSwBusy && pair[1].busy === 0) {
         pair[1].busy = Math.max(1, pair[1].f.fast.turns);
         if (pair[1].f.fast.turns > 1) actions.push({ side: 1, kind: 'fast_start', move: pair[1].f.fast.id, moveType: pair[1].f.fast.type, turns: pair[1].f.fast.turns });
       }
-      const landing = ([0, 1] as const).filter((i) => (i === 0 ? !playerSwitched : !aiSwitched) && pair[i].busy > 0 && --pair[i].busy === 0);
+      const landing = ([0, 1] as const).filter((i) => (i === 0 ? !playerSwBusy : !aiSwBusy) && pair[i].busy > 0 && --pair[i].busy === 0);
       const hits = landing.map((i) => {
         const me = pair[i];
         const op = pair[(1 - i) as 0 | 1];
@@ -1249,7 +1289,7 @@ export function createLiveBattle(
         }
       }
       checkEnd(actions);
-      lastFrame = makeTeamFrame(tr, turn, actions);
+      lastFrame = makeTeamFrame(tr, turn, actions, clock);
       return snapshot();
     },
   };

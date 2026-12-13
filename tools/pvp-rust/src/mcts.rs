@@ -142,7 +142,7 @@ impl Node {
 }
 
 #[inline]
-fn resolve_pending(st: &mut SimState3, specs: &[SpeciesSpec], use_shield: bool) {
+pub(crate) fn resolve_pending(st: &mut SimState3, specs: &[SpeciesSpec], use_shield: bool) {
     let Some(ps) = st.pending.take() else {
         return;
     };
@@ -192,7 +192,8 @@ fn resolve_pending(st: &mut SimState3, specs: &[SpeciesSpec], use_shield: bool) 
     st.turn += 1;
     st.tick_timers(true);
 
-    if ps.has_queued && m_atk.hp > 0 && m_def.hp > 0 && st.turn < MAX_BATTLE_TURNS {
+    if ps.has_queued && m_atk.hp > 0 && m_def.hp > 0 && st.clock < MAX_BATTLE_TURNS && st.turn < MAX_BATTLE_TURNS {
+        st.after_charged = false;
         // A Mimikyu with its Disguise up may still shield (and keep the Disguise for later): a real choice.
         let can_sh2 = st.tr[atk].shields > 0;
         st.pending = Some(PendingShield {
@@ -207,6 +208,10 @@ fn resolve_pending(st: &mut SimState3, specs: &[SpeciesSpec], use_shield: bool) 
         if !can_sh2 {
             resolve_pending(st, specs, false);
         }
+    } else {
+        // Post-Charged 0-turn switch window: if both Pokémon survived the Charged Attack sequence,
+        // voluntary switches on the immediately following turn cost 0 turns (verified on 60 fps GBL VODs).
+        st.after_charged = m_atk.hp > 0 && m_def.hp > 0;
     }
 }
 
@@ -242,6 +247,7 @@ fn step_fast_tick(st: &mut SimState3, specs: &[SpeciesSpec], sw0: bool, sw1: boo
     st.tr[1].team[s1] = p1;
     st.turn += 1;
     st.tick_timers(false);
+    st.after_charged = false;
 }
 
 thread_local! {
@@ -379,6 +385,13 @@ fn select_puct(stats: &[ActStat], priors: &[f32], parent_visits: u32, is_max: bo
 
 #[inline]
 pub fn legal_turn_actions(st: &SimState3, specs: &[SpeciesSpec], side: usize) -> ([Act; 6], usize) {
+    legal_turn_actions_ext(st, specs, side, true)
+}
+
+/// Like `legal_turn_actions`, but when `opp_moves_known` is `false` (observer side in hidden-info SO-ISMCTS with
+/// narrow switches), the catch window never peeks at the sampled world's hidden opponent move cost.
+#[inline]
+pub fn legal_turn_actions_ext(st: &SimState3, specs: &[SpeciesSpec], side: usize, opp_moves_known: bool) -> ([Act; 6], usize) {
     let mut out = [Act::Fast; 6];
     let mut n = 1usize;
     let me = &st.tr[side];
@@ -401,12 +414,17 @@ pub fn legal_turn_actions(st: &SimState3, specs: &[SpeciesSpec], side: usize) ->
     if me.switch_cd == 0 {
         let (bench, nb) = me.bench_alive();
         if nb > 0 {
-            let mut opp_min = 100i32;
-            for c in opp.cur_charged(sp_o) {
-                if c.energy < opp_min {
-                    opp_min = c.energy;
+            let opp_min = if opp_moves_known {
+                let mut mn = 100i32;
+                for c in opp.cur_charged(sp_o) {
+                    if c.energy < mn {
+                        mn = c.energy;
+                    }
                 }
-            }
+                mn
+            } else {
+                35
+            };
             let opp_eg = opp.cur_fast(sp_o).energy_gain;
             let open = st.turn == 0;
             let counter = op.just_switched_in == 1;
@@ -415,7 +433,7 @@ pub fn legal_turn_actions(st: &SimState3, specs: &[SpeciesSpec], side: usize) ->
             let bad_chk = st.turn > 0
                 && st.turn % 12 == 0
                 && static_matchup(act, sp_a, opp, sp_o, me.shields, op.shields) < -0.1;
-            if open || counter || debuffed || catch_win || bad_chk || WIDE_SWITCHES.with(|w| w.get()) {
+            if open || counter || debuffed || catch_win || bad_chk || st.after_charged || WIDE_SWITCHES.with(|w| w.get()) {
                 for &bi in &bench[..nb] {
                     if n < 6 {
                         out[n] = Act::Switch(bi);
@@ -442,6 +460,7 @@ pub fn fast_forward(st: &mut SimState3, specs: &[SpeciesSpec]) {
         let d0 = st.tr[0].team[st.tr[0].active as usize].hp <= 0;
         let d1 = st.tr[1].team[st.tr[1].active as usize].hp <= 0;
         if d0 || d1 {
+            st.after_charged = false;
             let (b0, n0) = if d0 { st.tr[0].bench_alive() } else { ([0; 2], 0) };
             let (b1, n1) = if d1 { st.tr[1].bench_alive() } else { ([0; 2], 0) };
             if n0 > 1 || n1 > 1 {
@@ -466,6 +485,8 @@ pub fn fast_forward(st: &mut SimState3, specs: &[SpeciesSpec]) {
 
 #[inline]
 fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng: &mut Rng) {
+    let zero_turn_sw = st.after_charged;
+    st.after_charged = false;
     let mut sw = [false, false];
     for (i, a) in [(0usize, a0), (1usize, a1)] {
         if let Act::Switch(to) = a {
@@ -475,6 +496,8 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
             }
         }
     }
+    let sw_busy0 = sw[0] && !zero_turn_sw;
+    let sw_busy1 = sw[1] && !zero_turn_sw;
     let p0 = st.tr[0].team[st.tr[0].active as usize];
     let p1 = st.tr[1].team[st.tr[1].active as usize];
     let sp0 = &specs[p0.spec_idx as usize];
@@ -541,7 +564,7 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
         }
         (Some(mv), None) => {
             let s1 = st.tr[1].active as usize;
-            if !sw[1] && st.tr[1].team[s1].busy == 0 {
+            if !sw_busy1 && st.tr[1].team[s1].busy == 0 {
                 st.tr[1].team[s1].busy = p1.cur_fast(sp1).turns.max(1);
             }
             st.pending = Some(PendingShield {
@@ -559,7 +582,7 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
         }
         (None, Some(mv)) => {
             let s0 = st.tr[0].active as usize;
-            if !sw[0] && st.tr[0].team[s0].busy == 0 {
+            if !sw_busy0 && st.tr[0].team[s0].busy == 0 {
                 st.tr[0].team[s0].busy = p0.cur_fast(sp0).turns.max(1);
             }
             st.pending = Some(PendingShield {
@@ -575,7 +598,7 @@ fn apply_simul(st: &mut SimState3, specs: &[SpeciesSpec], a0: Act, a1: Act, rng:
                 resolve_pending(st, specs, false);
             }
         }
-        (None, None) => step_fast_tick(st, specs, sw[0], sw[1]),
+        (None, None) => step_fast_tick(st, specs, sw_busy0, sw_busy1),
     }
 }
 
@@ -702,8 +725,11 @@ fn nn_value_for(net: &ValueNet, st: &SimState3, specs: &[SpeciesSpec], side: usi
 fn eval_switch_nn(net: &ValueNet, st: &SimState3, specs: &[SpeciesSpec], side: usize, to: u8) -> f64 {
     let mut sim = *st;
     sim.tr[side].switch_to(specs, to, false);
-    sim.turn += 1;
-    sim.tick_timers(false);
+    if !sim.after_charged {
+        sim.turn += 1;
+        sim.tick_timers(false);
+    }
+    sim.after_charged = false;
     let opp = 1 - side;
     let mut worst = nn_value_for(net, &sim, specs, side);
     if sim.tr[opp].switch_cd == 0 {
@@ -981,6 +1007,7 @@ pub fn play_policy_match(
             let d0 = st.tr[0].team[st.tr[0].active as usize].hp <= 0;
             let d1 = st.tr[1].team[st.tr[1].active as usize].hp <= 0;
             if d0 || d1 {
+                st.after_charged = false;
                 for (side, dead) in [(0usize, d0), (1usize, d1)] {
                     if !dead {
                         continue;
@@ -1186,6 +1213,7 @@ pub fn audit_species_matches(
                 let d0 = st.tr[0].team[st.tr[0].active as usize].hp <= 0;
                 let d1 = st.tr[1].team[st.tr[1].active as usize].hp <= 0;
                 if d0 || d1 {
+                    st.after_charged = false;
                     for (side, dead) in [(0usize, d0), (1usize, d1)] {
                         if !dead { continue; }
                         let (b, nb) = st.tr[side].bench_alive();
@@ -1353,6 +1381,7 @@ pub fn step_node(st: &mut SimState3, specs: &[SpeciesSpec], phase: Phase, a0: Ac
             resolve_pending(st, specs, use_sh);
         }
         Phase::Forced => {
+            st.after_charged = false;
             if let Act::Switch(to) = a0 {
                 if st.tr[0].team[st.tr[0].active as usize].hp <= 0 {
                     st.tr[0].switch_to(specs, to, true);

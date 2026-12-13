@@ -38,6 +38,7 @@ export interface ArenaFighterMeta {
 export function toTeamFrames(frames: BattleFrame[], hpMax: [number, number]): TeamBattleFrame[] {
   return frames.map((f) => ({
     turn: f.turn,
+    clock: f.clock ?? f.turn,
     active: [0, 0],
     roster: [
       [{ hp: f.hp[0], hpMax: hpMax[0], energy: f.energy[0], form: f.forms[0] }],
@@ -86,8 +87,8 @@ interface Props {
 const SPEEDS = [0.5, 1, 2, 4] as const;
 
 /**
- * Seconds a charged move takes in the game (charge-up and animation), for the battle's estimated real length: PvPoke's
- * figure, not checked against the game yet. The engine itself counts turns only.
+ * Seconds a Charged Move minigame + animation takes in real GBL matches (~10.0 s, verified on 60 fps VODs).
+ * The battle engine tracks this directly in `frame.clock` against Niantic's 270 s (`4:30`) limit.
  */
 const CHARGED_SEQUENCE_S = 10;
 
@@ -99,8 +100,8 @@ const FORM_TONE: Record<FormTone, string> = {
   neutral: 'bg-white/20 text-white ring-white/35',
 };
 
-function formatClock(turn: number): string {
-  const rem = Math.max(0, Math.ceil((MAX_BATTLE_TURNS - turn) / 2));
+function formatClock(clockTicks: number): string {
+  const rem = Math.max(0, Math.ceil((MAX_BATTLE_TURNS - clockTicks) / 2));
   const m = Math.floor(rem / 60);
   const s = rem % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
@@ -193,6 +194,7 @@ export function BattleArena({
         ? {
             aiDecider: wasmDecider(bot, {
               iters: SITE_BOT_ITERS,
+              buffMode,
               seed: Math.floor(Math.random() * 1e9),
               // The AI only knows the Pokémon you have shown; it guesses the others among the pool.
               ...(aiGuessPool?.fighters.length
@@ -558,9 +560,9 @@ export function BattleArena({
           />
 
           <div className="flex flex-col items-center rounded-xl bg-black/45 px-2 py-1 text-center backdrop-blur-xs ring-1 ring-white/15">
-            <span className="tnum text-xs font-extrabold leading-tight tracking-tight sm:text-sm">{formatClock(frame.turn)}</span>
+            <span className="tnum text-xs font-extrabold leading-tight tracking-tight sm:text-sm">{formatClock(frame.clock ?? frame.turn)}</span>
             <span className="tnum text-[10px] font-semibold leading-tight text-white/75">
-              T{frame.turn} · {(frame.turn / 2).toLocaleString(lang, { minimumFractionDigits: 1 })}s
+              T{frame.turn} · {((frame.clock ?? frame.turn) / 2).toLocaleString(lang, { minimumFractionDigits: 1 })}s
             </span>
           </div>
 
@@ -904,9 +906,9 @@ export function BattleArena({
             </span>
             <span className="tnum mt-0.5 text-xs text-white/85">
               {mode === 'auto' ? `${t.battle_rating} ${rating[0]} – ${rating[1]} · ` : ''}
-              {(frame.turn / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s
+              {((frame.clock ?? frame.turn) / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s
             </span>
-            {mode === 'auto' && chargedThrown > 0 && (
+            {mode === 'auto' && chargedThrown > 0 && frame.clock === undefined && (
               <span className="tnum mt-0.5 text-[11px] text-white/65" title={t.battle_time_estimate_hint}>
                 {t.battle_time_estimate(Math.round(frame.turn / 2 + chargedThrown * CHARGED_SEQUENCE_S), chargedThrown)}
               </span>

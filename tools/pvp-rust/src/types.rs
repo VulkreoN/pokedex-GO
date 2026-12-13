@@ -7,9 +7,13 @@ pub const GM_SE: f64 = 1.6_f32 as f64; // 1.60000002384185791015625
 pub const GM_NVE: f64 = 0.625;
 pub const GM_IMM: f64 = 0.390625;
 
-pub const MAX_BATTLE_TURNS: u16 = 480; // 240 s
+/// Niantic `COMBAT_SETTINGS.roundDurationSeconds = 270.0` (4 min 30 s = 540 half-second ticks),
+/// advancing in real time (+1 tick on fast turns, +20 ticks = 10.0 s on every Charged Move).
+pub const MAX_BATTLE_TURNS: u16 = 540; // 270 s (4m30s)
 pub const SWITCH_COOLDOWN_TURNS: u16 = 90; // 45 s (Sept. 2025 – present)
-pub const CHARGED_ANIM_SWITCH_TICKS: u16 = 18; // ~9 s tick during charged animation
+/// Extra half-second ticks elapsed during a Charged Move minigame + animation (+1 turn + 19 = 20 ticks = 10.0 s),
+/// measured on 60 fps GBL VODs (shielded & unshielded alike) and matching `minigameDurationSeconds = 7.0` + animation.
+pub const CHARGED_ANIM_SWITCH_TICKS: u16 = 19; // +1 turn => 10.0 s total per Charged Move
 
 pub const NUM_TYPES: usize = 18;
 

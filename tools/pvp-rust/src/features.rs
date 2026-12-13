@@ -6,12 +6,20 @@ use crate::types::SWITCH_COOLDOWN_TURNS;
 
 pub const N_FEATURES: usize = 32;
 
-/// Encode a 3v3 `SimState3` from Side 0's perspective into 32 normalized `f32` values in `[-1, 1]`.
-pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] {
+/// Core 32-feature encoding plus the cached matchup tables computed along the way:
+/// - `mat[i][j]`: `static_matchup(team0[i], team1[j])` at `(sh0.min(1), sh1.min(1))` (0.0 if either fainted);
+/// - `vs_act1[i]`: `static_matchup(team0[i], active1)` at `(sh0, sh1)` (0.0 if fainted);
+/// - `vs_act0[j]`: `static_matchup(team1[j], active0)` at `(sh1, sh0)` (0.0 if fainted).
+///
+/// Exploiting exact antisymmetry (`static_matchup(b, a) == -static_matchup(a, b)`) reduces `static_matchup` calls
+/// from 22 in `encode_state` (and 37 in `encode_state_v2`) down to at most 9 (when both shields <= 1) or 14.
+fn encode_core(st: &SimState3, specs: &[SpeciesSpec]) -> ([f32; N_FEATURES], [[f64; 3]; 3], [f64; 3], [f64; 3]) {
     let t0 = &st.tr[0];
     let t1 = &st.tr[1];
-    let a0 = &t0.team[t0.active as usize];
-    let a1 = &t1.team[t1.active as usize];
+    let act_i0 = t0.active as usize;
+    let act_i1 = t1.active as usize;
+    let a0 = &t0.team[act_i0];
+    let a1 = &t1.team[act_i1];
     let sp0 = &specs[a0.spec_idx as usize];
     let sp1 = &specs[a1.spec_idx as usize];
 
@@ -26,7 +34,7 @@ pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] 
         let m = &t0.team[i];
         hp0 += m.hp as f64;
         max0 += m.hp_max as f64;
-        if i != t0.active as usize && m.hp > 0 {
+        if i != act_i0 && m.hp > 0 {
             best_bench_hp0 = best_bench_hp0.max(m.hp as f64 / m.hp_max.max(1) as f64);
             bench_e0 += m.energy as f64;
         }
@@ -40,7 +48,7 @@ pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] 
         let m = &t1.team[i];
         hp1 += m.hp as f64;
         max1 += m.hp_max as f64;
-        if i != t1.active as usize && m.hp > 0 {
+        if i != act_i1 && m.hp > 0 {
             best_bench_hp1 = best_bench_hp1.max(m.hp as f64 / m.hp_max.max(1) as f64);
             bench_e1 += m.energy as f64;
         }
@@ -51,13 +59,16 @@ pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] 
     let act_hp0 = a0.hp as f64 / a0.hp_max.max(1) as f64;
     let act_hp1 = a1.hp as f64 / a1.hp_max.max(1) as f64;
 
-    let act_mu = static_matchup(a0, sp0, a1, sp1, t0.shields, t1.shields);
+    let sh0_cap = t0.shields.min(1);
+    let sh1_cap = t1.shields.min(1);
+    let same_shields = t0.shields == sh0_cap && t1.shields == sh1_cap;
 
-    // Alignment & 3x3 remaining matchup averages.
-    let mut best_a_vs_act_b = -1.0_f64;
-    let mut best_b_vs_act_a = -1.0_f64;
+    // Single 3×3 pass for the 1-1 capped matchup matrix (at most 9 calls).
+    let mut mat = [[0.0_f64; 3]; 3];
     let mut sum_mat = 0.0_f64;
     let mut cnt_mat = 0.0_f64;
+    let mut col_sum = [0.0_f64; 3];
+    let mut col_cnt = [0.0_f64; 3];
     let mut best_bench_mu0 = -1.0_f64;
     let mut best_bench_mu1 = -1.0_f64;
 
@@ -67,10 +78,6 @@ pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] 
             continue;
         }
         let s0 = &specs[m0.spec_idx as usize];
-        let v_act = static_matchup(m0, s0, a1, sp1, t0.shields, t1.shields);
-        if v_act > best_a_vs_act_b {
-            best_a_vs_act_b = v_act;
-        }
         let mut row_sum = 0.0;
         let mut row_cnt = 0.0;
         for j in 0..3 {
@@ -79,14 +86,55 @@ pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] 
                 continue;
             }
             let s1 = &specs[m1.spec_idx as usize];
-            let mu = static_matchup(m0, s0, m1, s1, t0.shields.min(1), t1.shields.min(1));
+            let mu = static_matchup(m0, s0, m1, s1, sh0_cap, sh1_cap);
+            mat[i][j] = mu;
             sum_mat += mu;
             cnt_mat += 1.0;
             row_sum += mu;
             row_cnt += 1.0;
+            // Exact antisymmetry: static_matchup(m1, m0, sh1, sh0) == -mu.
+            col_sum[j] -= mu;
+            col_cnt[j] += 1.0;
         }
-        if i != t0.active as usize && row_cnt > 0.0 {
+        if i != act_i0 && row_cnt > 0.0 {
             best_bench_mu0 = best_bench_mu0.max(row_sum / row_cnt);
+        }
+    }
+    for j in 0..3 {
+        if j != act_i1 && col_cnt[j] > 0.0 {
+            best_bench_mu1 = best_bench_mu1.max(col_sum[j] / col_cnt[j]);
+        }
+    }
+
+    // Active matchups at actual shields: free reuse of `mat` when both shields <= 1, else at most 5 extra calls.
+    let mut vs_act1 = [0.0_f64; 3];
+    let mut vs_act0 = [0.0_f64; 3];
+    let act_mu = if same_shields {
+        if a0.hp > 0 && a1.hp > 0 {
+            mat[act_i0][act_i1]
+        } else {
+            static_matchup(a0, sp0, a1, sp1, t0.shields, t1.shields)
+        }
+    } else {
+        static_matchup(a0, sp0, a1, sp1, t0.shields, t1.shields)
+    };
+    let mut best_a_vs_act_b = -1.0_f64;
+    let mut best_b_vs_act_a = -1.0_f64;
+    for i in 0..3 {
+        let m0 = &t0.team[i];
+        if m0.hp <= 0 {
+            continue;
+        }
+        let v_act = if i == act_i0 {
+            act_mu
+        } else if same_shields && a1.hp > 0 {
+            mat[i][act_i1]
+        } else {
+            static_matchup(m0, &specs[m0.spec_idx as usize], a1, sp1, t0.shields, t1.shields)
+        };
+        vs_act1[i] = v_act;
+        if v_act > best_a_vs_act_b {
+            best_a_vs_act_b = v_act;
         }
     }
     for j in 0..3 {
@@ -94,26 +142,16 @@ pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] 
         if m1.hp <= 0 {
             continue;
         }
-        let s1 = &specs[m1.spec_idx as usize];
-        let v_act = static_matchup(m1, s1, a0, sp0, t1.shields, t0.shields);
+        let v_act = if j == act_i1 {
+            -act_mu
+        } else if same_shields && a0.hp > 0 {
+            -mat[act_i0][j]
+        } else {
+            static_matchup(m1, &specs[m1.spec_idx as usize], a0, sp0, t1.shields, t0.shields)
+        };
+        vs_act0[j] = v_act;
         if v_act > best_b_vs_act_a {
             best_b_vs_act_a = v_act;
-        }
-        if j != t1.active as usize {
-            let mut r_sum = 0.0;
-            let mut r_cnt = 0.0;
-            for i in 0..3 {
-                let m0 = &t0.team[i];
-                if m0.hp <= 0 {
-                    continue;
-                }
-                let s0 = &specs[m0.spec_idx as usize];
-                r_sum += static_matchup(m1, s1, m0, s0, t1.shields.min(1), t0.shields.min(1));
-                r_cnt += 1.0;
-            }
-            if r_cnt > 0.0 {
-                best_bench_mu1 = best_bench_mu1.max(r_sum / r_cnt);
-            }
         }
     }
     if best_bench_mu0 < -0.999 && alive0 <= 1.0 {
@@ -160,7 +198,7 @@ pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] 
     let sh_adv0 = ((t0.shields as f64 - t1.shields as f64) * 0.5).max(0.0);
     let sh_adv1 = ((t1.shields as f64 - t0.shields as f64) * 0.5).max(0.0);
 
-    [
+    let base = [
         ((alive0 - alive1) / 3.0) as f32,               //  0: alive diff (antisym)
         (hp_frac0 - hp_frac1) as f32,                   //  1: total HP% diff (antisym)
         act_hp0 as f32,                                 //  2: active HP% A (pair 3)
@@ -193,7 +231,13 @@ pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] 
         ((st.turn as f64) / 240.0).min(1.0) as f32,     // 29: battle progress (symmetric!)
         form0 as f32,                                   // 30: special form armor A (pair 31)
         form1 as f32,                                   // 31: special form armor B
-    ]
+    ];
+    (base, mat, vs_act1, vs_act0)
+}
+
+/// Encode a 3v3 `SimState3` from Side 0's perspective into 32 normalized `f32` values in `[-1, 1]`.
+pub fn encode_state(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES] {
+    encode_core(st, specs).0
 }
 
 /// Exact side-swap transformation: `encode(swap(A, B)) == swap_features(encode(A, B))`.
@@ -257,9 +301,11 @@ fn ko_threat(m: &SideState, sm: &SpeciesSpec, op: &SideState, so: &SpeciesSpec, 
 /// active, KO threat on the opposing active; then the matchup of each of A's three against each of B's (1-1 shields).
 /// Side B's view is the encoding of `st.swapped()`, so no hand-made swap of these features is needed.
 pub fn encode_state_v2(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURES_V2] {
+    let (base, mat, vs_act1, vs_act0) = encode_core(st, specs);
     let mut x = [0.0_f32; N_FEATURES_V2];
-    x[..N_FEATURES].copy_from_slice(&encode_state(st, specs));
+    x[..N_FEATURES].copy_from_slice(&base);
     let ord = [feature_order(&st.tr[0]), feature_order(&st.tr[1])];
+    let vs_act = [vs_act1, vs_act0];
     for side in 0..2 {
         let t = &st.tr[side];
         let op = &st.tr[1 - side];
@@ -277,18 +323,14 @@ pub fn encode_state_v2(st: &SimState3, specs: &[SpeciesSpec]) -> [f32; N_FEATURE
             x[o + 2] = m.energy as f32 / 100.0;
             x[o + 3] = if m.has_disguise(sm) { 1.0 } else if m.is_gulp_armed(sm) { 0.65 } else { 0.0 };
             if opa.hp > 0 {
-                x[o + 4] = static_matchup(m, sm, opa, sp_opa, t.shields, op.shields) as f32;
+                x[o + 4] = vs_act[side][i] as f32;
                 x[o + 5] = ko_threat(m, sm, opa, sp_opa, op.shields);
             }
         }
     }
     for (r, &i) in ord[0].iter().enumerate() {
         for (c, &j) in ord[1].iter().enumerate() {
-            let (ma, mb) = (&st.tr[0].team[i], &st.tr[1].team[j]);
-            if ma.hp > 0 && mb.hp > 0 {
-                let (sa, sb) = (&specs[ma.spec_idx as usize], &specs[mb.spec_idx as usize]);
-                x[N_FEATURES + 36 + r * 3 + c] = static_matchup(ma, sa, mb, sb, st.tr[0].shields.min(1), st.tr[1].shields.min(1)) as f32;
-            }
+            x[N_FEATURES + 36 + r * 3 + c] = mat[i][j] as f32;
         }
     }
     x
