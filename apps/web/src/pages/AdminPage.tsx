@@ -4,6 +4,7 @@ import { Link, Navigate, useSearchParams } from 'react-router';
 import { SECRET_MEDAL_IDS, type Role } from '@mydexpogo/shared';
 import { MEDAL_GLYPHS } from '../components/Medals.js';
 import { AdminFixes } from '../components/AdminFixes.js';
+import { AdminPvpTelemetry } from '../components/AdminPvpTelemetry.js';
 import { ClientErrors } from '../components/ClientErrors.js';
 import { Sprite } from '../components/Sprite.js';
 import { useToast } from '../components/toast.js';
@@ -129,6 +130,7 @@ function Dashboard() {
           ))}
         </div>
       </section>
+      <AdminPvpTelemetry />
     </>
   );
 }

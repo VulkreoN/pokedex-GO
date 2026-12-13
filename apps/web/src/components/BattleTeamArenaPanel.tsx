@@ -31,7 +31,6 @@ import { readSlots, writeSlots, type SlotSpec } from '../lib/pvpSlotsUrl.js';
 import { useBotBattle } from '../lib/useBotBattle.js';
 import { picture } from '../pages/PvpPage.js';
 import { BattleArena, type ArenaFighterMeta } from './BattleArena.js';
-import { BattleMctsCard } from './BattleMctsCard.js';
 import { BattleTimeline } from './BattleTimeline.js';
 import { PickSheet, type PickedPokemon } from './PvpPickSheet.js';
 import { PvpokeCsvSheet, SlotEditorSheet } from './PvpSlotEditorSheet.js';
@@ -191,8 +190,6 @@ export function BattleTeamArenaPanel({
   const validA = useMemo(() => resA.resolved.filter((x): x is NonNullable<typeof x> => !!x), [resA.resolved]);
   const validB = useMemo(() => resB.resolved.filter((x): x is NonNullable<typeof x> => !!x), [resB.resolved]);
 
-  const [mctsReplay, setMctsReplay] = useState<TeamBattleResult | null>(null);
-
   // The battle is played by the strong bot (Rust MCTS in WebAssembly, in a worker) when both sides have three.
   const fightersA = useMemo(() => (validA.length ? validA.map((x) => x.fighter) : null), [validA]);
   const fightersB = useMemo(() => (validB.length ? validB.map((x) => x.fighter) : null), [validB]);
@@ -210,15 +207,9 @@ export function BattleTeamArenaPanel({
   const botBattle = useBotBattle(fightersA, fightersB, shields, buffMode, hidden);
   const result = botBattle.result;
 
-  const shownResult = mctsReplay ?? result;
-
-  useEffect(() => {
-    setMctsReplay(null);
-  }, [result]);
-
   useEffect(() => {
     setFrameIdx(0);
-  }, [shownResult]);
+  }, [result]);
 
   const fillRandom = (side: 0 | 1) => {
     const popList = popular.data?.teams ?? [];
@@ -383,17 +374,18 @@ export function BattleTeamArenaPanel({
         </div>
       )}
 
-      {botBattle.loading && !shownResult && <Spinner />}
-      {shownResult && validA.length > 0 && validB.length > 0 && (
+      {botBattle.loading && !result && <Spinner />}
+      {result && validA.length > 0 && validB.length > 0 && (
         <>
           <BattleArena
             league={league}
+            battleFormat="3v3"
             rosterA={validA}
             rosterB={validB}
             aiGuessPool={metaPool ?? undefined}
-            frames={shownResult.frames}
-            winner={shownResult.winner}
-            rating={shownResult.rating}
+            frames={result.frames}
+            winner={result.winner}
+            rating={result.rating}
             frameIdx={frameIdx}
             onFrameChange={setFrameIdx}
             idx={idx}
@@ -402,35 +394,19 @@ export function BattleTeamArenaPanel({
             buffMode={buffMode}
           />
           <BattleTimeline
-            frames={shownResult.frames}
+            frames={result.frames}
             frameIdx={frameIdx}
             onSeek={setFrameIdx}
             names={[
-              validA[shownResult.frames[frameIdx]?.active[0] ?? 0]?.shortName ?? t.battle_team_a,
-              validB[shownResult.frames[frameIdx]?.active[1] ?? 0]?.shortName ?? t.battle_team_b,
+              validA[result.frames[frameIdx]?.active[0] ?? 0]?.shortName ?? t.battle_team_a,
+              validB[result.frames[frameIdx]?.active[1] ?? 0]?.shortName ?? t.battle_team_b,
             ]}
             moveLabel={moveLabel}
           />
-          <TeamResultSummary result={shownResult} validA={validA} validB={validB} moveLabel={moveLabel} onJumpTurn={(trn) => {
-            const found = shownResult.frames.findIndex((f) => f.turn >= trn);
+          <TeamResultSummary result={result} validA={validA} validB={validB} moveLabel={moveLabel} onJumpTurn={(trn) => {
+            const found = result.frames.findIndex((f) => f.turn >= trn);
             if (found >= 0) setFrameIdx(found);
           }} />
-          <details className="card p-3">
-            <summary className="cursor-pointer text-xs font-bold text-ink-2">
-              {lang === 'fr' ? 'Analyser les ouvertures et variantes tactiques' : 'Analyze openings & tactical lines'}
-            </summary>
-            <div className="mt-2">
-              <BattleMctsCard
-                rosterA={validA}
-                rosterB={validB}
-                shields={shields}
-                buffMode={buffMode}
-                moveLabel={moveLabel}
-                showingMctsReplay={mctsReplay !== null}
-                onToggleReplay={setMctsReplay}
-              />
-            </div>
-          </details>
         </>
       )}
 

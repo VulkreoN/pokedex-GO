@@ -16,11 +16,22 @@ import {
   type Variant,
 } from '@mydexpogo/shared';
 import { playBattleSfx } from '../lib/battleAudio.js';
+import { compactTelemetryLog, formatBattleLog } from '../lib/battleLog.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { useLang, useT } from '../lib/i18n.js';
 import { createLiveBattleClient, type LiveBattleClient } from '../lib/liveBattleClient.js';
 import type { League } from '../lib/pvpoke.js';
 import { formChangeText, formState, hasDisguise, type FormState, type FormTone } from '../lib/pvpForms.js';
+import {
+  BOT_DIFFICULTY_ITERS,
+  reportPvpBotMatch,
+  savedBotDifficulty,
+  savedBotTelemetry,
+  setSavedBotDifficulty,
+  setSavedBotTelemetry,
+  type BotDifficulty,
+  type LiveBattleFormat,
+} from '../lib/pvpTelemetry.js';
 import { ChargedMinigame, type ChargeMult } from './ChargedMinigame.js';
 import {
   ClockRing,
@@ -104,6 +115,7 @@ interface ActiveMinigame {
 
 interface Props {
   league: League;
+  battleFormat?: LiveBattleFormat;
   rosterA: ArenaFighterMeta[];
   rosterB: ArenaFighterMeta[];
   frames: TeamBattleFrame[];
@@ -148,6 +160,7 @@ function hpColor(pct: number): string {
 
 export function BattleArena({
   league,
+  battleFormat,
   rosterA,
   rosterB,
   frames,
@@ -185,6 +198,8 @@ export function BattleArena({
   const [countdown, setCountdown] = useState<'3' | '2' | '1' | 'GO!' | null>(null);
 
   // Player-friendly defaults (all togglable in the compact gear menu)
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>(savedBotDifficulty);
+  const [telemetryOn, setTelemetryOn] = useState<boolean>(savedBotTelemetry);
   const [autoTap, setAutoTap] = useState(true);
   const [coachMode, setCoachMode] = useState(false);
   const [bubbleGameOn, setBubbleGameOn] = useState(false);
@@ -193,6 +208,7 @@ export function BattleArena({
   const [chargeMult, setChargeMult] = useState<ChargeMult>(1);
   const [minigame, setMinigame] = useState<ActiveMinigame | null>(null);
   const [ripples, setRipples] = useState<TapRipple[]>([]);
+  const [logCopied, setLogCopied] = useState(false);
   const rippleIdRef = useRef(0);
 
   // Timing & queued commands
@@ -201,6 +217,7 @@ export function BattleArena({
   const [queuedLabel, setQueuedLabel] = useState<string | null>(null);
   const prevReadyRef = useRef<boolean[]>([false, false, false]);
   const completedNotifiedRef = useRef(false);
+  const telemetrySentRef = useRef(false);
 
   // Action animation sequence counters (so idle breathing is NEVER broken by per-turn remounts!)
   const animSeqRef = useRef<[number, number]>([0, 0]);
@@ -263,7 +280,8 @@ export function BattleArena({
   const prevSigRef = useRef(battleSig);
 
   const startLive = useCallback(
-    (skipCountdown = false) => {
+    (skipCountdown = false, diffOverride?: BotDifficulty) => {
+      const diff = diffOverride ?? botDifficulty;
       const sid = ++sessionIdRef.current;
       const sh: [number, number] = shields ?? [rosterA[0]?.fighter.shields ?? 1, rosterB[0]?.fighter.shields ?? 1];
       const teamA = rosterA.map((r) => r.fighter);
@@ -274,6 +292,7 @@ export function BattleArena({
       busyStepRef.current = false;
       queuedCmdRef.current = null;
       completedNotifiedRef.current = false;
+      telemetrySentRef.current = false;
       setQueuedLabel(null);
       setChargeMult(1);
       setMinigame(null);
@@ -289,6 +308,7 @@ export function BattleArena({
           shields: sh,
           buffMode,
           seed: Math.floor(Math.random() * 1e9),
+          iters: BOT_DIFFICULTY_ITERS[diff],
           ...(aiGuessPool?.fighters.length
             ? {
                 hidden: {
@@ -314,15 +334,15 @@ export function BattleArena({
         })
         .catch(() => {});
     },
-    [rosterA, rosterB, shields, buffMode, aiGuessPool],
+    [rosterA, rosterB, shields, buffMode, aiGuessPool, botDifficulty],
   );
 
-  // 3 - 2 - 1 - GO! launch cadence
+  // 3 - 2 - 1 - GO! authentic Pokémon GO launch cadence
   useEffect(() => {
     if (mode !== 'play' || !countdown) return;
     const seq: ('3' | '2' | '1' | 'GO!')[] = ['3', '2', '1', 'GO!'];
     const idxNow = seq.indexOf(countdown);
-    const delay = countdown === 'GO!' ? 320 : 340;
+    const delay = countdown === 'GO!' ? 480 : 620;
     const id = window.setTimeout(() => {
       if (idxNow < seq.length - 1) {
         setCountdown(seq[idxNow + 1]!);
@@ -406,6 +426,34 @@ export function BattleArena({
     [activeFrames, safeIdx],
   );
   const activeWinner = mode === 'play' ? (liveSnap?.winner ?? null) : liveReplay ? liveReplay.winner : winner;
+  const effectiveFormat: LiveBattleFormat = battleFormat ?? (rosterA.length === 1 && rosterB.length === 1 ? '1v1' : '3v3');
+  const logFrames = mode === 'play' ? liveHistory : activeFrames;
+  const battleLog = useMemo(
+    () =>
+      formatBattleLog({
+        league,
+        format: effectiveFormat,
+        difficulty: botDifficulty,
+        mode: mode === 'play' || liveReplay ? 'play' : 'auto',
+        rosterA,
+        rosterB,
+        frames: logFrames,
+        winner: activeWinner,
+        moveLabel,
+        lang,
+      }),
+    [league, effectiveFormat, botDifficulty, mode, liveReplay, rosterA, rosterB, logFrames, activeWinner, moveLabel, lang],
+  );
+  const copyBattleLog = useCallback(() => {
+    if (!battleLog.text) return;
+    void navigator.clipboard
+      ?.writeText(battleLog.text)
+      .then(() => {
+        setLogCopied(true);
+        window.setTimeout(() => setLogCopied(false), 1800);
+      })
+      .catch(() => {});
+  }, [battleLog.text]);
 
   // Fire Web Audio cues when a frame advances
   const triggerFrameAudio = useCallback(
@@ -443,9 +491,10 @@ export function BattleArena({
     [sfxOn],
   );
 
-  // Notify parent once when a live match finishes
+  // Notify parent & optionally send anonymous Human-vs-Bot telemetry once when a live match finishes
   useEffect(() => {
-    if (mode === 'play' && liveSnap?.finished && !completedNotifiedRef.current && onLiveComplete) {
+    if (mode !== 'play' || !liveSnap?.finished) return;
+    if (!completedNotifiedRef.current && onLiveComplete) {
       completedNotifiedRef.current = true;
       onLiveComplete({
         winner: liveSnap.winner,
@@ -454,7 +503,26 @@ export function BattleArena({
         clock: liveSnap.frame.clock ?? liveSnap.frame.turn,
       });
     }
-  }, [mode, liveSnap, liveHistory, onLiveComplete]);
+    if (telemetryOn && !telemetrySentRef.current) {
+      telemetrySentRef.current = true;
+      const startSh: [number, number] = shields ?? [rosterA[0]?.fighter.shields ?? 1, rosterB[0]?.fighter.shields ?? 1];
+      reportPvpBotMatch({
+        league,
+        format: effectiveFormat,
+        difficulty: botDifficulty,
+        teamA: rosterA.map((r) => r.speciesId),
+        teamB: rosterB.map((r) => r.speciesId),
+        winner: liveSnap.winner,
+        turns: Math.max(1, liveSnap.frame.turn),
+        shieldsUsedA: Math.max(0, Math.min(2, startSh[0] - (liveSnap.frame.shields[0] ?? 0))),
+        shieldsUsedB: Math.max(0, Math.min(2, startSh[1] - (liveSnap.frame.shields[1] ?? 0))),
+        usedWasm: liveUsingWasm,
+        hiddenInfo: !!(aiGuessPool?.fighters.length && rosterA.length === 3 && rosterB.length === 3),
+        coachMode,
+        log: compactTelemetryLog(battleLog.text),
+      });
+    }
+  }, [mode, liveSnap, liveHistory, onLiveComplete, telemetryOn, shields, rosterA, rosterB, effectiveFormat, league, botDifficulty, liveUsingWasm, aiGuessPool, coachMode, battleLog.text]);
 
   // Apply a live snapshot safely and append to live replay history
   const commitLiveSnap = useCallback(
@@ -569,7 +637,13 @@ export function BattleArena({
     ) {
       return;
     }
-    const interval = Math.round(500 / (speed >= 2 ? 1.5 : speed));
+    const prevActions = liveSnap.frame.actions;
+    const hadCharged = prevActions.some((a) => a.kind === 'charged');
+    const hadSwitchOrKo = prevActions.some((a) => a.kind === 'switch' || a.kind === 'fainted');
+    // Authentic Pokémon GO live cadence: exact 500 ms per 0.5 s turn (never faster than 1×),
+    // with realistic beats after Charged Moves (1650 ms) and switches/KOs (950 ms) so every play is readable.
+    const baseMs = hadCharged ? 1650 : hadSwitchOrKo ? 950 : 500;
+    const interval = speed < 1 ? Math.round(baseMs / speed) : baseMs;
     const since = performance.now() - lastTickRef.current;
     const delay = since <= 2 * interval ? Math.max(0, interval - since) : interval;
     const sid = sessionIdRef.current;
@@ -877,6 +951,15 @@ export function BattleArena({
     chargedAct && chargedAct.kind === 'charged'
       ? { side: (1 - chargedAct.side) as 0 | 1, type: chargedAct.moveType, shielded: chargedAct.shielded }
       : null;
+  const fastHitOn = (targetSide: 0 | 1): { type: PokemonType; effTag?: string } | null => {
+    const opp = (1 - targetSide) as 0 | 1;
+    const hit = actions.find((a) => a.kind === 'fast' && a.side === opp);
+    return hit && hit.kind === 'fast' ? { type: hit.moveType, effTag: hit.effTag } : null;
+  };
+  const fastVfxA = fastHitOn(0);
+  const fastVfxB = fastHitOn(1);
+  const switchedInA = actions.some((a) => a.kind === 'switch' && a.side === 0);
+  const switchedInB = actions.some((a) => a.kind === 'switch' && a.side === 1);
 
   const actionAnimClass = (side: 0 | 1): string => {
     if (frame.hp[side] <= 0) return 'pvp-faint';
@@ -886,6 +969,7 @@ export function BattleArena({
     if (actions.some((a) => a.kind === 'charged' && a.side === opp && !a.shielded)) return side === 0 ? 'pvp-hit-a' : 'pvp-hit-b';
     if (actions.some((a) => a.kind === 'fast' && a.side === side)) return side === 0 ? 'pvp-lunge-a' : 'pvp-lunge-b';
     if (actions.some((a) => a.kind === 'fast' && a.side === opp)) return side === 0 ? 'pvp-hit-a' : 'pvp-hit-b';
+    if (actions.some((a) => a.kind === 'fast_start' && a.side === side && a.turns >= 3)) return 'pvp-windup';
     return '';
   };
 
@@ -1129,6 +1213,40 @@ export function BattleArena({
                       <p className="mb-2 text-[11px] font-extrabold text-white/75">
                         {lang === 'fr' ? 'Réglages du combat' : 'Battle settings'}
                       </p>
+                      <div className="mb-2.5 border-b border-white/10 pb-2.5">
+                        <div className="mb-1 flex items-center justify-between text-[11px] text-white/75">
+                          <span>{lang === 'fr' ? 'Niveau de l’IA' : 'AI difficulty'}</span>
+                          <span className="text-[10px] font-bold text-emerald-300">
+                            {botDifficulty === 'legend'
+                              ? (lang === 'fr' ? 'Max' : 'Max')
+                              : botDifficulty === 'veteran'
+                                ? (lang === 'fr' ? 'Intermédiaire' : 'Medium')
+                                : (lang === 'fr' ? 'Accessible' : 'Casual')}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {([
+                            ['rival', lang === 'fr' ? 'Rival' : 'Rival'],
+                            ['veteran', lang === 'fr' ? 'Vétéran' : 'Veteran'],
+                            ['legend', lang === 'fr' ? 'Légende' : 'Legend'],
+                          ] as const).map(([id, lbl]) => (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => {
+                                setBotDifficulty(id);
+                                setSavedBotDifficulty(id);
+                                if (mode === 'play') startLive(true, id);
+                              }}
+                              className={`rounded-lg py-1 text-[11px] font-bold transition ${
+                                botDifficulty === id ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/20'
+                              }`}
+                            >
+                              {lbl}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                       <div className="space-y-1.5">
                         <ToggleRow
                           label={lang === 'fr' ? 'Attaques immédiates auto' : 'Auto-tap fast moves'}
@@ -1155,6 +1273,14 @@ export function BattleArena({
                           checked={sfxOn}
                           onChange={setSfxOn}
                         />
+                        <ToggleRow
+                          label={lang === 'fr' ? 'Partager mes matchs IA (anonyme)' : 'Share AI matches (anonymous)'}
+                          checked={telemetryOn}
+                          onChange={(on) => {
+                            setTelemetryOn(on);
+                            setSavedBotTelemetry(on);
+                          }}
+                        />
                       </div>
                       {!bubbleGameOn && (
                         <div className="mt-2.5 border-t border-white/10 pt-2">
@@ -1180,7 +1306,9 @@ export function BattleArena({
                       )}
                       {liveUsingWasm && (
                         <p className="mt-2 border-t border-white/10 pt-1.5 text-[10px] text-emerald-300/90">
-                          {lang === 'fr' ? 'IA tactique active (Worker dédié)' : 'Tactical AI active (dedicated Worker)'}
+                          {lang === 'fr'
+                            ? `IA ${botDifficulty === 'legend' ? 'Légende' : botDifficulty === 'veteran' ? 'Vétéran' : 'Rival'} active (Worker dédié)`
+                            : `${botDifficulty === 'legend' ? 'Legend' : botDifficulty === 'veteran' ? 'Veteran' : 'Rival'} AI active (dedicated Worker)`}
                         </p>
                       )}
                     </div>
@@ -1288,6 +1416,8 @@ export function BattleArena({
                 )}
               </div>
             </div>
+            {switchedInB && <SwitchFlashVfx key={`sw-b-${frame.turn}`} />}
+            {fastVfxB && !vfxTarget && <FastHitVfx key={`fvfx-b-${frame.turn}`} type={fastVfxB.type} />}
             {vfxTarget?.side === 1 && !vfxTarget.shielded && <ChargedVfx key={`vfx-b-${frame.turn}`} type={vfxTarget.type} />}
             {shieldTarget === 1 && <ShieldDome key={`sh-b-${frame.turn}`} />}
           </div>
@@ -1345,6 +1475,8 @@ export function BattleArena({
                 </div>
               </div>
             </div>
+            {switchedInA && <SwitchFlashVfx key={`sw-a-${frame.turn}`} />}
+            {fastVfxA && !vfxTarget && <FastHitVfx key={`fvfx-a-${frame.turn}`} type={fastVfxA.type} />}
             {vfxTarget?.side === 0 && !vfxTarget.shielded && <ChargedVfx key={`vfx-a-${frame.turn}`} type={vfxTarget.type} />}
             {shieldTarget === 0 && <ShieldDome key={`sh-a-${frame.turn}`} />}
           </div>
@@ -1698,6 +1830,17 @@ export function BattleArena({
                 {lang === 'fr' ? 'Voir le replay' : 'Watch replay'}
               </button>
             )}
+            {battleLog.entries.length > 0 && (
+              <button
+                type="button"
+                onClick={copyBattleLog}
+                className="pvp-press inline-flex min-h-10 items-center gap-1 rounded-full bg-white/15 px-4 text-xs font-bold text-white ring-1 ring-white/40 hover:bg-white/25"
+              >
+                {logCopied
+                  ? (lang === 'fr' ? '✓ Log copié' : '✓ Log copied')
+                  : (lang === 'fr' ? '📋 Copier le log' : '📋 Copy log')}
+              </button>
+            )}
             {liveReplay && (
               <button
                 type="button"
@@ -1819,13 +1962,26 @@ export function BattleArena({
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={handleReplay}
-        className="pvp-press w-full rounded-xl bg-white/10 py-2.5 text-xs font-bold text-white hover:bg-white/18"
-      >
-        ↺ {mode === 'play' ? (lang === 'fr' ? 'Recommencer le combat' : 'Restart battle') : t.battle_replay}
-      </button>
+      <div className="space-y-1.5">
+        {battleLog.entries.length > 0 && (
+          <button
+            type="button"
+            onClick={copyBattleLog}
+            className="pvp-press w-full rounded-xl bg-white/12 py-2 text-xs font-bold text-white hover:bg-white/20"
+          >
+            {logCopied
+              ? (lang === 'fr' ? '✓ Log copié' : '✓ Log copied')
+              : (lang === 'fr' ? `📋 Copier le log (${battleLog.entries.length})` : `📋 Copy log (${battleLog.entries.length})`)}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleReplay}
+          className="pvp-press w-full rounded-xl bg-white/10 py-2.5 text-xs font-bold text-white hover:bg-white/18"
+        >
+          ↺ {mode === 'play' ? (lang === 'fr' ? 'Recommencer le combat' : 'Restart battle') : t.battle_replay}
+        </button>
+      </div>
     </aside>
   ) : null;
 
@@ -1876,15 +2032,15 @@ export function BattleArena({
         </div>
       )}
 
-      {/* Speed pills */}
+      {/* Speed pills (full 0.5×..4× in Auto replay; only 0.5× slow-mo / 1× real-time in Live Play) */}
       <div className="flex items-center gap-0.5 rounded-xl border border-line bg-card p-0.5">
-        {SPEEDS.map((sp) => (
+        {(mode === 'play' ? ([0.5, 1] as const) : SPEEDS).map((sp) => (
           <button
             key={sp}
             type="button"
             onClick={() => setSpeed(sp)}
-            aria-pressed={speed === sp}
-            className={`tnum rounded-lg px-1.5 py-1 text-[11px] font-bold transition ${speed === sp ? 'bg-go text-white' : 'text-ink-2 hover:bg-paper-2'}`}
+            aria-pressed={(mode === 'play' ? (speed < 1 ? 0.5 : 1) : speed) === sp}
+            className={`tnum rounded-lg px-1.5 py-1 text-[11px] font-bold transition ${(mode === 'play' ? (speed < 1 ? 0.5 : 1) : speed) === sp ? 'bg-go text-white' : 'text-ink-2 hover:bg-paper-2'}`}
           >
             ×{sp}
           </button>
@@ -1958,6 +2114,44 @@ export function BattleArena({
     >
       {stageNode}
       {toolbarNode}
+      {battleLog.entries.length > 0 && (
+        <details className="border-t border-line bg-card px-3 py-2 text-xs">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-bold text-ink-2">
+            <span>
+              📜 {lang === 'fr' ? 'Journal du combat' : 'Battle log'}{' '}
+              <span className="tnum font-normal text-ink-3">({battleLog.entries.length})</span>
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                copyBattleLog();
+              }}
+              className="rounded-lg border border-line bg-paper-2 px-2 py-0.5 text-[11px] font-bold text-ink hover:brightness-95"
+            >
+              {logCopied ? (lang === 'fr' ? '✓ Copié' : '✓ Copied') : (lang === 'fr' ? 'Copier' : 'Copy')}
+            </button>
+          </summary>
+          <ol className="tnum mt-2 max-h-56 space-y-0.5 overflow-auto rounded-xl bg-paper-2/60 p-2 font-mono text-[11px] leading-snug">
+            {battleLog.entries.map((entry, i) => (
+              <li
+                key={`${entry.turn}-${i}`}
+                className={
+                  entry.kind === 'charged'
+                    ? 'font-bold text-ink'
+                    : entry.kind === 'fainted'
+                      ? 'font-bold text-berry'
+                      : entry.kind === 'switch'
+                        ? 'font-semibold text-sky'
+                        : 'text-ink-2'
+                }
+              >
+                <span className="text-ink-3">{entry.timeSec.toFixed(1)}s (T{entry.turn})</span> {entry.text}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
     </div>
   );
 }
@@ -2241,6 +2435,34 @@ function ShieldDome() {
         </radialGradient>
       </defs>
       <polygon points="60,8 106,34 106,86 60,112 14,86 14,34" fill="url(#pvpShGrad)" stroke="#ffffff" strokeWidth="2.4" />
+    </svg>
+  );
+}
+
+function FastHitVfx({ type }: { type: PokemonType }) {
+  const color = TYPE_COLORS[type] ?? '#38bdf8';
+  return (
+    <svg
+      viewBox="0 0 96 96"
+      className="pvp-fast-burst pointer-events-none absolute inset-0 m-auto h-20 w-20 sm:h-24 sm:w-24"
+      aria-hidden="true"
+    >
+      <circle cx="48" cy="48" r="24" fill={color} fillOpacity="0.28" stroke="#ffffff" strokeWidth="2.2" strokeOpacity="0.85" />
+      <line x1="20" y1="26" x2="76" y2="70" stroke="#ffffff" strokeWidth="3.2" strokeLinecap="round" strokeOpacity="0.9" />
+      <line x1="72" y1="24" x2="26" y2="74" stroke={color} strokeWidth="2.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SwitchFlashVfx() {
+  return (
+    <svg
+      viewBox="0 0 120 120"
+      className="pvp-switch-flash pointer-events-none absolute inset-0 m-auto h-28 w-28 sm:h-36 sm:w-36"
+      aria-hidden="true"
+    >
+      <circle cx="60" cy="60" r="38" fill="#ffffff" fillOpacity="0.55" stroke="#fb7185" strokeWidth="4" />
+      <circle cx="60" cy="60" r="18" fill="#fef08a" fillOpacity="0.85" />
     </svg>
   );
 }

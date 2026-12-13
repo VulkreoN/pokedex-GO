@@ -14,7 +14,6 @@ import {
   type Fighter,
   type PvpData,
   type PvpPokemon,
-  type TeamBattleResult,
 } from '@mydexpogo/shared';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
@@ -22,7 +21,6 @@ import { usePvpTeams } from '../lib/myPvp.js';
 import { LEAGUE_CP, formOf, moveName, usePvpMeta, type League } from '../lib/pvpoke.js';
 import { picture } from '../pages/PvpPage.js';
 import { BattleArena, type LiveCompletedBattle } from './BattleArena.js';
-import { BattleMctsCard } from './BattleMctsCard.js';
 import { BattleTimeline } from './BattleTimeline.js';
 import { TeamResultSummary, useResolvedRoster, type SlotSpec } from './BattleTeamArenaPanel.js';
 import { readSlots, writeSlots } from '../lib/pvpSlotsUrl.js';
@@ -84,17 +82,12 @@ export function BattleShow6Panel({
   const [history, setHistory] = useState<GameRecord[]>([]);
   const [activeGameResult, setActiveGameResult] = useState<ReturnType<typeof simulateTeam> | null>(null);
   const [liveOutcome, setLiveOutcome] = useState<LiveCompletedBattle | null>(null);
-  const [mctsReplay, setMctsReplay] = useState<TeamBattleResult | null>(null);
   const [frameIdx, setFrameIdx] = useState(0);
 
-  const shownGame = mctsReplay ?? activeGameResult;
   useEffect(() => {
-    setMctsReplay(null);
     setLiveOutcome(null);
-  }, [activeGameResult]);
-  useEffect(() => {
     setFrameIdx(0);
-  }, [mctsReplay]);
+  }, [activeGameResult]);
 
   const metaQ = usePvpMeta(league, { cup });
   const savedTeams = usePvpTeams();
@@ -758,12 +751,13 @@ export function BattleShow6Panel({
 
           <BattleArena
             league={league}
+            battleFormat="s6p3"
             rosterA={activeTrioA}
             rosterB={activeTrioB}
             {...(fightersA && presence ? { aiGuessPool: { fighters: fightersA, weights: presence.a } } : {})}
-            frames={(shownGame ?? activeGameResult).frames}
-            winner={(shownGame ?? activeGameResult).winner}
-            rating={(shownGame ?? activeGameResult).rating}
+            frames={activeGameResult.frames}
+            winner={activeGameResult.winner}
+            rating={activeGameResult.rating}
             frameIdx={frameIdx}
             onFrameChange={setFrameIdx}
             idx={idx}
@@ -773,41 +767,25 @@ export function BattleShow6Panel({
             onLiveComplete={setLiveOutcome}
           />
           <BattleTimeline
-            frames={(shownGame ?? activeGameResult).frames}
+            frames={activeGameResult.frames}
             frameIdx={frameIdx}
             onSeek={setFrameIdx}
             names={[
-              activeTrioA[(shownGame ?? activeGameResult).frames[frameIdx]?.active[0] ?? 0]?.shortName ?? t.battle_you,
-              activeTrioB[(shownGame ?? activeGameResult).frames[frameIdx]?.active[1] ?? 0]?.shortName ?? t.battle_opponent,
+              activeTrioA[activeGameResult.frames[frameIdx]?.active[0] ?? 0]?.shortName ?? t.battle_you,
+              activeTrioB[activeGameResult.frames[frameIdx]?.active[1] ?? 0]?.shortName ?? t.battle_opponent,
             ]}
             moveLabel={moveLabel}
           />
           <TeamResultSummary
-            result={shownGame ?? activeGameResult}
+            result={activeGameResult}
             validA={activeTrioA}
             validB={activeTrioB}
             moveLabel={moveLabel}
             onJumpTurn={(trn) => {
-              const found = (shownGame ?? activeGameResult).frames.findIndex((f) => f.turn >= trn);
+              const found = activeGameResult.frames.findIndex((f) => f.turn >= trn);
               if (found >= 0) setFrameIdx(found);
             }}
           />
-          <details className="card p-3">
-            <summary className="cursor-pointer text-xs font-bold text-ink-2">
-              {lang === 'fr' ? 'Analyser les ouvertures et variantes tactiques' : 'Analyze openings & tactical lines'}
-            </summary>
-            <div className="mt-2">
-              <BattleMctsCard
-                rosterA={activeTrioA}
-                rosterB={activeTrioB}
-                shields={[2, 2]}
-                buffMode={buffMode}
-                moveLabel={moveLabel}
-                showingMctsReplay={mctsReplay !== null}
-                onToggleReplay={setMctsReplay}
-              />
-            </div>
-          </details>
         </div>
       )}
 

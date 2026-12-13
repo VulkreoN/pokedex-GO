@@ -512,7 +512,9 @@ fn leagues_from(args: &[String]) -> Vec<(&'static str, u16)> {
 }
 
 fn policy_label(net: Option<&ValueNet>) -> &'static str {
-    if net.is_some() {
+    if net.is_some() && mcts::POLICY.get().is_some() {
+        "value-v2+puct"
+    } else if net.is_some() {
         "alphazero-1ply+nash-bait"
     } else {
         "optimal-timing+nash-bait"
@@ -522,10 +524,11 @@ fn policy_label(net: Option<&ValueNet>) -> &'static str {
 fn policy_desc(cfg: &MetaConfig) -> String {
     if cfg.mcts > 0 {
         format!(
-            "mcts{}(α={:.2}{}{}{})",
+            "mcts{}(α={:.2}{}{}{}{})",
             cfg.mcts,
             cfg.alpha,
             if cfg.wide { ", wide" } else { "" },
+            if mcts::POLICY.get().is_some() { ", puct" } else { "" },
             if cfg.stages > 1 { format!(", {} adaptive stages", cfg.stages) } else { String::new() },
             if cfg.cv { ", control variate" } else { "" },
         ) + if cfg.hidden { " hidden-info" } else { "" }
@@ -1560,6 +1563,9 @@ fn main() {
             let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
             let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
             let out = arg_val(&args, "--out").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(format!("tools/pvp-train/data/{name}")));
+            let wide = args.iter().any(|a| a == "--wide");
+            let minutes = arg_val(&args, "--minutes").and_then(|s| s.parse().ok());
+            let write_tables = !args.iter().any(|a| a == "--no-tables");
             show6data::generate(
                 name,
                 &metas,
@@ -1568,10 +1574,21 @@ fn main() {
                 num("--pairs", 400_000) as usize,
                 num("--per-pair", 128) as usize,
                 num("--mcts", 32) as u32,
+                wide,
+                minutes,
+                write_tables,
                 num_threads(),
                 num("--seed", 2026),
                 &out,
             );
+        }
+        "show6-tables" => {
+            let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
+            let (name, cp) = LEAGUES.iter().copied().find(|(n, c)| *n == league || c.to_string() == league).expect("unknown --league");
+            let metas = load_league(&league_file(&data_dir, "league", name, cp));
+            let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
+            let dir = PathBuf::from(arg_val(&args, "--dir").expect("missing --dir"));
+            show6data::materialize_tables(&metas, &specs, &dir, num_threads());
         }
         "show6-study" | "show6-train" => {
             let league = arg_val(&args, "--league").unwrap_or_else(|| "great".into());
@@ -1580,6 +1597,7 @@ fn main() {
             let specs: Vec<SpeciesSpec> = metas.iter().map(|m| m.spec).collect();
             let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
             let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
+            let wide = args.iter().any(|a| a == "--wide");
             if args[1] == "show6-train" {
                 let out = PathBuf::from(arg_val(&args, "--out").expect("missing --out"));
                 show6study::train(
@@ -1609,6 +1627,7 @@ fn main() {
                     num("--pairs", 20) as usize,
                     num("--games", 16) as u32,
                     num("--mcts", 32) as u32,
+                    wide,
                     num_threads(),
                     num("--seed", 7),
                     cache.as_deref(),

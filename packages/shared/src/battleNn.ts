@@ -53,10 +53,14 @@ export interface PvpMeta3v3Entry {
   partners: string[];
 }
 
+export type PvpMeta3v3League = 'great' | 'ultra' | 'master' | 'great_mega' | 'ultra_mega' | 'master_mega';
+
 export interface PvpMeta3v3Data {
   schema: number;
   generatedAt: string;
   gamesPerLeague: number;
+  /** Per-league game counts when leagues use different sample budgets (e.g. smaller Master pool). */
+  gamesByLeague?: Partial<Record<PvpMeta3v3League, number>>;
   totalGames: number;
   /** Sampling field used to generate the dataset (`zipf+spice`, `uniform`, or `replicator`). */
   sampling?: string;
@@ -76,11 +80,17 @@ export interface PvpMeta3v3Data {
     great: number;
     ultra: number;
     master: number;
+    great_mega?: number;
+    ultra_mega?: number;
+    master_mega?: number;
   };
   leagues: {
     great: PvpMeta3v3Entry[];
     ultra: PvpMeta3v3Entry[];
     master: PvpMeta3v3Entry[];
+    great_mega?: PvpMeta3v3Entry[];
+    ultra_mega?: PvpMeta3v3Entry[];
+    master_mega?: PvpMeta3v3Entry[];
   };
 }
 

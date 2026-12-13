@@ -587,3 +587,33 @@ export const cryQuizScores = pgTable(
     index('cry_quiz_scores_mode_best_idx').on(t.mode, t.bestScore, t.achievedAt),
   ],
 );
+
+/** Anonymous Human-vs-Bot live arena telemetry (zero PII): measures bot strength vs real players & surfaces losses. */
+export const pvpBotMatches = pgTable(
+  'pvp_bot_matches',
+  {
+    id: text('id').primaryKey(),
+    league: text('league', { enum: ['great', 'ultra', 'master'] }).notNull(),
+    format: text('format', { enum: ['1v1', '3v3', 's6p3'] }).notNull(),
+    difficulty: text('difficulty', { enum: ['rival', 'veteran', 'legend'] }).notNull(),
+    /** PvPoke speciesIds (1–3 played in order, lead first). */
+    teamA: jsonb('team_a').$type<string[]>().notNull(),
+    teamB: jsonb('team_b').$type<string[]>().notNull(),
+    /** 0 = human won, 1 = bot won, null = draw. */
+    winner: integer('winner'),
+    turns: integer('turns').notNull(),
+    shieldsUsedA: integer('shields_used_a').notNull().default(0),
+    shieldsUsedB: integer('shields_used_b').notNull().default(0),
+    usedWasm: boolean('used_wasm').notNull().default(true),
+    hiddenInfo: boolean('hidden_info').notNull().default(false),
+    coachMode: boolean('coach_mode').notNull().default(false),
+    /** Optional compact turn-by-turn combat log (plain text, zero PII) for reviewing real matches. */
+    log: text('log'),
+    appVersion: text('app_version'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('pvp_bot_matches_created_idx').on(t.createdAt),
+    index('pvp_bot_matches_diff_league_idx').on(t.difficulty, t.league),
+  ],
+);

@@ -22,6 +22,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-13-v1-11-4',
+    version: '1.11.4',
+    date: '2026-12-13',
+    banner: false,
+    fr: [
+      'Aperçu PvP (admins) : choix de la difficulté de l’IA (Rival, Vétéran, Légende), journal de combat tour par tour détaillé (copiable en un clic) et suivi anonyme des matchs Joueur vs IA côté Admin.',
+      'Rythme et lisibilité de l’arène en direct ajustés sur le vrai tempo de Pokémon GO (0,5 s/tour, pauses sur les attaques chargées et les switchs, animations d’impact calées sur chaque attaque rapide).',
+    ],
+    en: [
+      'PvP preview (admins): AI difficulty levels (Rival, Veteran, Legend), detailed turn-by-turn Battle Log with one-click copy, and anonymous Human-vs-AI stats in the Admin dashboard.',
+      'Live arena pacing & animations tuned to authentic Pokémon GO tempo (0.5 s/turn, breathing beats on Charged Moves and switches, impact VFX synced to each Fast Move hit).',
+    ],
+    fixes: {
+      fr: [
+        'Suppression de l’ancien analyseur MCTS JavaScript au profit du moteur WebAssembly et préparation de la Méta 3v3 Méga Édition.',
+      ],
+      en: [
+        'Removed the legacy JavaScript MCTS analyzer in favor of the WebAssembly engine and prepared Mega Edition 3v3 Meta support.',
+      ],
+    },
+  },
+  {
     id: '2026-12-13-v1-11-3',
     version: '1.11.3',
     date: '2026-12-13',

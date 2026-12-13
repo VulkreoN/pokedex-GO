@@ -19,7 +19,7 @@ use std::path::Path;
 use std::thread;
 
 use crate::engine::{SimState3, SpeciesSpec};
-use crate::features::{encode_state, swap_features, N_FEATURES};
+use crate::features::N_FEATURES;
 use crate::loader::SpeciesMeta;
 use crate::mcts::{mcts_match, play_policy_match, solve_nash_matrix};
 use crate::metasim::{today_utc, zipf_weights, Sampler};
@@ -94,7 +94,7 @@ struct StudyPair {
     tabs: [Vec<Vec<f64>>; 4],
 }
 
-fn compute_pair(specs: &[SpeciesSpec], net: &ValueNet, ra: [usize; 6], rb: [usize; 6], games: u32, iters: u32, threads: usize, seed: u64) -> StudyPair {
+fn compute_pair(specs: &[SpeciesSpec], net: &ValueNet, ra: [usize; 6], rb: [usize; 6], games: u32, iters: u32, wide: bool, threads: usize, seed: u64) -> StudyPair {
     let ls = lines();
     let n = ls.len();
     let cells: Vec<(usize, usize)> = (0..n).flat_map(|i| (0..n).map(move |j| (i, j))).collect();
@@ -106,6 +106,7 @@ fn compute_pair(specs: &[SpeciesSpec], net: &ValueNet, ra: [usize; 6], rb: [usiz
             .map(|(tid, sl)| {
                 let (ls, ra, rb) = (&ls, &ra, &rb);
                 s.spawn(move || {
+                    crate::mcts::WIDE_SWITCHES.with(|w| w.set(wide));
                     let mut rng = Rng::new(seed ^ (tid as u64 * 7_919 + 1));
                     sl.iter()
                         .map(|&(i, j)| {
@@ -118,8 +119,7 @@ fn compute_pair(specs: &[SpeciesSpec], net: &ValueNet, ra: [usize; 6], rb: [usiz
                             }
                             let st = SimState3::new(specs, ta, tb, [2, 2]);
                             let (_, r0, _, _) = play_policy_match(st.clone(), specs, None, None, &mut rng, 0.0);
-                            let x = encode_state(&st, specs);
-                            let nv = 0.5 * (net.predict(&x) + 1.0 - net.predict(&swap_features(&x)));
+                            let nv = net.value(&st, specs);
                             (i, j, [wins[0] / games as f64, wins[1] / games as f64, win_chance(r0), nv])
                         })
                         .collect::<Vec<_>>()
@@ -139,7 +139,7 @@ fn compute_pair(specs: &[SpeciesSpec], net: &ValueNet, ra: [usize; 6], rb: [usiz
 
 /// A table of `games` MCTS games per cell at `iters` iterations.
 #[allow(clippy::too_many_arguments)]
-fn probe_table(specs: &[SpeciesSpec], net: &ValueNet, ra: [usize; 6], rb: [usize; 6], iters: u32, games: u32, threads: usize, seed: u64) -> Vec<Vec<f64>> {
+fn probe_table(specs: &[SpeciesSpec], net: &ValueNet, ra: [usize; 6], rb: [usize; 6], iters: u32, games: u32, wide: bool, threads: usize, seed: u64) -> Vec<Vec<f64>> {
     let ls = lines();
     let n = ls.len();
     let cells: Vec<(usize, usize)> = (0..n).flat_map(|i| (0..n).map(move |j| (i, j))).collect();
@@ -151,6 +151,7 @@ fn probe_table(specs: &[SpeciesSpec], net: &ValueNet, ra: [usize; 6], rb: [usize
             .map(|(tid, sl)| {
                 let (ls, ra, rb) = (&ls, &ra, &rb);
                 s.spawn(move || {
+                    crate::mcts::WIDE_SWITCHES.with(|w| w.set(wide));
                     let mut rng = Rng::new(seed ^ (tid as u64 * 6_007 + 5));
                     sl.iter()
                         .map(|&(i, j)| {
@@ -218,6 +219,7 @@ pub fn run(
     pairs: usize,
     games: u32,
     iters: u32,
+    wide: bool,
     threads: usize,
     seed: u64,
     cache: Option<&Path>,
@@ -238,7 +240,7 @@ pub fn run(
             for p in 0..pairs {
                 let ra = sampler.sample_roster(&mut team_rng, metas);
                 let rb = sampler.sample_roster(&mut team_rng, metas);
-                v.push(compute_pair(specs, net, ra, rb, games, iters, threads, seed ^ ((p as u64) << 20)));
+                v.push(compute_pair(specs, net, ra, rb, games, iters, wide, threads, seed ^ ((p as u64) << 20)));
                 println!("  roster pair {}/{pairs} played", p + 1);
             }
             if let Some(c) = cache {
@@ -300,7 +302,7 @@ pub fn run(
         }
         // Cheaper strong tables: (MCTS iterations, games per cell), played fresh.
         for (q, &(it, g)) in probes.iter().enumerate() {
-            ests.push(Some(probe_table(specs, net, sp.ra, sp.rb, it, g, threads, seed ^ 0xb0b0 ^ ((p as u64) << 24) ^ ((q as u64) << 40))));
+            ests.push(Some(probe_table(specs, net, sp.ra, sp.rb, it, g, wide, threads, seed ^ 0xb0b0 ^ ((p as u64) << 24) ^ ((q as u64) << 40))));
         }
         ests.push(None);
         let (xs, ys, vs) = solve_nash_matrix(m, 4000);

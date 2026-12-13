@@ -123,6 +123,9 @@ pub fn generate(
     pairs: usize,
     per_pair: usize,
     iters: u32,
+    wide: bool,
+    minutes: Option<u64>,
+    write_tables: bool,
     threads: usize,
     seed: u64,
     out: &Path,
@@ -134,8 +137,10 @@ pub fn generate(
     let sampler = Sampler::new(&zipf_weights(pool, 0.85), 0.20);
     let ls = lines();
     let open = |name: &str| BufWriter::new(OpenOptions::new().create(true).append(true).open(out.join(name)).unwrap());
-    let (mut f_tab, mut f_ros, mut f_games) = (open("tables.f32"), open("rosters.u16"), open("games.bin"));
+    let mut f_tab = write_tables.then(|| open("tables.f32"));
+    let (mut f_ros, mut f_games) = (open("rosters.u16"), open("games.bin"));
     let t0 = std::time::Instant::now();
+    let deadline = minutes.map(|m| t0 + std::time::Duration::from_secs(m * 60));
     let (tx, rx) = mpsc::sync_channel::<Chunk>(threads * 2);
     let mut written = 0usize;
     thread::scope(|s| {
@@ -143,16 +148,24 @@ pub fn generate(
             let tx = tx.clone();
             let (ls, sampler) = (&ls, &sampler);
             s.spawn(move || {
+                crate::mcts::WIDE_SWITCHES.with(|w| w.set(wide));
                 // Pairs tid, tid + threads, …; a chunk is a few pairs so the writer keeps up.
                 let mine: Vec<usize> = (tid..pairs).step_by(threads).collect();
                 for block in mine.chunks(8) {
+                    if let Some(dl) = deadline {
+                        if std::time::Instant::now() >= dl {
+                            break;
+                        }
+                    }
                     let mut c = Chunk { tables: Vec::new(), rosters: Vec::new(), games: Vec::new() };
                     for (k, &p) in block.iter().enumerate() {
                         let gp = start + p;
                         let mut rng = Rng::new(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (gp as u64 * 104_729 + 7));
                         let ra = sampler.sample_roster(&mut rng, metas);
                         let rb = sampler.sample_roster(&mut rng, metas);
-                        c.tables.extend(pair_table(specs, &ra, &rb));
+                        if write_tables {
+                            c.tables.extend(pair_table(specs, &ra, &rb));
+                        }
                         c.rosters.extend(ra.iter().chain(rb.iter()).map(|&x| x as u16));
                         for _ in 0..per_pair {
                             let (ia, ib) = (rng.usize(ls.len()), rng.usize(ls.len()));
@@ -170,8 +183,10 @@ pub fn generate(
         drop(tx);
         for c in rx {
             let base = (start + written) as u32;
-            for x in &c.tables {
-                f_tab.write_all(&x.to_le_bytes()).unwrap();
+            if let Some(ft) = f_tab.as_mut() {
+                for x in &c.tables {
+                    ft.write_all(&x.to_le_bytes()).unwrap();
+                }
             }
             for x in &c.rosters {
                 f_ros.write_all(&x.to_le_bytes()).unwrap();
@@ -182,7 +197,9 @@ pub fn generate(
             }
             written += c.rosters.len() / 12;
             if written % 2000 < c.rosters.len() / 12 {
-                f_tab.flush().unwrap();
+                if let Some(ft) = f_tab.as_mut() {
+                    ft.flush().unwrap();
+                }
                 f_ros.flush().unwrap();
                 f_games.flush().unwrap();
                 let el = t0.elapsed().as_secs_f64();
@@ -195,14 +212,56 @@ pub fn generate(
             }
         }
     });
-    f_tab.flush().unwrap();
+    if let Some(ft) = f_tab.as_mut() {
+        ft.flush().unwrap();
+    }
     f_ros.flush().unwrap();
     f_games.flush().unwrap();
     let total = start + written;
     let meta = format!(
-        "{{\"league\":\"{league}\",\"pairFeatures\":{PAIR_FEATURES},\"pairs\":{total},\"games\":{},\"mcts\":{iters},\"lines\":60}}\n",
+        "{{\"league\":\"{league}\",\"pairFeatures\":{PAIR_FEATURES},\"pairs\":{total},\"games\":{},\"mcts\":{iters},\"wide\":{wide},\"lines\":60}}\n",
         fs::metadata(out.join("games.bin")).map(|m| m.len() / 7).unwrap_or(0)
     );
     File::create(out.join("meta.json")).unwrap().write_all(meta.as_bytes()).unwrap();
     println!("Wrote {written} roster pairs ({total} in all) to {} in {:.0} s", out.display(), t0.elapsed().as_secs_f64());
+}
+
+/// Rebuilds `tables.f32` locally from `rosters.u16` using a precomputed `pool × pool` face-off cache.
+/// Bit-for-bit identical to `pair_table`, avoiding multi-GB downloads from GCP Spot runs (`--no-tables`).
+pub fn materialize_tables(metas: &[SpeciesMeta], specs: &[SpeciesSpec], dir: &Path, threads: usize) {
+    let t0 = std::time::Instant::now();
+    let raw = fs::read(dir.join("rosters.u16")).expect("rosters.u16");
+    let n_pairs = raw.len() / 24;
+    let pool = metas.iter().filter(|m| m.is_meta).count();
+    let rows: Vec<usize> = (0..pool).collect();
+    let cache = faceoff_matrix(specs, &rows, threads);
+    let t_cache = t0.elapsed().as_secs_f64();
+    let mut f_tab = BufWriter::with_capacity(4 * 1024 * 1024, File::create(dir.join("tables.f32")).unwrap());
+    let mut bytes = vec![0u8; 36 * PAIR_FEATURES * 4];
+    for p in 0..n_pairs {
+        let off = p * 24;
+        let mut r = [0usize; 12];
+        for k in 0..12 {
+            r[k] = u16::from_le_bytes([raw[off + 2 * k], raw[off + 2 * k + 1]]) as usize;
+        }
+        let mut bo = 0usize;
+        for i in 0..6 {
+            let a = r[i];
+            for j in 0..6 {
+                let b = r[6 + j];
+                let slice = &cache[(a * pool + b) * PAIR_FEATURES..(a * pool + b + 1) * PAIR_FEATURES];
+                for &x in slice {
+                    bytes[bo..bo + 4].copy_from_slice(&x.to_le_bytes());
+                    bo += 4;
+                }
+            }
+        }
+        f_tab.write_all(&bytes).unwrap();
+    }
+    f_tab.flush().unwrap();
+    println!(
+        "Materialized tables.f32 for {n_pairs} pairs ({pool}x{pool} cache in {t_cache:.1}s, total {:.1}s) -> {}",
+        t0.elapsed().as_secs_f64(),
+        dir.display()
+    );
 }

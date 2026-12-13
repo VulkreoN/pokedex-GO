@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { LEAGUES, PVP_META_3V3, TYPES, computeUnbiasedRankings, cpOf, cpmAt, gblSeasonFr, ivSearch, levelSteps, levelsForCp, powerUpCost, rankOf, rankTable, type Ivs, type PowerUpKind, type PvpData, type PvpPokemon, type RankInfo, type Variant } from '@mydexpogo/shared';
+import { LEAGUES, PVP_META_3V3, TYPES, computeUnbiasedRankings, cpOf, cpmAt, gblSeasonFr, ivSearch, levelSteps, levelsForCp, powerUpCost, rankOf, rankTable, type Ivs, type PowerUpKind, type PvpData, type PvpMeta3v3League, type PvpPokemon, type RankInfo, type Variant } from '@mydexpogo/shared';
 import { Sprite } from '../components/Sprite.js';
 import { useEasterEgg } from '../components/EasterEggs.js';
 import { HiddenCoin } from '../components/HiddenCoin.js';
@@ -79,8 +79,13 @@ function PvpSearch() {
   const [activeCup, setActiveCup] = useState<{ slug: string; cp: number; label: string } | null>(null);
   const [season, setSeason] = useState<'current' | 'preview'>('current');
   const [rankModePicked, setRankMode] = useState<'pvpoke' | 'sim3v3' | 'unbiased' | 'usage'>('pvpoke');
-  // The 3v3 AI meta only exists for the open Great, Ultra and Master leagues: never show one league's meta for another.
-  const sim3v3League = !activeCup ? league : null;
+  // The 3v3 AI meta covers open Great/Ultra/Master and their Mega Editions (never show one cup's meta for another).
+  const megaMetaKey = `${league}_mega` as PvpMeta3v3League;
+  const sim3v3League: PvpMeta3v3League | null = !activeCup
+    ? league
+    : activeCup.slug === 'mega' && PVP_META_3V3.leagues[megaMetaKey]?.length
+      ? megaMetaKey
+      : null;
   const rankMode = rankModePicked === 'sim3v3' && !sim3v3League ? 'pvpoke' : rankModePicked;
   const [spiceOnly, setSpiceOnly] = useState(false);
   const [rrShields, setRrShields] = useState<0 | 1 | 2>(1);
@@ -377,8 +382,8 @@ function PvpSearch() {
                 {rankMode === 'sim3v3' && sim3v3League && (
                   <p className="mb-2 rounded-xl bg-paper-2/70 px-3 py-1.5 text-xs text-ink-2">
                     {t.pvp_sim3v3_hint(
-                      PVP_META_3V3.gamesPerLeague.toLocaleString(lang),
-                      PVP_META_3V3.poolSizes[sim3v3League],
+                      (PVP_META_3V3.gamesByLeague?.[sim3v3League] ?? PVP_META_3V3.gamesPerLeague).toLocaleString(lang),
+                      PVP_META_3V3.poolSizes[sim3v3League] ?? 0,
                     )}
                   </p>
                 )}
@@ -449,7 +454,7 @@ function PvpSearch() {
 
                 {rankMode === 'sim3v3' && sim3v3League ? (
                   <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
-                    {PVP_META_3V3.leagues[sim3v3League]
+                    {(PVP_META_3V3.leagues[sim3v3League] ?? [])
                       .filter((s) => !spiceOnly || s.pvpokeRank > 60)
                       .map((s) => {
                       const p = matchPvpPokemonBySlug(pvp, s.id);

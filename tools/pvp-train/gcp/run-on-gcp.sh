@@ -120,7 +120,7 @@ for i in $(seq 1 12); do
   sleep 10
 done
 gcloud compute ssh "$VM" --zone "$ZONE" "${G[@]}" "${SSH[@]}" \
-  --command 'tar xzf bundle.tgz && nohup bash bundle/remote.sh > run.log 2>&1 < /dev/null & echo started' 2>&1 \
+  --command 'tar xzf bundle.tgz || exit 1; setsid bash bundle/remote.sh </dev/null >run.log 2>&1 & echo started' 2>&1 \
   | grep -v "Using private SSH key"
 
 # Follow the job: print the last log line when it changes, stop when ~/done exists or the VM is gone.
