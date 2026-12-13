@@ -581,17 +581,33 @@ fn cmd_meta(data_dir: &Path, out_path: &Path, cli: MetaCli, leagues: &[(&str, u1
         );
 
         let kept = pool.min(cli.keep);
+        let mut wr_by_idx = vec![50.0f64; pool];
+        let mut rank_by_idx = vec![pool; pool];
+        for (rk, row) in ranked.iter().enumerate() {
+            wr_by_idx[row.idx] = row.stat.wr();
+            rank_by_idx[row.idx] = rk;
+        }
+        let viable_rank_cut = kept.min(80);
         let mut entry_json = Vec::with_capacity(kept);
         for (rk, row) in ranked.iter().take(kept).enumerate() {
             let i = row.idx;
             let s = &row.stat;
-            // Top 2 synergy partners: lift of the pair's winrate over the partner's own.
+            let base_i = wr_by_idx[i];
+            // Top 2 synergy partners: empirical-Bayes shrunk lift over additive expectation,
+            // restricted to viable meta partners with enough shared games to avoid small-sample noise.
             let mut partners: Vec<(usize, f64)> = (0..pool)
-                .filter(|&j| j != i && lm.pair_g[i * pool + j] >= 30)
-                .map(|j| {
-                    let pair_wr = 50.0 * lm.pair_w[i * pool + j] as f64 / lm.pair_g[i * pool + j] as f64;
-                    let base_j = lm.rows.iter().find(|r| r.idx == j).map(|r| r.stat.wr()).unwrap_or(50.0);
-                    (j, pair_wr - base_j)
+                .filter(|&j| {
+                    j != i
+                        && rank_by_idx[j] < viable_rank_cut
+                        && wr_by_idx[j] >= 49.0
+                        && lm.pair_g[i * pool + j] >= 200
+                })
+                .filter_map(|j| {
+                    let g = lm.pair_g[i * pool + j] as f64;
+                    let pair_wr = 50.0 * lm.pair_w[i * pool + j] as f64 / g;
+                    let expected = (base_i + wr_by_idx[j] - 50.0).clamp(5.0, 95.0);
+                    let shrunk_lift = (pair_wr - expected) * (g / (g + 400.0));
+                    (shrunk_lift > 0.0).then_some((j, shrunk_lift))
                 })
                 .collect();
             partners.sort_by(|a, b| b.1.total_cmp(&a.1));

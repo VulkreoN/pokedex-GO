@@ -253,15 +253,41 @@
   100% { opacity: 0; transform: scale(1.6); }
 }
 
-/* Screen shake on heavy unshielded charged move */
+/* Screen shake on heavy unshielded charged move + subtle zoom beat on charged release (paired keyframes replay cleanly without DOM remounts!) */
 .pvp-stage-shake {
-  animation: pvp-shake 240ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: pvp-shake 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pvp-stage-shake-alt {
+  animation: pvp-shake-alt 260ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 @keyframes pvp-shake {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  20% { transform: translate3d(-4px, 2px, 0); }
-  45% { transform: translate3d(4px, -2px, 0); }
-  70% { transform: translate3d(-2px, 1px, 0); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  20% { transform: translate3d(-4px, 2px, 0) scale(1.018); }
+  45% { transform: translate3d(4px, -2px, 0) scale(1.012); }
+  70% { transform: translate3d(-2px, 1px, 0) scale(1.005); }
+}
+@keyframes pvp-shake-alt {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  20% { transform: translate3d(-4px, 2px, 0) scale(1.018); }
+  45% { transform: translate3d(4px, -2px, 0) scale(1.012); }
+  70% { transform: translate3d(-2px, 1px, 0) scale(1.005); }
+}
+
+.pvp-stage-charge-zoom {
+  animation: pvp-stage-zoom 420ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pvp-stage-charge-zoom-alt {
+  animation: pvp-stage-zoom-alt 420ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-stage-zoom {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.022); }
+  100% { transform: scale(1); }
+}
+@keyframes pvp-stage-zoom-alt {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.022); }
+  100% { transform: scale(1); }
 }
 
 /* Continuous smooth idle breath (runs on outer wrapper, never remounted per turn!) */
@@ -414,6 +440,85 @@
   100% { opacity: 0; transform: scale(1.55); }
 }
 
+/* In-battle form transformation morph & radiant starburst (Aegislash, Morpeko, Mimikyu, Cramorant, Minior) */
+.pvp-form-morph {
+  animation: pvp-form-morph 460ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pvp-form-morph {
+  0% { transform: scale(0.86); filter: brightness(2.3) saturate(1.4); }
+  45% { transform: scale(1.14); filter: brightness(1.55) saturate(1.2); }
+  100% { transform: scale(1); filter: brightness(1) saturate(1); }
+}
+
+.pvp-form-burst {
+  animation: pvp-form-burst 540ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+@keyframes pvp-form-burst {
+  0% { opacity: 0.98; transform: scale(0.3) rotate(0deg); }
+  42% { opacity: 0.92; transform: scale(1.18) rotate(35deg); }
+  100% { opacity: 0; transform: scale(1.62) rotate(75deg); }
+}
+
+/* Directional Fast & Charged Move projectiles flying across the perspective battle court */
+.pvp-proj-ab {
+  position: absolute;
+  left: 22%;
+  bottom: 24%;
+  animation: pvp-proj-ab 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+.pvp-proj-ab-delayed {
+  position: absolute;
+  left: 22%;
+  bottom: 24%;
+  opacity: 0;
+  animation: pvp-proj-ab 280ms cubic-bezier(0.22, 1, 0.36, 1) 300ms forwards;
+  will-change: transform, opacity;
+}
+.pvp-proj-ab-charged {
+  position: absolute;
+  left: 22%;
+  bottom: 24%;
+  animation: pvp-proj-ab 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+@keyframes pvp-proj-ab {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.75); }
+  18% { opacity: 1; transform: translate3d(26px, -16px, 0) scale(1.05); }
+  85% { opacity: 0.95; transform: translate3d(165px, -96px, 0) scale(0.92); }
+  100% { opacity: 0; transform: translate3d(190px, -112px, 0) scale(0.6); }
+}
+
+.pvp-proj-ba {
+  position: absolute;
+  right: 20%;
+  top: 32%;
+  animation: pvp-proj-ba 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+.pvp-proj-ba-delayed {
+  position: absolute;
+  right: 20%;
+  top: 32%;
+  opacity: 0;
+  animation: pvp-proj-ba 280ms cubic-bezier(0.22, 1, 0.36, 1) 300ms forwards;
+  will-change: transform, opacity;
+}
+.pvp-proj-ba-charged {
+  position: absolute;
+  right: 20%;
+  top: 32%;
+  animation: pvp-proj-ba 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+@keyframes pvp-proj-ba {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.7); }
+  18% { opacity: 1; transform: translate3d(-26px, 16px, 0) scale(0.96); }
+  85% { opacity: 0.95; transform: translate3d(-165px, 98px, 0) scale(1.12); }
+  100% { opacity: 0; transform: translate3d(-190px, 114px, 0) scale(0.75); }
+}
+
 .pvp-shield-pop {
   animation: pvp-shield-pop 1250ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
@@ -504,22 +609,38 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pvp-stage-shake,
+  .pvp-stage-shake-alt,
+  .pvp-stage-charge-zoom,
+  .pvp-stage-charge-zoom-alt,
   .pvp-fighter-idle,
   .pvp-fighter-idle-b,
   .pvp-lunge-a,
   .pvp-lunge-b,
   .pvp-charge-a,
   .pvp-charge-b,
+  .pvp-casting,
+  .pvp-form-morph,
   .pvp-shadow-aura,
   .pvp-orb-ready,
   .pogo-countdown-pop,
   .pogo-sky-clouds {
     animation: none !important;
   }
+  .pvp-proj-ab,
+  .pvp-proj-ab-delayed,
+  .pvp-proj-ab-charged,
+  .pvp-proj-ba,
+  .pvp-proj-ba-delayed,
+  .pvp-proj-ba-charged {
+    display: none !important;
+  }
   .pvp-float-text,
+  .pvp-float-long,
+  .pvp-float-delayed,
   .pvp-callout,
   .pvp-shield-pop,
   .pvp-vfx-burst,
+  .pvp-form-burst,
   .pogo-tap-ripple {
     animation-duration: 180ms !important;
   }

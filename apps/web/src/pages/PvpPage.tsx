@@ -461,12 +461,6 @@ function PvpSearch() {
                       const v = p && ds.data && picture(ds.data, p);
                       const isSh = s.id.endsWith('_shadow');
                       const isSpice = s.pvpokeRank > 60;
-                      const partners = s.partners
-                        .map((pid) => {
-                          const pp = matchPvpPokemonBySlug(pvp, pid);
-                          return pp ? localized(pp.name, lang).replace(/ \(.*\)$/, '') : pid;
-                        })
-                        .join(', ');
                       return (
                         <li key={s.id}>
                           <Link to={p ? `/pvp/${encodeURIComponent(p.key)}` : '/pvp'} className="card flex items-center gap-2 p-2 hover:brightness-[0.98]">
@@ -486,11 +480,6 @@ function PvpSearch() {
                               <div className="tnum text-[10px] text-ink-3">
                                 Lead {s.leadWr.toFixed(1)}% · Back {s.backWr.toFixed(1)}% · PvPoke #{s.pvpokeRank}
                               </div>
-                              {partners && (
-                                <div className="truncate text-[10px] text-sky">
-                                  🤝 {partners}
-                                </div>
-                              )}
                             </div>
                             <span className={`tnum shrink-0 rounded px-1.5 py-0.5 text-xs font-extrabold ${s.wr >= 53 ? 'bg-go-soft text-go-ink' : s.wr <= 47 ? 'bg-berry/15 text-berry' : 'bg-paper-2 text-ink-2'}`}>
                               {s.wr.toFixed(1)}%

@@ -22,6 +22,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-13-v1-11-6',
+    version: '1.11.6',
+    date: '2026-12-13',
+    banner: false,
+    fr: [
+      'Arène PvP : changements visuels réels des sprites lors des transformations en combat (Exagide Parade/Assaut, Morpeko Rassasié/Affamé, Mimiqui Déguisement brisé, Nigosier Embrochet/Pikachu, Météno Météore/Noyau) avec flash de transformation et préchargement instantané.',
+      'Projectiles directionnels par type pour les attaques immédiates, les sneaks, les attaques chargées et le Dégobage de Nigosier, avec léger zoom de caméra sur les chargées.',
+    ],
+    en: [
+      'PvP Arena: live sprite swaps during in-battle form changes (Aegislash Shield/Blade, Morpeko Full Belly/Hangry, Mimikyu Busted, Cramorant Gulping/Gorging, Minior Meteor/Core) with transformation flash and instant preloading.',
+      'Type-styled directional projectiles for Fast Moves, sneaks, Charged Moves, and Cramorant Gulp Missile, plus a subtle zoom pulse on Charged releases.',
+    ],
+  },
+  {
     id: '2026-12-13-v1-11-5',
     version: '1.11.5',
     date: '2026-12-13',

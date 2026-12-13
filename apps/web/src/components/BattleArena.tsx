@@ -21,7 +21,7 @@ import type { DatasetIndex } from '../lib/dataset.js';
 import { useLang, useT } from '../lib/i18n.js';
 import { createLiveBattleClient, type LiveBattleClient } from '../lib/liveBattleClient.js';
 import type { League } from '../lib/pvpoke.js';
-import { formChangeText, formState, hasDisguise, type FormState, type FormTone } from '../lib/pvpForms.js';
+import { battleFormImageFiles, battleFormVariant, formChangeText, formState, hasDisguise, type FormState, type FormTone } from '../lib/pvpForms.js';
 import {
   BOT_DIFFICULTY_ITERS,
   reportPvpBotMatch,
@@ -236,6 +236,22 @@ export function BattleArena({
       clientRef.current = null;
     };
   }, []);
+
+  // Preload alternate battle-form sprites (Aegislash Blade, Morpeko Hangry, Mimikyu Busted, Cramorant, Minior)
+  // so in-battle transformations swap instantaneously with zero network flicker.
+  useEffect(() => {
+    if (typeof Image === 'undefined') return;
+    const base = idx.ds.assetBase;
+    const seen = new Set<string>();
+    for (const r of [...rosterA, ...rosterB]) {
+      for (const file of battleFormImageFiles(r.fighter.forms)) {
+        if (seen.has(file)) continue;
+        seen.add(file);
+        const img = new Image();
+        img.src = base + file;
+      }
+    }
+  }, [idx.ds.assetBase, rosterA, rosterB]);
 
   // Lock page scroll while fullscreen overlay is active + sync native fullscreenchange
   useEffect(() => {
@@ -1020,11 +1036,17 @@ export function BattleArena({
   const fastDelayed = !!chargedAct;
   const switchedInA = actions.some((a) => a.kind === 'switch' && a.side === 0);
   const switchedInB = actions.some((a) => a.kind === 'switch' && a.side === 1);
+  const formChangedA = actions.some((a) => a.kind === 'form' && a.side === 0);
+  const formChangedB = actions.some((a) => a.kind === 'form' && a.side === 1);
+  const gulpFire = actions.find((a): a is Extract<TeamFrameAction, { kind: 'form' }> => a.kind === 'form' && !!a.damage);
+  const variantA = battleFormVariant(metaA.variant, formA);
+  const variantB = battleFormVariant(metaB.variant, formB);
 
   const actionAnimClass = (side: 0 | 1): string => {
     if (frame.hp[side] <= 0) return 'pvp-faint';
     const opp = (1 - side) as 0 | 1;
     if (actions.some((a) => a.kind === 'switch' && a.side === side)) return 'pvp-enter';
+    if (actions.some((a) => a.kind === 'form' && a.side === side)) return 'pvp-form-morph';
     if (actions.some((a) => a.kind === 'charged' && a.side === side)) return side === 0 ? 'pvp-charge-a' : 'pvp-charge-b';
     if (actions.some((a) => a.kind === 'charged' && a.side === opp && !a.shielded)) return side === 0 ? 'pvp-hit-a' : 'pvp-hit-b';
     if (actions.some((a) => a.kind === 'fast' && a.side === side)) return side === 0 ? 'pvp-lunge-a' : 'pvp-lunge-b';
@@ -1119,14 +1141,23 @@ export function BattleArena({
   const zeroTurnWindow =
     mode === 'play' && isTeam && !!chargedAct && !liveSnap?.pendingShield && frame.hp[0] > 0 && frame.hp[1] > 0 && frame.switchCd[0] === 0;
 
-  // Render the authentic 1:1 Pokémon GO stage (reused inline and in fullscreen)
+  const stagePulseClass = shake
+    ? frame.turn % 2 === 0
+      ? 'pvp-stage-shake'
+      : 'pvp-stage-shake-alt'
+    : chargedAct && frame.turn > 0
+      ? frame.turn % 2 === 0
+        ? 'pvp-stage-charge-zoom'
+        : 'pvp-stage-charge-zoom-alt'
+      : '';
+
+  // Render the authentic 1:1 Pokémon GO stage (reused inline and in fullscreen; never remounted on turn changes!)
   const stageNode = (
     <div
       ref={stageRef}
-      key={shake ? `sk-${frame.turn}` : 'sk-idle'}
       data-league={league}
       onPointerDown={handleStageTap}
-      className={`pvp-stage ${shake ? 'pvp-stage-shake' : ''} ${mode === 'play' ? 'cursor-pointer' : ''} relative flex flex-col justify-between ${
+      className={`pvp-stage ${stagePulseClass} ${mode === 'play' ? 'cursor-pointer' : ''} relative flex flex-col justify-between ${
         fullscreen ? 'min-h-0 flex-1 px-3 pb-4 pt-3' : 'min-h-[372px] px-2.5 pb-3 pt-2.5 sm:min-h-[430px] sm:px-4 sm:pb-3.5 sm:pt-3'
       }`}
     >
@@ -1447,6 +1478,27 @@ export function BattleArena({
 
       {/* CENTER STAGE — Perspective 3D Battle Field (Opponent Mid-Right on Turf, Player Fore-Left) + Right Bench Switch Stack */}
       <div className={`relative z-10 my-auto flex w-full flex-1 items-center ${fullscreen ? 'min-h-[300px]' : 'min-h-[192px] sm:min-h-[224px]'}`}>
+        {/* Directional Attack Projectiles Layer (Fast Moves, Sneaks, Charged Surges & Cramorant Gulp Missile) */}
+        <div className="pointer-events-none absolute inset-0 z-15 overflow-hidden" aria-hidden="true">
+          {chargedAct && chargedAct.kind === 'charged' && (
+            <AttackProjectileVfx key={`cproj-${frame.turn}-${chargedAct.side}`} from={chargedAct.side} type={chargedAct.moveType} variant="charged" />
+          )}
+          {fastActA && (
+            <AttackProjectileVfx key={`fproj-a-${frame.turn}`} from={0} type={fastActA.moveType} variant={fastDelayed ? 'delayed' : 'fast'} />
+          )}
+          {fastActB && (
+            <AttackProjectileVfx key={`fproj-b-${frame.turn}`} from={1} type={fastActB.moveType} variant={fastDelayed ? 'delayed' : 'fast'} />
+          )}
+          {gulpFire && (
+            <AttackProjectileVfx
+              key={`gulp-${frame.turn}-${gulpFire.side}`}
+              from={gulpFire.side}
+              type={gulpFire.from === 'cramorant_gorging' ? 'electric' : 'water'}
+              variant="delayed"
+            />
+          )}
+        </div>
+
         {/* Opponent (Midground Right, grounded on the turf!) */}
         <div
           className={`absolute flex flex-col items-center ${
@@ -1499,10 +1551,10 @@ export function BattleArena({
                 className={animB}
                 style={animB === 'pvp-casting' ? ({ ['--cast-glow' as string]: TYPE_COLORS[activeMovesB.fast.type] ?? '#ffffff' } as React.CSSProperties) : undefined}
               >
-                {metaB.variant ? (
+                {variantB ? (
                   <Sprite
                     idx={idx}
-                    variant={metaB.variant}
+                    variant={variantB}
                     size={128}
                     fluid
                     className={`drop-shadow-[0_10px_16px_rgba(0,0,0,0.5)] ${
@@ -1515,6 +1567,7 @@ export function BattleArena({
               </div>
             </div>
             {switchedInB && <SwitchFlashVfx key={`sw-b-${frame.turn}`} />}
+            {formChangedB && <FormChangeVfx key={`fmvfx-b-${frame.turn}`} />}
             {fastDelayed && fastActB && <SneakPulseVfx key={`snk-b-${frame.turn}`} type={fastActB.moveType} />}
             {fastVfxB && <FastHitVfx key={`fvfx-b-${frame.turn}`} type={fastVfxB.type} delayed={fastDelayed} />}
             {vfxTarget?.side === 1 && <ChargedVfx key={`vfx-b-${frame.turn}`} type={vfxTarget.type} />}
@@ -1572,10 +1625,10 @@ export function BattleArena({
                 style={animA === 'pvp-casting' ? ({ ['--cast-glow' as string]: TYPE_COLORS[activeMovesA.fast.type] ?? '#ffffff' } as React.CSSProperties) : undefined}
               >
                 <div className="scale-x-[-1]">
-                  {metaA.variant ? (
+                  {variantA ? (
                     <Sprite
                       idx={idx}
-                      variant={metaA.variant}
+                      variant={variantA}
                       size={160}
                       fluid
                       className={`drop-shadow-[0_12px_18px_rgba(0,0,0,0.52)] ${
@@ -1589,6 +1642,7 @@ export function BattleArena({
               </div>
             </div>
             {switchedInA && <SwitchFlashVfx key={`sw-a-${frame.turn}`} />}
+            {formChangedA && <FormChangeVfx key={`fmvfx-a-${frame.turn}`} />}
             {fastDelayed && fastActA && <SneakPulseVfx key={`snk-a-${frame.turn}`} type={fastActA.moveType} />}
             {fastVfxA && <FastHitVfx key={`fvfx-a-${frame.turn}`} type={fastVfxA.type} delayed={fastDelayed} />}
             {vfxTarget?.side === 0 && <ChargedVfx key={`vfx-a-${frame.turn}`} type={vfxTarget.type} />}
@@ -1640,7 +1694,7 @@ export function BattleArena({
                   {rm.variant && (
                     <Sprite
                       idx={idx}
-                      variant={rm.variant}
+                      variant={battleFormVariant(rm.variant, snap?.form) ?? rm.variant}
                       size={44}
                       fluid
                       className={fullscreen ? 'my-0.5 h-11 w-11' : 'my-0.5 h-9 w-9 sm:h-10 sm:w-10'}
@@ -2646,6 +2700,84 @@ function SwitchFlashVfx() {
     >
       <circle cx="60" cy="60" r="38" fill="#ffffff" fillOpacity="0.55" stroke="#fb7185" strokeWidth="4" />
       <circle cx="60" cy="60" r="18" fill="#fef08a" fillOpacity="0.85" />
+    </svg>
+  );
+}
+
+function FormChangeVfx() {
+  return (
+    <svg
+      viewBox="0 0 140 140"
+      className="pvp-form-burst pointer-events-none absolute inset-0 m-auto h-32 w-32 sm:h-40 sm:w-40"
+      aria-hidden="true"
+    >
+      <circle cx="70" cy="70" r="44" fill="#ffffff" fillOpacity="0.34" stroke="#fef08a" strokeWidth="3.5" strokeDasharray="10 7" />
+      <path
+        d="M70 10 L80 54 L126 70 L80 86 L70 130 L60 86 L14 70 L60 54 Z"
+        fill="#ffffff"
+        fillOpacity="0.82"
+        stroke="#38bdf8"
+        strokeWidth="2.2"
+      />
+      <circle cx="70" cy="70" r="18" fill="#fef08a" fillOpacity="0.92" />
+    </svg>
+  );
+}
+
+function AttackProjectileVfx({
+  from,
+  type,
+  variant,
+}: {
+  from: 0 | 1;
+  type: PokemonType;
+  variant: 'fast' | 'delayed' | 'charged';
+}) {
+  const color = TYPE_COLORS[type] ?? '#38bdf8';
+  const cls =
+    from === 0
+      ? variant === 'charged'
+        ? 'pvp-proj-ab-charged'
+        : variant === 'delayed'
+          ? 'pvp-proj-ab-delayed'
+          : 'pvp-proj-ab'
+      : variant === 'charged'
+        ? 'pvp-proj-ba-charged'
+        : variant === 'delayed'
+          ? 'pvp-proj-ba-delayed'
+          : 'pvp-proj-ba';
+  const sz = variant === 'charged' ? 'h-14 w-14 sm:h-16 sm:w-16' : 'h-8 w-8 sm:h-10 sm:w-10';
+  const angle = from === 0 ? -30 : 150;
+  return (
+    <svg viewBox="0 0 64 64" className={`${cls} ${sz}`} aria-hidden="true">
+      <g transform={`rotate(${angle} 32 32)`}>
+        {type === 'electric' ? (
+          <polyline
+            points="6,36 24,22 30,34 58,20"
+            fill="none"
+            stroke="#fef08a"
+            strokeWidth={variant === 'charged' ? 6 : 4.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : type === 'grass' || type === 'bug' || type === 'flying' ? (
+          <>
+            <path d="M10 32 Q32 14 56 32 Q32 50 10 32 Z" fill={color} fillOpacity="0.85" stroke="#ffffff" strokeWidth="2.2" />
+            <line x1="16" y1="32" x2="50" y2="32" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+          </>
+        ) : type === 'fire' || type === 'dragon' ? (
+          <>
+            <path d="M8 32 C22 14 42 18 58 32 C42 46 22 50 8 32 Z" fill={color} fillOpacity="0.88" stroke="#fef08a" strokeWidth="2.4" />
+            <circle cx="40" cy="32" r="8" fill="#fef08a" fillOpacity="0.92" />
+          </>
+        ) : (
+          <>
+            <ellipse cx="26" cy="32" rx="18" ry="8" fill={color} fillOpacity="0.45" />
+            <circle cx="40" cy="32" r={variant === 'charged' ? 14 : 11} fill={color} fillOpacity="0.9" stroke="#ffffff" strokeWidth="2.6" />
+            <circle cx="43" cy="29" r={variant === 'charged' ? 5 : 4} fill="#ffffff" fillOpacity="0.85" />
+          </>
+        )}
+      </g>
     </svg>
   );
 }

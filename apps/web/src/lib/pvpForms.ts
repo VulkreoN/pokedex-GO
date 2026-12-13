@@ -1,7 +1,10 @@
+import type { Variant } from '@mydexpogo/shared';
+
 /**
- * Names for the battle forms of the Pokémon whose form changes in a battle (Mimikyu, Cramorant, Aegislash, Morpeko,
- * Minior): the lasting state shown under a fighter in the arena, and what each change means for the floating tags,
- * the timeline and the turn log. Form ids are the engine's (PvPoke's gamemaster ids).
+ * Names & official Pokémon GO sprites for the battle forms of Pokémon whose form changes in battle
+ * (Mimikyu, Cramorant, Aegislash, Morpeko, Minior): the lasting state shown under a fighter in the arena,
+ * live form sprite swapping, and what each change means for floating tags, the timeline and the turn log.
+ * Form ids are the engine's (PvPoke's gamemaster ids).
  */
 type Lang = 'fr' | 'en';
 
@@ -24,6 +27,43 @@ const STATES: Record<string, { fr: string; en: string; tone: FormTone }> = {
   minior_meteor: { fr: 'Forme Météore', en: 'Meteor Form', tone: 'guard' },
   minior_core: { fr: 'Forme Noyau', en: 'Core Form', tone: 'attack' },
 };
+
+/** Official PokeMiners / Pokémon GO image filenames (relative to `ds.assetBase`) for each in-battle form. */
+const FORM_IMG: Record<string, string> = {
+  aegislash_shield: 'pm681.fSHIELD.icon.png',
+  aegislash_blade: 'pm681.fBLADE.icon.png',
+  mimikyu: 'pm778.fDISGUISED.icon.png',
+  mimikyu_busted: 'pm778.fBUSTED.icon.png',
+  cramorant: 'pm845.icon.png',
+  cramorant_gulping: 'pm845.fGULPING.icon.png',
+  cramorant_gorging: 'pm845.fGORGING.icon.png',
+  morpeko_full_belly: 'pm877.fFULL_BELLY.icon.png',
+  morpeko_hangry: 'pm877.fHANGRY.icon.png',
+  minior_meteor: 'pm774.fMETEOR.icon.png',
+};
+
+/**
+ * Returns a `Variant` pointing to the fighter's current live battle form sprite (e.g. Aegislash Blade,
+ * Morpeko Hangry, Mimikyu Busted, Cramorant Gulping/Gorging, Minior Meteor).
+ * For `minior_core`, keeps `base` so the player's chosen core color is revealed when Shields Down triggers!
+ */
+export function battleFormVariant(base: Variant | undefined, form: string | undefined): Variant | undefined {
+  if (!base || !form) return base;
+  const img = FORM_IMG[form];
+  if (!img || base.img === img) return base;
+  return { ...base, img, shinyImg: undefined };
+}
+
+/** All alternate battle-form filenames a fighter may morph into during combat (used to preload sprites cleanly). */
+export function battleFormImageFiles(forms: Record<string, unknown> | undefined): string[] {
+  if (!forms) return [];
+  const out: string[] = [];
+  for (const id of Object.keys(forms)) {
+    const img = FORM_IMG[id];
+    if (img) out.push(img);
+  }
+  return out;
+}
 
 /** The lasting state of a form-changing Pokémon (null for other Pokémon, and for Cramorant with nothing to spit). */
 export function formState(form: string | undefined, lang: Lang): FormState | null {
