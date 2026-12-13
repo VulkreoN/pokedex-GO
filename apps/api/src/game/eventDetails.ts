@@ -21,6 +21,12 @@ import type {
 } from '@mydexpogo/shared';
 import { tracked } from '../lib/health.js';
 import {
+  expandMiniorSpawns,
+  extractConfirmedMiniorCores,
+  isGenericMinior,
+  isNonWildDebutText,
+} from './eventSpawns.js';
+import {
   getRegionalEvents,
   mergeRegionalEvents,
   resetRegionalEventsCache,
@@ -49,7 +55,7 @@ interface LiveEvent {
 }
 
 /** Routine rotations that already have dedicated tabs (Raids, GBL) or noise without event content. */
-const SKIP_TYPES = new Set(['raid-battles', 'raid-hour', 'go-battle-league', 'pokestop-showcase', 'season']);
+const SKIP_TYPES = new Set(['raid-battles', 'go-battle-league', 'pokestop-showcase', 'season']);
 const UA = { 'user-agent': 'Mozilla/5.0 (compatible; mydexpogo/1.0)' };
 const CACHE_MS = 3600_000;
 const MAX_PAGE_CACHE = 200;
@@ -473,6 +479,7 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
   const highlights: EventHighlight[] = [];
   const featured: EventDetailMon[] = [];
   const spawnGroups: EventMonGroup[] = [];
+  const spawnTexts: string[] = [];
   const incenseGroups: EventMonGroup[] = [];
   const raidGroups: EventMonGroup[] = [];
   const eggGroups: EventMonGroup[] = [];
@@ -634,6 +641,7 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
 
     // 8b. Spawns & Rotating Habitats (dated h3 sub-groups, Day 1 / Day 2, Saturday / Sunday, or rotating GO Tour habitats)
     if (parentH2 === 'spawns' || parentH2 === 'habitats' || id === 'spawns' || id === 'wild-encounters' || id === 'habitats' || /habitat/.test(id)) {
+      spawnTexts.push(...readParagraphs(content));
       spawnGroups.push(...readMonSubGroups(content, level === 3 || /habitat/.test(id) ? title : 'Spawns'));
       continue;
     }
@@ -751,6 +759,16 @@ export function parseEventHtml(html: string, base: LiveEvent): RichGameEvent {
       label,
       mons: base.extraData.raidbattles.bosses.map((b) => ({ name: b.name, image: b.image, canBeShiny: !!b.canBeShiny })),
     });
+  }
+
+  // Replace generic Meteor Form Minior wild spawns with the event's confirmed Core forms (when known).
+  if (spawnGroups.some((g) => g.mons.some(isGenericMinior))) {
+    const wildDebuts = highlights.filter((h) => h.kind === 'debut' && !isNonWildDebutText(h.text));
+    const debutMons = wildDebuts.flatMap((h) => h.mons ?? []);
+    const cores = extractConfirmedMiniorCores(debutMons, [...wildDebuts.map((h) => h.text), ...spawnTexts]);
+    if (cores.length) {
+      for (const g of spawnGroups) g.mons = expandMiniorSpawns(g.mons, cores);
+    }
   }
 
   // Flag newShiny across featured / spawns / incense / raids / eggs / highlights when present in newShinies.
@@ -932,6 +950,97 @@ function dedupePlaceholders<T extends Pick<LiveEvent, 'name' | 'eventType' | 'st
   });
 }
 
+/**
+ * Leek Duck's Raid Hour pages usually carry only a short text paragraph with no Pokémon list.
+ * Enrich them from matching/overlapping `raid-battles` rotations (preserving exact forms & shiny flags),
+ * falling back to species lookup by name so Raid Hours display their boss sprites, CP and counters.
+ */
+export function enrichRaidHour(
+  ev: RichGameEvent,
+  rawEvents: readonly LiveEvent[],
+  speciesLookup?: SpeciesSpriteLookup,
+): RichGameEvent {
+  if (ev.eventType !== 'raid-hour' || ev.featured.length > 0 || ev.raidGroups.length > 0) return ev;
+  const cleanTitle = ev.name.trim();
+  if (/^(?:unannounced\b|raid\s+hour$)/i.test(cleanTitle)) return ev;
+
+  const isMega = /\bmega\b|primal/i.test(cleanTitle);
+  const isShadow = /\bshadow\b/i.test(cleanTitle);
+  const raidLabel = isMega ? 'Mega Raids' : isShadow ? 'Shadow Raids' : '5-Star Raids';
+  const subject = cleanTitle.replace(/\s+raid\s+hour$/i, '').trim();
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const hay = ` ${norm(subject)} `;
+  const evStartMs = ev.start ? Date.parse(ev.start) : Number.NaN;
+
+  const raidEvents = rawEvents
+    .filter((r) => {
+      if (r.eventType !== 'raid-battles' || !r.extraData?.raidbattles?.bosses?.length) return false;
+      const rMega = /\bmega\b|primal/i.test(r.name);
+      const rShadow = /\bshadow\b/i.test(r.name);
+      return rMega === isMega && rShadow === isShadow;
+    })
+    .sort((a, b) => {
+      // Prefer raid rotations covering the Raid Hour's exact timestamp.
+      const covers = (r: LiveEvent) => {
+        if (!Number.isFinite(evStartMs)) return 0;
+        const s = r.start ? Date.parse(r.start) : Number.NaN;
+        const e = r.end ? Date.parse(r.end) : Number.NaN;
+        if (Number.isFinite(s) && Number.isFinite(e) && evStartMs >= s - 86_400_000 && evStartMs <= e + 86_400_000) return 2;
+        if (Number.isFinite(s) && Math.abs(evStartMs - s) <= 10 * 86_400_000) return 1;
+        return 0;
+      };
+      return covers(b) - covers(a);
+    });
+
+  const bosses: EventDetailMon[] = [];
+  const seen = new Set<string>();
+  const addBoss = (m: EventDetailMon) => {
+    const key = `${m.image}|${m.name.toLowerCase()}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      bosses.push(m);
+    }
+  };
+
+  for (const r of raidEvents) {
+    for (const b of r.extraData?.raidbattles?.bosses ?? []) {
+      const full = norm(b.name);
+      const base = norm(b.name.replace(/\s*\([^)]*\)\s*/g, ' '));
+      const formInner = /\(([^)]+)\)/.exec(b.name)?.[1] ?? '';
+      const formTokens = norm(formInner)
+        .split(' ')
+        .filter((w) => w.length >= 2 && !/^(?:form|forme|formes|of|the|and)$/.test(w));
+      const baseOk = base.length >= 3 && hay.includes(` ${base} `);
+      const formOk = formTokens.length === 0 || !/\([^)]+\)/.test(subject) || formTokens.every((w) => hay.includes(` ${w} `));
+      const matched = (full.length >= 3 && hay.includes(` ${full} `)) || (baseOk && formOk);
+      if (matched) addBoss({ name: b.name, image: b.image, canBeShiny: !!b.canBeShiny });
+    }
+    if (bosses.length > 0) break;
+  }
+
+  // Fallback: match species names from the dataset lookup (longest first so "Mewtwo" beats "Mew").
+  if (bosses.length === 0 && speciesLookup && speciesLookup.size > 0) {
+    const entries = [...speciesLookup.entries()].sort((a, b) => b[0].length - a[0].length);
+    let remaining = hay;
+    for (const [nameLower, info] of entries) {
+      const token = norm(nameLower);
+      if (token.length < 3) continue;
+      if (remaining.includes(` ${token} `)) {
+        const display = nameLower.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+        addBoss({ name: display, image: info.image, canBeShiny: false });
+        remaining = remaining.replaceAll(` ${token} `, ' ');
+      }
+    }
+  }
+
+  if (!bosses.length) return ev;
+  return {
+    ...ev,
+    featured: bosses,
+    raidGroups: [{ label: raidLabel, mons: bosses }],
+  };
+}
+
 /** Active and upcoming events (next 30 days) enriched from Leek Duck + regional/real-world wiki events, ordered soonest first. */
 export async function getRichEvents(speciesLookup?: SpeciesSpriteLookup): Promise<RichGameEvent[]> {
   if (listCache && Date.now() - listCache.at < CACHE_MS) return listCache.events;
@@ -955,9 +1064,9 @@ export async function getRichEvents(speciesLookup?: SpeciesSpriteLookup): Promis
       const batch = await Promise.all(
         wanted.slice(i, i + 4).map(async (e) => {
           try {
-            return await fetchOneEvent(e);
+            return enrichRaidHour(await fetchOneEvent(e), all, speciesLookup);
           } catch {
-            return parseEventHtml('', e);
+            return enrichRaidHour(parseEventHtml('', e), all, speciesLookup);
           }
         }),
       );
@@ -986,10 +1095,10 @@ export async function getRichEventById(
   const live = await loadRawEvents().catch(() => [] as LiveEvent[]);
   const base = live.find((e) => e.eventID === eventID) ?? archived ?? null;
   if (!base) return null;
-  if (!base.link) return parseEventHtml('', base);
+  if (!base.link) return enrichRaidHour(parseEventHtml('', base), live, speciesLookup);
   try {
-    return await fetchOneEvent(base);
+    return enrichRaidHour(await fetchOneEvent(base), live, speciesLookup);
   } catch {
-    return parseEventHtml('', base);
+    return enrichRaidHour(parseEventHtml('', base), live, speciesLookup);
   }
 }

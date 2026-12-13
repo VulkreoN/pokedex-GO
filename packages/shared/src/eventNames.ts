@@ -125,6 +125,13 @@ const MULTI_FORM_FR: [RegExp, string][] = [
   [/\bDusk Mane\b/gi, 'Crinière du Couchant'],
   [/\bDawn Wings\b/gi, 'Ailes de l’Aurore'],
   [/\bMeteor Form\b/gi, 'Forme Météore'],
+  [/\bRed Core\b/gi, 'Noyau Rouge'],
+  [/\bOrange Core\b/gi, 'Noyau Orange'],
+  [/\bYellow Core\b/gi, 'Noyau Jaune'],
+  [/\bGreen Core\b/gi, 'Noyau Vert'],
+  [/\bBlue Core\b/gi, 'Noyau Bleu'],
+  [/\bIndigo Core\b/gi, 'Noyau Indigo'],
+  [/\bViolet Core\b/gi, 'Noyau Violet'],
   [/\bCrowned Sword\b/gi, 'Épée Suprême'],
   [/\bCrowned Shield\b/gi, 'Bouclier Suprême'],
   [/\bHero of Many Battles\b/gi, 'Héros Aguerri'],
@@ -203,6 +210,8 @@ export const FORM_FR: Record<string, string> = {
   Black: 'Noir',
   Orange: 'Orange',
   Green: 'Vert',
+  Indigo: 'Indigo',
+  Violet: 'Violet',
   Baile: 'Flamenco',
   Pom: 'Pom-Pom',
   Sensu: 'Buyō',
@@ -1092,7 +1101,25 @@ export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', mo
   const typeFr = (t: string) => TYPES_EN_FR[t.toLowerCase()] ?? t;
   const withMoves = (x: string) => moveFr(x, moveNames, 'fr');
 
+  const hemisphereFr = (rawWhere: string): string | null => {
+    const w = rawWhere.trim();
+    if (/^(?:the\s+)?Northern Hemisphere$/i.test(w)) return 'l’hémisphère Nord';
+    if (/^(?:the\s+)?Southern Hemisphere$/i.test(w)) return 'l’hémisphère Sud';
+    if (/^(?:the\s+)?Eastern Hemisphere$/i.test(w)) return 'l’hémisphère Est';
+    if (/^(?:the\s+)?Western Hemisphere$/i.test(w)) return 'l’hémisphère Ouest';
+    return null;
+  };
+  const debutWhereFr = (rawWhere: string): string => {
+    const hemi = hemisphereFr(rawWhere);
+    return hemi ? ` dans ${hemi}` : ` (${eventLabelFr(rawWhere, 'fr', species, moveNames)})`;
+  };
+
   const sentenceRules: [RegExp, (m: RegExpExecArray) => string][] = [
+    // Dual debut: "Minior (Red Core) makes its Pokémon GO debut in the Northern Hemisphere, and Minior (Blue Core) debuts in the Southern Hemisphere."
+    [
+      /^(.+?)\s+(?:will\s+)?makes?\s+(?:its|their)\s+Pok[eé]mon GO debut\s+in\s+(.+?),\s+and\s+(.+?)\s+(?:also\s+)?(?:will\s+)?(?:makes?\s+(?:its|their)\s+Pok[eé]mon GO debut|debuts?)\s+in\s+(.+?)[!\.]?$/i,
+      (m) => `${mons(m[1]!)} fait ses débuts${debutWhereFr(m[2]!)}, et ${mons(m[3]!)}${debutWhereFr(m[4]!)}.`,
+    ],
     // "Mega Clefable makes its Pokémon GO debut during Clefable Super Mega Raid Day on Saturday, November 28, 2026, from 2:00 p.m. to 5:00 p.m. local time!"
     [
       /^(.+?)\s+makes (?:its|their) Pok[eé]mon GO debut during (.+?) on (.+?) from (.+?)(?:\s+local time)?[!\.]?$/i,
@@ -1121,15 +1148,18 @@ export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', mo
     ],
     [
       /^(.+?)\s+makes (?:its|their) Pok[eé]mon GO debut(?: in (.+?))?[!\.]?$/i,
-      (m) => `${mons(m[1]!)} fait ses débuts dans Pokémon GO${m[2] ? ` (${eventLabelFr(m[2], 'fr', species, moveNames)})` : ''} !`,
+      (m) => `${mons(m[1]!)} fait ses débuts dans Pokémon GO${m[2] ? debutWhereFr(m[2]) : ''} !`,
     ],
     [
       /^(.+?)\s+will make (?:its|their) Pok[eé]mon GO debut(?: in (.+?))?[!\.]?$/i,
-      (m) => `${mons(m[1]!)} fait ses débuts dans Pokémon GO${m[2] ? ` (${eventLabelFr(m[2], 'fr', species, moveNames)})` : ''} !`,
+      (m) => `${mons(m[1]!)} fait ses débuts dans Pokémon GO${m[2] ? debutWhereFr(m[2]) : ''} !`,
     ],
     [
       /^(.+?)\s+debuts in (.+?)\.?$/i,
-      (m) => `${mons(m[1]!)} fait ses débuts dans ${eventLabelFr(m[2]!, 'fr', species, moveNames)}.`,
+      (m) => {
+        const hemi = hemisphereFr(m[2]!);
+        return `${mons(m[1]!)} fait ses débuts dans ${hemi ?? eventLabelFr(m[2]!, 'fr', species, moveNames)}.`;
+      },
     ],
     [
       /^Pok[eé]mon (?:encountered )?from (.+?) (?:during the event )?may have a Special Background\.?$/i,
@@ -1247,6 +1277,10 @@ export function eventTextFr(raw: string, species?: SpeciesNames, lang = 'fr', mo
     .replace(/\bThree-Star Raids?\b/gi, 'Raids 3★')
     .replace(/\bFive-Star Raids?\b/gi, 'Raids 5★')
     .replace(/\bWild Encounters\b/gi, 'Dans la nature')
+    .replace(/\bin the Northern Hemisphere\b/gi, 'dans l’hémisphère Nord')
+    .replace(/\bin the Southern Hemisphere\b/gi, 'dans l’hémisphère Sud')
+    .replace(/\bin the Eastern Hemisphere\b/gi, 'dans l’hémisphère Est')
+    .replace(/\bin the Western Hemisphere\b/gi, 'dans l’hémisphère Ouest')
     .replace(/\bin the wild\b/gi, 'dans la nature')
     .replace(/\bduring the event\b/gi, 'pendant l’événement')
     .replace(/\bfor the first time in Pok[eé]mon GO\b/gi, 'pour la première fois dans Pokémon GO')
@@ -1320,7 +1354,12 @@ export function eventLabelFr(raw: string, lang = 'fr', species?: SpeciesNames, m
     [/^(\d+)[- ]km Eggs$/i, (m) => `Œufs ${m[1]} km`],
     [/^Event Ticket$/i, () => 'Ticket d’événement'],
     [/^Special Backgrounds?$/i, () => 'Fonds spéciaux'],
-    [/^Pok[eé]mon Debut$/i, () => 'Nouveau Pokémon'],
+    [/^Pok[eé]mon Debuts?$/i, () => 'Nouveau Pokémon'],
+    [/^(?:the\s+)?Northern Hemisphere$/i, () => 'Hémisphère Nord'],
+    [/^(?:the\s+)?Southern Hemisphere$/i, () => 'Hémisphère Sud'],
+    [/^(?:the\s+)?Eastern Hemisphere$/i, () => 'Hémisphère Est'],
+    [/^(?:the\s+)?Western Hemisphere$/i, () => 'Hémisphère Ouest'],
+    [/^Shiny (.+?)\s+Debut$/i, (m) => `${mons(m[1]!)} shiny`],
     [/^(.+?)\s+Debut$/i, (m) => `Début de ${mons(m[1]!)}`],
     [/^New Mega Level:\s*(.+)$/i, (m) => `Nouveau Méga-Niveau : ${/^Super Max(?: Level)?$/i.test(m[1]!.trim()) ? 'Super Niveau Max' : m[1]}`],
     [/^(.+?):\s*Super Max(?: Level)?$/i, (m) => `${mons(m[1]!)} : Super Niveau Max`],

@@ -107,6 +107,34 @@ export function EventInfographicSheet({
   const freeBonuses = event.bonuses.filter((b) => !b.paid);
   const deluxeBonuses = event.bonuses.filter((b) => b.paid);
   const moveNames = tools.data?.moveNames;
+  const hasHeroShowcase = (event.template === 'max' || event.template === 'spotlight' || event.template === 'raid_day') && event.featured.length > 0;
+  const hasStructured =
+    hasHeroShowcase ||
+    event.bonuses.length > 0 ||
+    event.highlights.length > 0 ||
+    event.spawnGroups.length > 0 ||
+    !!event.incenseGroups?.length ||
+    event.raidGroups.length > 0 ||
+    event.eggGroups.length > 0 ||
+    event.research.length > 0 ||
+    !!event.researchLines?.length ||
+    event.moves.length > 0 ||
+    !!event.goPass ||
+    !!event.ticket;
+  const heroImages = new Set(event.featured.map((m) => m.image));
+  const hideDuplicateRaidGroup =
+    hasHeroShowcase &&
+    event.template === 'raid_day' &&
+    event.raidGroups.length === 1 &&
+    !event.raidGroups[0]!.hours &&
+    event.raidGroups[0]!.mons.length > 0 &&
+    event.raidGroups[0]!.mons.every((m) => heroImages.has(m.image));
+  const hasContentBesidesResearch =
+    hasHeroShowcase ||
+    event.bonuses.length > 0 ||
+    event.spawnGroups.length > 0 ||
+    event.raidGroups.length > 0 ||
+    event.eggGroups.length > 0;
 
   const exportEvent = async (kind: 'image' | 'pdf' | 'copy' | 'share') => {
     setExporting(kind);
@@ -284,7 +312,10 @@ export function EventInfographicSheet({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${theme.pillClass}`}>
-                  {theme.icon} {t.events_templates[event.template] ?? event.heading}
+                  {event.eventType === 'raid-hour' ? '⏰' : theme.icon}{' '}
+                  {event.eventType === 'raid-hour'
+                    ? (lang === 'fr' ? 'Heure de Raids' : 'Raid Hour')
+                    : (t.events_templates[event.template] ?? event.heading)}
                 </span>
                 {(event.location || isLocalEvent(event)) && (
                   <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-amber-400/25 px-2 py-0.5 text-[11px] font-bold text-amber-100 ring-1 ring-amber-300/45">
@@ -298,13 +329,15 @@ export function EventInfographicSheet({
                 )}
               </div>
               <h2 className="mt-1.5 text-lg font-black leading-tight">{tx(event.name, (r) => eventTitle(r, species, lang, ctx))}</h2>
-              {event.summary && <p className="mt-1 text-xs leading-relaxed text-white/85">{textTx(event.summary)}</p>}
+              {event.summary && (!hasStructured || fixing) && (
+                <p className="mt-1 text-xs leading-relaxed text-white/85">{textTx(event.summary)}</p>
+              )}
             </div>
             <DateTiles start={event.start} end={event.end} lang={lang} ongoingLabel={isLocalEvent(event) && !event.end ? t.weekly_ongoing : undefined} />
           </div>
 
           {/* Max Battle / Spotlight / Raid Day centered hero showcase */}
-          {(event.template === 'max' || event.template === 'spotlight' || event.template === 'raid_day') && event.featured.length > 0 && (
+          {hasHeroShowcase && (
             <div className="relative mt-3 flex flex-wrap items-center justify-center gap-4 rounded-xl bg-black/25 p-3">
               {event.featured.map((m) => {
                 const hero = resolveHeroMon(event, m, idx, tools.data, lang);
@@ -370,73 +403,78 @@ export function EventInfographicSheet({
           <p className="text-center text-xs text-ink-3">{t.events_loading_details}</p>
         )}
 
-        {/* Highlights: Pokémon Debut, New Shiny, Special Background, New Move, Super Max, Evo Requirement */}
-        {event.highlights.length > 0 && (
-          <section className="space-y-2">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_highlights}</h3>
-            {event.highlights.map((h, i) => (
-              <div key={i} className="rounded-xl border border-line bg-paper-2/40 p-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge tone={h.kind === 'debut' || h.kind === 'shiny' ? 'shiny' : h.kind === 'super_max' ? 'datamined' : 'grass'}>
-                    {highlightBadge(h.kind)}
-                  </Badge>
-                  <span className="text-xs font-bold">{labelTx(h.title)}</span>
-                </div>
-                {h.text && <p className="mt-1 text-xs leading-relaxed text-ink-2">{textTx(h.text)}</p>}
-                {h.pictures && h.pictures.length > 0 && (
-                  // Special backgrounds and the Pokémon that can carry them, in one frame.
-                  <div className="mt-2 space-y-2 rounded-xl border border-line bg-card p-2">
-                    <div className="flex flex-wrap gap-2">
-                      {(allPictures.has(i) ? h.pictures : h.pictures.slice(0, PICTURES_SHOWN)).map((pic) => (
-                        <figure key={pic.image} className="w-24">
-                          <img src={pic.image} alt="" width={96} height={96} loading="lazy" className="h-24 w-24 rounded-lg object-cover" />
-                          {h.pictures!.length > 1 && <figcaption className="mt-0.5 line-clamp-2 text-[11px] font-semibold leading-tight text-ink-2">{pic.name}</figcaption>}
-                        </figure>
-                      ))}
-                    </div>
-                    {h.pictures.length > PICTURES_SHOWN && (
-                      <button type="button" onClick={() => setAllPictures((s) => new Set(s).add(i))} aria-expanded={allPictures.has(i)} hidden={allPictures.has(i)} className="text-xs font-semibold text-sky underline-offset-2 hover:underline">
-                        {t.events_bg_more(h.pictures.length - PICTURES_SHOWN)}
-                      </button>
-                    )}
-                    {h.mons && h.mons.length > 0 && (
-                      <div>
-                        <p className="text-[11px] font-semibold text-ink-3">{t.events_bg_eligible}</p>
-                        <div className="mt-1 flex flex-wrap gap-1.5">{h.mons.map((m) => renderMonTile(m, 'wild'))}</div>
+        {/* Visual highlights with Pokémon / backgrounds (Debut, New Shiny, Special Backgrounds…) */}
+        {(() => {
+          const visualHighlights = event.highlights
+            .map((h, i) => ({ h, i }))
+            .filter(({ h }) => (h.mons && h.mons.length > 0) || (h.pictures && h.pictures.length > 0));
+          if (!visualHighlights.length) return null;
+          return (
+            <section className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_highlights}</h3>
+              {visualHighlights.map(({ h, i }) => {
+                const badgeLabel = highlightBadge(h.kind);
+                const plainTitle = eventLabelFr(h.title, lang, species, moveNames, ctx);
+                const badgeCore = badgeLabel.replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase();
+                const showTitle = fixing || plainTitle.trim().toLowerCase() !== badgeCore;
+                const hasRegionNote = !!h.text && /\b(?:hemisphere|h[eé]misph[eè]re|region|only in|exclusive to)\b/i.test(h.text);
+                return (
+                <div key={i} className="rounded-xl border border-line bg-paper-2/40 p-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={h.kind === 'debut' || h.kind === 'shiny' ? 'shiny' : h.kind === 'super_max' ? 'datamined' : 'grass'}>
+                      {badgeLabel}
+                    </Badge>
+                    {showTitle && <span className="text-xs font-bold">{labelTx(h.title)}</span>}
+                  </div>
+                  {h.pictures && h.pictures.length > 0 && (
+                    // Special backgrounds and the Pokémon that can carry them, in one frame.
+                    <div className="mt-2 space-y-2 rounded-xl border border-line bg-card p-2">
+                      <div className="flex flex-wrap gap-2">
+                        {(allPictures.has(i) ? h.pictures : h.pictures.slice(0, PICTURES_SHOWN)).map((pic) => (
+                          <figure key={pic.image} className="w-24">
+                            <img src={pic.image} alt="" width={96} height={96} loading="lazy" className="h-24 w-24 rounded-lg object-cover" />
+                            {h.pictures!.length > 1 && <figcaption className="mt-0.5 line-clamp-2 text-[11px] font-semibold leading-tight text-ink-2">{pic.name}</figcaption>}
+                          </figure>
+                        ))}
                       </div>
-                    )}
-                  </div>
-                )}
-                {!h.pictures?.length && h.mons && h.mons.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {h.mons.map((m) => {
-                      const ctxText = `${event.name} ${h.title} ${m.name}`;
-                      const src: HuntSource =
-                        event.template === 'raid_day'
-                          ? /\bshadow\b/i.test(ctxText)
-                            ? 'shadowRaid'
-                            : /\bmega\b|primal/i.test(ctxText)
-                              ? 'megaRaid'
-                              : 'raid'
-                          : 'wild';
-                      return renderMonTile(m, src);
-                    })}
-                  </div>
-                )}
-              </div>
-            ))}
-          </section>
-        )}
-
-        {/* Free & milestone bonuses */}
-        {freeBonuses.length > 0 && (
-          <section>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">
-              {event.ticket ? t.events_bonuses_free : t.events_bonuses}
-            </h3>
-            {renderBonusList(freeBonuses)}
-          </section>
-        )}
+                      {h.pictures.length > PICTURES_SHOWN && (
+                        <button type="button" onClick={() => setAllPictures((s) => new Set(s).add(i))} aria-expanded={allPictures.has(i)} hidden={allPictures.has(i)} className="text-xs font-semibold text-sky underline-offset-2 hover:underline">
+                          {t.events_bg_more(h.pictures.length - PICTURES_SHOWN)}
+                        </button>
+                      )}
+                      {h.mons && h.mons.length > 0 && (
+                        <div>
+                          <p className="text-[11px] font-semibold text-ink-3">{t.events_bg_eligible}</p>
+                          <div className="mt-1 flex flex-wrap gap-1.5">{h.mons.map((m) => renderMonTile(m, 'wild'))}</div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {!h.pictures?.length && h.mons && h.mons.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {h.mons.map((m) => {
+                        const ctxText = `${event.name} ${h.title} ${m.name}`;
+                        const src: HuntSource =
+                          event.template === 'raid_day'
+                            ? /\bshadow\b/i.test(ctxText)
+                              ? 'shadowRaid'
+                              : /\bmega\b|primal/i.test(ctxText)
+                                ? 'megaRaid'
+                                : 'raid'
+                            : 'wild';
+                        return renderMonTile(m, src);
+                      })}
+                    </div>
+                  )}
+                  {h.text && (fixing || !h.mons?.length || hasRegionNote || !['debut', 'shiny', 'super_max'].includes(h.kind)) && (
+                    <p className={`mt-1.5 text-xs leading-snug text-ink-2 ${fixing ? '' : 'line-clamp-2'}`}>{textTx(h.text)}</p>
+                  )}
+                </div>
+                );
+              })}
+            </section>
+          );
+        })()}
 
         {/* Wild spawns & rotating GO Tour habitats (including dated sub-groups, Day 1 / Day 2, or double hours) */}
         {event.spawnGroups.length > 0 && (
@@ -480,7 +518,7 @@ export function EventInfographicSheet({
         )}
 
         {/* Tiered Raids (1★, 3★, 5★, Mega, Shadow) — tap any boss for raid counters! */}
-        {event.raidGroups.length > 0 && (
+        {event.raidGroups.length > 0 && !hideDuplicateRaidGroup && (
           <section className="space-y-2.5">
             <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_raids}</h3>
             {event.raidGroups.map((g, i) => (
@@ -520,15 +558,20 @@ export function EventInfographicSheet({
               const loose = event.research.filter((m) => !inSteps.has(m.image));
               return (event.researchNote || loose.length > 0) && (
                 <div className="rounded-xl border border-line p-2.5">
-                  {event.researchNote && <p className="mb-2 text-xs text-ink-2">{textTx(event.researchNote)}</p>}
                   {loose.length > 0 && <div className="flex flex-wrap gap-1.5">{loose.map((m) => renderMonTile(m, 'research'))}</div>}
+                  {event.researchNote && <p className={`${loose.length > 0 ? 'mt-2' : ''} text-xs text-ink-2`}>{textTx(event.researchNote)}</p>}
                 </div>
               );
             })()}
             {event.researchLines?.map((line, li) => (
-              <details key={li} open={li === 0} className="rounded-xl border border-line p-2.5">
-                <summary className="cursor-pointer text-sm font-bold">{labelTx(line.title) || t.events_research}</summary>
-                {line.text && <p className="mt-1 text-xs leading-relaxed text-ink-2">{textTx(line.text)}</p>}
+              <details key={li} open={li === 0 && !hasContentBesidesResearch} className="rounded-xl border border-line p-2.5">
+                <summary className="flex cursor-pointer items-center gap-2 text-sm font-bold">
+                  <span className="min-w-0 flex-1">{labelTx(line.title) || t.events_research}</span>
+                  <span className="tnum shrink-0 rounded-full bg-paper-2 px-2 py-0.5 text-[11px] font-semibold text-ink-3">
+                    {line.steps.length} {lang === 'fr' ? `étape${line.steps.length > 1 ? 's' : ''}` : `step${line.steps.length > 1 ? 's' : ''}`}
+                  </span>
+                </summary>
+                {line.text && fixing && <p className="mt-1 text-xs leading-relaxed text-ink-2">{textTx(line.text)}</p>}
                 <ol className="mt-2 space-y-2">
                   {line.steps.map((st, si) => (
                     <li key={si} className="rounded-lg bg-paper-2/40 p-2">
@@ -555,7 +598,7 @@ export function EventInfographicSheet({
           </section>
         )}
 
-        {/* Community Day exclusive moves */}
+        {/* Community Day / Raid exclusive moves */}
         {event.moves.length > 0 && (
           <section>
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_moves}</h3>
@@ -572,6 +615,42 @@ export function EventInfographicSheet({
             </ul>
           </section>
         )}
+
+        {/* Free & milestone bonuses (after Pokémon so players see what to catch first) */}
+        {freeBonuses.length > 0 && (
+          <section>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">
+              {event.ticket ? t.events_bonuses_free : t.events_bonuses}
+            </h3>
+            {renderBonusList(freeBonuses)}
+          </section>
+        )}
+
+        {/* Text-only highlights (Special Background notes, Super Max, Adventure Effects, Moves…) */}
+        {(() => {
+          const textHighlights = event.highlights
+            .map((h, i) => ({ h, i }))
+            .filter(({ h }) => !(h.mons && h.mons.length > 0) && !(h.pictures && h.pictures.length > 0));
+          if (!textHighlights.length) return null;
+          return (
+            <section className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_highlights}</h3>
+              {textHighlights.map(({ h, i }) => (
+                <div key={i} className="rounded-xl border border-line bg-paper-2/40 p-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={h.kind === 'debut' || h.kind === 'shiny' ? 'shiny' : h.kind === 'super_max' ? 'datamined' : 'grass'}>
+                      {highlightBadge(h.kind)}
+                    </Badge>
+                    <span className="text-xs font-bold">{labelTx(h.title)}</span>
+                  </div>
+                  {h.text && (
+                    <p className={`mt-1 text-xs leading-snug text-ink-2 ${fixing ? '' : 'line-clamp-2'}`}>{textTx(h.text)}</p>
+                  )}
+                </div>
+              ))}
+            </section>
+          );
+        })()}
 
         {/* GO Pass & GO Pass Deluxe */}
         {(event.goPass || deluxeBonuses.length > 0) && (
@@ -629,39 +708,36 @@ export function EventInfographicSheet({
           </section>
         )}
 
-        {/* Export / Share infographic as PNG image or PDF */}
-        <section className="rounded-2xl border border-line bg-paper-2/50 p-3">
-          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-3">{t.events_export_title}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button tone="primary" className="min-h-9 flex-1 text-xs" disabled={!!exporting} onClick={() => exportEvent('image')}>
-              {exporting === 'image' ? t.events_export_working : `🖼️ ${t.events_export_image}`}
+        {/* Compact Export / Share bar */}
+        <div className="flex flex-wrap gap-1.5 border-t border-line pt-3">
+          <Button tone="quiet" className="min-h-9 flex-1 text-xs" disabled={!!exporting} onClick={() => exportEvent('image')}>
+            {exporting === 'image' ? t.events_export_working : `🖼️ ${t.events_export_image}`}
+          </Button>
+          <Button tone="quiet" className="min-h-9 flex-1 text-xs" disabled={!!exporting} onClick={() => exportEvent('pdf')}>
+            {exporting === 'pdf' ? t.events_export_working : `📄 ${t.events_export_pdf}`}
+          </Button>
+          {event.start && (
+            <Button
+              tone="quiet"
+              className="min-h-9 text-xs"
+              onClick={() => {
+                if (exportEventIcs(event, idx, lang, tools.data)) toast(t.events_export_saved_ical);
+              }}
+            >
+              📅 {t.events_export_ical}
             </Button>
-            <Button className="min-h-9 flex-1 text-xs" disabled={!!exporting} onClick={() => exportEvent('pdf')}>
-              {exporting === 'pdf' ? t.events_export_working : `📄 ${t.events_export_pdf}`}
+          )}
+          {canCopyPicture() && (
+            <Button tone="quiet" className="min-h-9 text-xs" disabled={!!exporting} onClick={() => exportEvent('copy')}>
+              {exporting === 'copy' ? t.events_export_working : `📋 ${t.events_export_copy}`}
             </Button>
-            {event.start && (
-              <Button
-                tone="ghost"
-                className="min-h-9 bg-card text-xs"
-                onClick={() => {
-                  if (exportEventIcs(event, idx, lang, tools.data)) toast(t.events_export_saved_ical);
-                }}
-              >
-                📅 {t.events_export_ical}
-              </Button>
-            )}
-            {canCopyPicture() && (
-              <Button tone="ghost" className="min-h-9 bg-card text-xs" disabled={!!exporting} onClick={() => exportEvent('copy')}>
-                {exporting === 'copy' ? t.events_export_working : `📋 ${t.events_export_copy}`}
-              </Button>
-            )}
-            {canSharePictures() && (
-              <Button tone="ghost" className="min-h-9 bg-card text-xs" disabled={!!exporting} onClick={() => exportEvent('share')}>
-                {exporting === 'share' ? t.events_export_working : `↗ ${t.events_export_share}`}
-              </Button>
-            )}
-          </div>
-        </section>
+          )}
+          {canSharePictures() && (
+            <Button tone="quiet" className="min-h-9 text-xs" disabled={!!exporting} onClick={() => exportEvent('share')}>
+              {exporting === 'share' ? t.events_export_working : `↗ ${t.events_export_share}`}
+            </Button>
+          )}
+        </div>
 
         {/* Optional Leek Duck graphic + MyDexPoGo shortcut & source link */}
         {event.graphicUrl && (

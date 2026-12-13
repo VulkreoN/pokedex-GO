@@ -1014,6 +1014,29 @@ test('automatic Events tab renders multi-template infographics (Max Battle + Lon
             goPass: { title: 'GO Pass', price: 'US$4.99', freeRewards: ['Lucky Egg'], deluxeRewards: ['Premium Battle Pass'] },
           },
           {
+            eventID: 'raidhour-hooh-e2e',
+            name: 'Ho-Oh Raid Hour',
+            eventType: 'raid-hour',
+            heading: 'Raid Hour',
+            template: 'raid_day',
+            link: 'https://leekduck.com/events/raidhour-hooh-e2e/',
+            image: '',
+            start: startPast,
+            end: endSoon,
+            summary: 'A Raid Hour featuring Ho-Oh.',
+            bonuses: [],
+            highlights: [],
+            featured: [{ name: 'Ho-Oh', image: 'https://cdn.leekduck.com/assets/img/pokemon_icons/pm250.icon.png', canBeShiny: true }],
+            spawnGroups: [],
+            raidGroups: [{ label: '5-Star Raids', mons: [{ name: 'Ho-Oh', image: 'https://cdn.leekduck.com/assets/img/pokemon_icons/pm250.icon.png', canBeShiny: true }] }],
+            eggGroups: [],
+            research: [],
+            researchNote: null,
+            rocket: [],
+            newShinies: [],
+            moves: [],
+          },
+          {
             eventID: 'city-safari-osaka-e2e',
             name: 'Pokémon GO City Safari: Osaka',
             eventType: 'city-safari',
@@ -1073,11 +1096,18 @@ test('automatic Events tab renders multi-template infographics (Max Battle + Lon
   await page.getByRole('button', { name: 'Réafficher' }).click();
   await expect(promoToggle).toBeVisible();
 
-  // Weekly schedule ("Ma semaine") displays Daily Discoveries, global events, and hideable local events
+  // Weekly schedule ("Ma semaine") keeps Daily Discoveries collapsed by default for visual clarity, and toggles on click
   const weekly = page.getByRole('region', { name: 'Ma semaine' });
   await expect(weekly).toBeVisible();
   await expect(weekly.getByRole('button', { name: /Journée Combat Gigamax : Lézargus/ }).first()).toBeVisible();
-  await expect(weekly.getByRole('button', { name: /Rendez-vous hebdo/ })).toHaveAttribute('aria-pressed', 'true');
+  const dailyBtn = weekly.getByRole('button', { name: /Rendez-vous hebdo/ });
+  await expect(dailyBtn).toHaveAttribute('aria-pressed', 'false');
+  await dailyBtn.click();
+  await expect(dailyBtn).toHaveAttribute('aria-pressed', 'true');
+  await dailyBtn.click();
+  await expect(dailyBtn).toHaveAttribute('aria-pressed', 'false');
+  // Wednesday Raid Hour appears in "Rendez-vous récurrents" with its boss sprite
+  await expect(page.locator('main ul button', { hasText: 'Heure de Raids : Ho-Oh' })).toBeVisible();
   // Local events start collapsed by default in both the calendar's local band and the event feed, expand on tap, and can be hidden
   const weeklyLocalToggle = weekly.getByRole('button', { name: /Aussi en cours · Locaux & exclusifs/ });
   const feedLocalToggle = page.getByRole('button', { name: /Événements locaux & régionaux/ });

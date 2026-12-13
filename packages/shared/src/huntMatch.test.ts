@@ -311,8 +311,12 @@ describe('resolveLiveKey (strict)', () => {
     expect(resolveLiveKey(capture('0741'), 'Oricorio (Pa’u Style)', index)).toBe('741.fPAU');
     expect(resolveLiveKey(capture('0741'), 'Oricorio (Baile Style)', index)).toBe('741.fBAILE');
     expect(resolveLiveKey(capture('0774'), 'Minior (Blue Core)', index)).toBe('774.fBLUE');
+    // Direct Minior Core capture icon resolves even when Leek Duck omits the form in the name.
+    expect(resolveLiveKey('https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_007_uk_n_00000000_f_n.png', 'Minior', index)).toBe('774.fRED');
+    expect(resolveLiveKey('https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_009_uk_n_00000000_f_n.png', 'Minior', index)).toBe('774.fYELLOW');
     // Wild Minior hides its core: it is none of the collected cores, so no hunt for a core matches it.
     expect(resolveLiveKey(capture('0774'), 'Minior (Meteor Form)', index)).toBe('774.fMETEOR');
+    expect(resolveLiveKey(capture('0774'), 'Minior', index)).toBe('774.fMETEOR');
     expect(resolveLiveKey('https://cdn/pokemon_icon_386_11.png', 'Deoxys (Normal)', index)).toBe('386');
   });
 });

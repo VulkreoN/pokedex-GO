@@ -16,12 +16,9 @@ export function BottleCaps() {
   const search = candidateSearch(shinyOnly, gameLang);
   const tasks = HYPER_TRAINING[lang === 'fr' ? 'fr' : 'en'][stat];
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-ink-2">{t.caps_intro}</p>
-
+    <div className="space-y-3">
       <section className="card p-3">
         <h3 className="font-bold">{t.caps_candidates}</h3>
-        <p className="mt-1 text-sm text-ink-2">{t.caps_candidates_hint}</p>
         <code className="mt-2 block break-all rounded-xl bg-paper-2 px-3 py-2 text-sm">{search}</code>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <CopyButton tone="primary" text={search} />
@@ -37,18 +34,7 @@ export function BottleCaps() {
       </section>
 
       <section className="card p-3">
-        <h3 className="font-bold">{t.caps_rules}</h3>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-2">
-          <li>{t.caps_rule_buddy}</li>
-          <li>{t.caps_rule_shadow}</li>
-          <li>{t.caps_rule_hundo}</li>
-          <li>{t.caps_rule_home}</li>
-        </ul>
-      </section>
-
-      <section className="card p-3">
         <h3 className="font-bold">{t.caps_tasks}</h3>
-        <p className="mt-1 text-sm text-ink-2">{t.caps_tasks_hint}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {(['atk', 'def', 'sta'] as const).map((s) => (
             <Chip key={s} active={stat === s} onClick={() => setStat(s)}>{t[`stat_${s}`]}</Chip>
@@ -96,7 +82,17 @@ export function BottleCaps() {
           })}
         </ol>
       </section>
-      <p className="text-center text-xs text-ink-3">{t.caps_source}</p>
+
+      <details className="card p-3">
+        <summary className="cursor-pointer text-sm font-bold">{t.caps_rules}</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-ink-2">
+          <li>{t.caps_rule_buddy}</li>
+          <li>{t.caps_rule_shadow}</li>
+          <li>{t.caps_rule_hundo}</li>
+          <li>{t.caps_rule_home}</li>
+        </ul>
+        <p className="mt-2 text-[11px] text-ink-3">{t.caps_source}</p>
+      </details>
     </div>
   );
 }

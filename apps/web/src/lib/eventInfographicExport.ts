@@ -1521,12 +1521,13 @@ async function buildEventInfographicCanvas(
     ctx.restore();
   };
 
-  // 1. Free Bonuses (skip first bonus on Spotlight Hour because it's already showcased in the hero bento!)
+  // 1. Free Bonuses builder (pushed after Pokémon groups so players see what to catch first)
   const remainingFreeBonuses = isSpotlightPoster ? freeBonuses.slice(1) : freeBonuses;
 
   // On Raid Days with both Free Bonuses and Exclusive Moves, pair them cleanly as a compact bento strip!
   let renderedMovesInBonusRow = false;
-  if (remainingFreeBonuses.length > 0) {
+  const addFreeBonusesSection = () => {
+    if (remainingFreeBonuses.length === 0) return;
     const grouped = new Map<string, EventBonusItem[]>();
     for (const b of remainingFreeBonuses) {
       const k = b.group ?? '';
@@ -1691,9 +1692,9 @@ async function buildEventInfographicCanvas(
         },
       });
     }
-  }
+  };
 
-  // 2. Smart Bento Packing for ALL Pokémon Groups (Spawns / Raids / Eggs / Research / Rocket)
+  // 2. Smart Bento Packing for ALL Pokémon Groups (Spawns / Raids / Eggs / Research / Rocket) — shown first!
   const addPackedMonGroups = (
     heading: string,
     emblem: EmblemKind,
@@ -1913,6 +1914,7 @@ async function buildEventInfographicCanvas(
     addPackedMonGroups(t.events_research, 'research', event.research.length ? [{ label: '', mons: event.research }] : [], event.researchNote);
   }
   if (event.rocket.length > 0) addPackedMonGroups('Team GO Rocket', 'rocket', [{ label: '', mons: event.rocket }]);
+  addFreeBonusesSection();
 
   // 3. Highlights (concise editorial bento cards with free-floating sprites & special background pictures)
   if (event.highlights.length > 0) {

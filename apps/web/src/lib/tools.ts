@@ -57,7 +57,7 @@ export function liveKey(image: string, name: string, known?: Known): string | nu
       const form = pgo[2]!.toUpperCase().replace(/([A-Z])(\d{4})$/, '$1_$2');
       for (const k of [`${Number(pgo[1])}.f${form}`, `${Number(pgo[1])}.c${form}`]) if (!known || known.has(k)) return k;
     }
-    const old = /pokemon_icon_(?:pm)?(\d{3,4})_/.exec(image);
+    const old = /(?:pokemon_icon_(?:pm)?|poke_capture_)(\d{3,4})_/.exec(image);
     dex = old ? Number(old[1]) : known?.dexOf?.(plainName.replace(/^(Mega|Primal|Armored) /, '').replace(/^(Alolan|Galarian|Hisuian|Paldean) /, '').replace(/ [XY]$/, '').replace(/\s*\(.*\)$/, '').trim());
   }
   if (!dex) return null;

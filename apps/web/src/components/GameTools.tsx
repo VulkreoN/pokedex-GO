@@ -364,8 +364,7 @@ export function CountersTool() {
 
   if (typeof data === 'string') return <Loading state={data} />;
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-ink-2">{t.counters_help}</p>
+    <div className="space-y-3">
       <PokemonPicker tools={data.tools} onPick={setTarget} />
       {quickBosses.length > 0 && (
         <div>
@@ -523,7 +522,7 @@ export function RocketTab() {
           <Chip active={onlyHunts} onClick={() => setOnlyHunts((v) => !v)}>{t.game_my_hunts}</Chip>
         </div>
       )}
-      <p className="flex items-center gap-2 text-sm text-ink-2"><span className="inline-block h-4 w-4 shrink-0 rounded ring-2 ring-shiny" aria-hidden="true" />{t.rocket_legend}</p>
+      <p className="flex items-center gap-2 text-xs text-ink-3"><span className="inline-block h-3.5 w-3.5 shrink-0 rounded ring-2 ring-shiny" aria-hidden="true" />{t.rocket_legend}</p>
       <EventLegend className="" marks={rockets.data.flatMap((r) => [r.firstPokemon, r.secondPokemon, r.thirdPokemon].flat().map((m) => eventOf(m.image, m.name)))} />
       {leaders.length === 0 && grunts.length === 0 && <Empty>{t.nothing_here}</Empty>}
       {leaders.length > 0 && (
@@ -623,7 +622,6 @@ function CounterList({
               👥 {playersLabel}
             </Badge>
           </div>
-          <p className="mt-1 text-[11px] text-ink-3">{t.raid_players_hint}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -665,7 +663,13 @@ function CounterList({
           </li>
         ))}
       </ol>
-      <p className="text-xs text-ink-3">{t.counters_note}</p>
+      <details className="text-xs text-ink-3">
+        <summary className="cursor-pointer font-semibold hover:text-ink-2">
+          {lang === 'fr' ? 'Méthode de calcul' : 'How it’s calculated'}
+        </summary>
+        <p className="mt-1.5 leading-relaxed">{t.counters_note}</p>
+        <p className="mt-1 leading-relaxed">{t.raid_players_hint}</p>
+      </details>
     </section>
   );
 }
@@ -876,8 +880,7 @@ export function BuddyTool() {
   const species = [...speciesByDex.values()];
   const distances = [...new Set(species.map((p) => p.buddyKm!))].sort((a, b) => a - b);
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-ink-2">{t.buddy_help}</p>
+    <div className="space-y-3">
       <PokemonPicker tools={tools} releasedOnly onPick={setPicked} />
       {picked && (
         <div className="card flex items-center gap-3 p-3">
@@ -1064,7 +1067,6 @@ export function EvolutionsTool() {
   const when = (d: Date) => d.toLocaleString(lang, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   return (
     <div className="space-y-3">
-      <p className="text-sm text-ink-2">{t.evo_help}</p>
       <div className="relative">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search_placeholder} aria-label={t.evo_search} className="min-h-11 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3" />
         {q && (

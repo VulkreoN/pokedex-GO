@@ -42,8 +42,9 @@ export function WeeklySchedule({
   const [weekOffset, setWeekOffset] = useState(0);
   const todayDow = (new Date(now).getDay() + 6) % 7;
   const [mobileDay, setMobileDay] = useState(todayDow);
-  const [showDaily, setShowDaily] = useState(() => readBoolPref(SHOW_DAILY_KEY, true));
+  const [showDaily, setShowDaily] = useState(() => readBoolPref(SHOW_DAILY_KEY, false));
   const [localOpen, setLocalOpen] = useState(false);
+  const [globalOpen, setGlobalOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [exporting, setExporting] = useState<'image' | 'pdf' | 'copy' | 'share' | null>(null);
 
@@ -366,11 +367,13 @@ export function WeeklySchedule({
     const isMega = /mega/i.test(item.ev.name);
     const isShadow = /shadow/i.test(item.ev.name);
     const bosses = item.ev.extraData?.raidbattles?.bosses ?? [];
-    const title = eventTitle(item.ev.name, idx?.speciesByDex, lang, { eventId: item.ev.eventID });
+    const fullTitle = eventTitle(item.ev.name, idx?.speciesByDex, lang, { eventId: item.ev.eventID });
+    const shortTitle = fullTitle.replace(/\s+(?:dans les (?:Méga-)?Raids(?: \d+ étoiles| obscurs)?|in (?:Mega |Shadow |\d-star )?Raid(?:s| Battles))$/i, '');
     return (
       <button
         key={item.ev.eventID}
         type="button"
+        title={fullTitle}
         onClick={() => openEntry(item.ev, item.rich)}
         className={`flex w-full items-center gap-1.5 rounded-lg border px-1.5 py-1 text-left transition hover:brightness-110 ${
           isMega ? 'border-cyan-400/45 bg-cyan-950/60' : isShadow ? 'border-purple-400/45 bg-purple-950/60' : 'border-rose-400/45 bg-rose-950/55'
@@ -382,13 +385,13 @@ export function WeeklySchedule({
           ))}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide text-white/75">
+          <div className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-white/75">
             <span className="truncate">
-              {isMega ? (lang === 'fr' ? 'Méga' : 'Mega') : isShadow ? (lang === 'fr' ? 'Obscur' : 'Shadow') : '5★'} · {t.weekly_raids_new}
+              {isMega ? (lang === 'fr' ? 'Méga' : 'Mega') : isShadow ? (lang === 'fr' ? 'Obscur' : 'Shadow') : '5★'}
             </span>
-            {item.hunts > 0 && <span className="ml-auto shrink-0 rounded-full bg-go px-1 text-[11px] font-bold text-white">★{item.hunts}</span>}
+            {item.hunts > 0 && <span className="ml-auto shrink-0 rounded-full bg-go px-1 text-[10px] font-bold text-white">★{item.hunts}</span>}
           </div>
-          <div className={`font-bold leading-tight text-white ${compact ? 'line-clamp-2 text-[11px]' : 'truncate text-xs'}`}>{title}</div>
+          <div className={`font-bold leading-tight text-white ${compact ? 'line-clamp-2 text-[11px]' : 'truncate text-xs'}`}>{shortTitle}</div>
         </div>
       </button>
     );
@@ -471,18 +474,43 @@ export function WeeklySchedule({
       className="mb-5 overflow-hidden rounded-2xl border border-sky/30 p-3 text-white shadow-card sm:p-4"
       style={{ background: 'linear-gradient(155deg, #091736 0%, #12285a 58%, #0c1d42 100%)' }}
     >
-      {/* Header: title, range, season badge, view toggles & week switcher */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 className="text-base font-black tracking-tight sm:text-lg">📅 {t.weekly_title}</h2>
-            <span className="tnum text-xs font-semibold text-sky-200 sm:text-sm">{rangeLabel}</span>
-            {seasonName && (
-              <span className="max-w-full truncate rounded-full border border-sky-300/30 bg-sky-400/15 px-2 py-0.5 text-[11px] font-bold text-sky-100">
-                ✨ {seasonName}
-              </span>
-            )}
+      {/* Header: title + inline week nav on left, compact action toggles on right */}
+      <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+          <h2 className="text-base font-black tracking-tight sm:text-lg">{t.weekly_title}</h2>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              aria-label={t.weekly_prev}
+              onClick={() => { setWeekOffset((w) => w - 1); setMobileDay(0); }}
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white transition hover:bg-white/20"
+            >
+              ‹
+            </button>
+            <span className="tnum px-0.5 text-xs font-semibold text-sky-200 sm:text-sm">{rangeLabel}</span>
+            <button
+              type="button"
+              aria-label={t.weekly_next}
+              onClick={() => { setWeekOffset((w) => w + 1); setMobileDay(0); }}
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white transition hover:bg-white/20"
+            >
+              ›
+            </button>
           </div>
+          {weekOffset !== 0 && (
+            <button
+              type="button"
+              onClick={() => { setWeekOffset(0); setMobileDay(todayDow); }}
+              className="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-white/25"
+            >
+              {t.weekly_this_week}
+            </button>
+          )}
+          {seasonName && (
+            <span className="max-w-full truncate rounded-full border border-sky-300/25 bg-sky-400/10 px-2 py-0.5 text-[11px] font-semibold text-sky-100">
+              {seasonName}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <button
@@ -492,55 +520,32 @@ export function WeeklySchedule({
             className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
               showDaily
                 ? 'bg-sky-400/25 text-white ring-1 ring-sky-300/60 hover:bg-sky-400/35'
-                : 'bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'
+                : 'bg-white/10 text-white/75 hover:bg-white/20 hover:text-white'
             }`}
           >
-            📆 {t.weekly_daily_title}
+            {t.weekly_daily_title}
           </button>
-          <button
-            type="button"
-            aria-pressed={hideLocal}
-            onClick={onToggleHideLocal}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-              hideLocal
-                ? 'bg-amber-400/25 text-amber-100 ring-1 ring-amber-300/60 hover:bg-amber-400/35'
-                : 'bg-white/10 text-white/85 hover:bg-white/20'
-            }`}
-          >
-            📍 {hideLocal ? t.weekly_show_local : t.weekly_hide_local}
-            {alsoLocal.length > 0 && <span className="tnum ml-1 opacity-80">({alsoLocal.length})</span>}
-          </button>
+          {hasLocalSection && (
+            <button
+              type="button"
+              aria-pressed={hideLocal}
+              onClick={onToggleHideLocal}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                hideLocal
+                  ? 'bg-amber-400/25 text-amber-100 ring-1 ring-amber-300/60 hover:bg-amber-400/35'
+                  : 'bg-white/10 text-white/80 hover:bg-white/20'
+              }`}
+            >
+              📍 {hideLocal ? t.weekly_show_local : t.weekly_hide_local}
+              <span className="tnum ml-1 opacity-75">({alsoLocal.length})</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShareOpen(true)}
             className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-white/25"
           >
-            🖼️ {t.weekly_export_btn}
-          </button>
-          <button
-            type="button"
-            aria-label={t.weekly_prev}
-            onClick={() => { setWeekOffset((w) => w - 1); setMobileDay(0); }}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white transition hover:bg-white/20"
-          >
-            ‹
-          </button>
-          {weekOffset !== 0 && (
-            <button
-              type="button"
-              onClick={() => { setWeekOffset(0); setMobileDay(todayDow); }}
-              className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/25"
-            >
-              {t.weekly_this_week}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={t.weekly_next}
-            onClick={() => { setWeekOffset((w) => w + 1); setMobileDay(0); }}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white transition hover:bg-white/20"
-          >
-            ›
+            {t.weekly_export_btn}
           </button>
         </div>
       </div>
@@ -564,68 +569,59 @@ export function WeeklySchedule({
           ))}
         </div>
 
-        {/* Band 1: Recurring weekly Daily Discoveries */}
+        {/* Band 1: Recurring weekly Daily Discoveries (collapsed by default to keep calendar visual) */}
         {showDaily && (
-          <div>
-            <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-sky-200/80">📆 {t.weekly_daily_title}</p>
-            <div className="grid grid-cols-7 gap-1.5">
-              {DAILY_DISCOVERIES.map((dd, i) => {
-                if (!dd) {
-                  return (
-                    <div
-                      key={i}
-                      aria-hidden="true"
-                      className="rounded-xl border border-dashed border-white/10 bg-white/[0.02]"
-                    />
-                  );
-                }
-                const copy = lang === 'fr' ? dd.fr : dd.en;
+          <div className="grid grid-cols-7 gap-1.5">
+            {DAILY_DISCOVERIES.map((dd, i) => {
+              if (!dd) {
                 return (
                   <div
                     key={i}
-                    className={`flex flex-col rounded-xl border px-2 py-1.5 ${dd.accent} ${days[i]?.isToday ? 'ring-1 ring-amber-300/60' : ''}`}
-                  >
-                    <div className="flex items-center gap-1 text-[11px] font-extrabold leading-tight text-white">
-                      <span aria-hidden="true">{dd.icon}</span>
-                      <span className="truncate">{copy.title}</span>
-                    </div>
-                    <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-white/80">
-                      {copy.lines.map((line, li) => (
-                        <li key={li}>{line}</li>
-                      ))}
-                    </ul>
-                  </div>
+                    aria-hidden="true"
+                    className="rounded-xl border border-dashed border-white/10 bg-white/[0.02]"
+                  />
                 );
-              })}
-            </div>
+              }
+              const copy = lang === 'fr' ? dd.fr : dd.en;
+              return (
+                <div
+                  key={i}
+                  className={`flex flex-col rounded-xl border px-2 py-1.5 ${dd.accent} ${days[i]?.isToday ? 'ring-1 ring-amber-300/60' : ''}`}
+                >
+                  <div className="flex items-center gap-1 text-[11px] font-extrabold leading-tight text-white">
+                    <span aria-hidden="true">{dd.icon}</span>
+                    <span className="truncate">{copy.title}</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-snug text-white/80">
+                    {copy.lines.join(' · ')}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         )}
 
         {/* Band 2: Raids rotations starting this week */}
         {hasRaidsRow && (
-          <div>
-            <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-rose-200/85">⚔️ {t.weekly_raids_row}</p>
-            <div className="grid grid-cols-7 gap-1.5">
-              {days.map((d) => {
-                const dRaids = raidsByDay[d.index] ?? [];
-                return (
-                  <div
-                    key={d.index}
-                    className={`flex min-h-[52px] flex-col gap-1 rounded-xl border p-1 ${
-                      d.isToday ? 'border-amber-300/50 bg-white/[0.07]' : 'border-white/[0.08] bg-white/[0.03]'
-                    }`}
-                  >
-                    {dRaids.map((r) => renderRaidPill(r, true))}
-                  </div>
-                );
-              })}
-            </div>
+          <div className="grid grid-cols-7 gap-1.5">
+            {days.map((d) => {
+              const dRaids = raidsByDay[d.index] ?? [];
+              return (
+                <div
+                  key={d.index}
+                  className={`flex min-h-[44px] flex-col gap-1 rounded-xl border p-1 ${
+                    d.isToday ? 'border-amber-300/50 bg-white/[0.07]' : 'border-white/[0.08] bg-white/[0.03]'
+                  }`}
+                >
+                  {dRaids.map((r) => renderRaidPill(r, true))}
+                </div>
+              );
+            })}
           </div>
         )}
 
         {/* Band 3: Global events (single-day grid + multi-day spanning bars + ongoing global events) */}
         <div className="space-y-1.5">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">🗓️ {t.weekly_events_row}</p>
           <div className="grid grid-cols-7 gap-1.5">
             {days.map((d) => {
               const dEvents = dailyByDay[d.index] ?? [];
@@ -786,8 +782,36 @@ export function WeeklySchedule({
               );
             })}
             {alsoGlobal.length > 0 && (
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {alsoGlobal.map(renderAlsoCard)}
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  aria-expanded={globalOpen}
+                  onClick={() => setGlobalOpen((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-sky-300/20 bg-white/[0.04] px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-wider text-sky-200/90 transition hover:bg-white/[0.08]"
+                >
+                  <span>
+                    {t.weekly_also_global} <span className="tnum opacity-75">({alsoGlobal.length})</span>
+                  </span>
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className={`shrink-0 opacity-80 transition-transform ${globalOpen ? 'rotate-180' : ''}`}
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                {globalOpen && (
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {alsoGlobal.map(renderAlsoCard)}
+                  </div>
+                )}
               </div>
             )}
           </div>

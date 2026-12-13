@@ -22,6 +22,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-13-v1-11-3',
+    version: '1.11.3',
+    date: '2026-12-13',
+    banner: true,
+    fr: [
+      'Onglet Jeu allégé et plus visuel : « Ma semaine » épuré (bonus hebdomadaires repliés par défaut), cartes et fiches d’événements mettant les Pokémon en avant avant les bonus, et suppression des paragraphes d’aide superflus sur Raids, Pops, Dynamax, Rocket et Outils.',
+    ],
+    en: [
+      'Cleaner, more visual Game tab: streamlined “This week” (weekly bonuses collapsed by default), event cards and sheets putting Pokémon first ahead of bonuses, and redundant help text removed across Raids, Spawns, Dynamax, Rocket, and Tools.',
+    ],
+    fixes: {
+      fr: [
+        'Les Heures de Raids du mercredi apparaissent désormais bien dans les Rendez-vous récurrents avec le sprite de leur boss, les PC 100 % et leurs contres.',
+        'Météno : les formes Noyau déjà sorties (Vert, Jaune, Rouge, Bleu) et à venir sont désormais distinguées automatiquement, et les Pluies de Météno affichent directement les formes Noyau disponibles dans la nature au lieu de la forme Météore générique.',
+      ],
+      en: [
+        'Wednesday Raid Hours now show up properly in Recurring appointments with their boss sprite, 100% CP, and counters.',
+        'Minior: released Core forms (Green, Yellow, Red, Blue) and unreleased ones are now tracked automatically, and Minior Showers list the available Core forms directly under wild spawns instead of the generic Meteor Form.',
+      ],
+    },
+  },
+  {
     id: '2026-12-13-v1-11-2',
     version: '1.11.2',
     date: '2026-12-13',

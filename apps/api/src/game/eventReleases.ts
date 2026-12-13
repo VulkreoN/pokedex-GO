@@ -16,14 +16,17 @@ const EVERY_MS = 30 * 60_000;
 export function debutNames(texts: (string | null | undefined)[]): string[] {
   const out = new Set<string>();
   const res = [/^(.+?)\s+(?:makes?|will make)\s+(?:its|their)\s+Pok[eé]mon GO debut/i, /^(.+?)\s+(?:will\s+)?debuts?\b/i, /^(.+?)\s+Debut$/i];
+  const compoundSplit = /(?:,\s+and\s+|;\s+)(?=[^,.!?]+\s+(?:(?:will\s+)?makes?\s+(?:its|their)\s+Pok[eé]mon GO debut|(?:will\s+)?debuts?\b))/i;
   for (const text of texts) {
     for (const sentence of (text ?? '').split(/(?<=[.!?])\s+/)) {
-      const clean = sentence.split(/,\s+an?\s+|,\s+the\s+/)[0]!.trim();
-      for (const re of res) {
-        const m = re.exec(clean);
-        if (!m) continue;
-        for (const name of m[1]!.split(/\s*(?:,|\band\b|&)\s*/)) if (name && name.split(' ').length <= 4) out.add(name.trim());
-        break;
+      for (const clause of sentence.split(compoundSplit)) {
+        const clean = clause.replace(/,\s+(?:an?|the)\s+[^,]+,/gi, '').trim();
+        for (const re of res) {
+          const m = re.exec(clean);
+          if (!m) continue;
+          for (const name of m[1]!.split(/\s*(?:,|\band\b|&)\s*/)) if (name && name.split(' ').length <= 4) out.add(name.trim());
+          break;
+        }
       }
     }
   }

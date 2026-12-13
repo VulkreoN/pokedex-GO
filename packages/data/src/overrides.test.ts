@@ -121,4 +121,15 @@ describe('overrides.json data integrity', () => {
     expect(names['1009']?.fr).toBe('Serpente-Eau');
     expect(names['1025']?.fr).toBe('Pêchaminus');
   });
+
+  it('tracks exact release status for all 7 Minior (#774) Cores so future showers auto-release unreleased ones', () => {
+    const status = overrides.status as Record<string, string>;
+    expect(status['774']).toBe('released');
+    for (const key of ['774.fGREEN', '774.fYELLOW', '774.fRED', '774.fBLUE']) {
+      expect(status[key], `${key} should be released`).toBe('released');
+    }
+    for (const key of ['774.fORANGE', '774.fINDIGO', '774.fVIOLET']) {
+      expect(status[key], `${key} should remain datamined until its shower starts`).toBe('datamined');
+    }
+  });
 });

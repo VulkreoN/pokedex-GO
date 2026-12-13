@@ -33,4 +33,41 @@ describe('releases from started events', () => {
     const e = { ...event('2026-11-28T14:00:00'), raidGroups: [], summary: 'Mega Clefable makes its Pokémon GO debut during Clefable Super Mega Raid Day!' } as unknown as RichGameEvent;
     expect(releasesFromEvents([e], index, variants, NOW).released).toEqual(['36.fMEGA']);
   });
+  it('auto-releases dual-hemisphere Minior Core debuts from both highlight pictures and compound debut sentences', () => {
+    expect(
+      debutNames([
+        'Minior (Red Core) makes its Pokémon GO debut in the Northern Hemisphere, and Minior (Blue Core) debuts in the Southern Hemisphere.',
+      ]),
+    ).toEqual(['Minior (Red Core)', 'Minior (Blue Core)']);
+    const miniorDs = {
+      species: [{ dex: 774, id: 'MINIOR', name: { en: 'Minior', fr: 'Météno' }, gen: 7, types: ['rock', 'flying'], rarity: 'normal', family: 'FAMILY_MINIOR', genderDiff: false, shinyReleased: false, released: true }],
+      variants: [
+        v('774.fRED', { kind: 'form', datamined: true }),
+        v('774.fBLUE', { kind: 'form', datamined: true }),
+        v('774.fORANGE', { kind: 'form', datamined: true }),
+      ],
+    } as unknown as Dataset;
+    const mIdx = buildHuntIndex(miniorDs);
+    const mVars = new Map(miniorDs.variants.map((x) => [x.key, x]));
+    const shower = {
+      eventID: 'minior-showers-geminids-2026',
+      name: 'Minior Showers: Geminids 2026',
+      start: '2026-12-11T17:00:00',
+      featured: [],
+      spawnGroups: [],
+      raidGroups: [],
+      eggGroups: [],
+      research: [],
+      highlights: [
+        {
+          kind: 'debut',
+          title: 'Pokémon Debut',
+          text: 'Minior (Red Core) makes its Pokémon GO debut in the Northern Hemisphere, and Minior (Blue Core) debuts in the Southern Hemisphere.',
+        },
+      ],
+    } as unknown as RichGameEvent;
+    const r = releasesFromEvents([shower], mIdx, mVars, new Date('2026-12-13T12:00:00').getTime());
+    expect(r.released.sort()).toEqual(['774.fBLUE', '774.fRED']);
+    expect(r.released).not.toContain('774.fORANGE');
+  });
 });

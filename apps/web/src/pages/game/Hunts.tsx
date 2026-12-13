@@ -12,7 +12,7 @@ import { localized, typeName, useLang, useT } from '../../lib/i18n.js';
 import { CountersSheet, useEventSpawns, useFromImage, useMissingHunts, useWantedMatches, type WantedMatchGroup } from '../../components/GameTools.js';
 import { rocketName, useRockets, useTools } from '../../lib/tools.js';
 import { researchTaskFr, type RaidDifficultyTier, type ToolPokemon } from '@mydexpogo/shared';
-import { currentRaidBosses, dedupeEventPlaceholders, dexFromImage, eventStatus, eventTitle, liveName, formatRange, formatUntil, isMaxEvent, useEggs, useRaids, useResearch, useRichEvents, type GameEvent, type LivePokemon, type RaidTier } from '../../lib/live.js';
+import { countdownOf, currentRaidBosses, dedupeEventPlaceholders, dexFromImage, eventStatus, eventTitle, liveName, formatRange, formatUntil, isMaxEvent, useEggs, useRaids, useResearch, useRichEvents, type GameEvent, type LivePokemon, type RaidTier } from '../../lib/live.js';
 import { type Tab, raidSource } from '../GamePage.js';
 import { CountdownBadge, ENDING_SOON_MS, Mon, Section } from './shared.js';
 
@@ -256,7 +256,6 @@ export function MyHuntsOverview({
 
   return (
     <>
-      <p className="mb-3 text-sm text-ink-2">{t.hunts_intro}</p>
       {(!hasMissing || total === 0) && <Empty>{t.hunts_empty}</Empty>}
 
       {wantedRaids.length > 0 && (
@@ -285,9 +284,12 @@ export function MyHuntsOverview({
                       {isEndingSoon(b.end) && <Badge tone="shiny">{t.hunts_ending_soon}</Badge>}
                     </div>
                     {b.end && (
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-2">
-                        <span>{formatUntil(b.end, lang)}</span>
-                        <CountdownBadge e={{ end: b.end }} now={now} />
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-2" title={formatUntil(b.end, lang)}>
+                        {countdownOf({ end: b.end }, lang, now) ? (
+                          <CountdownBadge e={{ end: b.end }} now={now} />
+                        ) : (
+                          <span>{formatUntil(b.end, lang)}</span>
+                        )}
                       </div>
                     )}
                     <HuntLists idx={idx} matches={matches} />

@@ -107,15 +107,25 @@ export function MaxBattles({ now: nowMs }: { now: number }) {
           const gmax = /gigantamax/i.test(`${e.name} ${rich?.name ?? ''}`);
           const mons = richMonsOf(rich);
           const species = mons.length === 0 ? named(e.name) : [];
-          const bonuses = (rich?.bonuses ?? []).filter((b) => !b.paid).slice(0, 2);
+          const allBonuses = (rich?.bonuses ?? []).filter((b) => !b.paid);
+          const bonuses = allBonuses.slice(0, 2);
           return (
             <li key={e.eventID} className="card p-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
-                <Badge tone={gmax ? 'shiny' : 'datamined'}>{gmax ? t.kinds.gmax : t.tag_dynamax}</Badge>
-                <CountdownBadge e={e} now={nowMs} />
-                <span>{formatRange(e.start, e.end, lang)}</span>
-              </div>
-              <div className="mt-1 font-semibold">{eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID })}</div>
+              <button
+                type="button"
+                onClick={() => setOpenEvent(e)}
+                className="flex w-full items-start gap-2 text-left transition hover:opacity-85"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-2">
+                    <Badge tone={gmax ? 'shiny' : 'datamined'}>{gmax ? t.kinds.gmax : t.tag_dynamax}</Badge>
+                    <CountdownBadge e={e} now={nowMs} />
+                    <span className="tnum text-ink-3">{formatRange(e.start, e.end, lang)}</span>
+                  </div>
+                  <div className="mt-1 font-semibold text-ink">{eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID })}</div>
+                </div>
+                <span className="mt-0.5 shrink-0 text-base text-ink-3" aria-hidden="true">›</span>
+              </button>
               {mons.length > 0 ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {mons.map((m) => {
@@ -168,13 +178,13 @@ export function MaxBattles({ now: nowMs }: { now: number }) {
                 )
               )}
               {bonuses.length > 0 && (
-                <ul className="mt-2 space-y-0.5 text-xs text-ink-2">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   {bonuses.map((b, i) => {
                     const iconSrc = resolveBonusIcon(b.image, b.text);
                     const fallbackSrc = fallbackBonusIcon(b.text);
                     return (
-                      <li key={i} className="flex items-center gap-1.5">
-                        {iconSrc ? (
+                      <span key={i} className="inline-flex max-w-full items-center gap-1 rounded-full bg-paper-2/80 px-2 py-0.5 text-[11px] font-medium text-ink-2">
+                        {iconSrc && (
                           <img
                             src={iconSrc}
                             alt=""
@@ -191,18 +201,18 @@ export function MaxBattles({ now: nowMs }: { now: number }) {
                               }
                             }}
                           />
-                        ) : (
-                          <span className="text-go" aria-hidden="true">•</span>
                         )}
-                        <span className="min-w-0 flex-1 truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
-                      </li>
+                        <span className="truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
+                      </span>
                     );
                   })}
-                </ul>
+                  {allBonuses.length > bonuses.length && (
+                    <span className="tnum rounded-full bg-paper-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-3">
+                      +{allBonuses.length - bonuses.length}
+                    </span>
+                  )}
+                </div>
               )}
-              <button type="button" onClick={() => setOpenEvent(e)} className="mt-2 inline-block text-xs font-semibold text-sky hover:underline">
-                {t.events_open_sheet} ›
-              </button>
             </li>
           );
         })}

@@ -10,7 +10,7 @@ import { CountersSheet, EVENT_MARK, EventLegend, useEventMarks, useFromImage, us
 import { liveKey, useTools } from '../../lib/tools.js';
 import { inferRaidTier, raidBossSummary, weatherFr, type HuntSource, type RaidDifficultyTier, type ToolPokemon } from '@mydexpogo/shared';
 import { TYPE_COLORS, TypeBadge } from '../../components/TypeBadge.js';
-import { RAID_TIERS, announcedBosses, currentRaidBosses, formatHours, raidSchedule, type CurrentBoss, type RaidTier, dexFromImage, eventStatus, eventTitle, liveName, formatRange, formatUntil, useRaids, type GameEvent } from '../../lib/live.js';
+import { RAID_TIERS, announcedBosses, countdownOf, currentRaidBosses, formatHours, raidSchedule, type CurrentBoss, type RaidTier, dexFromImage, eventStatus, eventTitle, liveName, formatRange, formatUntil, useRaids, type GameEvent } from '../../lib/live.js';
 import { useEventsWithPages } from '../../components/events/shared.js';
 import { raidSource } from '../GamePage.js';
 import { CountdownBadge, LiveError, Section, raidCatchCp } from './shared.js';
@@ -93,8 +93,8 @@ export function Raids({ now }: { now: number }) {
     }
     return (
       <div className="tnum flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-2">
-        <span>
-          PC {cp.normal[0]}–<strong className="font-bold text-ink">{cp.normal[1]}</strong> <span className="text-[11px] text-ink-3">({t.game_hundo})</span>
+        <span title={t.game_hundo}>
+          💯 {cp.normal[0]}–<strong className="font-bold text-ink">{cp.normal[1]}</strong>
         </span>
         <span className="text-ink-3" title={t.boosted}>
           🌤️ {cp.boosted[0]}–<strong className="font-semibold text-ink-2">{cp.boosted[1]}</strong>
@@ -159,7 +159,6 @@ export function Raids({ now }: { now: number }) {
 
   return (
     <>
-      <p className="mb-2 text-sm text-ink-2">{t.raids_tap_hint}</p>
       {(allTiers.length > 1 || anyWanted || anyShiny) && (
         <div className="mb-3 flex gap-1.5 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
           {anyWanted && (
@@ -209,7 +208,10 @@ export function Raids({ now }: { now: number }) {
                         match === 'exact' ? 'ring-2 ring-go/65' : match === 'maybe' ? 'ring-2 ring-amber-500/65' : eventOf(b.image, b.name) ? EVENT_MARK : ''
                       }`}
                     >
-                      <img src={b.image} alt="" width={56} height={56} loading="lazy" className="shrink-0 object-contain" />
+                      <span className="relative shrink-0">
+                        <img src={b.image} alt="" width={56} height={56} loading="lazy" className="object-contain" />
+                        <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-card px-0.5 text-[10px] shadow-sm" aria-hidden="true">⚔️</span>
+                      </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 font-semibold">
                           <span className="truncate">{name(b.name, b.image)}</span>
@@ -225,9 +227,12 @@ export function Raids({ now }: { now: number }) {
                             </span>
                           )}
                           {b.end && (
-                            <span className="flex flex-wrap items-center gap-1.5 font-medium text-go-ink">
-                              <span>{formatUntil(b.end, lang)}</span>
-                              <CountdownBadge e={{ end: b.end }} now={now} />
+                            <span className="flex flex-wrap items-center gap-1.5 font-medium text-go-ink" title={formatUntil(b.end, lang)}>
+                              {countdownOf({ end: b.end }, lang, now) ? (
+                                <CountdownBadge e={{ end: b.end }} now={now} />
+                              ) : (
+                                <span>{formatUntil(b.end, lang)}</span>
+                              )}
                             </span>
                           )}
                         </div>

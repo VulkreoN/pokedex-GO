@@ -206,6 +206,17 @@ function normalizeKnownToken(dex: number, tokens: string, known?: LiveKnown): st
   return raw;
 }
 
+const MINIOR_CAPTURE_CORE: Record<string, string> = {
+  '000': '774.fMETEOR',
+  '007': '774.fRED',
+  '008': '774.fORANGE',
+  '009': '774.fYELLOW',
+  '010': '774.fGREEN',
+  '011': '774.fBLUE',
+  '012': '774.fINDIGO',
+  '013': '774.fVIOLET',
+};
+
 /**
  * Strictly resolves a Leek Duck / ScrapedDuck picture + English name to our neutral variant key.
  * Unlike `liveKey` (used for raid counter stats), this NEVER strips an explicit costume/form/clone/gmax token
@@ -246,6 +257,16 @@ export function resolveLiveKey(image: string, name = '', known?: LiveKnown, ctx?
     if (costumeId && costumeId !== '00') {
       // Unresolved legacy costume asset: never pretend it is the plain species.
       return `${dex}.cLEGACY_${costumeId}`;
+    }
+    return resolveFromDexAndName(dex, plainName, known);
+  }
+
+  // 3b. Official GO capture icons: .../poke_capture_0774_007_uk_n_00000000_f_n.png (Minior Red Core).
+  const cap = /poke_capture_(\d{4})_(\d{3})_/i.exec(image);
+  if (cap) {
+    const dex = Number(cap[1]);
+    if (dex === 774 && !/\([^)]+\)/.test(plainName) && MINIOR_CAPTURE_CORE[cap[2]!]) {
+      return MINIOR_CAPTURE_CORE[cap[2]!]!;
     }
     return resolveFromDexAndName(dex, plainName, known);
   }

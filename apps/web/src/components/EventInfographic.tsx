@@ -203,15 +203,12 @@ function formatCompactRowWhen(e: RichGameEvent, lang: string, ongoingLabel: stri
   return `${dayFmt.format(s)} · ${timeFmt.format(s)}–${timeFmt.format(endD)}`;
 }
 
-function SectionHeading({ title, count, sub }: { title: string; count: number; sub?: string }) {
+function SectionHeading({ title, count }: { title: string; count: number }) {
   return (
-    <div className="mb-2.5">
-      <h2 className="flex items-baseline gap-1.5 text-base font-bold tracking-[-0.015em] text-ink">
-        <span>{title}</span>
-        <span className="tnum text-sm font-normal text-ink-3">{count}</span>
-      </h2>
-      {sub && <p className="mt-0.5 text-xs text-ink-3">{sub}</p>}
-    </div>
+    <h2 className="mb-2.5 flex items-baseline gap-1.5 text-base font-bold tracking-[-0.015em] text-ink">
+      <span>{title}</span>
+      <span className="tnum text-sm font-normal text-ink-3">{count}</span>
+    </h2>
   );
 }
 
@@ -465,7 +462,7 @@ export function EventFeed({ now }: { now: number }) {
               </span>
               {hunts > 0 && (
                 <span className="tnum rounded-full bg-go px-2 py-0.5 text-[11px] font-bold text-white">
-                  ★ {t.events_hunts_count(hunts)}
+                  ★ {hunts}
                 </span>
               )}
               {hasNewShiny && (
@@ -479,21 +476,21 @@ export function EventFeed({ now }: { now: number }) {
                 </span>
               )}
               {previewMons.length === 0 && (
-                <span className="ml-auto shrink-0 text-xs font-semibold text-sky">{t.events_open_sheet} ›</span>
+                <span className="ml-auto shrink-0 text-sm text-ink-3" aria-hidden="true">›</span>
               )}
             </div>
 
             {previewMons.length > 0 && (
               <div className="flex items-center gap-1.5 pt-0.5">
-                <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
                   {previewMons.map((m) => (
-                    <span key={m.image} className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-paper-2/70">
-                      <img src={m.image} alt={liveName(m.name, m.image, idx, lang)} width={28} height={28} loading="lazy" className="h-7 w-7 object-contain" />
+                    <span key={m.image} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-paper-2/70">
+                      <img src={m.image} alt={liveName(m.name, m.image, idx, lang)} width={32} height={32} loading="lazy" className="h-8 w-8 object-contain" />
                       {m.canBeShiny && <Sparkle className="absolute right-0 top-0 text-shiny" />}
                     </span>
                   ))}
                 </div>
-                <span className="shrink-0 text-xs font-semibold text-sky">{t.events_open_sheet} ›</span>
+                <span className="shrink-0 text-sm text-ink-3" aria-hidden="true">›</span>
               </div>
             )}
           </div>
@@ -583,17 +580,17 @@ export function EventFeed({ now }: { now: number }) {
                   )}
                   {hunts > 0 && (
                     <span className="tnum rounded-full bg-go px-2 py-0.5 text-[11px] font-bold text-white">
-                      ★ {t.events_hunts_count(hunts)}
+                      ★ {hunts}
                     </span>
                   )}
                 </div>
                 <h3 className={`mt-1.5 font-extrabold leading-snug drop-shadow-sm ${major ? 'text-lg sm:text-xl' : 'text-base'}`}>{title}</h3>
                 {(hasDebut || hasNewShiny || hasBg || !!e.goPass) && (
                   <div className="mt-1.5 flex flex-wrap gap-1">
-                    {hasDebut && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">{t.events_debut}</span>}
-                    {hasNewShiny && <span className="rounded bg-amber-400/90 px-1.5 py-0.5 text-[11px] font-extrabold text-slate-950">✨ {t.events_new_shiny}</span>}
-                    {hasBg && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">🎴 {t.events_special_bg}</span>}
-                    {e.goPass && <span className="rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-bold">🎫 {t.events_gopass}</span>}
+                    {hasDebut && <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">{t.events_debut}</span>}
+                    {hasNewShiny && <span className="rounded-full bg-amber-400/90 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">✨ {t.events_new_shiny}</span>}
+                    {hasBg && <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">🎴 {t.events_special_bg}</span>}
+                    {e.goPass && <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">🎫 {t.events_gopass}</span>}
                   </div>
                 )}
               </div>
@@ -601,7 +598,7 @@ export function EventFeed({ now }: { now: number }) {
             </div>
           </div>
 
-          {/* Preview body: top Pokémon sprites + top bonuses */}
+          {/* Preview body: visual Pokémon sprites + compact bonus chips (full text lives in the sheet) */}
           {(previewMons.length > 0 || e.bonuses.length > 0) && (
             <div className="space-y-2 px-3 py-2.5">
               {previewMons.length > 0 && (
@@ -614,24 +611,27 @@ export function EventFeed({ now }: { now: number }) {
                       </span>
                     ))}
                   </div>
-                  <span className="shrink-0 text-xs font-semibold text-sky">{t.events_open_sheet} ›</span>
+                  <span className="shrink-0 text-base text-ink-3" aria-hidden="true">›</span>
                 </div>
               )}
               {e.bonuses.length > 0 && (
-                <ul className="space-y-1 text-xs text-ink-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {e.bonuses.slice(0, bonusLimit).map((b, i) => {
                     const iconSrc = resolveBonusIcon(b.image, b.text);
                     const fallbackSrc = fallbackBonusIcon(b.text);
                     return (
-                      <li key={i} className="flex items-center gap-1.5">
-                        {iconSrc ? (
+                      <span
+                        key={i}
+                        className="inline-flex max-w-full items-center gap-1 rounded-full bg-paper-2/80 px-2 py-0.5 text-[11px] font-medium text-ink-2"
+                      >
+                        {iconSrc && (
                           <img
                             src={iconSrc}
                             alt=""
-                            width={16}
-                            height={16}
+                            width={14}
+                            height={14}
                             loading="lazy"
-                            className="h-4 w-4 shrink-0 object-contain"
+                            className="h-3.5 w-3.5 shrink-0 object-contain"
                             onError={(ev) => {
                               const img = ev.currentTarget;
                               if (fallbackSrc && img.getAttribute('src') !== fallbackSrc) {
@@ -641,19 +641,17 @@ export function EventFeed({ now }: { now: number }) {
                               }
                             }}
                           />
-                        ) : (
-                          <span className="text-go" aria-hidden="true">•</span>
                         )}
-                        <span className="min-w-0 flex-1 truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
-                        {i === bonusLimit - 1 && e.bonuses.length > bonusLimit && (
-                          <span className="tnum shrink-0 rounded-full bg-paper-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
-                            +{e.bonuses.length - bonusLimit}
-                          </span>
-                        )}
-                      </li>
+                        <span className="truncate">{bonusFr(b.text, idx?.speciesByDex, lang, { eventId: e.eventID })}</span>
+                      </span>
                     );
                   })}
-                </ul>
+                  {e.bonuses.length > bonusLimit && (
+                    <span className="tnum rounded-full bg-paper-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-3">
+                      +{e.bonuses.length - bonusLimit}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -667,7 +665,8 @@ export function EventFeed({ now }: { now: number }) {
     const theme = TEMPLATE_THEMES[e.template];
     const cd = countdownOf(e, lang, now);
     const title = eventTitle(e.name, idx?.speciesByDex, lang, { eventId: e.eventID });
-    const hero = previewMonsOf(e, 1)[0];
+    const heroes = previewMonsOf(e, 3);
+    const hero = heroes[0];
     const when = formatCompactRowWhen(e, lang, t.weekly_ongoing);
     const firstBonus = e.bonuses[0] ? bonusFr(e.bonuses[0].text, idx?.speciesByDex, lang, { eventId: e.eventID }) : null;
     const locBadge = isLocal ? formatLocationBadge(e.location, lang) ?? t.weekly_local_badge : null;
@@ -680,8 +679,15 @@ export function EventFeed({ now }: { now: number }) {
           onClick={() => setSelected({ event: e, needsFetch: false })}
           className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-paper-2/50 active:bg-paper-2/75"
         >
-          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-paper-2/75">
-            {hero ? (
+          <span className={`relative flex h-10 shrink-0 items-center justify-center rounded-lg bg-paper-2/75 ${heroes.length > 1 ? 'px-1' : 'w-10'}`}>
+            {heroes.length > 1 ? (
+              <span className="flex items-center -space-x-2">
+                {heroes.map((m) => (
+                  <img key={m.image} src={m.image} alt={liveName(m.name, m.image, idx, lang)} width={28} height={28} loading="lazy" className="h-7 w-7 object-contain drop-shadow-sm" />
+                ))}
+                {heroes.some((m) => m.canBeShiny) && <Sparkle className="absolute right-0 top-0 text-shiny" />}
+              </span>
+            ) : hero ? (
               <>
                 <img src={hero.image} alt={liveName(hero.name, hero.image, idx, lang)} width={34} height={34} loading="lazy" className="h-8 w-8 object-contain" />
                 {hero.canBeShiny && <Sparkle className="absolute right-0 top-0 text-shiny" />}
@@ -827,15 +833,6 @@ export function EventFeed({ now }: { now: number }) {
                 {label}
               </Chip>
             ))}
-            {localFeedCount > 0 && catFilter !== 'local' && (
-              <Chip
-                active={hideLocal}
-                onClick={toggleHideLocal}
-                className="min-h-8 shrink-0 px-2.5 text-xs"
-              >
-                {hideLocal ? `📍 ${t.weekly_local_hidden(localFeedCount)}` : `🚫 ${t.weekly_hide_local}`}
-              </Chip>
-            )}
           </div>
         );
       })()}
@@ -844,16 +841,16 @@ export function EventFeed({ now }: { now: number }) {
 
       {/* 1. Unique 1-day / special weekend appointments (CD, Raid Days, Max Battle Days, Hatch Days…) */}
       {specialDays.length > 0 && (
-        <section className="mb-7">
-          <SectionHeading title={t.events_sec_special_day} count={specialDays.length} sub={t.events_sec_special_day_sub} />
+        <section className="mb-6">
+          <SectionHeading title={t.events_sec_special_day} count={specialDays.length} />
           <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">{specialDays.map(renderSpecialDayCard)}</ul>
         </section>
       )}
 
       {/* 2. Major tentpole events (GO Fest, GO Tour, Wild Area…) */}
       {majors.length > 0 && (
-        <section className="mb-7">
-          <SectionHeading title={t.events_sec_major} count={majors.length} sub={t.events_sec_major_sub} />
+        <section className="mb-6">
+          <SectionHeading title={t.events_sec_major} count={majors.length} />
           <ul className={majors.length === 1 ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 gap-3 lg:grid-cols-2'}>
             {majors.map((item) => renderPosterCard(item, true))}
           </ul>
@@ -862,18 +859,18 @@ export function EventFeed({ now }: { now: number }) {
 
       {/* 3. Featured multi-day themed events */}
       {multiDays.length > 0 && (
-        <section className="mb-7">
-          <SectionHeading title={t.events_sec_multi_day} count={multiDays.length} sub={t.events_sec_multi_day_sub} />
+        <section className="mb-6">
+          <SectionHeading title={t.events_sec_multi_day} count={multiDays.length} />
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {multiDays.map((item) => renderPosterCard(item, false))}
           </ul>
         </section>
       )}
 
-      {/* 4. Weekly recurring slots & ongoing passes / partner research — compact single card at the bottom */}
+      {/* 4. Weekly recurring slots (Spotlight Hour, Raid Hour, Max Monday) — compact single card */}
       {recurring.length > 0 && (
-        <section className="mb-7">
-          <SectionHeading title={t.events_sec_recurring} count={recurring.length} sub={t.events_sec_recurring_sub} />
+        <section className="mb-6">
+          <SectionHeading title={t.events_sec_recurring} count={recurring.length} />
           <div className="card overflow-hidden p-0">
             <ul className="divide-y divide-line">{visibleRecurring.map(renderCompactRow)}</ul>
             {!hasActiveFilter && recurring.length > 6 && (

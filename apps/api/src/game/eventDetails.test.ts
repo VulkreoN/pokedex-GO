@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eventLabelFr } from '@mydexpogo/shared';
-import { leekDuckRedirect, leekDuckTitle, parseEventHtml, readHours, readResearchLines, readSchedule, templateOf, withKnownDates } from './eventDetails.js';
+import { enrichRaidHour, leekDuckRedirect, leekDuckTitle, parseEventHtml, readHours, readResearchLines, readSchedule, templateOf, withKnownDates } from './eventDetails.js';
 
 const baseEvent = (overrides: Partial<Parameters<typeof parseEventHtml>[1]> = {}) => ({
   eventID: 'test-event',
@@ -362,5 +362,150 @@ describe('withKnownDates', () => {
     // The feed's own dates win; an event never seen stays as it is.
     expect(withKnownDates([{ ...base, start: '2026-12-01T10:00:00.000', end: null }], known)[0]).toMatchObject({ start: '2026-12-01T10:00:00.000', end: '2026-11-30T20:00:00.000' });
     expect(withKnownDates([{ ...base, eventID: 'new', start: null, end: null }], known)[0]).toMatchObject({ start: null, end: null });
+  });
+});
+
+describe('enrichRaidHour', () => {
+  const rawRaids = [
+    {
+      eventID: 'mega-skarmory',
+      name: 'Mega Skarmory in Mega Raids',
+      eventType: 'raid-battles',
+      heading: 'Raid Battles',
+      link: '',
+      image: '',
+      start: '2026-12-16T06:00:00.000',
+      end: '2026-12-22T22:00:00.000',
+      extraData: { raidbattles: { bosses: [{ name: 'Mega Skarmory', image: 'https://cdn/pm227.fMEGA.icon.png', canBeShiny: true }] } },
+    },
+    {
+      eventID: 'ho-oh-raids',
+      name: 'Ho-Oh in 5-star Raid Battles',
+      eventType: 'raid-battles',
+      heading: 'Raid Battles',
+      link: '',
+      image: '',
+      start: '2026-12-16T06:00:00.000',
+      end: '2026-12-22T22:00:00.000',
+      extraData: { raidbattles: { bosses: [{ name: 'Ho-Oh', image: 'https://cdn/pm250.icon.png', canBeShiny: true }] } },
+    },
+    {
+      eventID: 'forces-raids',
+      name: 'Tornadus (Therian Forme), Thundurus (Therian Forme), and Landorus (Therian Forme) in 5-star Raid Battles',
+      eventType: 'raid-battles',
+      heading: 'Raid Battles',
+      link: '',
+      image: '',
+      start: '2026-12-30T06:00:00.000',
+      end: '2027-01-05T22:00:00.000',
+      extraData: {
+        raidbattles: {
+          bosses: [
+            { name: 'Tornadus (Therian Forme)', image: 'https://cdn/pm641.fTHERIAN.icon.png', canBeShiny: true },
+            { name: 'Thundurus (Therian Forme)', image: 'https://cdn/pm642.fTHERIAN.icon.png', canBeShiny: true },
+            { name: 'Landorus (Therian Forme)', image: 'https://cdn/pm645.fTHERIAN.icon.png', canBeShiny: true },
+          ],
+        },
+      },
+    },
+    {
+      eventID: 'deoxys-raids',
+      name: 'Deoxys in 5-star Raid Battles',
+      eventType: 'raid-battles',
+      heading: 'Raid Battles',
+      link: '',
+      image: '',
+      start: '2026-11-24T06:00:00.000',
+      end: '2026-12-01T22:00:00.000',
+      extraData: {
+        raidbattles: {
+          bosses: [
+            { name: 'Deoxys (Normal Forme)', image: 'https://cdn/pm386.icon.png', canBeShiny: true },
+            { name: 'Deoxys (Attack Forme)', image: 'https://cdn/pm386.fATTACK.icon.png', canBeShiny: true },
+          ],
+        },
+      },
+    },
+  ];
+
+  it('fills Raid Hour boss sprites and 5-Star group from the matching raid-battles rotation', () => {
+    const hoOh = parseEventHtml(
+      '<div class="event-description"><p>A Raid Hour featuring Ho-Oh is scheduled from 6:00 p.m. to 7:00 p.m. local time.</p></div><footer></footer>',
+      baseEvent({ eventID: 'raidhour20261216', eventType: 'raid-hour', name: 'Ho-Oh Raid Hour', start: '2026-12-16T18:00:00.000', end: '2026-12-16T19:00:00.000' }),
+    );
+    const enriched = enrichRaidHour(hoOh, rawRaids);
+    expect(enriched.featured).toEqual([{ name: 'Ho-Oh', image: 'https://cdn/pm250.icon.png', canBeShiny: true }]);
+    expect(enriched.raidGroups).toEqual([{ label: '5-Star Raids', mons: [{ name: 'Ho-Oh', image: 'https://cdn/pm250.icon.png', canBeShiny: true }] }]);
+  });
+
+  it('handles multi-boss Therian Formes, multi-form Deoxys, species fallback, and leaves Unannounced empty', () => {
+    const trio = enrichRaidHour(
+      parseEventHtml('', baseEvent({ eventType: 'raid-hour', name: 'Tornadus (Therian Forme), Thundurus (Therian Forme), and Landorus (Therian Forme) Raid Hour', start: '2026-12-30T18:00:00.000', end: '2026-12-30T19:00:00.000' })),
+      rawRaids,
+    );
+    expect(trio.featured.map((m) => m.name)).toEqual([
+      'Tornadus (Therian Forme)',
+      'Thundurus (Therian Forme)',
+      'Landorus (Therian Forme)',
+    ]);
+
+    const deoxys = enrichRaidHour(
+      parseEventHtml('', baseEvent({ eventType: 'raid-hour', name: 'Deoxys (Normal, Defense, Attack, and Speed Formes) Raid Hour', start: '2026-11-25T18:00:00.000', end: '2026-11-25T19:00:00.000' })),
+      rawRaids,
+    );
+    expect(deoxys.featured.map((m) => m.name)).toEqual(['Deoxys (Normal Forme)', 'Deoxys (Attack Forme)']);
+
+    const fallback = enrichRaidHour(
+      parseEventHtml('', baseEvent({ eventType: 'raid-hour', name: 'Regidrago Raid Hour', start: '2026-12-02T18:00:00.000', end: '2026-12-02T19:00:00.000' })),
+      rawRaids,
+      new Map([['regidrago', { dex: 895, image: 'https://cdn/pm895.icon.png' }]]),
+    );
+    expect(fallback.featured).toEqual([{ name: 'Regidrago', image: 'https://cdn/pm895.icon.png', canBeShiny: false }]);
+
+    const unannounced = enrichRaidHour(
+      parseEventHtml('', baseEvent({ eventType: 'raid-hour', name: 'Unannounced Raid Hour', start: '2026-12-09T18:00:00.000', end: '2026-12-09T19:00:00.000' })),
+      rawRaids,
+    );
+    expect(unannounced.featured).toEqual([]);
+    expect(unannounced.raidGroups).toEqual([]);
+  });
+});
+
+describe('Minior Showers Core wild-spawn resolution', () => {
+  it('replaces Meteor Form wild spawns with debut and returning Cores while skipping explicitly excluded ones', () => {
+    const html = `<div class="event-description">
+      <p>Explore by starlight during Minior Showers: Geminids 2026.</p>
+      <h2 id="pokémon-debut">Pokémon Debut</h2>
+      <p><strong>Minior (Red Core)</strong> makes its Pokémon GO debut in the <strong>Northern Hemisphere</strong>, and <strong>Minior (Blue Core)</strong> debuts in the <strong>Southern Hemisphere</strong>.</p>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_007_uk_n_00000000_f_n.png" /><div class="pkmn-name">Minior (Red Core)</div></li>
+        <li class="pkmn-list-item"><img src="https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_011_uk_n_00000000_f_n.png" /><div class="pkmn-name">Minior (Blue Core)</div></li>
+      </ul>
+      <h2 id="spawns" class="event-section-header spawns">Spawns</h2>
+      <h2 id="wild-encounters">Wild Encounters</h2>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_000_uk_n_00000000_f_n.png" /><div class="pkmn-name">Minior (Meteor Form)</div></li>
+      </ul>
+      <p><strong>Minior (Yellow Core)</strong> may also appear in the wild during the Geminids. <strong>Minior (Green Core)</strong> is another possibility, and its availability remains unconfirmed.</p>
+    </div><footer></footer>`;
+    const ev = parseEventHtml(html, baseEvent({ eventID: 'minior-showers-geminids-2026', name: 'Minior Showers: Geminids 2026' }));
+    expect(ev.spawnGroups).toHaveLength(1);
+    expect(ev.spawnGroups[0]!.mons).toEqual([
+      { name: 'Minior (Red Core)', image: 'https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_007_uk_n_00000000_f_n.png', canBeShiny: false },
+      { name: 'Minior (Blue Core)', image: 'https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_011_uk_n_00000000_f_n.png', canBeShiny: false },
+      { name: 'Minior (Yellow Core)', image: 'https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_009_uk_n_00000000_f_n.png', canBeShiny: false },
+      { name: 'Minior (Green Core)', image: 'https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_010_uk_n_00000000_f_n.png', canBeShiny: false },
+    ]);
+  });
+
+  it('keeps Meteor Form Minior untouched when no Core forms are revealed yet', () => {
+    const html = `<div class="event-description">
+      <h2 id="spawns" class="event-section-header spawns">Spawns</h2>
+      <ul class="pkmn-list-flex">
+        <li class="pkmn-list-item"><img src="https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_000_uk_n_00000000_f_n.png" /><div class="pkmn-name">Minior (Meteor Form)</div></li>
+      </ul>
+    </div><footer></footer>`;
+    const ev = parseEventHtml(html, baseEvent({ eventID: 'minior-showers-quadrantids-2027', name: 'Minior Showers: Quadrantids 2027' }));
+    expect(ev.spawnGroups[0]!.mons.map((m) => m.name)).toEqual(['Minior (Meteor Form)']);
   });
 });

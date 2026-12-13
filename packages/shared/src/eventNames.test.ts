@@ -165,4 +165,22 @@ describe('event names in French', () => {
     expect(researchTaskFr('Event: Spin 5 PokéStops or Gyms', species, 'fr')).toBe('Événement : Fais tourner 5 PokéStops ou Arènes');
     expect(bonusFr('Deluxe Power up Pokémon 5 times 100 PTS', species, 'fr')).toBe('Deluxe : Recharge un Pokémon 5 fois · 100 PTS');
   });
+
+  it('translates Minior Core forms and dual-hemisphere debuts cleanly into French', () => {
+    expect(monsFr('Minior (Red Core)', species)).toBe('Météno (Noyau Rouge)');
+    expect(monsFr('Minior (Blue Core)', species)).toBe('Météno (Noyau Bleu)');
+    expect(monsFr('Minior (Yellow Core)', species)).toBe('Météno (Noyau Jaune)');
+    expect(monsFr('Minior (Indigo Core)', species)).toBe('Météno (Noyau Indigo)');
+    expect(monsFr('Minior (Violet Core)', species)).toBe('Météno (Noyau Violet)');
+    expect(
+      eventTextFr(
+        'Minior (Red Core) makes its Pokémon GO debut in the Northern Hemisphere, and Minior (Blue Core) debuts in the Southern Hemisphere.',
+        species,
+        'fr',
+      ),
+    ).toBe('Météno (Noyau Rouge) fait ses débuts dans l’hémisphère Nord, et Météno (Noyau Bleu) dans l’hémisphère Sud.');
+    expect(
+      eventTextFr('Minior (Orange Core) makes its Pokémon GO debut in the Northern Hemisphere.', species, 'fr'),
+    ).toBe('Météno (Noyau Orange) fait ses débuts dans Pokémon GO dans l’hémisphère Nord !');
+  });
 });

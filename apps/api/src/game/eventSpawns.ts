@@ -56,6 +56,132 @@ export function resetEventSpawnsCache() {
 
 const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&#39;|&rsquo;|&#8217;/g, '’').replace(/&quot;/g, '"').trim();
 
+const MINIOR_CORES: Record<string, { label: string; code: string }> = {
+  red: { label: 'Red', code: '007' },
+  orange: { label: 'Orange', code: '008' },
+  yellow: { label: 'Yellow', code: '009' },
+  green: { label: 'Green', code: '010' },
+  blue: { label: 'Blue', code: '011' },
+  indigo: { label: 'Indigo', code: '012' },
+  violet: { label: 'Violet', code: '013' },
+};
+const MINIOR_CODE_TO_COLOR: Record<string, string> = Object.fromEntries(
+  Object.entries(MINIOR_CORES).map(([color, info]) => [info.code, color]),
+);
+const MINIOR_CORE_NAME_RE = /\bMinior\s*\((Red|Orange|Yellow|Green|Blue|Indigo|Violet)\s+Core\)/gi;
+const EXCLUDED_SENTENCE_RE =
+  /\b(?:not\s+available|won['’]t\s+appear|will\s+not\s+appear|cannot\s+be\s+encountered|will\s+not\s+be\s+available)\b/i;
+
+function miniorCoreColorOf(mon: Pick<EventMon, 'name' | 'image'>): string | null {
+  const byName = /\bMinior\s*\((Red|Orange|Yellow|Green|Blue|Indigo|Violet)\s+Core\)/i.exec(mon.name);
+  if (byName) return byName[1]!.toLowerCase();
+  const byCapture = /poke_capture_0774_(00[7-9]|01[0-3])_/i.exec(mon.image);
+  if (byCapture) return MINIOR_CODE_TO_COLOR[byCapture[1]!] ?? null;
+  const byPm = /\/pm774\.f(RED|ORANGE|YELLOW|GREEN|BLUE|INDIGO|VIOLET)\./i.exec(mon.image);
+  if (byPm) return byPm[1]!.toLowerCase();
+  return null;
+}
+
+/** True when a live spawn entry is an unspecified Minior shell (Meteor Form or plain Minior). */
+export function isGenericMinior(mon: Pick<EventMon, 'name' | 'image'>): boolean {
+  if (miniorCoreColorOf(mon)) return false;
+  return (
+    /^Minior(?:\s*\(Meteor(?:\s+Form)?\))?$/i.test(mon.name.trim()) ||
+    /poke_capture_0774_000_/i.test(mon.image) ||
+    /\/pm774(?:\.fMETEOR)?(?:\.s)?\.icon\.png(?:$|[?#])/i.test(mon.image)
+  );
+}
+
+/** True when a debut blurb explicitly limits the debut to non-wild sources (raids, eggs, or research only). */
+export function isNonWildDebutText(text: string): boolean {
+  return (
+    /\b(?:in|from)\s+(?:\w+-star\s+)?raids?\b|\b(?:in|from)\s+\d+-?km\s+eggs?\b|\b(?:in|from)\s+(?:field|timed|special)\s+research\b/i.test(text) &&
+    !/\b(?:wild|hemisphere)\b/i.test(text)
+  );
+}
+
+function miniorCoreIconUrl(color: string): string {
+  const code = MINIOR_CORES[color]!.code;
+  return `https://cdn.leekduck.com/assets/img/pokemon_icons/poke_capture_0774_${code}_uk_n_00000000_f_n.png`;
+}
+
+function htmlToPlainLines(raw: string): string {
+  return decode(
+    raw
+      .replace(/<\/?(?:p|div|li|br|h[1-6]|tr)[^>]*>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/[ \t]+/g, ' '),
+  );
+}
+
+/**
+ * Collects Minior Core forms mentioned on a Minior Shower page (debut pictures first, then
+ * Core mentions in debut/spawn prose, ignoring only explicitly excluded sentences like "will not appear").
+ */
+export function extractConfirmedMiniorCores(debutMons: EventMon[], proseTexts: string[]): EventMon[] {
+  const byColor = new Map<string, EventMon>();
+  for (const m of debutMons) {
+    const color = miniorCoreColorOf(m);
+    if (!color || byColor.has(color)) continue;
+    const info = MINIOR_CORES[color]!;
+    byColor.set(color, { name: `Minior (${info.label} Core)`, image: m.image, canBeShiny: m.canBeShiny });
+  }
+  for (const raw of proseTexts) {
+    if (!raw) continue;
+    const plain = htmlToPlainLines(raw);
+    for (const chunk of plain.split(/(?<=[.!?])\s+|\n+/)) {
+      const sentence = chunk.trim();
+      if (!sentence || EXCLUDED_SENTENCE_RE.test(sentence)) continue;
+      for (const m of sentence.matchAll(MINIOR_CORE_NAME_RE)) {
+        const color = m[1]!.toLowerCase();
+        if (byColor.has(color)) continue;
+        const info = MINIOR_CORES[color]!;
+        byColor.set(color, { name: `Minior (${info.label} Core)`, image: miniorCoreIconUrl(color), canBeShiny: false });
+      }
+    }
+  }
+  return [...byColor.values()];
+}
+
+/**
+ * Replaces generic `Minior (Meteor Form)` wild spawn entries with the event's confirmed Core forms.
+ * Keeps `Minior (Meteor Form)` intact when no confirmed Core is known yet (unrevealed future showers).
+ */
+export function expandMiniorSpawns<T extends EventMon>(mons: T[], cores: EventMon[]): T[] {
+  if (!cores.length || !mons.some(isGenericMinior)) return mons;
+  const seen = new Set<string>();
+  for (const m of mons) {
+    const c = miniorCoreColorOf(m);
+    if (c) seen.add(c);
+  }
+  const out: T[] = [];
+  for (const m of mons) {
+    if (!isGenericMinior(m)) {
+      out.push(m);
+      continue;
+    }
+    for (const core of cores) {
+      const c = miniorCoreColorOf(core);
+      if (c && seen.has(c)) continue;
+      if (c) seen.add(c);
+      out.push({ ...m, name: core.name, image: core.image, canBeShiny: m.canBeShiny || core.canBeShiny });
+    }
+  }
+  return out;
+}
+
+/** Reads an event page's wild spawns and expands Meteor Form Minior into its confirmed Core forms when known. */
+export function resolvePageSpawns(html: string): EventMon[] {
+  const spawns = sectionMons(html, /^(?:spawns|wild-encounters|habitats|incense)$/);
+  if (!spawns.some(isGenericMinior)) return spawns;
+  const debutBodies = sectionBodies(html, /debut/).filter((b) => !isNonWildDebutText(htmlToPlainLines(b)));
+  const debutMons: EventMon[] = [];
+  for (const b of debutBodies) readMons(b, debutMons);
+  const spawnBodies = sectionBodies(html, /^(?:spawns|wild-encounters|habitats|incense)$/);
+  const cores = extractConfirmedMiniorCores(debutMons, [...debutBodies, ...spawnBodies]);
+  return expandMiniorSpawns(spawns, cores);
+}
+
 /**
  * The Pokémon of one section of the page: from its <h2 id="…"> to the next <h2>; or of every section whose id
  * matches. A top-level section ("Spawns", "Raids": class event-section-header) runs on to the next top-level one,
@@ -114,7 +240,7 @@ async function pageOf(link: string): Promise<PageMons> {
       const parsed = {
         at: Date.now(),
         featured: sectionMons(html, 'featured-pokémon'),
-        spawns: sectionMons(html, /^(?:spawns|wild-encounters|habitats|incense)$/),
+        spawns: resolvePageSpawns(html),
         raids: sectionMons(html, 'raids'),
         eggs: sectionMons(html, /egg|hatch/),
         research: sectionMons(html, /field-research/),

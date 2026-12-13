@@ -78,7 +78,6 @@ export function EventSpawnsTab({ now: nowMs }: { now: number }) {
   );
   return (
     <>
-      <p className="mb-3 text-sm text-ink-2">{t.spawns_help}</p>
       <div className="mb-3 flex flex-wrap gap-1.5">
         <Chip active={view === 'all'} onClick={() => setView('all')}>{t.spawns_view_all}</Chip>
         <Chip active={view === 'events'} onClick={() => setView('events')}>{t.spawns_view_events}</Chip>
