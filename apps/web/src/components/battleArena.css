@@ -1,4 +1,4 @@
-/* Scoped GPU-composited animations & stadium skins for the PvP Battle Arena */
+/* Authentic 1:1 Pokémon GO Battle Arena stadium skins, Fullscreen layout & GPU-composited animations */
 
 .pvp-stage {
   position: relative;
@@ -7,36 +7,253 @@
   color: #ffffff;
   user-select: none;
   -webkit-user-select: none;
+  touch-action: manipulation;
   box-shadow: 0 14px 36px -14px rgb(15 23 42 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.14) inset;
 }
 
+/* Authentic Pokémon GO stadium sky + official Parkscene trees/meadow + emerald turf per league */
 .pvp-stage[data-league='great'] {
   background:
-    radial-gradient(ellipse 85% 50% at 50% 0%, rgb(96 165 250 / 0.4), transparent 65%),
-    radial-gradient(ellipse 60% 35% at 85% 12%, rgb(239 68 68 / 0.24), transparent 60%),
-    linear-gradient(180deg, #0f172a 0%, #1d4ed8 38%, #1e3a8a 50%, #172554 78%, #090d1a 100%);
+    radial-gradient(ellipse 90% 38% at 50% 6%, rgb(147 197 253 / 0.36), transparent 62%),
+    linear-gradient(
+      180deg,
+      #1b3568 0%,
+      #2f5ba5 22%,
+      #5989c9 37%,
+      #275c43 44%,
+      #1f4d39 68%,
+      #153728 100%
+    );
 }
 .pvp-stage[data-league='ultra'] {
   background:
-    radial-gradient(ellipse 85% 50% at 50% 0%, rgb(251 191 36 / 0.34), transparent 62%),
-    radial-gradient(ellipse 50% 35% at 18% 12%, rgb(245 158 11 / 0.2), transparent 60%),
-    linear-gradient(180deg, #09090b 0%, #27272a 42%, #1c1917 52%, #18181b 78%, #09090b 100%);
+    radial-gradient(ellipse 85% 38% at 50% 6%, rgb(251 191 36 / 0.25), transparent 60%),
+    linear-gradient(
+      180deg,
+      #15192a 0%,
+      #27314f 22%,
+      #454f6b 37%,
+      #1e4b3c 44%,
+      #183c30 68%,
+      #10261f 100%
+    );
 }
 .pvp-stage[data-league='master'] {
   background:
-    radial-gradient(ellipse 85% 52% at 50% 0%, rgb(232 121 249 / 0.34), transparent 64%),
-    radial-gradient(ellipse 55% 36% at 82% 14%, rgb(168 85 247 / 0.28), transparent 60%),
-    linear-gradient(180deg, #120624 0%, #4c1d95 40%, #3b0764 52%, #1e1b4b 78%, #090617 100%);
+    radial-gradient(ellipse 85% 40% at 50% 6%, rgb(216 180 254 / 0.32), transparent 62%),
+    linear-gradient(
+      180deg,
+      #14092e 0%,
+      #341866 22%,
+      #532e8e 37%,
+      #1d453f 44%,
+      #173833 68%,
+      #0e2321 100%
+    );
+}
+
+/* Official PokeMiners/pogo_assets stadium sky clouds, stars, painted trees/meadow & emerald court */
+.pogo-sky-clouds {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 56% 0;
+  background-repeat: repeat-x;
+  background-size: auto 100%;
+  mix-blend-mode: screen;
+  opacity: 0.42;
+  animation: pogo-clouds-drift 70s linear infinite;
+}
+@keyframes pogo-clouds-drift {
+  0% { background-position: 0 0; }
+  100% { background-position: 512px 0; }
+}
+
+.pogo-sky-stars {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 58% 0;
+  background-size: cover;
+  background-position: center top;
+  mix-blend-mode: screen;
+  opacity: 0.46;
+}
+
+.pogo-park-horizon {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10%;
+  height: 52%;
+  background-repeat: repeat-x;
+  background-position: center top;
+  background-size: auto 100%;
+  -webkit-mask-image: linear-gradient(180deg, black 0%, black 66%, transparent 98%);
+  mask-image: linear-gradient(180deg, black 0%, black 66%, transparent 98%);
+}
+.pvp-stage[data-league='great'] .pogo-park-horizon {
+  filter: brightness(0.84) saturate(0.92) contrast(1.04);
+}
+.pvp-stage[data-league='ultra'] .pogo-park-horizon {
+  filter: brightness(0.66) saturate(0.76) hue-rotate(-10deg) contrast(1.08);
+}
+.pvp-stage[data-league='master'] .pogo-park-horizon {
+  filter: brightness(0.58) saturate(0.86) hue-rotate(18deg) contrast(1.1);
+}
+
+.pogo-turf-floor {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 38%;
+  bottom: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(25 78 55 / 0) 0%,
+    rgb(25 78 55 / 0.72) 14%,
+    #1b4e38 30%,
+    #174230 64%,
+    #102f22 100%
+  );
 }
 
 /* Secret retro theme compatibility: classic 4-shade DMG olive pixel stadium */
 [data-team='gameboy'] .pvp-stage {
   background:
     repeating-linear-gradient(0deg, rgb(15 56 15 / 0.08) 0px, rgb(15 56 15 / 0.08) 2px, transparent 2px, transparent 4px),
-    linear-gradient(180deg, #9bbc0f 0%, #8bac0f 48%, #306230 50%, #0f380f 100%) !important;
+    linear-gradient(180deg, #9bbc0f 0%, #8bac0f 34%, #306230 37%, #0f380f 100%) !important;
+  box-shadow: 0 0 0 2px #0f380f inset;
+}
+[data-team='gameboy'] .pogo-sky-clouds,
+[data-team='gameboy'] .pogo-sky-stars,
+[data-team='gameboy'] .pogo-park-horizon,
+[data-team='gameboy'] .pogo-turf-floor {
+  display: none !important;
+}
+
+/* Fullscreen immersive overlay (portaled to document.body above BottomNav, works natively + iOS Safari fallback) */
+.pvp-fs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  background: radial-gradient(ellipse 80% 70% at 50% 30%, #16263a 0%, #09111b 100%);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.pvp-fs-shell {
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.pvp-fs-stage-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+@media (min-width: 640px) {
+  .pvp-fs-backdrop {
+    padding: 16px;
+  }
+  .pvp-fs-shell {
+    height: calc(100dvh - 32px);
+    max-height: calc(100dvh - 32px);
+    align-items: center;
+  }
+  .pvp-fs-stage-wrap {
+    width: min(92vw, 500px);
+    height: min(100%, 880px);
+  }
+}
+
+.pvp-fs-stage-wrap .pvp-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  border-radius: 0;
+}
+
+@media (min-width: 640px) {
+  .pvp-fs-stage-wrap .pvp-stage {
+    border-radius: 26px;
+    box-shadow: 0 24px 60px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.16) inset;
+  }
+}
+
+/* Authentic Pokémon GO translucent frosted top status pills */
+.pogo-hud-card {
+  background: rgb(255 255 255 / 0.9);
+  color: #2b4554;
+  box-shadow: 0 3px 10px -2px rgb(15 23 42 / 0.38), 0 0 0 1px rgb(255 255 255 / 0.65) inset;
+  backdrop-filter: blur(4px);
+}
+[data-team='gameboy'] .pogo-hud-card {
+  background: rgb(155 188 15 / 0.95);
+  color: #0f380f;
   box-shadow: 0 0 0 2px #0f380f inset;
 }
 
+/* Pokémon GO floating HP bar right above each fighter */
+.pogo-hp-shell {
+  background: rgb(15 23 42 / 0.72);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.45);
+}
+
+/* Concentric white tap ripple (matching Pokémon GO's fast-move tap circles) */
+.pogo-tap-ripple {
+  pointer-events: none;
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  margin-left: -29px;
+  margin-top: -29px;
+  border-radius: 9999px;
+  border: 2.5px solid rgb(255 255 255 / 0.92);
+  box-shadow: 0 0 0 6px rgb(255 255 255 / 0.22) inset;
+  animation: pogo-ripple 380ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+@keyframes pogo-ripple {
+  0% { opacity: 0.95; transform: scale(0.45); }
+  55% { opacity: 0.75; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(1.42); }
+}
+
+/* 3 - 2 - 1 - GO! launch splash */
+.pogo-countdown-pop {
+  animation: pogo-count-pop 380ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+@keyframes pogo-count-pop {
+  0% { opacity: 0; transform: scale(1.45); }
+  35% { opacity: 1; transform: scale(0.98); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* Charged Move minigame bubble pop ring */
+.pogo-bubble-pop {
+  animation: pogo-bubble-burst 300ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+@keyframes pogo-bubble-burst {
+  0% { opacity: 0.95; transform: scale(0.55); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+
+/* Screen shake on heavy unshielded charged move */
 .pvp-stage-shake {
   animation: pvp-shake 240ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -47,17 +264,18 @@
   70% { transform: translate3d(-2px, 1px, 0); }
 }
 
+/* Continuous smooth idle breath (runs on outer wrapper, never remounted per turn!) */
 .pvp-fighter-idle {
   animation: pvp-idle 2.4s ease-in-out infinite;
   will-change: transform;
 }
 .pvp-fighter-idle-b {
-  animation: pvp-idle 2.6s ease-in-out 0.6s infinite;
+  animation: pvp-idle 2.65s ease-in-out 0.55s infinite;
   will-change: transform;
 }
 @keyframes pvp-idle {
   0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(0, -4px, 0) scale(1.018); }
+  50% { transform: translate3d(0, -4px, 0) scale(1.016); }
 }
 
 .pvp-lunge-a {
@@ -65,7 +283,7 @@
 }
 @keyframes pvp-lunge-a {
   0% { transform: translate3d(0, 0, 0) scale(1); }
-  38% { transform: translate3d(26px, -8px, 0) scale(1.07); }
+  38% { transform: translate3d(26px, -12px, 0) scale(1.06); }
   100% { transform: translate3d(0, 0, 0) scale(1); }
 }
 
@@ -74,7 +292,7 @@
 }
 @keyframes pvp-lunge-b {
   0% { transform: translate3d(0, 0, 0) scale(1); }
-  38% { transform: translate3d(-26px, 8px, 0) scale(1.07); }
+  38% { transform: translate3d(-24px, 10px, 0) scale(1.06); }
   100% { transform: translate3d(0, 0, 0) scale(1); }
 }
 
@@ -83,8 +301,8 @@
 }
 @keyframes pvp-charge-a {
   0% { transform: translate3d(0, 0, 0) scale(1); }
-  28% { transform: translate3d(-12px, 4px, 0) scale(1.13); }
-  58% { transform: translate3d(42px, -14px, 0) scale(1.16); }
+  28% { transform: translate3d(-12px, 6px, 0) scale(1.11); }
+  58% { transform: translate3d(40px, -20px, 0) scale(1.15); }
   100% { transform: translate3d(0, 0, 0) scale(1); }
 }
 
@@ -93,8 +311,8 @@
 }
 @keyframes pvp-charge-b {
   0% { transform: translate3d(0, 0, 0) scale(1); }
-  28% { transform: translate3d(12px, -4px, 0) scale(1.13); }
-  58% { transform: translate3d(-42px, 14px, 0) scale(1.16); }
+  28% { transform: translate3d(12px, -6px, 0) scale(1.11); }
+  58% { transform: translate3d(-38px, 18px, 0) scale(1.15); }
   100% { transform: translate3d(0, 0, 0) scale(1); }
 }
 
@@ -103,8 +321,8 @@
 }
 @keyframes pvp-hit-a {
   0% { transform: translate3d(0, 0, 0); filter: brightness(1); }
-  25% { transform: translate3d(-10px, 3px, 0) scale(0.95); filter: brightness(2.1) saturate(0.4); }
-  65% { transform: translate3d(3px, -1px, 0); filter: brightness(1.25); }
+  25% { transform: translate3d(-10px, 4px, 0) scale(0.95); filter: brightness(2.05) saturate(0.4); }
+  65% { transform: translate3d(3px, -1px, 0); filter: brightness(1.22); }
   100% { transform: translate3d(0, 0, 0); filter: brightness(1); }
 }
 
@@ -113,8 +331,8 @@
 }
 @keyframes pvp-hit-b {
   0% { transform: translate3d(0, 0, 0); filter: brightness(1); }
-  25% { transform: translate3d(10px, -3px, 0) scale(0.95); filter: brightness(2.1) saturate(0.4); }
-  65% { transform: translate3d(-3px, 1px, 0); filter: brightness(1.25); }
+  25% { transform: translate3d(10px, -4px, 0) scale(0.95); filter: brightness(2.05) saturate(0.4); }
+  65% { transform: translate3d(-3px, 1px, 0); filter: brightness(1.22); }
   100% { transform: translate3d(0, 0, 0); filter: brightness(1); }
 }
 
@@ -122,7 +340,7 @@
   animation: pvp-enter 280ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 @keyframes pvp-enter {
-  0% { opacity: 0; transform: translate3d(0, -18px, 0) scale(0.86); filter: brightness(2.2); }
+  0% { opacity: 0; transform: translate3d(0, -18px, 0) scale(0.88); filter: brightness(2.1); }
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: brightness(1); }
 }
 
@@ -143,22 +361,22 @@
 }
 
 .pvp-shield-pop {
-  animation: pvp-shield-pop 440ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  animation: pvp-shield-pop 460ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 @keyframes pvp-shield-pop {
-  0% { opacity: 0; transform: scale(0.88); }
-  22% { opacity: 1; transform: scale(1.06); }
-  72% { opacity: 0.95; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.16); }
+  0% { opacity: 0; transform: scale(0.9); }
+  22% { opacity: 1; transform: scale(1.05); }
+  72% { opacity: 0.96; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.14); }
 }
 
 .pvp-vfx-burst {
   animation: pvp-vfx-burst 420ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 @keyframes pvp-vfx-burst {
-  0% { opacity: 0.1; transform: scale(0.82) rotate(-6deg); }
+  0% { opacity: 0.12; transform: scale(0.86) rotate(-6deg); }
   28% { opacity: 1; transform: scale(1.08) rotate(2deg); }
-  100% { opacity: 0; transform: scale(1.32) rotate(8deg); }
+  100% { opacity: 0; transform: scale(1.3) rotate(8deg); }
 }
 
 .pvp-float-text {
@@ -166,8 +384,8 @@
   will-change: transform, opacity;
 }
 @keyframes pvp-float {
-  0% { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(0.9); }
-  18% { opacity: 1; transform: translate3d(-50%, -6px, 0) scale(1.06); }
+  0% { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(0.92); }
+  18% { opacity: 1; transform: translate3d(-50%, -6px, 0) scale(1.05); }
   75% { opacity: 1; transform: translate3d(-50%, -22px, 0) scale(1); }
   100% { opacity: 0; transform: translate3d(-50%, -34px, 0) scale(0.96); }
 }
@@ -176,18 +394,18 @@
   animation: pvp-callout 560ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 @keyframes pvp-callout {
-  0% { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(0.94); }
+  0% { opacity: 0; transform: translate3d(-50%, 4px, 0) scale(0.95); }
   18% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
   85% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
-  100% { opacity: 0; transform: translate3d(-50%, -4px, 0) scale(0.98); }
+  100% { opacity: 0; transform: translate3d(-50%, -3px, 0) scale(0.98); }
 }
 
 .pvp-orb-ready {
   animation: pvp-orb-pulse 1.2s ease-in-out infinite;
 }
 @keyframes pvp-orb-pulse {
-  0%, 100% { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85), 0 0 14px var(--orb-glow, rgb(255 255 255 / 0.55)); }
-  50% { box-shadow: 0 0 0 3px #ffffff, 0 0 22px var(--orb-glow, rgb(255 255 255 / 0.85)); }
+  0%, 100% { box-shadow: 0 0 0 2.5px rgb(255 255 255 / 0.9), 0 0 16px var(--orb-glow, rgb(255 255 255 / 0.55)); }
+  50% { box-shadow: 0 0 0 3.5px #ffffff, 0 0 26px var(--orb-glow, rgb(255 255 255 / 0.9)); }
 }
 
 .pvp-hp-actual {
@@ -201,7 +419,23 @@
   transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms ease;
 }
 .pvp-press:active {
-  transform: scale(0.95);
+  transform: scale(0.96);
+}
+
+/* Desktop-only keyboard shortcut hints & fine-pointer hover polish */
+.pvp-kbd {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pvp-kbd {
+    display: inline-flex;
+  }
+  .pvp-hover-lift {
+    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .pvp-hover-lift:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -212,16 +446,17 @@
   .pvp-lunge-b,
   .pvp-charge-a,
   .pvp-charge-b,
-  .pvp-hit-a,
-  .pvp-hit-b,
   .pvp-shadow-aura,
-  .pvp-orb-ready {
+  .pvp-orb-ready,
+  .pogo-countdown-pop,
+  .pogo-sky-clouds {
     animation: none !important;
   }
   .pvp-float-text,
   .pvp-callout,
   .pvp-shield-pop,
-  .pvp-vfx-burst {
+  .pvp-vfx-burst,
+  .pogo-tap-ripple {
     animation-duration: 180ms !important;
   }
 }

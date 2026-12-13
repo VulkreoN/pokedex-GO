@@ -21,7 +21,7 @@ import { localized, useLang, useT } from '../lib/i18n.js';
 import { usePvpTeams } from '../lib/myPvp.js';
 import { LEAGUE_CP, formOf, moveName, usePvpMeta, type League } from '../lib/pvpoke.js';
 import { picture } from '../pages/PvpPage.js';
-import { BattleArena } from './BattleArena.js';
+import { BattleArena, type LiveCompletedBattle } from './BattleArena.js';
 import { BattleMctsCard } from './BattleMctsCard.js';
 import { BattleTimeline } from './BattleTimeline.js';
 import { TeamResultSummary, useResolvedRoster, type SlotSpec } from './BattleTeamArenaPanel.js';
@@ -83,12 +83,14 @@ export function BattleShow6Panel({
   const [pickB, setPickB] = useState<[number, number, number] | null>(null);
   const [history, setHistory] = useState<GameRecord[]>([]);
   const [activeGameResult, setActiveGameResult] = useState<ReturnType<typeof simulateTeam> | null>(null);
+  const [liveOutcome, setLiveOutcome] = useState<LiveCompletedBattle | null>(null);
   const [mctsReplay, setMctsReplay] = useState<TeamBattleResult | null>(null);
   const [frameIdx, setFrameIdx] = useState(0);
 
   const shownGame = mctsReplay ?? activeGameResult;
   useEffect(() => {
     setMctsReplay(null);
+    setLiveOutcome(null);
   }, [activeGameResult]);
   useEffect(() => {
     setFrameIdx(0);
@@ -733,6 +735,27 @@ export function BattleShow6Panel({
             </div>
           </div>
 
+          {liveOutcome && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-go/40 bg-go-soft px-3 py-2 text-xs">
+              <span className="font-bold text-go-ink">
+                {lang === 'fr'
+                  ? `Combat joué : ${liveOutcome.winner === 0 ? 'Victoire' : liveOutcome.winner === 1 ? 'Défaite' : 'Égalité'}`
+                  : `Live match: ${liveOutcome.winner === 0 ? 'Win' : liveOutcome.winner === 1 ? 'Loss' : 'Draw'}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const w = liveOutcome.winner;
+                  setLiveOutcome(null);
+                  recordGame(w ?? undefined);
+                }}
+                className="rounded-xl bg-go px-3 py-1.5 text-xs font-extrabold text-white"
+              >
+                {lang === 'fr' ? 'Enregistrer cette manche' : 'Record this game'}
+              </button>
+            </div>
+          )}
+
           <BattleArena
             league={league}
             rosterA={activeTrioA}
@@ -747,6 +770,7 @@ export function BattleShow6Panel({
             moveLabel={moveLabel}
             shields={[2, 2]}
             buffMode={buffMode}
+            onLiveComplete={setLiveOutcome}
           />
           <BattleTimeline
             frames={(shownGame ?? activeGameResult).frames}
@@ -758,15 +782,6 @@ export function BattleShow6Panel({
             ]}
             moveLabel={moveLabel}
           />
-          <BattleMctsCard
-            rosterA={activeTrioA}
-            rosterB={activeTrioB}
-            shields={[2, 2]}
-            buffMode={buffMode}
-            moveLabel={moveLabel}
-            showingMctsReplay={mctsReplay !== null}
-            onToggleReplay={setMctsReplay}
-          />
           <TeamResultSummary
             result={shownGame ?? activeGameResult}
             validA={activeTrioA}
@@ -777,6 +792,22 @@ export function BattleShow6Panel({
               if (found >= 0) setFrameIdx(found);
             }}
           />
+          <details className="card p-3">
+            <summary className="cursor-pointer text-xs font-bold text-ink-2">
+              {lang === 'fr' ? 'Analyser les ouvertures et variantes tactiques' : 'Analyze openings & tactical lines'}
+            </summary>
+            <div className="mt-2">
+              <BattleMctsCard
+                rosterA={activeTrioA}
+                rosterB={activeTrioB}
+                shields={[2, 2]}
+                buffMode={buffMode}
+                moveLabel={moveLabel}
+                showingMctsReplay={mctsReplay !== null}
+                onToggleReplay={setMctsReplay}
+              />
+            </div>
+          </details>
         </div>
       )}
 

@@ -1627,6 +1627,9 @@ fn main() {
             // wide switches (matching the site), synergistic teams (rejecting triple-shared-weakness Zipf teams).
             let net = ValueNet::from_file(Path::new(&arg_val(&args, "--nn").expect("missing --nn")));
             let vs_net = arg_val(&args, "--vs").map(|p| ValueNet::from_file(Path::new(&p)));
+            let vs_policy = arg_val(&args, "--vs-policy").map(|p| {
+                let _ = mcts::POLICY_ALT.set(nn::PolicyNet::from_file(Path::new(&p)));
+            });
             let num = |f: &str, d: u64| arg_val(&args, f).and_then(|s| s.parse().ok()).unwrap_or(d);
             let pairs_per_league = num("--pairs", 100) as usize;
             let iters = num("--iters", 512) as u32;
@@ -1688,13 +1691,15 @@ fn main() {
                                         let mut acts = [mcts::Act::Fast; 2];
                                         for side in 0..2 {
                                             let is_cand = side == cand_side;
-                                            let use_pol = if compare_policy { is_cand } else { mcts::POLICY.get().is_some() };
+                                            let use_pol = if compare_policy { is_cand } else { mcts::POLICY.get().is_some() || (!is_cand && vs_policy.is_some()) };
                                             mcts::USE_POLICY.with(|u| u.set(use_pol));
+                                            mcts::USE_ALT_POLICY.with(|u| u.set(!is_cand && vs_policy.is_some()));
                                             let n_cur = if is_cand { &net } else { vs_net.as_ref().unwrap_or(&net) };
                                             let it_cur = if is_cand { iters } else { vs_iters };
                                             let s0 = Instant::now();
                                             let (a0, a1, _, _) = mcts::mcts_search(&st, &specs, it_cur, Some(n_cur), 1.0, 0.90, &mut rng);
                                             t[usize::from(!is_cand)] += s0.elapsed().as_secs_f64();
+                                            mcts::USE_ALT_POLICY.with(|u| u.set(false));
                                             acts[side] = if side == 0 { a0 } else { a1 };
                                         }
                                         mcts::step_state(&mut st, &specs, acts[0], acts[1], &mut rng);

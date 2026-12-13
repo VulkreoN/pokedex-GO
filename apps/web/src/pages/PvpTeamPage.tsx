@@ -15,6 +15,7 @@ import {
 } from '@mydexpogo/shared';
 import { useResolvedRoster, type SlotSpec } from '../components/BattleTeamArenaPanel.js';
 import { PvpGlossaryButton } from '../components/PvpGlossarySheet.js';
+import { PvpHubNav } from '../components/PvpHubNav.js';
 import { PickSheet, type PickedPokemon } from '../components/PvpPickSheet.js';
 import { PvpokeCsvSheet, SlotEditorSheet } from '../components/PvpSlotEditorSheet.js';
 import { LeagueIcon } from '../components/PvpTops.js';
@@ -214,8 +215,9 @@ export function PvpTeamPage() {
 
   return (
     <>
-      <TopBar title={isShow6 ? t.team_title_s6 : t.team_title} back actions={<PvpGlossaryButton />} />
+      <TopBar title={t.nav_pvp} actions={<PvpGlossaryButton />} />
       <main className="mx-auto max-w-6xl px-3 pb-24 pt-3 sm:px-5">
+        <PvpHubNav active="teams" league={league} />
         {/* League chips + Format toggle (GBL 3 vs Play! Pokémon Show 6) */}
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {LEAGUE_LIST.map((l) => (

@@ -6,7 +6,7 @@ import { imageUrl, type DatasetIndex } from '../lib/dataset.js';
  * A Pokémon picture. `muted` draws it as a dark silhouette (the in-game "seen but not caught" look).
  * `shiny` shows the shiny art when it exists.
  */
-export function Sprite({ idx, variant, shiny = false, muted = false, dim = false, size = 64, className = '' }: { idx: DatasetIndex; variant: Variant; shiny?: boolean; muted?: boolean; dim?: boolean; size?: number; className?: string }) {
+export function Sprite({ idx, variant, shiny = false, muted = false, dim = false, size = 64, fluid = false, className = '' }: { idx: DatasetIndex; variant: Variant; shiny?: boolean; muted?: boolean; dim?: boolean; size?: number; fluid?: boolean; className?: string }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const url = imageUrl(idx, variant, shiny) ?? imageUrl(idx, variant, false);
   const failed = !!url && failedUrl === url;
@@ -14,7 +14,7 @@ export function Sprite({ idx, variant, shiny = false, muted = false, dim = false
   const artwork = !!url && isArtwork(url);
   if (!url || failed) {
     return (
-      <div className={`flex items-center justify-center rounded-full bg-paper-2 ${className}`} style={{ width: size, height: size }} aria-hidden>
+      <div className={`flex items-center justify-center rounded-full bg-paper-2 ${className}`} style={fluid ? undefined : { width: size, height: size }} aria-hidden>
         <div className="h-1/2 w-1/2 rounded-full border-4 border-line" />
       </div>
     );
@@ -29,7 +29,7 @@ export function Sprite({ idx, variant, shiny = false, muted = false, dim = false
       decoding="async"
       onError={() => setFailedUrl(url)}
       className={`${muted ? 'silhouette' : ''} ${dim ? 'opacity-50 saturate-[0.6]' : ''} ${artwork ? 'scale-[0.72]' : ''} select-none object-contain ${className}`}
-      style={{ width: size, height: size }}
+      style={fluid ? undefined : { width: size, height: size }}
       draggable={false}
     />
   );

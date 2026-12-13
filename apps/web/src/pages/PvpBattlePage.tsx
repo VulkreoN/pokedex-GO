@@ -40,6 +40,7 @@ import { BattleTimeline } from '../components/BattleTimeline.js';
 import { PvpBattleLogPanel } from '../components/PvpBattleLogPanel.js';
 import { PickSheet, type PickedPokemon } from '../components/PvpPickSheet.js';
 import { PvpGlossaryButton } from '../components/PvpGlossarySheet.js';
+import { PvpHubNav } from '../components/PvpHubNav.js';
 import { LeagueIcon } from '../components/PvpTops.js';
 import { Sprite } from '../components/Sprite.js';
 import { TypeBadge } from '../components/TypeBadge.js';
@@ -68,7 +69,9 @@ import { picture, usePvp } from './PvpPage.js';
 type SideKey = 'a' | 'b';
 type BattleMode = '1v1' | '3v3' | 's6p3' | 'multi' | 'iv' | 'logs';
 
-const MODES: BattleMode[] = ['1v1', '3v3', 's6p3', 'multi', 'iv', 'logs'];
+const MODES: BattleMode[] = ['3v3', '1v1', 's6p3', 'multi', 'iv', 'logs'];
+const BATTLE_MODES: BattleMode[] = ['3v3', '1v1', 's6p3'];
+const TOOL_MODES: BattleMode[] = ['multi', 'iv', 'logs'];
 const BUFF_MODES: BuffMode[] = ['guaranteed', 'always', 'never', 'random'];
 
 /** The URL holds everything (league, mode, both Pokémon, Shadow, moves, IVs, level, shields, strategy, start energy/HP/buffs). */
@@ -196,7 +199,10 @@ export function PvpBattlePage() {
   const { ds, pvp, byKey } = usePvp();
   const [params, setParams] = useSearchParams();
   const league: League = LEAGUE_LIST.find((l) => l === params.get('l')) ?? 'great';
-  const mode: BattleMode = MODES.find((m) => m === params.get('mode')) ?? '1v1';
+  const explicitMode = MODES.find((m) => m === params.get('mode'));
+  const mode: BattleMode = explicitMode ?? (params.has('a') || params.has('b') ? '1v1' : '3v3');
+  const isToolMode = TOOL_MODES.includes(mode);
+  const visibleModes = isToolMode ? TOOL_MODES : BATTLE_MODES;
   const cup = params.get('cup') ?? 'all';
   // In the URL so a shared link replays the same battles; 3v3 and Show 6 read it too.
   const buffMode: BuffMode = BUFF_MODES.find((m) => m === params.get('bm')) ?? 'guaranteed';
@@ -443,27 +449,29 @@ export function PvpBattlePage() {
   };
 
   const modeLabel: Record<BattleMode, string> = {
+    '3v3': '3v3 GBL',
     '1v1': '1v1',
-    '3v3': '3v3',
-    s6p3: '🏆 Show 6',
+    s6p3: 'Show 6',
     multi: t.battle_tab_multi,
     iv: t.battle_tab_iv,
-    logs: `📓 ${t.battle_tab_logs}`,
+    logs: t.battle_tab_logs,
   };
 
   return (
     <>
-      <TopBar title={t.battle_title} back actions={<PvpGlossaryButton />} />
+      <TopBar title={t.nav_pvp} actions={<PvpGlossaryButton />} />
       <main className="mx-auto max-w-6xl px-3 pb-24 pt-3 sm:px-5">
-        {/* Mode Switcher */}
-        <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]" role="tablist" aria-label={t.battle_title}>
-          {MODES.map((m) => (
+        <PvpHubNav active={isToolMode ? 'tools' : 'battle'} league={league} cup={cup} />
+
+        {/* Sub-mode Switcher (3 clear modes per section) */}
+        <div className="mb-2.5 flex flex-wrap items-center gap-1.5" role="tablist" aria-label={t.battle_title}>
+          {visibleModes.map((m) => (
             <Chip
               key={m}
               role="tab"
               aria-selected={mode === m}
               active={mode === m}
-              onClick={() => setRoot({ mode: m === '1v1' ? null : m })}
+              onClick={() => setRoot({ mode: m })}
               className="min-h-9 shrink-0 px-3 text-xs font-bold"
             >
               {modeLabel[m]}
@@ -486,7 +494,7 @@ export function PvpBattlePage() {
           ))}
           {cup !== 'all' && (
             <Chip active onClick={() => setRoot({ cup: null })} className="min-h-8 px-2.5 text-xs">
-              🏆 {cup} ✕
+              {cup} ✕
             </Chip>
           )}
           {mode === '1v1' && (a.form || b.form) && (
@@ -502,7 +510,7 @@ export function PvpBattlePage() {
         {/* MODE: 1v1 */}
         {mode === '1v1' && (
           <>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {([a, b] as const).map((s, i) => (
                 <FighterCard
                   key={i}
@@ -511,6 +519,7 @@ export function PvpBattlePage() {
                   cup={cup}
                   s={s}
                   hasOpponent={i === 0 ? !!b.built : !!a.built}
+                  showStrategy={bot.failed}
                   idx={idx}
                   pvp={pvp}
                   name={nameOf(s)}
@@ -620,46 +629,7 @@ export function PvpBattlePage() {
                   </section>
                 )}
 
-                {/* Triple Bait Verdict + Game-Theory 1v1 Nash Equilibrium Solver (non-table grids!) */}
-                <div className={`mt-3 grid gap-3 ${baitCheck?.applicable ? 'md:grid-cols-2' : ''}`}>
-                  {baitCheck?.applicable && (
-                    <BaitCheckCard check={baitCheck} />
-                  )}
-                  <NashSolverCard
-                    nash={nash}
-                    names={[shortOf(a), shortOf(b)]}
-                    moveLabel={(side, id) => moveLabel1v1(side, 0, id)}
-                    onRun={() => setNash(solveNash1v1(a.built!.fighter, b.built!.fighter, { buffMode }))}
-                  />
-                </div>
-
-                {/* Probabilistic buff mode + Monte-Carlo readout when either Pokémon has <100% buff moves */}
-                {showBuffControl && mc && (
-                  <section className="card mt-3 p-3">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="mr-auto font-bold text-ink">🎲 {t.battle_buff_rng}</span>
-                      {(['guaranteed', 'always', 'never', 'random'] as const).map((bm) => (
-                        <Chip key={bm} active={buffMode === bm} onClick={() => setBuffMode(bm)} className="min-h-7 px-2 text-[11px]">
-                          {t.battle_buff_mode[bm]}
-                        </Chip>
-                      ))}
-                    </div>
-                    <div className="tnum mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper-2/60 px-2.5 py-2 text-xs">
-                      <span>
-                        <strong>{t.battle_mc_title(mc.runs)}</strong> :{' '}
-                        <span className="font-extrabold text-go-ink">{shortOf(a)} {mc.winRate[0]} %</span>
-                        {' · '}
-                        <span className="font-extrabold text-berry">{shortOf(b)} {mc.winRate[1]} %</span>
-                        {mc.drawRate > 0 ? ` · = ${mc.drawRate} %` : ''}
-                      </span>
-                      <span className="text-ink-3">
-                        {t.battle_mc_median} <strong className="text-ink">{mc.medianRating[0]}</strong> ({mc.p10}–{mc.p90})
-                      </span>
-                    </div>
-                  </section>
-                )}
-
-                {/* Result + Interactive 3×3 Shield Matrix (single <table> on 1v1!) + CMP/Breakpoints */}
+                {/* Result + Interactive 3×3 Shield Matrix (single <table> on 1v1!) */}
                 <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,350px)] lg:items-start lg:gap-4">
                   <ResultCard
                     r={result}
@@ -685,6 +655,17 @@ export function PvpBattlePage() {
                         onSelect={(sa, sb) => setRoot({ as: String(sa), bs: String(sb) })}
                       />
                     )}
+                  </div>
+                </div>
+
+                {/* Expert analysis folded cleanly so casual/GBL players aren't overwhelmed */}
+                <details className="card mt-3 p-3" open={buffMode !== 'guaranteed'}>
+                  <summary className="cursor-pointer text-xs font-bold text-ink-2">
+                    {lang === 'fr'
+                      ? 'Analyse avancée (Breakpoints, Feintes, Bluffs Nash, Buffs)'
+                      : 'Advanced analysis (Breakpoints, Baits, Nash bluffs, Buffs)'}
+                  </summary>
+                  <div className="mt-3 space-y-3">
                     {breakpoints && (
                       <BreakpointsCard
                         bp={breakpoints}
@@ -694,8 +675,43 @@ export function PvpBattlePage() {
                         moveLabel={(side, id) => moveLabel1v1(side, 0, id)}
                       />
                     )}
+
+                    <div className={`grid gap-3 ${baitCheck?.applicable ? 'md:grid-cols-2' : ''}`}>
+                      {baitCheck?.applicable && <BaitCheckCard check={baitCheck} />}
+                      <NashSolverCard
+                        nash={nash}
+                        names={[shortOf(a), shortOf(b)]}
+                        moveLabel={(side, id) => moveLabel1v1(side, 0, id)}
+                        onRun={() => setNash(solveNash1v1(a.built!.fighter, b.built!.fighter, { buffMode }))}
+                      />
+                    </div>
+
+                    {showBuffControl && mc && (
+                      <section className="rounded-xl bg-paper-2/50 p-3">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="mr-auto font-bold text-ink">{t.battle_buff_rng}</span>
+                          {(['guaranteed', 'always', 'never', 'random'] as const).map((bm) => (
+                            <Chip key={bm} active={buffMode === bm} onClick={() => setBuffMode(bm)} className="min-h-7 px-2 text-[11px]">
+                              {t.battle_buff_mode[bm]}
+                            </Chip>
+                          ))}
+                        </div>
+                        <div className="tnum mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card px-2.5 py-2 text-xs">
+                          <span>
+                            <strong>{t.battle_mc_title(mc.runs)}</strong> :{' '}
+                            <span className="font-extrabold text-go-ink">{shortOf(a)} {mc.winRate[0]} %</span>
+                            {' · '}
+                            <span className="font-extrabold text-berry">{shortOf(b)} {mc.winRate[1]} %</span>
+                            {mc.drawRate > 0 ? ` · = ${mc.drawRate} %` : ''}
+                          </span>
+                          <span className="text-ink-3">
+                            {t.battle_mc_median} <strong className="text-ink">{mc.medianRating[0]}</strong> ({mc.p10}–{mc.p90})
+                          </span>
+                        </div>
+                      </section>
+                    )}
                   </div>
-                </div>
+                </details>
 
                 <p className="mt-3 text-xs text-ink-3">
                   {t.battle_disclaimer}{' '}
@@ -724,6 +740,35 @@ export function PvpBattlePage() {
             {buffChip}
             <BattleShow6Panel league={league} pvp={pvp} byKey={byKey} idx={idx} buffMode={buffMode} cup={cup} />
           </>
+        )}
+
+        {/* Direct Fighter switcher bar inside Multi-Meta & IV Matrix so players never get stuck! */}
+        {(mode === 'multi' || mode === 'iv') && a.built && a.form && (
+          <div className="card mb-3 flex flex-wrap items-center gap-2.5 px-3 py-2">
+            {picture(idx, a.form) && <Sprite idx={idx} variant={picture(idx, a.form)!} size={42} />}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-extrabold">{nameOf(a)}</div>
+              <div className="tnum text-[11px] text-ink-3">
+                {a.built.fighter.cp} {lang === 'fr' ? 'PC' : 'CP'} · {a.built.iv.atk}/{a.built.iv.def}/{a.built.iv.sta} · N.{a.built.level}
+              </div>
+            </div>
+            {a.built.data.species.some((p) => p.dex === a.form?.dex && p.tags?.includes('shadow')) && (
+              <Chip
+                active={a.shadow}
+                onClick={() => a.set({ sh: a.shadow ? null : '1', m: null })}
+                className="min-h-8 px-2.5 text-xs"
+              >
+                {t.tag_shadow}
+              </Chip>
+            )}
+            <button
+              type="button"
+              onClick={() => setPicking('a')}
+              className="min-h-9 rounded-xl bg-ink px-3 text-xs font-bold text-card"
+            >
+              {t.team_change}
+            </button>
+          </div>
         )}
 
         {/* MODE: Multi-Battle vs Top Meta */}
@@ -790,6 +835,7 @@ function FighterCard({
   cup,
   s,
   hasOpponent,
+  showStrategy = false,
   idx,
   pvp,
   name,
@@ -801,6 +847,7 @@ function FighterCard({
   cup: string;
   s: ReturnType<typeof useFighter>;
   hasOpponent: boolean;
+  showStrategy?: boolean;
   idx: DatasetIndex;
   pvp: PvpData;
   name: string;
@@ -981,20 +1028,22 @@ function FighterCard({
             ))}
           </div>
 
-          {/* Strategy pills: Optimal (sans triche) / Bait / Straight */}
-          <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-paper-2 p-0.5 text-[10px] font-bold">
-            {(['optimal', 'bait', 'straight'] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                aria-pressed={built.strategy === st}
-                onClick={() => s.set({ st: st === 'optimal' ? null : st, bait: st === 'straight' ? '0' : null })}
-                className={`truncate rounded-md py-1 transition ${built.strategy === st ? 'bg-card text-ink shadow-xs' : 'text-ink-3'}`}
-              >
-                {t.battle_strat[st]}
-              </button>
-            ))}
-          </div>
+          {/* Strategy pills only apply to the heuristic fallback when the strong WASM bot is unavailable */}
+          {showStrategy && (
+            <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-paper-2 p-0.5 text-[10px] font-bold">
+              {(['optimal', 'bait', 'straight'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  aria-pressed={built.strategy === st}
+                  onClick={() => s.set({ st: st === 'optimal' ? null : st, bait: st === 'straight' ? '0' : null })}
+                  className={`truncate rounded-md py-1 transition ${built.strategy === st ? 'bg-card text-ink shadow-xs' : 'text-ink-3'}`}
+                >
+                  {t.battle_strat[st]}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Expandable IVs / Level / Safe-Swap Energy Lead / Start HP & Buffs */}
           <details className="rounded-lg bg-paper-2/60 px-2 py-1.5" open={hasAdvanced}>

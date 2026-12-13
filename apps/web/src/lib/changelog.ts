@@ -22,6 +22,30 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-13-v1-11-2',
+    version: '1.11.2',
+    date: '2026-12-13',
+    banner: false,
+    fr: [
+      'Aperçu PvP (admins) : nouvelle interface unifiée (Combattre · Équipes · Classement · Outils) et arène 1:1 façon Pokémon GO avec mode plein écran PC/mobile, vraies icônes/terrain et les 18 mini-jeux d’attaques chargées.',
+      'Moteur et IA mis à jour aux règles live de la Ligue Combat GO (switch instantané après attaque chargée, horloge 4 min 30, Méga Édition, Show 6 / Pick 3 repensé et nouveau bot v2 + politique en WebAssembly).',
+    ],
+    en: [
+      'PvP preview (admins): unified navigation (Battle · Teams · Rankings · Tools) and a 1:1 Pokémon GO battle arena with PC/mobile fullscreen, official icons/field, and all 18 Charged Move minigames.',
+      'Battle engine & AI updated for live GO Battle League rules (0-turn post-charged switch, 4:30 clock, Mega Edition, rebuilt Show 6 / Pick 3, and upgraded v2 value + policy WebAssembly bot).',
+    ],
+    fixes: {
+      fr: [
+        'Déroulement en direct déplacé sur un Worker dédié pour une fluidité constante sur mobile et desktop.',
+        'Correction du Déguisement de Mimiqui face aux boucliers et du pile-ou-face CMP.',
+      ],
+      en: [
+        'Moved live Player-vs-AI turns to a dedicated Web Worker for smooth 60 fps play on mobile and desktop.',
+        'Fixed Mimikyu Disguise interactions with Protect Shields and exact CMP tie-breaks.',
+      ],
+    },
+  },
+  {
     id: '2026-12-08-v1-11-1',
     version: '1.11.1',
     date: '2026-12-08',

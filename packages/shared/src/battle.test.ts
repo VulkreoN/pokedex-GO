@@ -26,6 +26,7 @@ import { botDuel, instantiatePvpBot, scriptedDecider, wasmBattleState, wasmDecid
 import { SHOW6_LINES, adaptShow6Mix, drawShow6Line, show6LineIndex, show6Row, show6SideB, show6WinChance, solveShow6Plan } from './battleShow6.js';
 import { PVP_META_3V3 } from './data/pvpMeta3v3.js';
 import { PVP_NN_WEIGHTS } from './data/pvpNnWeights.js';
+import { PVP_VALUE_V2_WEIGHTS } from './data/pvpValueV2Weights.js';
 import { PVP_POLICY_WEIGHTS } from './data/pvpPolicyWeights.js';
 import { analyzeIvDeepDive } from './ivDeepDive.js';
 import { solveNash1v1, solveZeroSum2x2 } from './battleSolver.js';
@@ -764,11 +765,11 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     expect(simulate(odd, b, { overrides: hid.sample, seed: hid.sampleSeed, recordFrames: false }).rating[0]).toBe(hid.sampleRating);
   });
 
-  it('plays with the policy net, and simulate still replays its typical 1v1 game exactly', async () => {
+  it('plays with the v2 value + policy nets, and simulate still replays its typical 1v1 game exactly', async () => {
     const fsName = 'node:fs';
     const fs = (await import(fsName)) as { readFileSync(u: URL): Uint8Array<ArrayBuffer> };
     const bot = await instantiatePvpBot(fs.readFileSync(new URL('./data/pvpBot.wasm', import.meta.url)));
-    bot.loadNet(JSON.stringify(PVP_NN_WEIGHTS));
+    bot.loadNet(JSON.stringify(PVP_VALUE_V2_WEIGHTS));
     bot.loadPolicy(JSON.stringify(PVP_POLICY_WEIGHTS));
     const teamA = [azumarill(2), medicham(2), skarmory(2)];
     const teamB = [lanturn(2), skarmory(2), medicham(2)];

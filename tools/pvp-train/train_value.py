@@ -114,38 +114,47 @@ def main() -> None:
     folders = [Path(d) for d in args.data.split(",")]
     metas = [json.loads((f / "meta.json").read_text()) for f in folders]
     meta = metas[0]
-    n_in, rec = meta["inputs"], meta["record"]
+    raw_in, rec = meta["inputs"], meta["record"]
     assert all(m["record"] == rec and m["features"] == meta["features"] for m in metas), "--data runs must share one encoding"
-    parts, val_parts = [], []
-    for f in folders:
-        raw = np.fromfile(f / "positions.f32", dtype=np.float32)
-        raw = raw[: (len(raw) // rec) * rec].reshape(-1, rec)
-        cut = int(len(raw) * 0.98)
-        parts.append(raw[:cut])
-        val_parts.append(raw[cut:])
-        print(f"{f}: {len(raw)} positions")
-    raw = np.concatenate(parts + val_parts)
-    n = len(raw)
-    split = sum(len(p) for p in parts)
-    folder = Path(args.out) if args.out else folders[0]
-    folder.mkdir(parents=True, exist_ok=True)
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    data = torch.from_numpy(raw).to(device)
-    x, xs, q, y = data[:, :n_in], data[:, n_in : 2 * n_in], data[:, 2 * n_in], data[:, 2 * n_in + 1]
-    has_rating = bool(meta.get("rating")) and rec >= 2 * n_in + 3
-    rating = data[:, 2 * n_in + 2] if has_rating else None
+    has_rating = bool(meta.get("rating")) and rec >= 2 * raw_in + 3
     args.heads = args.heads or (2 if has_rating else 1)
     assert args.heads == 1 or has_rating, "--heads 2 needs data with final ratings (value-gen since gen 2)"
     args.features = args.features or meta.get("features", "v2")
     if args.features == "v1":
-        # The first 32 inputs are encode_state; B's view of them is exactly its swap. Its format has one output.
-        x, xs, n_in = x[:, :32].contiguous(), xs[:, :32].contiguous(), 32
+        n_in = 32
         args.heads = 1
-    if args.features == "v2" and meta.get("features") == "v2f":
-        # The first 77 inputs of v2f are encode_state_v2, and its swap swaps them as v2's does.
-        x, xs, n_in = x[:, :77].contiguous(), xs[:, :77].contiguous(), 77
+    elif args.features == "v2" and meta.get("features") == "v2f":
+        n_in = 77
+    else:
+        n_in = raw_in
     if args.features in ("v1", "v1f") and args.hidden == "256,128":
         args.hidden = "48,24"
+
+    xs_a, xs_b, qs, ys, rs = [], [], [], [], []
+    vxs_a, vxs_b, vqs, vys, vrs = [], [], [], [], []
+    for f in folders:
+        raw = np.memmap(f / "positions.f32", dtype=np.float32, mode="r")
+        raw = raw[: (len(raw) // rec) * rec].reshape(-1, rec)
+        cut = int(len(raw) * 0.98)
+        xs_a.append(np.array(raw[:cut, :n_in])); vxs_a.append(np.array(raw[cut:, :n_in]))
+        xs_b.append(np.array(raw[:cut, raw_in : raw_in + n_in])); vxs_b.append(np.array(raw[cut:, raw_in : raw_in + n_in]))
+        qs.append(np.array(raw[:cut, 2 * raw_in])); vqs.append(np.array(raw[cut:, 2 * raw_in]))
+        ys.append(np.array(raw[:cut, 2 * raw_in + 1])); vys.append(np.array(raw[cut:, 2 * raw_in + 1]))
+        if has_rating:
+            rs.append(np.array(raw[:cut, 2 * raw_in + 2])); vrs.append(np.array(raw[cut:, 2 * raw_in + 2]))
+        print(f"{f}: {len(raw)} positions")
+        del raw
+    split = sum(len(p) for p in xs_a)
+    n = split + sum(len(p) for p in vxs_a)
+    folder = Path(args.out) if args.out else folders[0]
+    folder.mkdir(parents=True, exist_ok=True)
+    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    x = torch.from_numpy(np.concatenate(xs_a + vxs_a)).to(device); del xs_a, vxs_a
+    xs = torch.from_numpy(np.concatenate(xs_b + vxs_b)).to(device); del xs_b, vxs_b
+    q = torch.from_numpy(np.concatenate(qs + vqs)).to(device); del qs, vqs
+    y = torch.from_numpy(np.concatenate(ys + vys)).to(device); del ys, vys
+    rating = torch.from_numpy(np.concatenate(rs + vrs)).to(device) if has_rating else None
+    del rs, vrs
     if args.heads == 1 and has_rating and args.win_share < 0.999:
         # Match `engine::eval_terminal().3` (`WIN_SHARE * win + (1 - WIN_SHARE) * rating`), avoiding scale mismatch
         # where a 1-head pure-win net predicts 0.99 for a non-terminal state while a real close win scores 0.90!
@@ -153,7 +162,7 @@ def main() -> None:
     else:
         outcome = y
     target = args.target_mix * q + (1 - args.target_mix) * outcome
-    print(f"{n} positions ({split} train, {len(raw) - split} validation) on {device} (heads={args.heads}, win_share={args.win_share}, target_mix={args.target_mix}, batch={args.batch})")
+    print(f"{n} positions ({split} train, {n - split} validation) on {device} (features={args.features}, n_in={n_in}, heads={args.heads}, win_share={args.win_share}, target_mix={args.target_mix}, batch={args.batch})")
 
     hidden = [int(h) for h in args.hidden.split(",")]
     model = ValueModel(n_in, hidden, args.heads).to(device)

@@ -8,6 +8,7 @@ import { BannerSlot } from '../components/BannerSlot.js';
 import { cupName, cupsOf } from '../components/GameTools.js';
 import { LeagueIcon } from '../components/PvpTops.js';
 import { PvpGlossaryButton } from '../components/PvpGlossarySheet.js';
+import { PvpHubNav } from '../components/PvpHubNav.js';
 import { matchPvpPokemonBySlug } from '../components/PvpSlotEditorSheet.js';
 import { PvpokeCard } from '../components/PvpokeCard.js';
 import { LEAGUE_LIST, PVPOKE_URL, ROLES, buildMetaOpponents, formOf, leagueName, moveName, pvpokeCupUrl, pvpokeRanks, pvpokeUrl, resolveGblCup, useCupRankings, usePvpDetails, usePvpMeta, usePvpRankings, type League, type PvpCupInfo, type PvpRole, type RankedDetail, type RankedPokemon } from '../lib/pvpoke.js';
@@ -229,40 +230,28 @@ function PvpSearch() {
         </div>
       </TopBar>
       <main className="mx-auto max-w-6xl px-3 pb-24 pt-3 sm:px-5">
+        <PvpHubNav active="rankings" league={league} cup={activeCup?.slug ?? 'all'} />
         <BannerSlot page="pvp" />
         {ds.isPending && <Spinner />}
         {ds.data && !pvp && <Empty>{t.pvp_unavailable}</Empty>}
         {pvp && !query && (
           <>
-            <p className="mb-4 text-sm text-ink-2">{t.pvp_intro}</p>
-            <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <Link to={`/pvp/battle?${simQs}`} className="card flex items-center gap-3 p-3 hover:brightness-[0.98]">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-berry/10 text-berry">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 6.5 21 18M5 14l4 4M7 17l-3 3M3 19l2 2M14.5 6.5 18 3h3v3l-3.5 3.5" /></svg>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{t.battle_open}</span>
-                  <span className="block text-xs text-ink-3">{t.battle_open_hint}</span>
-                </span>
-              </Link>
-              <Link to="/pvp/team" className="card flex items-center gap-3 p-3 hover:brightness-[0.98]">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-go-soft text-go-ink">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{t.team_open}</span>
-                  <span className="block text-xs text-ink-3">{t.team_intro}</span>
-                </span>
-              </Link>
-              <Link to={`/pvp/battle?mode=s6p3&${simQs}`} className="card flex items-center gap-3 p-3 hover:brightness-[0.98]">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-shiny-soft text-lg text-shiny-ink" aria-hidden="true">
-                  🏆
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">Show 6, Pick 3</span>
-                  <span className="block text-xs text-ink-3">{t.pvp_s6_card_hint}</span>
-                </span>
-              </Link>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-ink-2">{t.pvp_intro}</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Link
+                  to={`/pvp/battle?${simQs}`}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-go px-3 text-xs font-extrabold text-white shadow-xs hover:brightness-105"
+                >
+                  {lang === 'fr' ? 'Combattre 3v3' : 'Battle 3v3'}
+                </Link>
+                <Link
+                  to={`/pvp/team?l=${league}`}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-card px-3 text-xs font-bold text-ink hover:bg-paper-2"
+                >
+                  {t.team_open}
+                </Link>
+              </div>
             </div>
             <GblScheduleCard
               cups={rankings.data?.cups}
@@ -337,38 +326,48 @@ function PvpSearch() {
                   )}
                 </div>
 
-                {/* Weighting / Ranking mode (addresses PvPoke's circular weight bias!) */}
+                {/* Simplified Ranking Selector: primary Meta vs 3v3 AI, secondary views tucked in compact select */}
                 <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
-                  {(['pvpoke', 'sim3v3', 'unbiased', 'usage'] as const).filter((rm) => rm !== 'sim3v3' || sim3v3League).map((rm) => (
+                  <Chip
+                    active={rankMode === 'pvpoke'}
+                    onClick={() => setRankMode('pvpoke')}
+                    className="min-h-8 px-2.5 text-xs"
+                  >
+                    {lang === 'fr' ? 'Classement Méta' : 'Meta Rankings'}
+                  </Chip>
+                  {sim3v3League && (
                     <Chip
-                      key={rm}
-                      active={rankMode === rm}
-                      onClick={() => setRankMode(rm)}
-                      className="min-h-7 px-2.5 text-[11px]"
+                      active={rankMode === 'sim3v3'}
+                      onClick={() => setRankMode('sim3v3')}
+                      className="min-h-8 px-2.5 text-xs"
                     >
-                      {rm === 'pvpoke'
-                        ? 'PvPoke'
-                        : rm === 'sim3v3'
-                          ? `🤖 ${t.pvp_rank_3v3}`
-                          : rm === 'unbiased'
-                            ? `⚖️ ${t.pvp_rank_unbiased}`
-                            : `📊 ${t.pvp_rank_usage}`}
+                      {t.pvp_rank_3v3}
                     </Chip>
-                  ))}
+                  )}
+                  <select
+                    aria-label={lang === 'fr' ? 'Autres classements' : 'Other rankings'}
+                    value={rankMode === 'usage' || rankMode === 'unbiased' ? rankMode : ''}
+                    onChange={(e) => setRankMode((e.target.value || 'pvpoke') as 'pvpoke' | 'sim3v3' | 'unbiased' | 'usage')}
+                    className="min-h-8 rounded-full border border-field bg-card px-2.5 text-xs font-semibold text-ink"
+                  >
+                    <option value="">{lang === 'fr' ? 'Autres vues…' : 'More views…'}</option>
+                    <option value="usage">{t.pvp_rank_usage}</option>
+                    <option value="unbiased">{t.pvp_rank_unbiased}</option>
+                  </select>
                   {rankMode === 'sim3v3' && (
                     <Chip
                       active={spiceOnly}
                       onClick={() => setSpiceOnly((v) => !v)}
-                      className="ml-auto min-h-7 px-2.5 text-[11px]"
+                      className="ml-auto min-h-8 px-2.5 text-xs"
                     >
-                      🌶️ {t.pvp_sim3v3_spice}
+                      {t.pvp_sim3v3_spice}
                     </Chip>
                   )}
                   {rankMode === 'unbiased' && (
                     <div className="ml-auto flex items-center gap-1">
                       {([0, 1, 2] as const).map((sh) => (
-                        <Chip key={sh} active={rrShields === sh} onClick={() => setRrShields(sh)} className="tnum min-h-7 px-2 text-[11px]">
-                          🛡️ {sh}–{sh}
+                        <Chip key={sh} active={rrShields === sh} onClick={() => setRrShields(sh)} className="tnum min-h-8 px-2 text-xs">
+                          {sh}–{sh}
                         </Chip>
                       ))}
                     </div>

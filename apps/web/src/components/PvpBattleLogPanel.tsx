@@ -4,7 +4,7 @@ import { useMe } from '../lib/auth.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { errorMessage } from '../lib/errors.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { useDeletePvpLog, useLogPvpBattle, usePvpLogs } from '../lib/myPvp.js';
+import { useDeletePvpLog, useLogPvpBattle, usePvpLogs, usePvpTeams } from '../lib/myPvp.js';
 import type { League } from '../lib/pvpoke.js';
 import { picture } from '../pages/PvpPage.js';
 import { PickSheet, type PickedPokemon } from './PvpPickSheet.js';
@@ -45,8 +45,10 @@ export function PvpBattleLogPanel({
   const toast = useToast();
   const me = useMe();
   const logsQ = usePvpLogs();
+  const savedTeamsQ = usePvpTeams();
   const logMut = useLogPvpBattle();
   const delMut = useDeletePvpLog();
+  const myLeagueTeams = (savedTeamsQ.data ?? []).filter((x) => x.league === league && x.members.length <= 3);
 
   const [format, setFormat] = useState<'gbl' | 's6p3' | '3v3'>('gbl');
   const [teamA, setTeamA] = useState<(DraftMon | null)[]>([null, null, null]);
@@ -135,28 +137,67 @@ export function PvpBattleLogPanel({
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {([
-                [0, teamA, t.battle_team_a],
-                [1, teamB, t.battle_team_b],
-              ] as const).map(([side, arr, label]) => (
+                [0, teamA, setTeamA, t.battle_team_a],
+                [1, teamB, setTeamB, t.battle_team_b],
+              ] as const).map(([side, arr, setArr, label]) => (
                 <div key={side} className="rounded-xl bg-paper-2/50 p-2">
-                  <p className="mb-1.5 text-[11px] font-bold text-ink-2">{label}</p>
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                    <p className="text-[11px] font-bold text-ink-2">{label}</p>
+                    {side === 0 && myLeagueTeams.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {myLeagueTeams.slice(0, 3).map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => {
+                              setTeamA(
+                                [0, 1, 2].map((idxSlot) => {
+                                  const k = st.members[idxSlot];
+                                  const fp = k ? byKey.get(k) : undefined;
+                                  return fp ? { key: fp.key, shadow: false, slug: keyToSlug(fp, false) } : null;
+                                }),
+                              );
+                            }}
+                            className="rounded-full bg-card px-2 py-0.5 text-[10px] font-bold text-sky ring-1 ring-line hover:bg-paper-2"
+                          >
+                            {st.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <div className="grid grid-cols-3 gap-1">
                     {arr.map((m, i) => {
                       const fp = m ? byKey.get(m.key) : undefined;
                       const v = fp ? picture(idx, fp) : undefined;
                       return (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => setPicking({ side, slot: i })}
-                          className="flex flex-col items-center rounded-lg border border-line bg-card p-1 hover:bg-paper-2"
-                        >
-                          <span className="text-[8px] font-bold text-ink-3">{i === 0 ? 'LEAD' : `#${i + 1}`}</span>
-                          {v ? <Sprite idx={idx} variant={v} size={34} /> : <span className="flex h-[34px] items-center text-lg text-ink-3">+</span>}
-                          <span className="w-full truncate text-center text-[10px] font-semibold">
-                            {fp ? localized(fp.name, lang).replace(/ \(.*\)$/, '') : '—'}
-                          </span>
-                        </button>
+                        <div key={i} className="flex flex-col items-center rounded-lg border border-line bg-card p-1">
+                          <button
+                            type="button"
+                            onClick={() => setPicking({ side, slot: i })}
+                            className="flex w-full flex-col items-center rounded hover:bg-paper-2"
+                          >
+                            <span className="text-[8px] font-bold text-ink-3">{i === 0 ? 'LEAD' : `#${i + 1}`}</span>
+                            {v ? <Sprite idx={idx} variant={v} size={34} /> : <span className="flex h-[34px] items-center text-lg text-ink-3">+</span>}
+                            <span className="w-full truncate text-center text-[10px] font-semibold">
+                              {fp ? localized(fp.name, lang).replace(/ \(.*\)$/, '') : '—'}
+                            </span>
+                          </button>
+                          {m && fp && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...arr];
+                                const nextSh = !m.shadow;
+                                next[i] = { ...m, shadow: nextSh, slug: keyToSlug(fp, nextSh) };
+                                setArr(next);
+                              }}
+                              className={`mt-0.5 rounded px-1.5 py-px text-[9px] font-bold ${m.shadow ? 'bg-berry/15 text-berry' : 'text-ink-3 hover:bg-paper-2'}`}
+                            >
+                              {m.shadow ? t.tag_shadow : '○'}
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>

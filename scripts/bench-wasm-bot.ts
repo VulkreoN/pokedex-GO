@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { PVP_NN_WEIGHTS } from '../packages/shared/src/data/pvpNnWeights.js';
+import { PVP_VALUE_V2_WEIGHTS } from '../packages/shared/src/data/pvpValueV2Weights.js';
 import { PVP_POLICY_WEIGHTS } from '../packages/shared/src/data/pvpPolicyWeights.js';
 import {
   buildFighter,
@@ -56,7 +56,7 @@ const wasmBytes = readFileSync('../../packages/shared/src/data/pvpBot.wasm');
 
 async function makeBot(withPolicy: boolean) {
   const bot = await instantiatePvpBot(wasmBytes);
-  bot.loadNet(JSON.stringify(PVP_NN_WEIGHTS));
+  bot.loadNet(JSON.stringify(PVP_VALUE_V2_WEIGHTS));
   if (withPolicy) bot.loadPolicy(JSON.stringify(PVP_POLICY_WEIGHTS));
   return bot;
 }

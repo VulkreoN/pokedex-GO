@@ -1,5 +1,5 @@
 import botUrl from '../../../../packages/shared/src/data/pvpBot.wasm?url';
-import { PVP_NN_WEIGHTS, PVP_POLICY_WEIGHTS, instantiatePvpBot, type PvpBot } from '@mydexpogo/shared';
+import { PVP_POLICY_WEIGHTS, PVP_VALUE_V2_WEIGHTS, instantiatePvpBot, type PvpBot } from '@mydexpogo/shared';
 
 /**
  * The strong bot (the Rust MCTS built as WebAssembly, ~160 KB), fetched and started once per page or worker, with the
@@ -15,7 +15,7 @@ export function loadPvpBot(): Promise<PvpBot> {
     })
     .then((bytes) => instantiatePvpBot(bytes))
     .then((b) => {
-      b.loadNet(JSON.stringify(PVP_NN_WEIGHTS));
+      b.loadNet(JSON.stringify(PVP_VALUE_V2_WEIGHTS));
       b.loadPolicy(JSON.stringify(PVP_POLICY_WEIGHTS));
       return b;
     })

@@ -312,7 +312,7 @@ export function BattleTeamArenaPanel({
                 </span>
               </button>
               {s && (
-                <div className="mt-0.5 flex items-center gap-1">
+                <div className="mt-1 flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -320,19 +320,20 @@ export function BattleTeamArenaPanel({
                       next[i] = { ...s, shadow: !s.shadow };
                       setSlots(next);
                     }}
-                    className={`rounded px-1 text-[9px] font-bold ${s.shadow ? 'bg-berry/15 text-berry' : 'text-ink-3 hover:bg-paper-2'}`}
+                    className={`min-h-7 rounded-lg px-2 text-[11px] font-bold transition ${s.shadow ? 'bg-berry/15 text-berry' : 'bg-card/80 text-ink-3 hover:bg-paper-2'}`}
                     title={t.tag_shadow}
+                    aria-pressed={!!s.shadow}
                   >
-                    {s.shadow ? '🔥' : '○'}
+                    {s.shadow ? (lang === 'fr' ? 'Obscur' : 'Shadow') : '○'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditing({ side, slot: i })}
-                    className={`rounded px-1 text-[9px] font-bold hover:bg-paper-2 ${s.moves?.length || s.iv ? 'text-sky' : 'text-ink-3'}`}
+                    className={`min-h-7 rounded-lg px-2 text-[11px] font-bold transition hover:bg-paper-2 ${s.moves?.length || s.iv ? 'bg-info-soft text-info-ink' : 'bg-card/80 text-ink-2'}`}
                     title={t.battle_slot_edit}
                     aria-label={t.battle_slot_edit}
                   >
-                    ✏️
+                    {lang === 'fr' ? 'Éditer' : 'Edit'}
                   </button>
                 </div>
               )}
@@ -410,19 +411,26 @@ export function BattleTeamArenaPanel({
             ]}
             moveLabel={moveLabel}
           />
-          <BattleMctsCard
-            rosterA={validA}
-            rosterB={validB}
-            shields={shields}
-            buffMode={buffMode}
-            moveLabel={moveLabel}
-            showingMctsReplay={mctsReplay !== null}
-            onToggleReplay={setMctsReplay}
-          />
           <TeamResultSummary result={shownResult} validA={validA} validB={validB} moveLabel={moveLabel} onJumpTurn={(trn) => {
             const found = shownResult.frames.findIndex((f) => f.turn >= trn);
             if (found >= 0) setFrameIdx(found);
           }} />
+          <details className="card p-3">
+            <summary className="cursor-pointer text-xs font-bold text-ink-2">
+              {lang === 'fr' ? 'Analyser les ouvertures et variantes tactiques' : 'Analyze openings & tactical lines'}
+            </summary>
+            <div className="mt-2">
+              <BattleMctsCard
+                rosterA={validA}
+                rosterB={validB}
+                shields={shields}
+                buffMode={buffMode}
+                moveLabel={moveLabel}
+                showingMctsReplay={mctsReplay !== null}
+                onToggleReplay={setMctsReplay}
+              />
+            </div>
+          </details>
         </>
       )}
 

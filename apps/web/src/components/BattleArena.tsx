@@ -1,26 +1,43 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   MAX_BATTLE_TURNS,
-  createLiveBattle,
-  wasmDecider,
+  SWITCH_COOLDOWN_TURNS,
+  effectiveness,
   type BattleFrame,
   type BattleMove,
   type BuffMode,
   type Fighter,
-  type LiveBattleController,
   type LiveBattleSnapshot,
   type PokemonType,
-  type PvpBot,
+  type TeamBattleEvent,
   type TeamBattleFrame,
   type TeamFrameAction,
   type Variant,
 } from '@mydexpogo/shared';
 import { playBattleSfx } from '../lib/battleAudio.js';
-import { SITE_BOT_ITERS, loadPvpBot } from '../lib/pvpBot.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { useLang, useT } from '../lib/i18n.js';
+import { createLiveBattleClient, type LiveBattleClient } from '../lib/liveBattleClient.js';
 import type { League } from '../lib/pvpoke.js';
 import { formChangeText, formState, hasDisguise, type FormState, type FormTone } from '../lib/pvpForms.js';
+import { ChargedMinigame, type ChargeMult } from './ChargedMinigame.js';
+import {
+  ClockRing,
+  FleeIcon,
+  FullscreenIcon,
+  GearIcon,
+  POGO_CLOUDS_URL,
+  POGO_PARKSCENE_BG_URL,
+  POGO_SHIELD_URL,
+  POGO_STARS_URL,
+  PokeballPip,
+  PvpTypeIcon,
+  ShadowIcon,
+  ShieldHexIcon,
+  SoundIcon,
+  pogoTypeIconUrl,
+} from './PvpTypeIcon.js';
 import { Sprite } from './Sprite.js';
 import { TYPE_COLORS } from './TypeBadge.js';
 import './battleArena.css';
@@ -32,6 +49,13 @@ export interface ArenaFighterMeta {
   variant?: Variant;
   shadow?: boolean;
   speciesId: string;
+}
+
+export interface LiveCompletedBattle {
+  winner: 0 | 1 | null;
+  frames: TeamBattleFrame[];
+  events: TeamBattleEvent[];
+  clock: number;
 }
 
 /** Convert 1v1 `BattleFrame[]` into `TeamBattleFrame[]` so 1v1 and 3v3 share the exact same live arena. */
@@ -66,6 +90,18 @@ interface FloatingTag {
   offset: number;
 }
 
+interface TapRipple {
+  id: number;
+  x: number;
+  y: number;
+}
+
+interface ActiveMinigame {
+  moveIndex: number;
+  label: string;
+  type: PokemonType;
+}
+
 interface Props {
   league: League;
   rosterA: ArenaFighterMeta[];
@@ -82,22 +118,19 @@ interface Props {
   buffMode?: BuffMode;
   /** Hidden information for the AI opponent in Play mode: it guesses your unseen Pokémon among these (with weights). */
   aiGuessPool?: { fighters: Fighter[]; weights?: number[] };
+  /** Optional callback fired when a live human-vs-AI battle ends (e.g. Show 6 series or custom replay). */
+  onLiveComplete?: (battle: LiveCompletedBattle) => void;
 }
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
-
-/**
- * Seconds a Charged Move minigame + animation takes in real GBL matches (~10.0 s, verified on 60 fps VODs).
- * The battle engine tracks this directly in `frame.clock` against Niantic's 270 s (`4:30`) limit.
- */
 const CHARGED_SEQUENCE_S = 10;
 
 const FORM_TONE: Record<FormTone, string> = {
-  guard: 'bg-sky-400/30 text-sky-50 ring-sky-200/50',
-  broken: 'bg-slate-400/30 text-slate-100 ring-slate-200/40',
-  armed: 'bg-amber-400/35 text-amber-50 ring-amber-200/60',
-  attack: 'bg-rose-500/35 text-rose-50 ring-rose-200/50',
-  neutral: 'bg-white/20 text-white ring-white/35',
+  guard: 'bg-sky-500/80 text-white ring-sky-200/70',
+  broken: 'bg-slate-600/80 text-slate-100 ring-slate-200/50',
+  armed: 'bg-amber-500/85 text-slate-950 ring-amber-200/80',
+  attack: 'bg-rose-600/85 text-white ring-rose-200/70',
+  neutral: 'bg-slate-800/75 text-white ring-white/40',
 };
 
 function formatClock(clockTicks: number): string {
@@ -128,6 +161,7 @@ export function BattleArena({
   shields,
   buffMode = 'guaranteed',
   aiGuessPool,
+  onLiveComplete,
 }: Props) {
   const t = useT();
   const { lang } = useLang();
@@ -135,227 +169,707 @@ export function BattleArena({
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [sfxOn, setSfxOn] = useState(true);
   const [mode, setMode] = useState<'auto' | 'play'>('auto');
+  const [fullscreen, setFullscreen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Interactive Player-vs-AI state
-  const liveRef = useRef<LiveBattleController | null>(null);
-  // The strong bot (Rust MCTS in WebAssembly) plays the opponent in a 3v3 once it has loaded; the rules play before.
-  const botRef = useRef<PvpBot | null>(null);
-  const threeVsThree = rosterA.length === 3 && rosterB.length === 3;
-  useEffect(() => {
-    if (!threeVsThree) return;
-    let alive = true;
-    loadPvpBot()
-      .then((b) => {
-        if (alive) botRef.current = b;
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [threeVsThree]);
+  // Interactive Player-vs-AI state (backed by off-main-thread Web Worker)
+  const clientRef = useRef<LiveBattleClient | null>(null);
+  const busyStepRef = useRef(false);
+  const sessionIdRef = useRef(0);
   const [liveSnap, setLiveSnap] = useState<LiveBattleSnapshot | null>(null);
+  const [liveHistory, setLiveHistory] = useState<TeamBattleFrame[]>([]);
+  const [liveReplay, setLiveReplay] = useState<LiveCompletedBattle | null>(null);
+  const [liveReplayIdx, setLiveReplayIdx] = useState(0);
+  const [liveUsingWasm, setLiveUsingWasm] = useState(false);
   const [liveRunning, setLiveRunning] = useState(false);
+  const [countdown, setCountdown] = useState<'3' | '2' | '1' | 'GO!' | null>(null);
+
+  // Player-friendly defaults (all togglable in the compact gear menu)
   const [autoTap, setAutoTap] = useState(true);
   const [coachMode, setCoachMode] = useState(false);
-  const [chargeMult, setChargeMult] = useState<1 | 0.75 | 0.5 | 0.25>(1);
-  // When the last live turn started: the next one is timed from it, so the bot's thinking doesn't stretch turns.
+  const [bubbleGameOn, setBubbleGameOn] = useState(false);
+  const [shieldTimerOn, setShieldTimerOn] = useState(false);
+  const [shieldCountdown, setShieldCountdown] = useState(4);
+  const [chargeMult, setChargeMult] = useState<ChargeMult>(1);
+  const [minigame, setMinigame] = useState<ActiveMinigame | null>(null);
+  const [ripples, setRipples] = useState<TapRipple[]>([]);
+  const rippleIdRef = useRef(0);
+
+  // Timing & queued commands
   const lastTickRef = useRef(0);
   const queuedCmdRef = useRef<{ kind: 'charged'; index: number; chargeMult?: number } | { kind: 'switch'; toIndex: number } | { kind: 'fast' } | null>(null);
   const [queuedLabel, setQueuedLabel] = useState<string | null>(null);
-  const prevReadyRef = useRef<boolean[]>([false, false]);
+  const prevReadyRef = useRef<boolean[]>([false, false, false]);
+  const completedNotifiedRef = useRef(false);
 
-  // Reset auto playback cleanly whenever a new battle signature loads.
+  // Action animation sequence counters (so idle breathing is NEVER broken by per-turn remounts!)
+  const animSeqRef = useRef<[number, number]>([0, 0]);
+  const lastAnimTurnRef = useRef(-1);
+
+  // Fullscreen container ref (tries native Fullscreen API, gracefully falls back to fixed overlay on iOS Safari)
+  const fsRootRef = useRef<HTMLDivElement | null>(null);
+
+  // Dispose worker cleanly on unmount
+  useEffect(() => {
+    return () => {
+      clientRef.current?.dispose();
+      clientRef.current = null;
+    };
+  }, []);
+
+  // Lock page scroll while fullscreen overlay is active + sync native fullscreenchange
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onFsChange = () => {
+      if (!document.fullscreenElement && fsRootRef.current) {
+        // User pressed browser Escape out of native fullscreen
+        setFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('fullscreenchange', onFsChange);
+    };
+  }, [fullscreen]);
+
+  const enterFullscreen = useCallback(() => {
+    setFullscreen(true);
+    // Request native fullscreen on next frame when the overlay is mounted (silently ignored on iOS Safari).
+    window.requestAnimationFrame(() => {
+      const el = fsRootRef.current;
+      if (el && typeof el.requestFullscreen === 'function' && !document.fullscreenElement) {
+        void el.requestFullscreen().catch(() => {});
+      }
+    });
+  }, []);
+
+  const exitFullscreen = useCallback(() => {
+    setFullscreen(false);
+    setSettingsOpen(false);
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  // Battle signature: reset playback/live cleanly when rosters or league change
   const battleSig = useMemo(
     () =>
       `${league}|${rosterA.map((r) => `${r.speciesId}:${r.fighter.hp}:${r.fighter.fast.id}:${r.fighter.charged.map((c) => c.id).join('+')}:${r.fighter.shields}:${r.fighter.startEnergy ?? 0}`).join(',')}|${rosterB.map((r) => `${r.speciesId}:${r.fighter.hp}:${r.fighter.fast.id}:${r.fighter.charged.map((c) => c.id).join('+')}:${r.fighter.shields}:${r.fighter.startEnergy ?? 0}`).join(',')}|${buffMode}|${frames.length}`,
     [league, rosterA, rosterB, buffMode, frames.length],
   );
   const prevSigRef = useRef(battleSig);
+
+  const startLive = useCallback(
+    (skipCountdown = false) => {
+      const sid = ++sessionIdRef.current;
+      const sh: [number, number] = shields ?? [rosterA[0]?.fighter.shields ?? 1, rosterB[0]?.fighter.shields ?? 1];
+      const teamA = rosterA.map((r) => r.fighter);
+      const teamB = rosterB.map((r) => r.fighter);
+      clientRef.current?.dispose();
+      const client = createLiveBattleClient();
+      clientRef.current = client;
+      busyStepRef.current = false;
+      queuedCmdRef.current = null;
+      completedNotifiedRef.current = false;
+      setQueuedLabel(null);
+      setChargeMult(1);
+      setMinigame(null);
+      setLiveReplay(null);
+      setSettingsOpen(false);
+      prevReadyRef.current = [false, false, false];
+      const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+      void client
+        .init({
+          teamA,
+          teamB,
+          shields: sh,
+          buffMode,
+          seed: Math.floor(Math.random() * 1e9),
+          ...(aiGuessPool?.fighters.length
+            ? {
+                hidden: {
+                  pools: [[], aiGuessPool.fighters] as [Fighter[], Fighter[]],
+                  weights: [[], aiGuessPool.weights ?? aiGuessPool.fighters.map(() => 1)] as [number[], number[]],
+                },
+              }
+            : {}),
+        })
+        .then(({ snapshot, usingWasm }) => {
+          if (sessionIdRef.current !== sid) return;
+          setLiveUsingWasm(usingWasm);
+          setLiveSnap(snapshot);
+          setLiveHistory([snapshot.frame]);
+          if (skipCountdown || reduceMotion) {
+            setCountdown(null);
+            lastTickRef.current = performance.now();
+            setLiveRunning(true);
+          } else {
+            setLiveRunning(false);
+            setCountdown('3');
+          }
+        })
+        .catch(() => {});
+    },
+    [rosterA, rosterB, shields, buffMode, aiGuessPool],
+  );
+
+  // 3 - 2 - 1 - GO! launch cadence
+  useEffect(() => {
+    if (mode !== 'play' || !countdown) return;
+    const seq: ('3' | '2' | '1' | 'GO!')[] = ['3', '2', '1', 'GO!'];
+    const idxNow = seq.indexOf(countdown);
+    const delay = countdown === 'GO!' ? 320 : 340;
+    const id = window.setTimeout(() => {
+      if (idxNow < seq.length - 1) {
+        setCountdown(seq[idxNow + 1]!);
+      } else {
+        setCountdown(null);
+        lastTickRef.current = performance.now();
+        setLiveRunning(true);
+      }
+    }, delay);
+    return () => window.clearTimeout(id);
+  }, [mode, countdown]);
+
   useEffect(() => {
     if (prevSigRef.current !== battleSig) {
       prevSigRef.current = battleSig;
       setPlaying(false);
+      setLiveReplay(null);
       if (mode === 'play') {
         startLive();
       }
     }
-  }, [battleSig, mode]);
+  }, [battleSig, mode, startLive]);
 
-  const startLive = () => {
-    const sh: [number, number] = shields ?? [rosterA[0]?.fighter.shields ?? 1, rosterB[0]?.fighter.shields ?? 1];
-    const teamA = rosterA.map((r) => r.fighter);
-    const teamB = rosterB.map((r) => r.fighter);
-    const bot = threeVsThree ? botRef.current : null;
-    bot?.loadTeams(teamA, teamB);
-    const ctrl = createLiveBattle(teamA, teamB, {
-      shields: sh,
-      buffMode,
-      ...(bot
-        ? {
-            aiDecider: wasmDecider(bot, {
-              iters: SITE_BOT_ITERS,
-              buffMode,
-              seed: Math.floor(Math.random() * 1e9),
-              // The AI only knows the Pokémon you have shown; it guesses the others among the pool.
-              ...(aiGuessPool?.fighters.length
-                ? { hidden: { pools: [[], aiGuessPool.fighters] as [Fighter[], Fighter[]], weights: [[], aiGuessPool.weights ?? aiGuessPool.fighters.map(() => 1)] as [number[], number[]] } }
-                : {}),
-            }),
-          }
-        : {}),
-    });
-    liveRef.current = ctrl;
-    queuedCmdRef.current = null;
-    setQueuedLabel(null);
-    setChargeMult(1);
-    prevReadyRef.current = [false, false];
-    setLiveSnap(ctrl.snapshot());
-    setLiveRunning(true);
-  };
+  const enterPlayMode = useCallback(
+    (openFs = false) => {
+      setPlaying(false);
+      setLiveReplay(null);
+      setMode('play');
+      if (openFs) enterFullscreen();
+      startLive();
+    },
+    [enterFullscreen, startLive],
+  );
 
-  const enterPlayMode = () => {
-    setPlaying(false);
-    setMode('play');
-    startLive();
-  };
-
-  const exitPlayMode = () => {
+  const exitPlayMode = useCallback(() => {
+    sessionIdRef.current++;
     setLiveRunning(false);
-    liveRef.current = null;
+    setCountdown(null);
+    setMinigame(null);
+    setSettingsOpen(false);
+    clientRef.current?.dispose();
+    clientRef.current = null;
     setLiveSnap(null);
     setMode('auto');
-  };
+  }, []);
 
-  // Safe current frame (auto vs interactive)
-  const safeIdx = Math.max(0, Math.min(frames.length - 1, frameIdx));
-  const frame: TeamBattleFrame | undefined = mode === 'play' ? liveSnap?.frame : frames[safeIdx];
-  const isEnd = mode === 'play' ? !!liveSnap?.finished : safeIdx >= frames.length - 1 && frames.length > 1;
-  // Charged moves thrown so far: each one pauses the turns for its charge-up and animation (see CHARGED_SEQUENCE_S).
-  const chargedThrown = useMemo(
-    () => frames.slice(0, safeIdx + 1).reduce((n, f) => n + f.actions.filter((a) => a.kind === 'charged').length, 0),
-    [frames, safeIdx],
+  // Review a finished human-vs-AI battle inside the standard Auto scrubber
+  const openLiveReplay = useCallback(() => {
+    if (!liveSnap || !liveHistory.length) return;
+    const completed: LiveCompletedBattle = {
+      winner: liveSnap.winner,
+      frames: liveHistory,
+      events: liveSnap.events,
+      clock: liveSnap.frame.clock ?? liveSnap.frame.turn,
+    };
+    setLiveReplay(completed);
+    setLiveReplayIdx(0);
+    setLiveRunning(false);
+    setCountdown(null);
+    setMinigame(null);
+    setMode('auto');
+    setPlaying(true);
+  }, [liveSnap, liveHistory]);
+
+  // Active frames (Auto uses either a reviewed live match or the simulated `frames`)
+  const activeFrames = liveReplay ? liveReplay.frames : frames;
+  const activeFrameIdx = liveReplay ? liveReplayIdx : frameIdx;
+  const setActiveFrameIdx = useCallback(
+    (next: number) => {
+      if (liveReplay) setLiveReplayIdx(next);
+      else onFrameChange(next);
+    },
+    [liveReplay, onFrameChange],
   );
-  const activeWinner = mode === 'play' ? (liveSnap?.winner ?? null) : winner;
 
-  // Fire Web Audio cues when a frame advances during playback or live play.
-  const triggerFrameAudio = (fr: TeamBattleFrame, endNow: boolean, win: 0 | 1 | null) => {
-    if (!sfxOn) return;
-    let playedCharged = false;
-    let playedBuff = false;
-    for (const a of fr.actions) {
-      if (a.kind === 'switch') playBattleSfx('switch', sfxOn);
-      else if (a.kind === 'form') playBattleSfx('form', sfxOn);
-      else if (a.kind === 'charged') {
-        playedCharged = true;
-        if (a.shielded) playBattleSfx('shield', sfxOn);
-        else playBattleSfx(a.effTag === 'super' ? 'charged_super' : a.effTag === 'resisted' ? 'charged_resisted' : 'charged_neutral', sfxOn);
-        if (a.buffs?.length && !playedBuff) {
-          playedBuff = true;
-          const b = a.buffs[0]!;
-          const positive = (b.side === a.side ? b.atk + b.def : -(b.atk + b.def)) > 0;
-          setTimeout(() => playBattleSfx(positive ? 'buff_up' : 'buff_down', sfxOn), 110);
+  const safeIdx = Math.max(0, Math.min(activeFrames.length - 1, activeFrameIdx));
+  const frame: TeamBattleFrame | undefined = mode === 'play' ? liveSnap?.frame : activeFrames[safeIdx];
+  const isEnd = mode === 'play' ? !!liveSnap?.finished : safeIdx >= activeFrames.length - 1 && activeFrames.length > 1;
+  const chargedThrown = useMemo(
+    () => activeFrames.slice(0, safeIdx + 1).reduce((n, f) => n + f.actions.filter((a) => a.kind === 'charged').length, 0),
+    [activeFrames, safeIdx],
+  );
+  const activeWinner = mode === 'play' ? (liveSnap?.winner ?? null) : liveReplay ? liveReplay.winner : winner;
+
+  // Fire Web Audio cues when a frame advances
+  const triggerFrameAudio = useCallback(
+    (fr: TeamBattleFrame, endNow: boolean, win: 0 | 1 | null) => {
+      if (!sfxOn) return;
+      let playedCharged = false;
+      let playedBuff = false;
+      for (const a of fr.actions) {
+        if (a.kind === 'switch') playBattleSfx('switch', sfxOn);
+        else if (a.kind === 'form') playBattleSfx('form', sfxOn);
+        else if (a.kind === 'charged') {
+          playedCharged = true;
+          if (a.shielded) playBattleSfx('shield', sfxOn);
+          else playBattleSfx(a.effTag === 'super' ? 'charged_super' : a.effTag === 'resisted' ? 'charged_resisted' : 'charged_neutral', sfxOn);
+          if (a.buffs?.length && !playedBuff) {
+            playedBuff = true;
+            const b = a.buffs[0]!;
+            const positive = (b.side === a.side ? b.atk + b.def : -(b.atk + b.def)) > 0;
+            setTimeout(() => playBattleSfx(positive ? 'buff_up' : 'buff_down', sfxOn), 110);
+          }
+        } else if (a.kind === 'fainted') {
+          playBattleSfx('ko', sfxOn);
         }
-      } else if (a.kind === 'fainted') {
-        playBattleSfx('ko', sfxOn);
       }
-    }
-    if (!playedCharged) {
-      const fast = fr.actions.find((a) => a.kind === 'fast');
-      if (fast && fast.kind === 'fast') {
-        playBattleSfx(fast.effTag === 'super' ? 'fast_super' : fast.effTag === 'resisted' ? 'fast_resisted' : 'fast_neutral', sfxOn);
+      if (!playedCharged) {
+        const fast = fr.actions.find((a) => a.kind === 'fast');
+        if (fast && fast.kind === 'fast') {
+          playBattleSfx(fast.effTag === 'super' ? 'fast_super' : fast.effTag === 'resisted' ? 'fast_resisted' : 'fast_neutral', sfxOn);
+        }
       }
-    }
-    if (endNow) {
-      setTimeout(() => playBattleSfx(win === 0 ? 'win' : win === 1 ? 'lose' : 'draw', sfxOn), 220);
-    }
-  };
+      if (endNow) {
+        setTimeout(() => playBattleSfx(win === 0 ? 'win' : win === 1 ? 'lose' : 'draw', sfxOn), 220);
+      }
+    },
+    [sfxOn],
+  );
 
-  // Auto-play timer (pauses slightly longer on dramatic charged moves / switches / KOs so it reads like a real match!).
+  // Notify parent once when a live match finishes
+  useEffect(() => {
+    if (mode === 'play' && liveSnap?.finished && !completedNotifiedRef.current && onLiveComplete) {
+      completedNotifiedRef.current = true;
+      onLiveComplete({
+        winner: liveSnap.winner,
+        frames: liveHistory,
+        events: liveSnap.events,
+        clock: liveSnap.frame.clock ?? liveSnap.frame.turn,
+      });
+    }
+  }, [mode, liveSnap, liveHistory, onLiveComplete]);
+
+  // Apply a live snapshot safely and append to live replay history
+  const commitLiveSnap = useCallback(
+    (next: LiveBattleSnapshot, checkReady = true) => {
+      setLiveSnap(next);
+      setLiveHistory((prev) => [...prev, next.frame]);
+      triggerFrameAudio(next.frame, next.finished, next.winner);
+      if (checkReady && sfxOn) {
+        const actA = rosterA[next.frame.active[0]]?.fighter;
+        if (actA) {
+          actA.charged.forEach((m, ci) => {
+            const isReady = next.frame.energy[0] >= m.energy;
+            if (isReady && !prevReadyRef.current[ci]) playBattleSfx('ready', sfxOn);
+            prevReadyRef.current[ci] = isReady;
+          });
+        }
+      }
+    },
+    [rosterA, sfxOn, triggerFrameAudio],
+  );
+
+  // Answer incoming shield prompt
+  const answerShield = useCallback(
+    (use: boolean) => {
+      const client = clientRef.current;
+      const sid = sessionIdRef.current;
+      if (!client || busyStepRef.current) return;
+      busyStepRef.current = true;
+      void client
+        .answerShield(use)
+        .then((next) => {
+          busyStepRef.current = false;
+          if (sessionIdRef.current !== sid) return;
+          lastTickRef.current = performance.now();
+          commitLiveSnap(next, false);
+        })
+        .catch(() => {
+          busyStepRef.current = false;
+        });
+    },
+    [commitLiveSnap],
+  );
+
+  // Optional 4-second authentic shield timer (when enabled in settings)
+  useEffect(() => {
+    if (mode !== 'play' || !liveSnap?.pendingShield || !shieldTimerOn) {
+      setShieldCountdown(4);
+      return;
+    }
+    setShieldCountdown(4);
+    const id = window.setInterval(() => {
+      setShieldCountdown((c) => {
+        if (c <= 1) {
+          window.clearInterval(id);
+          answerShield(false);
+          return 0;
+        }
+        return c - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [mode, liveSnap?.pendingShield, shieldTimerOn, answerShield]);
+
+  // Complete 18-type Charged Move bubble minigame and queue the move at its achieved charge rating
+  const minigameRef = useRef<ActiveMinigame | null>(null);
+  minigameRef.current = minigame;
+  const finishMinigame = useCallback((mult: ChargeMult) => {
+    const mg = minigameRef.current;
+    if (!mg) return;
+    setMinigame(null);
+    queuedCmdRef.current = { kind: 'charged', index: mg.moveIndex, ...(mult < 1 ? { chargeMult: mult } : {}) };
+    setQueuedLabel(mult < 1 ? `${mg.label} ${Math.round(mult * 100)}%` : mg.label);
+    lastTickRef.current = performance.now();
+    setLiveRunning(true);
+  }, []);
+
+  // Auto-play timer
   const timerRef = useRef<number | null>(null);
   useEffect(() => {
-    if (mode !== 'auto' || !playing || frames.length <= 1) return;
-    if (safeIdx >= frames.length - 1) {
+    if (mode !== 'auto' || !playing || activeFrames.length <= 1) return;
+    if (safeIdx >= activeFrames.length - 1) {
       setPlaying(false);
       return;
     }
-    const cur = frames[safeIdx];
+    const cur = activeFrames[safeIdx];
     const hasDramatic = cur?.actions.some((a) => a.kind === 'charged' || a.kind === 'fainted' || a.kind === 'switch');
-    const baseMs = hasDramatic ? 920 : 500;
+    const baseMs = hasDramatic ? 900 : 500;
     const delay = Math.max(85, Math.round(baseMs / speed));
     timerRef.current = window.setTimeout(() => {
       const next = safeIdx + 1;
-      onFrameChange(next);
-      const nextFrame = frames[next];
-      if (nextFrame) triggerFrameAudio(nextFrame, next >= frames.length - 1, winner);
-      if (next >= frames.length - 1) setPlaying(false);
+      setActiveFrameIdx(next);
+      const nextFrame = activeFrames[next];
+      if (nextFrame) triggerFrameAudio(nextFrame, next >= activeFrames.length - 1, activeWinner);
+      if (next >= activeFrames.length - 1) setPlaying(false);
     }, delay);
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
-  }, [mode, playing, safeIdx, speed, frames, onFrameChange, sfxOn, winner]);
+  }, [mode, playing, safeIdx, speed, activeFrames, setActiveFrameIdx, triggerFrameAudio, activeWinner]);
 
-  // Interactive Player-vs-AI 0.5 s turn loop (pauses cleanly when waiting on Shield or Switch prompt).
+  // Interactive Player-vs-AI 0.5 s turn loop (non-blocking Worker)
   useEffect(() => {
-    if (mode !== 'play' || !liveRunning || !liveSnap || liveSnap.finished || liveSnap.pendingShield || liveSnap.pendingSwitch) return;
+    if (
+      mode !== 'play' ||
+      !liveRunning ||
+      countdown !== null ||
+      minigame !== null ||
+      !liveSnap ||
+      liveSnap.finished ||
+      liveSnap.pendingShield ||
+      liveSnap.pendingSwitch
+    ) {
+      return;
+    }
     const interval = Math.round(500 / (speed >= 2 ? 1.5 : speed));
+    const since = performance.now() - lastTickRef.current;
+    const delay = since <= 2 * interval ? Math.max(0, interval - since) : interval;
+    const sid = sessionIdRef.current;
+
     const id = window.setTimeout(() => {
-      const ctrl = liveRef.current;
-      if (!ctrl) return;
+      const client = clientRef.current;
+      if (!client || busyStepRef.current) return;
+      busyStepRef.current = true;
       lastTickRef.current = performance.now();
       const queued = queuedCmdRef.current;
-      // As in the game, a charged move or a swap given during a fast move waits for its end instead of being lost.
       const hold = !!queued && queued.kind !== 'fast' && liveSnap.playerBusy;
       if (!hold) {
         queuedCmdRef.current = null;
         setQueuedLabel(null);
       }
-      const idle = autoTap ? { kind: 'fast' as const } : { kind: 'idle' as const };
+      const idle = autoTap ? ({ kind: 'fast' } as const) : ({ kind: 'idle' } as const);
       const cmd = hold ? idle : queued ?? idle;
-      const next = ctrl.step(cmd);
-      // A held order no longer applies once the active Pokémon has changed (KO).
-      if (hold && (next.pendingSwitch || next.frame.active[0] !== liveSnap.frame.active[0])) {
-        queuedCmdRef.current = null;
-        setQueuedLabel(null);
+      // Reset single-shot undercharge once a charged move is actually fired (fixes sticky undercharge bug)
+      if (!hold && cmd.kind === 'charged' && chargeMult < 1) {
+        setChargeMult(1);
       }
-      setLiveSnap(next);
-      triggerFrameAudio(next.frame, next.finished, next.winner);
-      // Soft chime when one of the player's charged bubbles crosses ready threshold!
-      const actA = rosterA[next.frame.active[0]]?.fighter;
-      if (actA && sfxOn) {
-        actA.charged.forEach((m, ci) => {
-          const isReady = next.frame.energy[0] >= m.energy;
-          if (isReady && !prevReadyRef.current[ci]) playBattleSfx('ready', sfxOn);
-          prevReadyRef.current[ci] = isReady;
+      void client
+        .step(cmd)
+        .then((next) => {
+          busyStepRef.current = false;
+          if (sessionIdRef.current !== sid) return;
+          if (hold && (next.pendingSwitch || next.frame.active[0] !== liveSnap.frame.active[0])) {
+            queuedCmdRef.current = null;
+            setQueuedLabel(null);
+          }
+          commitLiveSnap(next, true);
+        })
+        .catch(() => {
+          busyStepRef.current = false;
         });
-      }
-    }, (() => {
-      // Time since the last turn started (its step and render included); after a pause or a prompt, a full turn.
-      const since = performance.now() - lastTickRef.current;
-      return since <= 2 * interval ? Math.max(0, interval - since) : interval;
-    })());
+    }, delay);
     return () => window.clearTimeout(id);
-  }, [mode, liveRunning, liveSnap, autoTap, speed, sfxOn, rosterA]);
+  }, [mode, liveRunning, countdown, minigame, liveSnap, autoTap, speed, chargeMult, commitLiveSnap]);
 
-  if (!frame || !rosterA.length || !rosterB.length) return null;
+  // Trigger a visual tap ripple at the pointer location
+  const spawnRipple = useCallback((clientX: number, clientY: number, el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const id = ++rippleIdRef.current;
+    setRipples((prev) => [...prev.slice(-4), { id, x, y }]);
+    window.setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r.id !== id));
+    }, 420);
+  }, []);
 
-  const slotA = frame.active[0];
-  const slotB = frame.active[1];
-  const metaA = rosterA[slotA] ?? rosterA[0]!;
-  const metaB = rosterB[slotB] ?? rosterB[0]!;
-  const formA = frame.forms[0];
-  const formB = frame.forms[1];
-  const activeMovesA: { fast: BattleMove; charged: BattleMove[] } =
-    formA && metaA.fighter.forms?.[formA] ? metaA.fighter.forms[formA]! : metaA.fighter;
-  const activeMovesB: { fast: BattleMove; charged: BattleMove[] } =
-    formB && metaB.fighter.forms?.[formB] ? metaB.fighter.forms[formB]! : metaB.fighter;
+  // Safe current active fighters & moves (defined before keyboard handler so shortcuts can read them)
+  const slotA = frame?.active[0] ?? 0;
+  const slotB = frame?.active[1] ?? 0;
+  const metaA = rosterA[slotA] ?? rosterA[0];
+  const metaB = rosterB[slotB] ?? rosterB[0];
+  const formA = frame?.forms[0];
+  const formB = frame?.forms[1];
+  const activeMovesA: { fast: BattleMove; charged: BattleMove[] } | undefined = metaA
+    ? formA && metaA.fighter.forms?.[formA]
+      ? metaA.fighter.forms[formA]!
+      : metaA.fighter
+    : undefined;
+  const activeMovesB: { fast: BattleMove; charged: BattleMove[] } | undefined = metaB
+    ? formB && metaB.fighter.forms?.[formB]
+      ? metaB.fighter.forms[formB]!
+      : metaB.fighter
+    : undefined;
+
+  const handlePlayToggle = useCallback(() => {
+    if (mode === 'play') {
+      if (countdown) {
+        setCountdown(null);
+        lastTickRef.current = performance.now();
+        setLiveRunning(true);
+        return;
+      }
+      setLiveRunning((r) => !r);
+      return;
+    }
+    if (safeIdx >= activeFrames.length - 1) {
+      setActiveFrameIdx(0);
+      setPlaying(true);
+    } else {
+      setPlaying((p) => !p);
+    }
+  }, [mode, countdown, safeIdx, activeFrames.length, setActiveFrameIdx]);
+
+  const handleReplay = useCallback(() => {
+    if (mode === 'play') {
+      startLive();
+      return;
+    }
+    setActiveFrameIdx(0);
+    setPlaying(true);
+  }, [mode, startLive, setActiveFrameIdx]);
+
+  const handleStep = useCallback(
+    (delta: number) => {
+      if (mode === 'play') return;
+      setPlaying(false);
+      const next = Math.max(0, Math.min(activeFrames.length - 1, safeIdx + delta));
+      setActiveFrameIdx(next);
+      if (activeFrames[next]) triggerFrameAudio(activeFrames[next]!, next >= activeFrames.length - 1, activeWinner);
+    },
+    [mode, activeFrames, safeIdx, setActiveFrameIdx, triggerFrameAudio, activeWinner],
+  );
+
+  const queueCharged = useCallback(
+    (ci: number, label: string, moveType: PokemonType) => {
+      if (mode !== 'play' || !liveSnap || liveSnap.finished || liveSnap.pendingShield || liveSnap.pendingSwitch || minigame) return;
+      if (countdown) {
+        setCountdown(null);
+      }
+      if (bubbleGameOn) {
+        setLiveRunning(false);
+        setMinigame({ moveIndex: ci, label, type: moveType });
+        return;
+      }
+      queuedCmdRef.current = { kind: 'charged', index: ci, ...(chargeMult < 1 ? { chargeMult } : {}) };
+      setQueuedLabel(chargeMult < 1 ? `${label} ${Math.round(chargeMult * 100)}%` : label);
+      if (!liveRunning) setLiveRunning(true);
+    },
+    [mode, liveSnap, minigame, countdown, bubbleGameOn, chargeMult, liveRunning],
+  );
+
+  const queueSwitch = useCallback(
+    (toIdx: number, label: string) => {
+      if (mode !== 'play' || !liveSnap || liveSnap.finished || liveSnap.pendingShield || minigame) return;
+      if (liveSnap.pendingSwitch) {
+        const client = clientRef.current;
+        const sid = sessionIdRef.current;
+        if (!client || busyStepRef.current) return;
+        busyStepRef.current = true;
+        void client
+          .chooseSwitch(toIdx)
+          .then((next) => {
+            busyStepRef.current = false;
+            if (sessionIdRef.current !== sid) return;
+            lastTickRef.current = performance.now();
+            commitLiveSnap(next, false);
+            playBattleSfx('switch', sfxOn);
+          })
+          .catch(() => {
+            busyStepRef.current = false;
+          });
+        return;
+      }
+      if (!frame || frame.switchCd[0] > 0 || toIdx === slotA || (frame.roster[0][toIdx]?.hp ?? 0) <= 0) return;
+      queuedCmdRef.current = { kind: 'switch', toIndex: toIdx };
+      setQueuedLabel(label);
+    },
+    [mode, liveSnap, minigame, frame, slotA, commitLiveSnap, sfxOn],
+  );
+
+  const handleStageTap = useCallback(
+    (ev: React.PointerEvent<HTMLDivElement>) => {
+      if (settingsOpen) setSettingsOpen(false);
+      if (mode !== 'play' || !liveSnap || liveSnap.finished || liveSnap.pendingShield || liveSnap.pendingSwitch || minigame) return;
+      spawnRipple(ev.clientX, ev.clientY, ev.currentTarget);
+      if (countdown) {
+        setCountdown(null);
+        lastTickRef.current = performance.now();
+        setLiveRunning(true);
+        return;
+      }
+      if (!queuedCmdRef.current) queuedCmdRef.current = { kind: 'fast' };
+      if (!liveRunning) setLiveRunning(true);
+    },
+    [settingsOpen, mode, liveSnap, minigame, countdown, liveRunning, spawnRipple],
+  );
+
+  // Desktop keyboard shortcuts (active in fullscreen or whenever arena is focused)
+  const benchSlots = useMemo(() => {
+    if (!frame) return [];
+    return rosterA
+      .map((rm, rIdx) => ({ rm, rIdx, snap: frame.roster[0][rIdx] }))
+      .filter((x) => x.rIdx !== slotA);
+  }, [frame, rosterA, slotA]);
+
+  const onKeyAction = useCallback(
+    (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.code === 'Escape' && fullscreen) {
+        e.preventDefault();
+        exitFullscreen();
+        return;
+      }
+      if (e.code === 'KeyF' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        if (fullscreen) exitFullscreen();
+        else enterFullscreen();
+        return;
+      }
+      if (mode === 'play' && liveSnap) {
+        if (liveSnap.pendingShield) {
+          if (e.code === 'KeyS' || e.code === 'Enter') {
+            e.preventDefault();
+            answerShield(true);
+          } else if (e.code === 'KeyN' || e.code === 'Space') {
+            e.preventDefault();
+            answerShield(false);
+          }
+          return;
+        }
+        if (liveSnap.pendingSwitch) {
+          const aliveBench = benchSlots.filter((b) => (b.snap?.hp ?? 0) > 0);
+          if ((e.code === 'Digit1' || e.code === 'KeyQ') && aliveBench[0]) {
+            e.preventDefault();
+            queueSwitch(aliveBench[0].rIdx, aliveBench[0].rm.shortName ?? aliveBench[0].rm.name);
+          } else if ((e.code === 'Digit2' || e.code === 'KeyE') && aliveBench[1]) {
+            e.preventDefault();
+            queueSwitch(aliveBench[1].rIdx, aliveBench[1].rm.shortName ?? aliveBench[1].rm.name);
+          }
+          return;
+        }
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (!autoTap) {
+            if (!queuedCmdRef.current) queuedCmdRef.current = { kind: 'fast' };
+            if (!liveRunning) setLiveRunning(true);
+          } else {
+            handlePlayToggle();
+          }
+          return;
+        }
+        if (activeMovesA && frame) {
+          const ci = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
+          if (ci >= 0 && activeMovesA.charged[ci] && frame.energy[0] >= activeMovesA.charged[ci]!.energy) {
+            e.preventDefault();
+            const m = activeMovesA.charged[ci]!;
+            queueCharged(ci, moveLabel(0, slotA, m.id), m.type);
+            return;
+          }
+        }
+        if (e.code === 'KeyQ' && benchSlots[0]) {
+          e.preventDefault();
+          queueSwitch(benchSlots[0].rIdx, benchSlots[0].rm.shortName ?? benchSlots[0].rm.name);
+          return;
+        }
+        if (e.code === 'KeyE' && benchSlots[1]) {
+          e.preventDefault();
+          queueSwitch(benchSlots[1].rIdx, benchSlots[1].rm.shortName ?? benchSlots[1].rm.name);
+          return;
+        }
+      } else {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          handlePlayToggle();
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          handleStep(-1);
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          handleStep(1);
+        }
+      }
+    },
+    [
+      fullscreen,
+      exitFullscreen,
+      enterFullscreen,
+      mode,
+      liveSnap,
+      answerShield,
+      benchSlots,
+      queueSwitch,
+      autoTap,
+      liveRunning,
+      handlePlayToggle,
+      activeMovesA,
+      frame,
+      queueCharged,
+      moveLabel,
+      slotA,
+      handleStep,
+    ],
+  );
+
+  // Global keyboard listener while in fullscreen
+  useEffect(() => {
+    if (!fullscreen) return;
+    window.addEventListener('keydown', onKeyAction);
+    return () => window.removeEventListener('keydown', onKeyAction);
+  }, [fullscreen, onKeyAction]);
+
+  if (!frame || !metaA || !metaB || !activeMovesA || !activeMovesB) return null;
 
   const isTeam = rosterA.length > 1 || rosterB.length > 1;
   const hpPctA = Math.max(0, Math.min(100, (100 * frame.hp[0]) / Math.max(1, frame.hpMax[0])));
   const hpPctB = Math.max(0, Math.min(100, (100 * frame.hp[1]) / Math.max(1, frame.hpMax[1])));
+  const clockTicks = frame.clock ?? frame.turn;
+  const clockRemSec = Math.max(0, Math.ceil((MAX_BATTLE_TURNS - clockTicks) / 2));
+  const clockPctLeft = Math.max(0, Math.min(1, (MAX_BATTLE_TURNS - clockTicks) / MAX_BATTLE_TURNS));
+  const clockUrgent = clockRemSec <= 30;
 
-  // Derive per-frame animations, VFX bursts, shield domes, callout banner & floating tags.
+  // Derive per-frame animations without breaking idle breathing
   const actions: TeamFrameAction[] = frame.actions;
   const chargedAct = actions.find((a) => a.kind === 'charged');
+  const switchAct = actions.find((a) => a.kind === 'switch');
   const shake = !!chargedAct && chargedAct.kind === 'charged' && !chargedAct.shielded && frame.turn > 0;
   const shieldTarget: 0 | 1 | null =
     chargedAct && chargedAct.kind === 'charged' && chargedAct.shielded ? ((1 - chargedAct.side) as 0 | 1) : null;
@@ -364,7 +878,7 @@ export function BattleArena({
       ? { side: (1 - chargedAct.side) as 0 | 1, type: chargedAct.moveType, shielded: chargedAct.shielded }
       : null;
 
-  const animClass = (side: 0 | 1): string => {
+  const actionAnimClass = (side: 0 | 1): string => {
     if (frame.hp[side] <= 0) return 'pvp-faint';
     const opp = (1 - side) as 0 | 1;
     if (actions.some((a) => a.kind === 'switch' && a.side === side)) return 'pvp-enter';
@@ -372,9 +886,31 @@ export function BattleArena({
     if (actions.some((a) => a.kind === 'charged' && a.side === opp && !a.shielded)) return side === 0 ? 'pvp-hit-a' : 'pvp-hit-b';
     if (actions.some((a) => a.kind === 'fast' && a.side === side)) return side === 0 ? 'pvp-lunge-a' : 'pvp-lunge-b';
     if (actions.some((a) => a.kind === 'fast' && a.side === opp)) return side === 0 ? 'pvp-hit-a' : 'pvp-hit-b';
-    return side === 0 ? 'pvp-fighter-idle' : 'pvp-fighter-idle-b';
+    return '';
   };
 
+  const animA = actionAnimClass(0);
+  const animB = actionAnimClass(1);
+  if (lastAnimTurnRef.current !== frame.turn) {
+    lastAnimTurnRef.current = frame.turn;
+    if (animA && animA !== 'pvp-faint') animSeqRef.current[0]++;
+    if (animB && animB !== 'pvp-faint') animSeqRef.current[1]++;
+  }
+
+  // Authentic top event banner text ("Vas-y, Lokhlass !", "Une attaque arrive !", "Lokhlass a utilisé ...")
+  let eventBanner: string | null = null;
+  if (mode === 'play' && liveSnap?.pendingShield) {
+    eventBanner = lang === 'fr' ? 'Une attaque arrive !' : 'Attack incoming!';
+  } else if (chargedAct && chargedAct.kind === 'charged') {
+    const who = chargedAct.side === 0 ? metaA.shortName ?? metaA.name : metaB.shortName ?? metaB.name;
+    const mv = moveLabel(chargedAct.side, chargedAct.side === 0 ? slotA : slotB, chargedAct.move);
+    eventBanner = lang === 'fr' ? `${who} a utilisé ${mv} !` : `${who} used ${mv}!`;
+  } else if (switchAct && switchAct.kind === 'switch') {
+    const who = switchAct.side === 0 ? metaA.shortName ?? metaA.name : metaB.shortName ?? metaB.name;
+    eventBanner = lang === 'fr' ? `Vas-y, ${who} !` : `Go, ${who}!`;
+  }
+
+  // Floating combat texts right above each Pokémon's HP bar
   const floats: FloatingTag[] = [];
   let offA = 0;
   let offB = 0;
@@ -388,16 +924,15 @@ export function BattleArena({
       if (a.caught) pushFloat(tgt, 'CATCH !', 'cmp', `cat-${k}`);
       if (a.cmp) pushFloat(a.side, 'CMP !', 'cmp', `cmp-${k}`);
       if (a.absorbed) {
-        pushFloat(tgt, lang === 'fr' ? 'Déguisement brisé !' : 'Disguise busted!', 'shield', `abs-${k}`);
+        pushFloat(tgt, lang === 'fr' ? 'DÉGUISEMENT BRISÉ !' : 'DISGUISE BUSTED!', 'shield', `abs-${k}`);
       } else if (a.shielded) {
-        pushFloat(tgt, lang === 'fr' ? 'Bloqué !' : 'Blocked!', 'shield', `sh-${k}`);
-        // A shield spent with Mimikyu's Disguise up keeps the Disguise for later.
-        if (hasDisguise(frame.forms[tgt])) pushFloat(tgt, lang === 'fr' ? 'Déguisement gardé !' : 'Disguise kept!', 'shield', `dk-${k}`);
+        pushFloat(tgt, lang === 'fr' ? 'BLOQUÉE !' : 'BLOCKED!', 'shield', `sh-${k}`);
+        if (hasDisguise(frame.forms[tgt])) pushFloat(tgt, lang === 'fr' ? 'DÉGUISEMENT GARDÉ' : 'DISGUISE KEPT', 'shield', `dk-${k}`);
       } else {
+        if (a.effTag === 'super') pushFloat(tgt, lang === 'fr' ? 'SUPER EFFICACE !' : 'SUPER EFFECTIVE!', 'super', `cse-${k}`);
+        else if (a.effTag === 'resisted') pushFloat(tgt, lang === 'fr' ? 'PAS TRÈS EFFICACE…' : 'NOT VERY EFFECTIVE…', 'resisted', `cr-${k}`);
         const ucTag = a.chargeMult && a.chargeMult < 0.99 ? ` (${Math.round(a.chargeMult * 100)}%)` : '';
-        pushFloat(tgt, `−${a.damage}${ucTag}`, a.effTag === 'super' ? 'super' : a.effTag === 'resisted' ? 'resisted' : 'dmg', `cd-${k}`);
-        if (a.effTag === 'super') pushFloat(tgt, t.battle_super_eff, 'super', `cse-${k}`);
-        else if (a.effTag === 'resisted') pushFloat(tgt, t.battle_resisted, 'resisted', `cr-${k}`);
+        pushFloat(tgt, `−${a.damage}${ucTag}`, 'dmg', `cd-${k}`);
       }
       if (a.buffs) {
         a.buffs.forEach((b, bi) => {
@@ -408,726 +943,1126 @@ export function BattleArena({
           pushFloat(b.side, `${parts.join(' ')} ${pos ? '▲' : '▼'}`, pos ? 'buff' : 'debuff', `bf-${k}-${bi}`);
         });
       }
-      if (a.freeTurns && a.freeTurns > 0) {
-        pushFloat(a.side, `+${a.freeTurns}t ${lang === 'fr' ? 'offerts' : 'given'}`, 'meta', `ft-${k}`);
-      }
     } else if (a.kind === 'fast') {
       const tgt = (1 - a.side) as 0 | 1;
-      pushFloat(tgt, `−${a.damage}`, a.effTag === 'super' ? 'super' : a.effTag === 'resisted' ? 'resisted' : 'dmg', `fd-${k}`);
+      if (a.effTag === 'super') pushFloat(tgt, lang === 'fr' ? 'SUPER EFFICACE !' : 'SUPER EFFECTIVE!', 'super', `fse-${k}`);
+      else if (a.effTag === 'resisted') pushFloat(tgt, lang === 'fr' ? 'PAS TRÈS EFFICACE…' : 'NOT VERY EFFECTIVE…', 'resisted', `fr-${k}`);
+      if (mode === 'auto' || coachMode) {
+        pushFloat(tgt, `−${a.damage}`, 'dmg', `fd-${k}`);
+      }
     } else if (a.kind === 'form') {
-      // A busted Disguise already has its tag (above).
       if (a.to !== 'mimikyu_busted') {
         const txt = formChangeText(a.from, a.to, lang);
-        pushFloat(a.side, lang === 'fr' ? `${txt} !` : `${txt}!`, 'cmp', `fm-${k}`);
+        pushFloat(a.side, `${txt} !`, 'cmp', `fm-${k}`);
       }
-      // Cramorant's Gulp Missile hits the attacker.
       if (a.damage) pushFloat((1 - a.side) as 0 | 1, `−${a.damage}`, 'dmg', `gm-${k}`);
-    } else if (a.kind === 'switch') {
-      pushFloat(a.side, lang === 'fr' ? 'Relève !' : 'Switch!', 'meta', `sw-${k}`);
     }
   });
 
-  const handlePlayToggle = () => {
-    if (mode === 'play') {
-      setLiveRunning((r) => !r);
-      return;
-    }
-    if (safeIdx >= frames.length - 1) {
-      onFrameChange(0);
-      setPlaying(true);
-    } else {
-      setPlaying((p) => !p);
-    }
-  };
-
-  const handleReplay = () => {
-    if (mode === 'play') {
-      startLive();
-      return;
-    }
-    onFrameChange(0);
-    setPlaying(true);
-  };
-
-  const handleStep = (delta: number) => {
-    if (mode === 'play') return;
-    setPlaying(false);
-    const next = Math.max(0, Math.min(frames.length - 1, safeIdx + delta));
-    onFrameChange(next);
-    if (frames[next]) triggerFrameAudio(frames[next]!, next >= frames.length - 1, winner);
-  };
-
-  const queueCharged = (ci: number, label: string) => {
-    if (mode !== 'play' || !liveSnap || liveSnap.finished || liveSnap.pendingShield || liveSnap.pendingSwitch) return;
-    queuedCmdRef.current = { kind: 'charged', index: ci, ...(chargeMult < 1 ? { chargeMult } : {}) };
-    setQueuedLabel(chargeMult < 1 ? `${label} ${Math.round(chargeMult * 100)}%` : label);
-    if (!liveRunning) setLiveRunning(true);
-  };
-
-  const queueSwitch = (toIdx: number, label: string) => {
-    if (mode !== 'play' || !liveSnap || liveSnap.finished || liveSnap.pendingShield) return;
-    if (liveSnap.pendingSwitch) {
-      const next = liveRef.current?.chooseSwitch(toIdx);
-      if (next) {
-        setLiveSnap(next);
-        playBattleSfx('switch', sfxOn);
-      }
-      return;
-    }
-    if (frame.switchCd[0] > 0 || toIdx === slotA || (frame.roster[0][toIdx]?.hp ?? 0) <= 0) return;
-    queuedCmdRef.current = { kind: 'switch', toIndex: toIdx };
-    setQueuedLabel(label);
-  };
-
-  const handleStageTap = () => {
-    if (mode !== 'play' || !liveSnap || liveSnap.finished || liveSnap.pendingShield || liveSnap.pendingSwitch) return;
-    if (!queuedCmdRef.current) queuedCmdRef.current = { kind: 'fast' };
-    if (!liveRunning) setLiveRunning(true);
-  };
-
   const showEnemyEnergy = mode === 'auto' || coachMode;
-  const calloutName =
-    chargedAct && chargedAct.kind === 'charged'
-      ? `${chargedAct.side === 0 ? metaA.shortName ?? metaA.name : metaB.shortName ?? metaB.name} · ${moveLabel(chargedAct.side, chargedAct.side === 0 ? slotA : slotB, chargedAct.move)}`
-      : null;
+  const zeroTurnWindow = mode === 'play' && isTeam && !!chargedAct && frame.hp[0] > 0 && frame.hp[1] > 0 && frame.switchCd[0] === 0;
 
-  return (
+  // Render the authentic 1:1 Pokémon GO stage (reused inline and in fullscreen)
+  const stageNode = (
     <div
-      className="mt-3 overflow-hidden rounded-[20px] border border-line bg-card shadow-card"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-        if (e.code === 'Space') {
-          e.preventDefault();
-          handlePlayToggle();
-        } else if (e.code === 'ArrowLeft') {
-          e.preventDefault();
-          handleStep(-1);
-        } else if (e.code === 'ArrowRight') {
-          e.preventDefault();
-          handleStep(1);
-        }
-      }}
-      aria-label={t.battle_arena_label}
+      key={shake ? `sk-${frame.turn}` : 'sk-idle'}
+      data-league={league}
+      onPointerDown={handleStageTap}
+      className={`pvp-stage ${shake ? 'pvp-stage-shake' : ''} ${mode === 'play' ? 'cursor-pointer' : ''} relative flex flex-col justify-between ${
+        fullscreen ? 'min-h-0 flex-1 px-3 pb-4 pt-3' : 'min-h-[372px] px-2.5 pb-3 pt-2.5 sm:min-h-[430px] sm:px-4 sm:pb-3.5 sm:pt-3'
+      }`}
     >
-      {/* Stadium Canvas */}
+      {/* Official Pokémon GO Stadium Layers: Sky Clouds, Master Stars, Parkscene Treeline/Meadow, Emerald Court & Perspective Lines */}
       <div
-        key={shake ? `sk-${frame.turn}` : 'sk-idle'}
-        data-league={league}
-        onClick={handleStageTap}
-        className={`pvp-stage ${shake ? 'pvp-stage-shake' : ''} ${mode === 'play' ? 'cursor-pointer' : ''} px-2.5 pb-2.5 pt-2.5 sm:px-4 sm:pb-3.5 sm:pt-3`}
-      >
-        {/* Architectural Stadium SVG: Floodlights, Perspective Pitch & Center Poké Ball */}
-        <svg
-          className="pointer-events-none absolute inset-0 h-full w-full"
-          viewBox="0 0 640 340"
-          preserveAspectRatio="none"
+        className="pogo-sky-clouds"
+        style={{ backgroundImage: `url(${POGO_CLOUDS_URL})` }}
+        aria-hidden="true"
+      />
+      {league === 'master' && (
+        <div
+          className="pogo-sky-stars"
+          style={{ backgroundImage: `url(${POGO_STARS_URL})` }}
           aria-hidden="true"
-        >
-          {/* Light beams */}
-          <polygon points="80,0 170,0 280,190 40,190" fill="white" fillOpacity="0.06" />
-          <polygon points="470,0 560,0 600,190 360,190" fill="white" fillOpacity="0.06" />
-          {/* Horizon stadium rail */}
-          <path d="M0 162 Q320 132 640 162" stroke="white" strokeOpacity="0.22" strokeWidth="2" fill="none" />
-          <path d="M0 172 Q320 144 640 172" stroke="white" strokeOpacity="0.1" strokeWidth="1" fill="none" />
-          {/* Perspective court ellipses */}
-          <ellipse cx="320" cy="238" rx="310" ry="78" fill="none" stroke="white" strokeOpacity="0.14" strokeWidth="2" />
-          <ellipse cx="320" cy="238" rx="112" ry="28" fill="none" stroke="white" strokeOpacity="0.18" strokeWidth="2" />
-          <line x1="12" y1="238" x2="208" y2="238" stroke="white" strokeOpacity="0.16" strokeWidth="2" />
-          <line x1="432" y1="238" x2="628" y2="238" stroke="white" strokeOpacity="0.16" strokeWidth="2" />
-          <ellipse cx="320" cy="238" rx="28" ry="8" fill="white" fillOpacity="0.14" stroke="white" strokeOpacity="0.28" strokeWidth="1.5" />
-          {/* Podium pads under each fighter */}
-          <ellipse cx="165" cy="248" rx="82" ry="18" fill="black" fillOpacity="0.28" />
-          <ellipse cx="475" cy="208" rx="70" ry="15" fill="black" fillOpacity="0.24" />
-        </svg>
+        />
+      )}
+      <div
+        className="pogo-park-horizon"
+        style={{ backgroundImage: `url(${POGO_PARKSCENE_BG_URL})` }}
+        aria-hidden="true"
+      />
+      <div className="pogo-turf-floor" aria-hidden="true" />
+      <svg
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        viewBox="0 0 420 680"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {/* 1:1 Pokémon GO Perspective Court Markings (back touchline, angled sidelines, center circle & corner L-brackets) */}
+        <path d="M-20 356 L440 318" stroke="white" strokeOpacity="0.28" strokeWidth="2.4" />
+        <path d="M-20 368 L440 330" stroke="white" strokeOpacity="0.14" strokeWidth="1.4" />
+        <path d="M44 332 L374 302 L442 542 L-22 612 Z" fill="none" stroke="white" strokeOpacity="0.34" strokeWidth="2.6" />
+        {/* Corner L-bracket accents matching real GBL arena */}
+        <path d="M62 346 L84 344 M62 346 L54 370" stroke="white" strokeOpacity="0.52" strokeWidth="3" strokeLinecap="round" />
+        <path d="M356 318 L334 320 M356 318 L364 342" stroke="white" strokeOpacity="0.52" strokeWidth="3" strokeLinecap="round" />
+        <path d="M22 574 L58 568 M22 574 L34 544" stroke="white" strokeOpacity="0.48" strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M398 518 L362 524 M398 518 L386 488" stroke="white" strokeOpacity="0.48" strokeWidth="3.2" strokeLinecap="round" />
+        {/* Center Poké Ball pitch ring */}
+        <ellipse cx="212" cy="436" rx="98" ry="28" fill="none" stroke="white" strokeOpacity="0.26" strokeWidth="2.4" />
+        <ellipse cx="212" cy="436" rx="28" ry="8" fill="none" stroke="white" strokeOpacity="0.22" strokeWidth="2" />
+      </svg>
 
-        {/* TOP HUD — Trainer status bars, shields, Poké Balls (3v3), clock */}
-        <div className="relative z-10 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1.5 sm:gap-3">
-          <HudBar
+      {/* Tap concentric white ripples */}
+      {ripples.map((r) => (
+        <span key={r.id} className="pogo-tap-ripple z-20" style={{ left: r.x, top: r.y }} aria-hidden="true" />
+      ))}
+
+      {/* TOP HUD — 1:1 Pokémon GO Frosted Cards + Type Medallions + Flee + Clock */}
+      <div className="relative z-20" onPointerDown={(e) => e.stopPropagation()}>
+        {/* Top micro-row: type medallions above left & right cards, clock on right, quick actions center */}
+        <div className="mb-1 flex items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-1">
+            {metaA.fighter.types.map((ty) => (
+              <PvpTypeIcon key={ty} type={ty} size={fullscreen ? 20 : 17} />
+            ))}
+            {metaA.shadow && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-purple-700/85 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wide text-white ring-1 ring-purple-200/60">
+                <ShadowIcon size={12} />
+                {lang === 'fr' ? 'Obscur' : 'Shadow'}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <div
+              className={`tnum inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold shadow-xs ring-1 ${
+                clockUrgent ? 'bg-rose-600/85 text-white ring-rose-200/70' : 'bg-slate-950/50 text-white ring-white/20'
+              }`}
+              title={`T${frame.turn} · ${(clockTicks / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s`}
+            >
+              <ClockRing pctLeft={clockPctLeft} urgent={clockUrgent} size={14} />
+              <span>{formatClock(clockTicks)}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => (fullscreen ? exitFullscreen() : enterFullscreen())}
+              className="pvp-press inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/50 text-white ring-1 ring-white/25 hover:bg-slate-950/75"
+              title={fullscreen ? (lang === 'fr' ? 'Quitter plein écran (Échap)' : 'Exit fullscreen (Esc)') : (lang === 'fr' ? 'Plein écran (F)' : 'Fullscreen (F)')}
+              aria-label={fullscreen ? (lang === 'fr' ? 'Quitter plein écran' : 'Exit fullscreen') : (lang === 'fr' ? 'Plein écran' : 'Fullscreen')}
+            >
+              <FullscreenIcon exit={fullscreen} size={14} />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            {metaB.shadow && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-purple-700/85 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wide text-white ring-1 ring-purple-200/60">
+                <ShadowIcon size={12} />
+                {lang === 'fr' ? 'Obscur' : 'Shadow'}
+              </span>
+            )}
+            {metaB.fighter.types.map((ty) => (
+              <PvpTypeIcon key={ty} type={ty} size={fullscreen ? 20 : 17} />
+            ))}
+          </div>
+        </div>
+
+        {/* Frosted Left & Right Pokémon GO Trainer Cards */}
+        <div className="grid grid-cols-2 items-start gap-2 sm:gap-4">
+          <PogoTrainerCard
             align="left"
             name={metaA.shortName ?? metaA.name}
             cp={metaA.fighter.cp}
-            shadow={metaA.shadow}
-            hp={frame.hp[0]}
-            hpMax={frame.hpMax[0]}
-            pct={hpPctA}
             shields={frame.shields[0]}
-            atkStage={frame.atkStage[0]}
-            defStage={frame.defStage[0]}
-            roster={isTeam ? frame.roster[0] : undefined}
+            roster={isTeam ? frame.roster[0] : [{ hp: frame.hp[0], hpMax: frame.hpMax[0] }]}
             activeSlot={slotA}
-            form={formState(frame.forms[0], lang)}
+            lang={lang}
           />
-
-          <div className="flex flex-col items-center rounded-xl bg-black/45 px-2 py-1 text-center backdrop-blur-xs ring-1 ring-white/15">
-            <span className="tnum text-xs font-extrabold leading-tight tracking-tight sm:text-sm">{formatClock(frame.clock ?? frame.turn)}</span>
-            <span className="tnum text-[10px] font-semibold leading-tight text-white/75">
-              T{frame.turn} · {((frame.clock ?? frame.turn) / 2).toLocaleString(lang, { minimumFractionDigits: 1 })}s
-            </span>
-          </div>
-
-          <HudBar
+          <PogoTrainerCard
             align="right"
             name={metaB.shortName ?? metaB.name}
             cp={metaB.fighter.cp}
-            shadow={metaB.shadow}
-            hp={frame.hp[1]}
-            hpMax={frame.hpMax[1]}
-            pct={hpPctB}
             shields={frame.shields[1]}
-            atkStage={frame.atkStage[1]}
-            defStage={frame.defStage[1]}
-            roster={isTeam ? frame.roster[1] : undefined}
+            roster={isTeam ? frame.roster[1] : [{ hp: frame.hp[1], hpMax: frame.hpMax[1] }]}
             activeSlot={slotB}
-            form={formState(frame.forms[1], lang)}
+            lang={lang}
           />
         </div>
 
-        {/* CENTER STAGE — Pokémon sprites, Shadow auras, Charged VFX, Shield domes, Floating combat numbers */}
-        <div className="relative z-10 mx-auto my-1 grid h-[146px] max-w-2xl grid-cols-2 items-center sm:h-[186px]">
-          {/* Side A (Foreground left, facing right) */}
-          <div className="relative flex h-full items-end justify-center pb-2 sm:pb-3">
-            {metaA.shadow && frame.hp[0] > 0 && (
-              <div
-                className="pvp-shadow-aura pointer-events-none absolute bottom-3 h-24 w-24 rounded-full sm:h-32 sm:w-32"
-                style={{
-                  background: 'radial-gradient(circle, rgb(168 85 247 / 0.52) 0%, rgb(126 34 206 / 0.22) 52%, transparent 74%)',
-                }}
-                aria-hidden="true"
-              />
-            )}
-            <div key={`a-${slotA}-${frame.turn}`} className={`relative ${animClass(0)}`}>
-              <div className="scale-x-[-1]">
-                {metaA.variant ? (
-                  <Sprite idx={idx} variant={metaA.variant} size={118} className="h-[96px] w-[96px] drop-shadow-[0_8px_14px_rgba(0,0,0,0.45)] sm:h-[128px] sm:w-[128px]" />
-                ) : (
-                  <div className="h-24 w-24 rounded-full bg-white/15" />
-                )}
-              </div>
-            </div>
-            {vfxTarget?.side === 0 && !vfxTarget.shielded && <ChargedVfx key={`vfx-a-${frame.turn}`} type={vfxTarget.type} />}
-            {shieldTarget === 0 && <ShieldDome key={`sh-a-${frame.turn}`} />}
-            <FloatingLayer tags={floats.filter((f) => f.side === 0)} />
-          </div>
-
-          {/* Side B (Midground right, facing left) */}
-          <div className="relative flex h-full items-center justify-center pb-5 sm:pb-7">
-            {metaB.shadow && frame.hp[1] > 0 && (
-              <div
-                className="pvp-shadow-aura pointer-events-none absolute bottom-7 h-20 w-20 rounded-full sm:h-28 sm:w-28"
-                style={{
-                  background: 'radial-gradient(circle, rgb(168 85 247 / 0.52) 0%, rgb(126 34 206 / 0.22) 52%, transparent 74%)',
-                }}
-                aria-hidden="true"
-              />
-            )}
-            <div key={`b-${slotB}-${frame.turn}`} className={`relative ${animClass(1)}`}>
-              {metaB.variant ? (
-                <Sprite idx={idx} variant={metaB.variant} size={108} className="h-[88px] w-[88px] drop-shadow-[0_8px_14px_rgba(0,0,0,0.45)] sm:h-[118px] sm:w-[118px]" />
-              ) : (
-                <div className="h-20 w-20 rounded-full bg-white/15" />
-              )}
-            </div>
-            {vfxTarget?.side === 1 && !vfxTarget.shielded && <ChargedVfx key={`vfx-b-${frame.turn}`} type={vfxTarget.type} />}
-            {shieldTarget === 1 && <ShieldDome key={`sh-b-${frame.turn}`} />}
-            <FloatingLayer tags={floats.filter((f) => f.side === 1)} />
-          </div>
-
-          {/* Sleek Charged Move Callout Ribbon */}
-          {calloutName && chargedAct && chargedAct.kind === 'charged' && (
-            <div
-              key={`call-${frame.turn}-${chargedAct.side}`}
-              className="pvp-callout pointer-events-none absolute bottom-0 left-1/2 z-20 flex max-w-[92%] items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold text-white shadow-lg ring-1 ring-white/40"
-              style={{
-                background: `linear-gradient(90deg, ${TYPE_COLORS[chargedAct.moveType] ?? '#334155'}, rgb(15 23 42 / 0.88))`,
-              }}
-            >
-              <span className="truncate">{calloutName}</span>
-              {chargedAct.shielded && (
-                <span className="shrink-0 rounded-full bg-white/20 px-1.5 py-px text-[10px]">
-                  {chargedAct.absorbed ? '✨' : '🛡️'}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Subtle tap-to-start button when parked at turn 0 before first press */}
-          {mode === 'auto' && !playing && safeIdx === 0 && frames.length > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handlePlayToggle();
-              }}
-              className="pvp-press absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/65 px-4 py-2 text-xs font-extrabold text-white shadow-xl ring-1 ring-white/40 backdrop-blur-xs hover:bg-black/80 sm:text-sm"
-            >
-              <span aria-hidden="true">▶</span>
-              <span>{t.battle_watch_auto}</span>
-            </button>
-          )}
-        </div>
-
-        {/* BOTTOM HUD — Authentic circular Charged Move energy bubbles (both sides in Auto; player + bench switches in Play) */}
-        <div
-          className="relative z-10 mt-1 flex flex-wrap items-end justify-between gap-2 rounded-2xl bg-black/35 px-2.5 py-2 backdrop-blur-xs ring-1 ring-white/12 sm:px-3"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* Side A charged orbs */}
-          <div className="flex items-end gap-2 sm:gap-2.5">
-            {activeMovesA.charged.map((m, ci) => {
-              const lbl = moveLabel(0, slotA, m.id);
-              const ready = frame.energy[0] >= m.energy;
-              const doubleReady = frame.energy[0] >= m.energy * 2;
-              const fastLeft = ready
-                ? 0
-                : Math.ceil((m.energy - frame.energy[0]) / Math.max(1, activeMovesA.fast.energyGain));
-              return (
-                <EnergyOrb
-                  key={`${slotA}-${m.id}`}
-                  move={m}
-                  label={lbl}
-                  energy={frame.energy[0]}
-                  fastLeft={fastLeft}
-                  ready={ready}
-                  doubleReady={doubleReady}
-                  interactive={mode === 'play' && ready && !liveSnap?.finished}
-                  queued={queuedLabel === lbl}
-                  onClick={() => queueCharged(ci, lbl)}
-                />
-              );
-            })}
-            <div className="hidden flex-col pb-1 text-[10px] leading-tight text-white/75 sm:flex">
-              <span className="tnum font-bold text-white">{frame.energy[0]} E</span>
-              <span className="tnum">×{frame.fastHits[0]}</span>
-            </div>
-          </div>
-
-          {/* Center status badge + Undercharge picker in Interactive mode */}
-          {mode === 'play' && (
-            <div className="order-last flex w-full flex-wrap items-center justify-center gap-1.5 text-[11px] text-white/85 sm:order-none sm:w-auto">
+        {/* Sub-HUD row: Top-left Flee button + Buff/Form badges + Top-right Coach Enemy Energy + Settings gear */}
+        <div className="mt-1.5 flex items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(mode === 'play' || fullscreen) && (
               <button
                 type="button"
-                onClick={() => setAutoTap((v) => !v)}
-                className={`rounded-full px-2 py-0.5 font-semibold ring-1 ${autoTap ? 'bg-go/30 text-white ring-go' : 'bg-white/10 text-white/75 ring-white/20'}`}
+                onClick={() => {
+                  if (fullscreen) exitFullscreen();
+                  else exitPlayMode();
+                }}
+                title={fullscreen ? (lang === 'fr' ? 'Quitter le plein écran' : 'Exit fullscreen') : (lang === 'fr' ? 'Quitter le combat' : 'Leave battle')}
+                aria-label={fullscreen ? (lang === 'fr' ? 'Quitter le plein écran' : 'Exit fullscreen') : (lang === 'fr' ? 'Quitter le combat' : 'Leave battle')}
+                className="pvp-press inline-flex h-8 w-8 items-center justify-center rounded-full"
               >
-                {autoTap ? t.battle_autotap_on : t.battle_autotap_off}
+                <FleeIcon size={32} />
               </button>
-              <button
-                type="button"
-                onClick={() => setCoachMode((v) => !v)}
-                className={`rounded-full px-2 py-0.5 font-semibold ring-1 ${coachMode ? 'bg-sky/35 text-white ring-sky' : 'bg-white/10 text-white/75 ring-white/20'}`}
-              >
-                {t.battle_coach}
-              </button>
-              <span className="inline-flex items-center overflow-hidden rounded-full bg-black/40 ring-1 ring-white/20" title={t.battle_undercharge_hint}>
-                {([1, 0.75, 0.5, 0.25] as const).map((cm) => (
+            )}
+            <StatusChips atkStage={frame.atkStage[0]} defStage={frame.defStage[0]} form={formState(frame.forms[0], lang)} />
+          </div>
+
+          <div className="flex flex-col items-end gap-1">
+            <div className="flex flex-wrap items-center justify-end gap-1">
+              <StatusChips atkStage={frame.atkStage[1]} defStage={frame.defStage[1]} form={formState(frame.forms[1], lang)} />
+              {mode === 'play' && (
+                <div className="relative">
                   <button
-                    key={cm}
                     type="button"
-                    onClick={() => setChargeMult(cm)}
-                    className={`tnum px-1.5 py-0.5 text-[10px] font-bold ${chargeMult === cm ? 'bg-amber-400 text-slate-950' : 'text-white/70 hover:text-white'}`}
+                    onClick={() => setSettingsOpen((v) => !v)}
+                    aria-expanded={settingsOpen}
+                    aria-label={lang === 'fr' ? 'Réglages du combat' : 'Battle settings'}
+                    className={`pvp-press inline-flex h-8 w-8 items-center justify-center rounded-full ring-1 transition ${
+                      settingsOpen ? 'bg-white text-slate-900 ring-white' : 'bg-slate-950/55 text-white ring-white/25 hover:bg-slate-950/75'
+                    }`}
                   >
-                    {Math.round(cm * 100)}%
+                    <GearIcon size={15} />
                   </button>
-                ))}
-              </span>
-              {queuedLabel && <span className="truncate rounded-full bg-amber-400/25 px-2 py-0.5 font-bold text-amber-200">{queuedLabel}…</span>}
-            </div>
-          )}
-
-          {/* Side B orbs (auto / coach) OR Player 3v3 Bench Switch buttons (play) */}
-          {mode === 'play' && isTeam ? (
-            <div className="flex items-center gap-1.5">
-              {rosterA.map((rm, rIdx) => {
-                if (rIdx === slotA) return null;
-                const snap = frame.roster[0][rIdx];
-                const alive = (snap?.hp ?? 0) > 0;
-                const locked = !liveSnap?.pendingSwitch && frame.switchCd[0] > 0;
-                const cdSec = Math.ceil(frame.switchCd[0] / 2);
-                const hpPct = snap ? Math.round((100 * snap.hp) / Math.max(1, snap.hpMax)) : 0;
-                return (
-                  <button
-                    key={rIdx}
-                    type="button"
-                    disabled={!alive || locked}
-                    onClick={() => queueSwitch(rIdx, rm.shortName ?? rm.name)}
-                    className={`pvp-press relative flex flex-col items-center rounded-xl px-2 py-1 ring-1 ${alive && !locked ? 'bg-white/15 ring-white/40 hover:bg-white/25' : 'bg-black/40 opacity-50 ring-white/15'}`}
-                    aria-label={`${t.battle_switch_to} ${rm.name}`}
-                  >
-                    {rm.variant && <Sprite idx={idx} variant={rm.variant} size={32} />}
-                    <div className="mt-0.5 h-1 w-9 overflow-hidden rounded-full bg-black/50">
-                      <div className="h-full" style={{ width: `${hpPct}%`, background: hpColor(hpPct) }} />
+                  {settingsOpen && (
+                    <div className="absolute right-0 top-10 z-40 w-60 rounded-2xl border border-white/15 bg-slate-950/92 p-3 text-xs text-white shadow-2xl backdrop-blur-md">
+                      <p className="mb-2 text-[11px] font-extrabold text-white/75">
+                        {lang === 'fr' ? 'Réglages du combat' : 'Battle settings'}
+                      </p>
+                      <div className="space-y-1.5">
+                        <ToggleRow
+                          label={lang === 'fr' ? 'Attaques immédiates auto' : 'Auto-tap fast moves'}
+                          checked={autoTap}
+                          onChange={setAutoTap}
+                        />
+                        <ToggleRow
+                          label={lang === 'fr' ? 'Mode Coach (énergie adverse)' : 'Coach mode (enemy energy)'}
+                          checked={coachMode}
+                          onChange={setCoachMode}
+                        />
+                        <ToggleRow
+                          label={lang === 'fr' ? 'Mini-jeu bulles (chargées)' : 'Bubble minigame (charged)'}
+                          checked={bubbleGameOn}
+                          onChange={setBubbleGameOn}
+                        />
+                        <ToggleRow
+                          label={lang === 'fr' ? 'Chrono bouclier (4 s)' : 'Shield timer (4 s)'}
+                          checked={shieldTimerOn}
+                          onChange={setShieldTimerOn}
+                        />
+                        <ToggleRow
+                          label={lang === 'fr' ? 'Effets sonores' : 'Sound effects'}
+                          checked={sfxOn}
+                          onChange={setSfxOn}
+                        />
+                      </div>
+                      {!bubbleGameOn && (
+                        <div className="mt-2.5 border-t border-white/10 pt-2">
+                          <div className="mb-1 flex items-center justify-between text-[11px] text-white/75">
+                            <span>{lang === 'fr' ? 'Prochaine chargée' : 'Next charged move'}</span>
+                            <span className="tnum font-bold text-amber-300">{Math.round(chargeMult * 100)}%</span>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {([1, 0.75, 0.5, 0.25] as const).map((cm) => (
+                              <button
+                                key={cm}
+                                type="button"
+                                onClick={() => setChargeMult(cm)}
+                                className={`tnum rounded-lg py-1 text-[11px] font-bold transition ${
+                                  chargeMult === cm ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/20'
+                                }`}
+                              >
+                                {Math.round(cm * 100)}%
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {liveUsingWasm && (
+                        <p className="mt-2 border-t border-white/10 pt-1.5 text-[10px] text-emerald-300/90">
+                          {lang === 'fr' ? 'IA tactique active (Worker dédié)' : 'Tactical AI active (dedicated Worker)'}
+                        </p>
+                      )}
                     </div>
-                    {alive && !locked && (
-                      <span
-                        className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[10px] font-black leading-none text-slate-950 shadow ring-1 ring-black/30"
-                        aria-hidden="true"
-                      >
-                        ⇄
-                      </span>
-                    )}
-                    {locked && alive && (
-                      <span className="tnum absolute inset-0 flex items-center justify-center rounded-xl bg-black/65 text-xs font-extrabold text-white">
-                        {cdSec}s
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                  )}
+                </div>
+              )}
             </div>
-          ) : showEnemyEnergy ? (
-            <div className="flex items-end gap-1.5 sm:gap-2">
-              <div className="hidden flex-col items-end pb-1 text-[10px] leading-tight text-white/75 sm:flex">
-                <span className="tnum font-bold text-white">{frame.energy[1]} E</span>
-                <span className="tnum">×{frame.fastHits[1]}</span>
+
+            {/* Coach Enemy Energy HUD — ALWAYS visible in 3v3 & 1v1 Play when Coach is ON! */}
+            {mode === 'play' && coachMode && (
+              <div className="rounded-xl bg-slate-950/65 px-2 py-1.5 text-right ring-1 ring-sky-300/35 backdrop-blur-xs">
+                <div className="tnum text-[10px] font-extrabold text-sky-200">
+                  {frame.energy[1]} E · ×{frame.fastHits[1]} {lang === 'fr' ? 'imm.' : 'fast'}
+                </div>
+                <div className="mt-1 flex items-center justify-end gap-1.5">
+                  {activeMovesB.charged.map((m) => {
+                    const pct = Math.min(100, Math.round((100 * frame.energy[1]) / Math.max(1, m.energy)));
+                    const ready = frame.energy[1] >= m.energy;
+                    return (
+                      <div key={m.id} className="flex items-center gap-1 text-[10px]">
+                        <PvpTypeIcon type={m.type} size={13} />
+                        <div className="w-12">
+                          <div className="truncate text-[9px] font-bold text-white/90">{moveLabel(1, slotB, m.id)}</div>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-white/15">
+                            <div
+                              className="h-full transition-[width] duration-150"
+                              style={{ width: `${pct}%`, background: ready ? '#facc15' : TYPE_COLORS[m.type] ?? '#38bdf8' }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              {activeMovesB.charged.map((m) => {
-                const lbl = moveLabel(1, slotB, m.id);
-                const ready = frame.energy[1] >= m.energy;
-                const doubleReady = frame.energy[1] >= m.energy * 2;
-                const fastLeft = ready
-                  ? 0
-                  : Math.ceil((m.energy - frame.energy[1]) / Math.max(1, activeMovesB.fast.energyGain));
-                return (
-                  <EnergyOrb
-                    key={`${slotB}-${m.id}`}
-                    move={m}
-                    label={lbl}
-                    energy={frame.energy[1]}
-                    fastLeft={fastLeft}
-                    ready={ready}
-                    doubleReady={doubleReady}
-                    compact
-                  />
-                );
-              })}
-            </div>
-          ) : (
-            <div className="text-right text-[11px] font-semibold text-white/65">
-              <span className="tnum block">{frame.fastHits[1]} {lang === 'fr' ? 'imm.' : 'fast'}</span>
-              <span className="text-[10px] text-white/50">{t.battle_enemy_hidden}</span>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {/* Interactive Shield Prompt Overlay */}
-        {mode === 'play' && liveSnap?.pendingShield && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/60 p-4 text-center backdrop-blur-[2px]"
-            role="alertdialog"
-            aria-label={t.battle_shield_prompt}
-          >
-            <p className="text-sm font-extrabold text-white sm:text-base">{t.battle_incoming_attack(metaB.shortName ?? metaB.name)}</p>
-            {coachMode ? (
-              <p className="tnum mt-1 rounded-full bg-white/15 px-3 py-0.5 text-xs font-bold text-amber-200">
-                {moveLabel(1, slotB, liveSnap.pendingShield.moveId)} · {liveSnap.pendingShield.damage} {t.battle_damage}
-                {liveSnap.pendingShield.damage >= frame.hp[0] ? ' (K.O. !)' : ''}
-              </p>
-            ) : (
-              <p className="mt-0.5 text-xs text-white/75">{t.battle_shield_hint(frame.shields[0])}</p>
-            )}
-            <div className="mt-3 flex flex-wrap justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = liveRef.current?.answerShield(true);
-                  if (next) {
-                    setLiveSnap(next);
-                    triggerFrameAudio(next.frame, next.finished, next.winner);
-                  }
-                }}
-                className="pvp-press flex min-h-11 items-center gap-2 rounded-full bg-gradient-to-b from-pink-400 to-rose-600 px-5 text-sm font-extrabold text-white shadow-lg ring-2 ring-white/75"
-              >
-                <span aria-hidden="true">🛡️</span>
-                {t.battle_use_shield} ({frame.shields[0]})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const next = liveRef.current?.answerShield(false);
-                  if (next) {
-                    setLiveSnap(next);
-                    triggerFrameAudio(next.frame, next.finished, next.winner);
-                  }
-                }}
-                className="pvp-press min-h-11 rounded-full bg-white/15 px-5 text-sm font-bold text-white ring-1 ring-white/40 hover:bg-white/25"
-              >
-                {t.battle_no_shield}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Interactive Forced Switch Overlay (3v3 KO) */}
-        {mode === 'play' && liveSnap?.pendingSwitch && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/65 p-4 text-center backdrop-blur-[2px]"
-          >
-            <p className="text-sm font-extrabold text-white sm:text-base">{t.battle_choose_next}</p>
-            <div className="mt-3 flex gap-3">
-              {rosterA.map((rm, rIdx) => {
-                const snap = frame.roster[0][rIdx];
-                if (!snap || snap.hp <= 0) return null;
-                return (
-                  <button
-                    key={rIdx}
-                    type="button"
-                    onClick={() => queueSwitch(rIdx, rm.name)}
-                    className="pvp-press flex flex-col items-center rounded-2xl bg-white/15 px-4 py-2.5 ring-1 ring-white/40 hover:bg-white/25"
-                  >
-                    {rm.variant && <Sprite idx={idx} variant={rm.variant} size={52} />}
-                    <span className="mt-1 text-xs font-bold text-white">{rm.shortName ?? rm.name}</span>
-                    <span className="tnum text-[10px] text-white/75">
-                      {snap.hp}/{snap.hpMax} · {snap.energy} E
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Final Verdict Overlay Banner */}
-        {isEnd && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute inset-x-4 top-1/2 z-20 mx-auto flex max-w-xs -translate-y-1/2 flex-col items-center rounded-2xl bg-black/72 px-4 py-3 text-center shadow-2xl ring-1 ring-white/30 backdrop-blur-sm"
-          >
+        {/* Authentic Pokémon GO Event Text Banner ("Vas-y, Lokhlass !", "Une attaque arrive !", "… a utilisé …") */}
+        {eventBanner && (
+          <div className="pointer-events-none mt-1 flex justify-center">
             <span
-              className={`text-base font-black tracking-tight sm:text-lg ${activeWinner === 0 ? 'text-emerald-300' : activeWinner === 1 ? 'text-rose-300' : 'text-amber-200'}`}
+              key={`ev-${frame.turn}-${eventBanner}`}
+              className="pvp-callout rounded-full bg-slate-950/45 px-3 py-0.5 text-center text-xs font-extrabold tracking-tight text-white shadow-sm backdrop-blur-[2px] sm:text-sm"
             >
-              {activeWinner === 0
-                ? t.battle_victory
-                : activeWinner === 1
-                  ? t.battle_defeat
-                  : t.battle_draw}
+              {eventBanner}
             </span>
-            <span className="tnum mt-0.5 text-xs text-white/85">
-              {mode === 'auto' ? `${t.battle_rating} ${rating[0]} – ${rating[1]} · ` : ''}
-              {((frame.clock ?? frame.turn) / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s
-            </span>
-            {mode === 'auto' && chargedThrown > 0 && frame.clock === undefined && (
-              <span className="tnum mt-0.5 text-[11px] text-white/65" title={t.battle_time_estimate_hint}>
-                {t.battle_time_estimate(Math.round(frame.turn / 2 + chargedThrown * CHARGED_SEQUENCE_S), chargedThrown)}
-              </span>
-            )}
-            <div className="mt-2 flex flex-wrap justify-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleReplay}
-                className="pvp-press rounded-full bg-white px-4 py-1 text-xs font-extrabold text-slate-900 shadow"
-              >
-                ↺ {t.battle_replay}
-              </button>
-            </div>
           </div>
         )}
       </div>
 
-      {/* DOCKED PLAYBACK & MODE TOOLBAR */}
-      <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-paper-2/60 px-2.5 py-2 sm:px-3">
-        <button
-          type="button"
-          onClick={handlePlayToggle}
-          className="pvp-press inline-flex min-h-8 items-center gap-1 rounded-lg bg-ink px-3 text-xs font-bold text-card"
+      {/* CENTER STAGE — Perspective 3D Battle Field (Opponent Mid-Right on Turf, Player Fore-Left) + Right Bench Switch Stack */}
+      <div className={`relative z-10 my-auto flex w-full flex-1 items-center ${fullscreen ? 'min-h-[300px]' : 'min-h-[192px] sm:min-h-[224px]'}`}>
+        {/* Opponent (Midground Right, grounded on the turf!) */}
+        <div
+          className={`absolute flex flex-col items-center ${
+            fullscreen ? 'right-[12%] top-[24%] sm:right-[15%] sm:top-[26%]' : 'right-[11%] top-[14%] sm:right-[16%] sm:top-[16%]'
+          }`}
         >
-          <span aria-hidden="true">{(mode === 'play' ? liveRunning : playing) ? '⏸' : '▶'}</span>
-          <span>{(mode === 'play' ? liveRunning : playing) ? t.battle_pause : t.battle_play}</span>
-        </button>
-        <button
-          type="button"
-          onClick={handleReplay}
-          title={t.battle_replay}
-          aria-label={t.battle_replay}
-          className="pvp-press inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-card text-xs font-bold text-ink hover:bg-paper-2"
-        >
-          ↺
-        </button>
+          {/* Floating HP bar right above opponent Pokémon (exact Pokémon GO layout) */}
+          <div className="relative mb-1 flex flex-col items-center">
+            <FloatingLayer tags={floats.filter((f) => f.side === 1)} />
+            <div className={`pogo-hp-shell relative overflow-hidden rounded-full ${fullscreen ? 'h-2.5 w-28' : 'h-2 w-24 sm:h-2.5 sm:w-28'}`}>
+              <div className="pvp-hp-trail absolute left-0 top-0 h-full bg-white/85" style={{ width: `${hpPctB}%` }} />
+              <div className="pvp-hp-actual absolute left-0 top-0 h-full" style={{ width: `${hpPctB}%`, backgroundColor: hpColor(hpPctB) }} />
+            </div>
+            {(mode === 'auto' || coachMode) && (
+              <span className="tnum mt-0.5 text-[10px] font-extrabold text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                {frame.hp[1]}/{frame.hpMax[1]}
+              </span>
+            )}
+          </div>
 
-        {mode === 'auto' && (
-          <div className="flex items-center rounded-lg border border-line bg-card">
-            <button
-              type="button"
-              disabled={safeIdx <= 0}
-              onClick={() => handleStep(-1)}
-              aria-label={t.battle_step_prev}
-              className="pvp-press h-8 w-7 text-xs font-bold text-ink disabled:opacity-35"
-            >
-              ◀
-            </button>
-            <span className="tnum border-x border-line px-1.5 text-[11px] font-semibold text-ink-2">
-              {safeIdx}/{Math.max(0, frames.length - 1)}
+          <div className="relative flex items-center justify-center">
+            {/* Attached soft radial ground shadow directly under opponent's feet */}
+            <div
+              className={`pointer-events-none absolute -bottom-1.5 ${
+                fullscreen ? 'h-5 w-24 sm:w-28' : 'h-3.5 w-16 sm:w-22'
+              }`}
+              style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.46) 0%, rgba(0,0,0,0.18) 54%, transparent 74%)' }}
+              aria-hidden="true"
+            />
+            {metaB.shadow && frame.hp[1] > 0 && (
+              <div
+                className={`pvp-shadow-aura pointer-events-none absolute rounded-full ${fullscreen ? 'h-28 w-28' : 'h-20 w-20 sm:h-24 sm:w-24'}`}
+                style={{ background: 'radial-gradient(circle, rgb(168 85 247 / 0.56) 0%, rgb(126 34 206 / 0.24) 55%, transparent 74%)' }}
+                aria-hidden="true"
+              />
+            )}
+            <div key={`b-${slotB}`} className={frame.hp[1] > 0 ? 'pvp-fighter-idle-b' : ''}>
+              <div key={animB ? `ba-${animSeqRef.current[1]}` : 'ba-0'} className={animB}>
+                {metaB.variant ? (
+                  <Sprite
+                    idx={idx}
+                    variant={metaB.variant}
+                    size={128}
+                    fluid
+                    className={`drop-shadow-[0_10px_16px_rgba(0,0,0,0.5)] ${
+                      fullscreen ? 'h-28 w-28 sm:h-36 sm:w-36' : 'h-20 w-20 sm:h-28 sm:w-28'
+                    }`}
+                  />
+                ) : (
+                  <div className="h-20 w-20 rounded-full bg-white/15" />
+                )}
+              </div>
+            </div>
+            {vfxTarget?.side === 1 && !vfxTarget.shielded && <ChargedVfx key={`vfx-b-${frame.turn}`} type={vfxTarget.type} />}
+            {shieldTarget === 1 && <ShieldDome key={`sh-b-${frame.turn}`} />}
+          </div>
+        </div>
+
+        {/* Player (Foreground Bottom-Left, larger for authentic depth, grounded on turf) */}
+        <div
+          className={`absolute flex flex-col items-center ${
+            fullscreen ? 'bottom-[7%] left-[8%] sm:bottom-[8%] sm:left-[11%]' : 'bottom-[3%] left-[8%] sm:bottom-[4%] sm:left-[14%]'
+          }`}
+        >
+          <div className="relative mb-1 flex flex-col items-center">
+            <FloatingLayer tags={floats.filter((f) => f.side === 0)} />
+            <div className={`pogo-hp-shell relative overflow-hidden rounded-full ${fullscreen ? 'h-3 w-32' : 'h-2.5 w-24 sm:h-3 sm:w-32'}`}>
+              <div className="pvp-hp-trail absolute left-0 top-0 h-full bg-white/85" style={{ width: `${hpPctA}%` }} />
+              <div className="pvp-hp-actual absolute left-0 top-0 h-full" style={{ width: `${hpPctA}%`, backgroundColor: hpColor(hpPctA) }} />
+            </div>
+            <span className="tnum mt-0.5 text-[10px] font-extrabold text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+              {frame.hp[0]}/{frame.hpMax[0]}
             </span>
-            <button
-              type="button"
-              disabled={safeIdx >= frames.length - 1}
-              onClick={() => handleStep(1)}
-              aria-label={t.battle_step_next}
-              className="pvp-press h-8 w-7 text-xs font-bold text-ink disabled:opacity-35"
-            >
-              ▶
-            </button>
+          </div>
+
+          <div className="relative flex items-center justify-center">
+            {/* Attached soft radial ground shadow directly under player's feet */}
+            <div
+              className={`pointer-events-none absolute -bottom-1.5 ${
+                fullscreen ? 'h-6 w-28 sm:w-32' : 'h-4 w-20 sm:w-26'
+              }`}
+              style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.2) 54%, transparent 74%)' }}
+              aria-hidden="true"
+            />
+            {metaA.shadow && frame.hp[0] > 0 && (
+              <div
+                className={`pvp-shadow-aura pointer-events-none absolute rounded-full ${fullscreen ? 'h-36 w-36' : 'h-24 w-24 sm:h-32 sm:w-32'}`}
+                style={{ background: 'radial-gradient(circle, rgb(168 85 247 / 0.56) 0%, rgb(126 34 206 / 0.24) 55%, transparent 74%)' }}
+                aria-hidden="true"
+              />
+            )}
+            <div key={`a-${slotA}`} className={frame.hp[0] > 0 ? 'pvp-fighter-idle' : ''}>
+              <div key={animA ? `aa-${animSeqRef.current[0]}` : 'aa-0'} className={animA}>
+                <div className="scale-x-[-1]">
+                  {metaA.variant ? (
+                    <Sprite
+                      idx={idx}
+                      variant={metaA.variant}
+                      size={160}
+                      fluid
+                      className={`drop-shadow-[0_12px_18px_rgba(0,0,0,0.52)] ${
+                        fullscreen ? 'h-36 w-36 sm:h-44 sm:w-44' : 'h-24 w-24 sm:h-32 sm:w-32'
+                      }`}
+                    />
+                  ) : (
+                    <div className="h-24 w-24 rounded-full bg-white/15" />
+                  )}
+                </div>
+              </div>
+            </div>
+            {vfxTarget?.side === 0 && !vfxTarget.shielded && <ChargedVfx key={`vfx-a-${frame.turn}`} type={vfxTarget.type} />}
+            {shieldTarget === 0 && <ShieldDome key={`sh-a-${frame.turn}`} />}
+          </div>
+        </div>
+
+        {/* RIGHT EDGE BENCH SWITCH STACK (1:1 Pokémon GO stacked bench tiles with radial 45s cooldown!) */}
+        {mode === 'play' && isTeam && (
+          <div
+            className="absolute bottom-3 right-0 z-20 flex flex-col gap-2"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            {benchSlots.map(({ rm, rIdx, snap }, bPos) => {
+              const alive = (snap?.hp ?? 0) > 0;
+              if (!alive) return null;
+              const locked = !liveSnap?.pendingSwitch && frame.switchCd[0] > 0;
+              const cdFrac = locked ? Math.max(0, Math.min(1, frame.switchCd[0] / SWITCH_COOLDOWN_TURNS)) : 0;
+              const cdSec = Math.ceil(frame.switchCd[0] / 2);
+              const hpPct = snap ? Math.round((100 * snap.hp) / Math.max(1, snap.hpMax)) : 0;
+              const isQueued = queuedLabel === (rm.shortName ?? rm.name);
+              return (
+                <button
+                  key={rIdx}
+                  type="button"
+                  disabled={locked}
+                  onClick={() => queueSwitch(rIdx, rm.shortName ?? rm.name)}
+                  aria-label={`${t.battle_switch_to} ${rm.name}`}
+                  className={`pvp-press pvp-hover-lift relative flex flex-col items-center overflow-hidden rounded-xl px-1.5 py-1.5 shadow-lg ring-1 backdrop-blur-[2px] ${
+                    fullscreen ? 'w-[70px]' : 'w-[58px] sm:w-[66px]'
+                  } ${
+                    isQueued
+                      ? 'bg-amber-400/30 ring-2 ring-amber-300'
+                      : zeroTurnWindow && !locked
+                        ? 'bg-emerald-950/60 ring-2 ring-emerald-300'
+                        : locked
+                          ? 'bg-slate-950/55 ring-white/20'
+                          : 'bg-slate-950/50 ring-white/55 hover:bg-slate-900/70'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-0.5">
+                    <kbd className="pvp-kbd items-center justify-center rounded bg-white/15 px-1 text-[8px] font-extrabold text-white/90">
+                      {bPos === 0 ? 'Q' : 'E'}
+                    </kbd>
+                    <span className="tnum ml-auto text-[9px] font-extrabold leading-none text-white drop-shadow">
+                      {rm.fighter.cp ?? ''}
+                    </span>
+                  </div>
+                  {rm.variant && (
+                    <Sprite
+                      idx={idx}
+                      variant={rm.variant}
+                      size={44}
+                      fluid
+                      className={fullscreen ? 'my-0.5 h-11 w-11' : 'my-0.5 h-9 w-9 sm:h-10 sm:w-10'}
+                    />
+                  )}
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/60 ring-1 ring-white/30">
+                    <div className="h-full" style={{ width: `${hpPct}%`, backgroundColor: hpColor(hpPct) }} />
+                  </div>
+                  {/* Authentic Pokémon GO radial sweep cooldown overlay */}
+                  {locked && (
+                    <div
+                      className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                      style={{
+                        background: `conic-gradient(rgb(15 23 42 / 0.72) ${Math.round(cdFrac * 360)}deg, transparent 0deg)`,
+                      }}
+                    >
+                      <span className="tnum rounded-full bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-black text-white">
+                        {cdSec}s
+                      </span>
+                    </div>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
 
-        {/* Speed pills */}
-        <div className="flex items-center gap-0.5 rounded-lg border border-line bg-card p-0.5">
-          {SPEEDS.map((sp) => (
+        {/* Tap-to-watch CTA when parked at turn 0 in Auto mode */}
+        {mode === 'auto' && !playing && safeIdx === 0 && activeFrames.length > 1 && (
+          <div className="absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-wrap items-center justify-center gap-2" onPointerDown={(e) => e.stopPropagation()}>
             <button
-              key={sp}
               type="button"
-              onClick={() => setSpeed(sp)}
-              aria-pressed={speed === sp}
-              className={`tnum rounded-md px-1.5 py-1 text-[11px] font-bold transition ${speed === sp ? 'bg-go text-white' : 'text-ink-2 hover:bg-paper-2'}`}
+              onClick={handlePlayToggle}
+              className="pvp-press inline-flex min-h-10 items-center gap-2 rounded-full bg-slate-950/75 px-4 py-2 text-xs font-extrabold text-white shadow-xl ring-1 ring-white/45 backdrop-blur-xs hover:bg-slate-950/90 sm:text-sm"
             >
-              ×{sp}
+              <span aria-hidden="true">▶</span>
+              <span>{t.battle_watch_auto}</span>
             </button>
-          ))}
+            {allowInteractive && (
+              <button
+                type="button"
+                onClick={() => enterPlayMode(true)}
+                className="pvp-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-emerald-500 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-xl ring-2 ring-white/85 hover:bg-emerald-400 sm:text-sm"
+              >
+                <FullscreenIcon size={14} />
+                <span>{lang === 'fr' ? 'Jouer' : 'Play'}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* BOTTOM HUD — Authentic Pokémon GO Centered Circular Charged Move Orbs + Live Effectiveness */}
+      <div
+        className="relative z-20 mt-1 flex items-end justify-between gap-2"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {/* In Auto mode (inline): show both sides' orbs cleanly; in Play / Fullscreen: center player orbs like the real game! */}
+        <div
+          className={`flex flex-1 items-end gap-3 sm:gap-4 ${
+            mode === 'play' || fullscreen ? 'justify-center' : 'justify-start'
+          }`}
+        >
+          {activeMovesA.charged.map((m, ci) => {
+            const lbl = moveLabel(0, slotA, m.id);
+            const ready = frame.energy[0] >= m.energy;
+            const doubleReady = frame.energy[0] >= m.energy * 2;
+            const fastLeft = ready
+              ? 0
+              : Math.ceil((m.energy - frame.energy[0]) / Math.max(1, activeMovesA.fast.energyGain));
+            const eff = effectiveness(m.type, metaB.fighter.types);
+            const effHint: 'super' | 'resisted' | null = eff > 1.01 ? 'super' : eff < 0.99 ? 'resisted' : null;
+            return (
+              <EnergyOrb
+                key={`${slotA}-${m.id}`}
+                move={m}
+                label={lbl}
+                energy={frame.energy[0]}
+                fastLeft={fastLeft}
+                ready={ready}
+                doubleReady={doubleReady}
+                effHint={effHint}
+                lang={lang}
+                large={fullscreen || mode === 'play'}
+                showNumbers={mode === 'auto' || coachMode}
+                interactive={mode === 'play' && ready && !liveSnap?.finished && !minigame}
+                queued={queuedLabel?.startsWith(lbl) ?? false}
+                shortcut={mode === 'play' ? String(ci + 1) : undefined}
+                onClick={() => queueCharged(ci, lbl, m.type)}
+              />
+            );
+          })}
         </div>
 
+        {/* Auto-mode opponent orbs on the right (inline view) */}
+        {mode === 'auto' && showEnemyEnergy && !fullscreen && (
+          <div className="flex items-end gap-2">
+            {activeMovesB.charged.map((m) => {
+              const lbl = moveLabel(1, slotB, m.id);
+              const ready = frame.energy[1] >= m.energy;
+              const doubleReady = frame.energy[1] >= m.energy * 2;
+              const fastLeft = ready
+                ? 0
+                : Math.ceil((m.energy - frame.energy[1]) / Math.max(1, activeMovesB.fast.energyGain));
+              return (
+                <EnergyOrb
+                  key={`${slotB}-${m.id}`}
+                  move={m}
+                  label={lbl}
+                  energy={frame.energy[1]}
+                  fastLeft={fastLeft}
+                  ready={ready}
+                  doubleReady={doubleReady}
+                  lang={lang}
+                  compact
+                  showNumbers
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Subtle queued move indicator or zero-turn hint in Play mode */}
+      {mode === 'play' && (queuedLabel || (!autoTap && !liveSnap?.finished)) && (
+        <div className="pointer-events-none relative z-20 mt-1 flex justify-center gap-2 text-[11px]">
+          {queuedLabel && (
+            <span className="rounded-full bg-amber-400/90 px-2.5 py-0.5 font-extrabold text-slate-950 shadow">
+              {queuedLabel}…
+            </span>
+          )}
+          {!autoTap && !queuedLabel && (
+            <span className="rounded-full bg-slate-950/55 px-2.5 py-0.5 font-semibold text-white/80">
+              {lang === 'fr' ? 'Tape l’écran (ou Espace) pour attaquer' : 'Tap screen (or Space) to attack'}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* 3 - 2 - 1 - GO! LAUNCH OVERLAY */}
+      {mode === 'play' && countdown && (
+        <div
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setCountdown(null);
+            lastTickRef.current = performance.now();
+            setLiveRunning(true);
+          }}
+          className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/30 backdrop-blur-[1px]"
+        >
+          <span
+            key={countdown}
+            className="pogo-countdown-pop select-none text-7xl font-black tracking-tight text-white drop-shadow-[0_6px_18px_rgba(0,0,0,0.8)] sm:text-8xl"
+          >
+            {countdown}
+          </span>
+        </div>
+      )}
+
+      {/* OPTIONAL 18-TYPE POKÉMON GO CHARGED MOVE BUBBLE MINIGAME OVERLAY */}
+      {mode === 'play' && minigame && (
+        <ChargedMinigame
+          moveType={minigame.type}
+          moveLabel={minigame.label}
+          lang={lang}
+          sfxOn={sfxOn}
+          onComplete={finishMinigame}
+        />
+      )}
+
+      {/* 1:1 POKÉMON GO PROTECT SHIELD PROMPT OVERLAY */}
+      {mode === 'play' && liveSnap?.pendingShield && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/55 p-4 text-center backdrop-blur-[2px]"
+          role="alertdialog"
+          aria-label={t.battle_shield_prompt}
+        >
+          {shieldTimerOn && (
+            <div className="tnum mb-3 flex h-11 w-11 items-center justify-center rounded-full border-2 border-white/85 bg-slate-950/60 text-lg font-black text-white shadow-lg">
+              {shieldCountdown}
+            </div>
+          )}
+          <div className="w-full max-w-[270px] rounded-2xl border border-white/15 bg-slate-950/78 px-5 py-4 shadow-2xl backdrop-blur-md">
+            <p className="text-xs font-bold text-white/90 sm:text-sm">
+              {lang === 'fr' ? 'Utiliser un Bouclier Protecteur ?' : 'Use a Protect Shield?'}
+            </p>
+            {coachMode && (
+              <p className="tnum mt-1.5 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-200">
+                {moveLabel(1, slotB, liveSnap.pendingShield.moveId)} · {liveSnap.pendingShield.damage} {t.battle_damage}
+                {liveSnap.pendingShield.damage >= frame.hp[0] ? ' (K.O. !)' : ''}
+              </p>
+            )}
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                onClick={() => answerShield(true)}
+                className="pvp-press pvp-hover-lift relative flex h-24 w-24 items-center justify-center rounded-full bg-white/8 ring-2 ring-pink-300/75 hover:bg-white/14"
+                aria-label={`${t.battle_use_shield} (${frame.shields[0]})`}
+              >
+                <ShieldHexIcon active size={64} />
+                <span className="tnum absolute right-1.5 top-1.5 rounded-full bg-slate-950/85 px-1.5 py-0.5 text-xs font-black text-white ring-1 ring-white/40">
+                  ×{frame.shields[0]}
+                </span>
+                <kbd className="pvp-kbd absolute -bottom-2 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white ring-1 ring-white/30">
+                  S
+                </kbd>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => answerShield(false)}
+              className="pvp-press mt-4 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-white/12 px-4 text-xs font-extrabold uppercase tracking-wide text-white/95 ring-1 ring-white/25 hover:bg-white/22"
+            >
+              <span>{lang === 'fr' ? 'Pas maintenant' : 'Not now'}</span>
+              <kbd className="pvp-kbd rounded bg-black/50 px-1 text-[10px] font-bold text-white/80">N</kbd>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* FORCED SWITCH OVERLAY AFTER KO */}
+      {mode === 'play' && liveSnap?.pendingSwitch && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/65 p-4 text-center backdrop-blur-[2px]"
+        >
+          <p className="text-sm font-extrabold text-white sm:text-base">{t.battle_choose_next}</p>
+          <div className="mt-3 flex gap-3">
+            {rosterA.map((rm, rIdx) => {
+              const snap = frame.roster[0][rIdx];
+              if (!snap || snap.hp <= 0) return null;
+              return (
+                <button
+                  key={rIdx}
+                  type="button"
+                  onClick={() => queueSwitch(rIdx, rm.shortName ?? rm.name)}
+                  className="pvp-press pvp-hover-lift flex min-w-[110px] flex-col items-center rounded-2xl bg-slate-900/85 px-4 py-3 ring-1 ring-white/45 hover:bg-slate-800/90"
+                >
+                  {rm.variant && <Sprite idx={idx} variant={rm.variant} size={56} />}
+                  <span className="mt-1 text-xs font-extrabold text-white">{rm.shortName ?? rm.name}</span>
+                  <div className="mt-1 h-1.5 w-16 overflow-hidden rounded-full bg-black/60">
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${Math.round((100 * snap.hp) / Math.max(1, snap.hpMax))}%`,
+                        backgroundColor: hpColor((100 * snap.hp) / Math.max(1, snap.hpMax)),
+                      }}
+                    />
+                  </div>
+                  <span className="tnum mt-1 text-[10px] font-semibold text-white/80">
+                    {snap.hp}/{snap.hpMax} · {snap.energy} E
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 1:1 POKÉMON GO END VERDICT OVERLAY ("GAGNÉ !" + mint-green pill CTA) */}
+      {isEnd && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-25 flex flex-col items-center justify-center bg-slate-950/48 p-4 text-center backdrop-blur-[2px]"
+        >
+          <span
+            className={`text-3xl font-black tracking-tight drop-shadow-[0_4px_14px_rgba(0,0,0,0.85)] sm:text-4xl ${
+              activeWinner === 0 ? 'text-emerald-300' : activeWinner === 1 ? 'text-rose-300' : 'text-amber-200'
+            }`}
+          >
+            {activeWinner === 0
+              ? (lang === 'fr' ? 'GAGNÉ !' : 'YOU WIN!')
+              : activeWinner === 1
+                ? (lang === 'fr' ? 'PERDU' : 'GOOD EFFORT')
+                : (lang === 'fr' ? 'ÉGALITÉ' : 'DRAW')}
+          </span>
+          <span className="tnum mt-1 rounded-full bg-slate-950/60 px-3 py-0.5 text-xs font-bold text-white/90">
+            {mode === 'auto' && !liveReplay ? `${t.battle_rating} ${rating[0]} – ${rating[1]} · ` : ''}
+            {(clockTicks / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s
+          </span>
+          {mode === 'auto' && chargedThrown > 0 && frame.clock === undefined && (
+            <span className="tnum mt-0.5 text-[11px] text-white/70" title={t.battle_time_estimate_hint}>
+              {t.battle_time_estimate(Math.round(frame.turn / 2 + chargedThrown * CHARGED_SEQUENCE_S), chargedThrown)}
+            </span>
+          )}
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={handleReplay}
+              className="pvp-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 px-5 text-xs font-black uppercase tracking-wide text-slate-950 shadow-lg ring-1 ring-white/60 sm:text-sm"
+            >
+              ↺ {mode === 'play' ? (lang === 'fr' ? 'Rejouer' : 'Rematch') : t.battle_replay}
+            </button>
+            {mode === 'play' && liveHistory.length > 1 && (
+              <button
+                type="button"
+                onClick={openLiveReplay}
+                className="pvp-press inline-flex min-h-10 items-center rounded-full bg-white/15 px-4 text-xs font-bold text-white ring-1 ring-white/40 hover:bg-white/25"
+              >
+                {lang === 'fr' ? 'Voir le replay' : 'Watch replay'}
+              </button>
+            )}
+            {liveReplay && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLiveReplay(null);
+                  setPlaying(false);
+                }}
+                className="pvp-press inline-flex min-h-10 items-center rounded-full bg-white/15 px-4 text-xs font-bold text-white ring-1 ring-white/40 hover:bg-white/25"
+              >
+                {lang === 'fr' ? 'Retour simulation' : 'Back to sim'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // Desktop Fullscreen Side Companion (shortcuts, live controls & battle feed on >= 1024px)
+  const fullscreenSidePanel = fullscreen ? (
+    <aside className="hidden w-72 shrink-0 flex-col justify-between rounded-3xl border border-white/12 bg-slate-900/85 p-4 text-white shadow-2xl backdrop-blur-md lg:flex">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-extrabold tracking-tight">
+              {mode === 'play' ? (lang === 'fr' ? 'Combat en direct' : 'Live Battle') : (lang === 'fr' ? 'Lecture du combat' : 'Battle Replay')}
+            </h3>
+            <p className="text-[11px] text-white/65">
+              {metaA.shortName ?? metaA.name} vs {metaB.shortName ?? metaB.name}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={exitFullscreen}
+            className="pvp-press inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20"
+            aria-label={lang === 'fr' ? 'Quitter plein écran' : 'Exit fullscreen'}
+          >
+            <FullscreenIcon exit size={15} />
+          </button>
+        </div>
+
+        {/* Mode & speed switch */}
+        <div className="flex gap-1.5">
+          <button
+            type="button"
+            onClick={exitPlayMode}
+            className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${mode === 'auto' ? 'bg-white text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/18'}`}
+          >
+            {t.battle_mode_auto}
+          </button>
+          {allowInteractive && (
+            <button
+              type="button"
+              onClick={() => enterPlayMode(false)}
+              className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${mode === 'play' ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/18'}`}
+            >
+              {t.battle_mode_play}
+            </button>
+          )}
+        </div>
+
+        {mode === 'play' ? (
+          <div className="space-y-2 rounded-2xl bg-white/5 p-3 text-xs">
+            <ToggleRow label={lang === 'fr' ? 'Attaques immédiates auto' : 'Auto-tap fast'} checked={autoTap} onChange={setAutoTap} />
+            <ToggleRow label={lang === 'fr' ? 'Mode Coach' : 'Coach mode'} checked={coachMode} onChange={setCoachMode} />
+            <ToggleRow label={lang === 'fr' ? 'Mini-jeu bulles' : 'Bubble minigame'} checked={bubbleGameOn} onChange={setBubbleGameOn} />
+            <ToggleRow label={lang === 'fr' ? 'Chrono bouclier 4 s' : '4 s shield timer'} checked={shieldTimerOn} onChange={setShieldTimerOn} />
+            <ToggleRow label={lang === 'fr' ? 'Effets sonores' : 'Sound effects'} checked={sfxOn} onChange={setSfxOn} />
+          </div>
+        ) : (
+          <div className="space-y-2 rounded-2xl bg-white/5 p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handlePlayToggle}
+                className="pvp-press flex-1 rounded-xl bg-white py-2 font-extrabold text-slate-950"
+              >
+                {playing ? `⏸ ${t.battle_pause}` : `▶ ${t.battle_play}`}
+              </button>
+              <button
+                type="button"
+                onClick={handleReplay}
+                className="pvp-press rounded-xl bg-white/12 px-3 py-2 font-bold text-white hover:bg-white/20"
+                aria-label={t.battle_replay}
+              >
+                ↺
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {SPEEDS.map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  onClick={() => setSpeed(sp)}
+                  className={`tnum rounded-lg py-1 font-bold ${speed === sp ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-white/75'}`}
+                >
+                  ×{sp}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Keyboard shortcuts reference */}
+        <div className="rounded-2xl bg-white/5 p-3 text-[11px] text-white/75">
+          <p className="mb-2 font-bold text-white">{lang === 'fr' ? 'Raccourcis clavier' : 'Keyboard shortcuts'}</p>
+          <dl className="space-y-1.5">
+            <ShortcutRow k="Espace" label={mode === 'play' ? (autoTap ? (lang === 'fr' ? 'Pause / Reprendre' : 'Pause / Resume') : (lang === 'fr' ? 'Attaque immédiate' : 'Fast Attack')) : (lang === 'fr' ? 'Lecture / Pause' : 'Play / Pause')} />
+            {mode === 'play' && (
+              <>
+                <ShortcutRow k="1 / 2 / 3" label={lang === 'fr' ? 'Attaque chargée' : 'Charged Move'} />
+                {isTeam && <ShortcutRow k="Q / E" label={lang === 'fr' ? 'Changer de Pokémon' : 'Switch Pokémon'} />}
+                <ShortcutRow k="S / N" label={lang === 'fr' ? 'Bouclier / Passer' : 'Shield / Pass'} />
+              </>
+            )}
+            {mode === 'auto' && <ShortcutRow k="← / →" label={lang === 'fr' ? 'Tour précédent / suivant' : 'Prev / Next turn'} />}
+            <ShortcutRow k="F / Échap" label={lang === 'fr' ? 'Plein écran' : 'Fullscreen'} />
+          </dl>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleReplay}
+        className="pvp-press w-full rounded-xl bg-white/10 py-2.5 text-xs font-bold text-white hover:bg-white/18"
+      >
+        ↺ {mode === 'play' ? (lang === 'fr' ? 'Recommencer le combat' : 'Restart battle') : t.battle_replay}
+      </button>
+    </aside>
+  ) : null;
+
+  // Compact docked toolbar below the inline stage
+  const toolbarNode = (
+    <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-paper-2/60 px-2.5 py-2 sm:px-3">
+      <button
+        type="button"
+        onClick={handlePlayToggle}
+        className="pvp-press inline-flex min-h-9 items-center gap-1 rounded-xl bg-ink px-3 text-xs font-bold text-card"
+      >
+        <span aria-hidden="true">{(mode === 'play' ? liveRunning : playing) ? '⏸' : '▶'}</span>
+        <span>{(mode === 'play' ? liveRunning : playing) ? t.battle_pause : t.battle_play}</span>
+      </button>
+      <button
+        type="button"
+        onClick={handleReplay}
+        title={t.battle_replay}
+        aria-label={t.battle_replay}
+        className="pvp-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-card text-xs font-bold text-ink hover:bg-paper-2"
+      >
+        ↺
+      </button>
+
+      {mode === 'auto' && (
+        <div className="flex items-center rounded-xl border border-line bg-card">
+          <button
+            type="button"
+            disabled={safeIdx <= 0}
+            onClick={() => handleStep(-1)}
+            aria-label={t.battle_step_prev}
+            className="pvp-press h-9 w-7 text-xs font-bold text-ink disabled:opacity-35"
+          >
+            ◀
+          </button>
+          <span className="tnum border-x border-line px-1.5 text-[11px] font-semibold text-ink-2">
+            {safeIdx}/{Math.max(0, activeFrames.length - 1)}
+          </span>
+          <button
+            type="button"
+            disabled={safeIdx >= activeFrames.length - 1}
+            onClick={() => handleStep(1)}
+            aria-label={t.battle_step_next}
+            className="pvp-press h-9 w-7 text-xs font-bold text-ink disabled:opacity-35"
+          >
+            ▶
+          </button>
+        </div>
+      )}
+
+      {/* Speed pills */}
+      <div className="flex items-center gap-0.5 rounded-xl border border-line bg-card p-0.5">
+        {SPEEDS.map((sp) => (
+          <button
+            key={sp}
+            type="button"
+            onClick={() => setSpeed(sp)}
+            aria-pressed={speed === sp}
+            className={`tnum rounded-lg px-1.5 py-1 text-[11px] font-bold transition ${speed === sp ? 'bg-go text-white' : 'text-ink-2 hover:bg-paper-2'}`}
+          >
+            ×{sp}
+          </button>
+        ))}
+      </div>
+
+      <div className="ml-auto flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => setSfxOn((v) => !v)}
           aria-pressed={sfxOn}
           aria-label={sfxOn ? t.battle_sfx_off : t.battle_sfx_on}
           title={sfxOn ? t.battle_sfx_off : t.battle_sfx_on}
-          className="pvp-press ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-card text-sm"
+          className="pvp-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-card text-ink hover:bg-paper-2"
         >
-          {sfxOn ? '🔊' : '🔇'}
+          <SoundIcon muted={!sfxOn} size={15} />
+        </button>
+
+        <button
+          type="button"
+          onClick={enterFullscreen}
+          title={lang === 'fr' ? 'Plein écran (F)' : 'Fullscreen (F)'}
+          aria-label={lang === 'fr' ? 'Plein écran' : 'Fullscreen'}
+          className="pvp-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-card text-ink hover:bg-paper-2"
+        >
+          <FullscreenIcon size={15} />
         </button>
 
         {allowInteractive && (
-          <div className="flex items-center rounded-lg border border-line bg-card p-0.5 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={exitPlayMode}
-              aria-pressed={mode === 'auto'}
-              className={`rounded-md px-2 py-1 ${mode === 'auto' ? 'bg-ink text-card' : 'text-ink-2'}`}
-            >
-              {t.battle_mode_auto}
-            </button>
-            <button
-              type="button"
-              onClick={enterPlayMode}
-              aria-pressed={mode === 'play'}
-              className={`rounded-md px-2 py-1 ${mode === 'play' ? 'bg-berry text-white' : 'text-ink-2'}`}
-            >
-              🎮 {t.battle_mode_play}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => (mode === 'play' ? exitPlayMode() : enterPlayMode(true))}
+            className={`pvp-press inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold transition ${
+              mode === 'play'
+                ? 'border border-line bg-card text-ink hover:bg-paper-2'
+                : 'bg-go text-white shadow-sm hover:brightness-105'
+            }`}
+          >
+            {mode === 'play' ? (
+              <span>{t.battle_mode_auto}</span>
+            ) : (
+              <>
+                <FullscreenIcon size={13} />
+                <span>{lang === 'fr' ? 'Jouer' : 'Play'}</span>
+              </>
+            )}
+          </button>
         )}
       </div>
     </div>
   );
+
+  if (fullscreen && typeof document !== 'undefined') {
+    return createPortal(
+      <div ref={fsRootRef} className="pvp-fs-backdrop" role="dialog" aria-modal="true" aria-label={t.battle_arena_label}>
+        <div className="pvp-fs-shell">
+          <div className="pvp-fs-stage-wrap">{stageNode}</div>
+          {fullscreenSidePanel}
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
+  return (
+    <div
+      className="mt-3 overflow-hidden rounded-[20px] border border-line bg-card shadow-card"
+      tabIndex={0}
+      onKeyDown={(e) => onKeyAction(e.nativeEvent)}
+      aria-label={t.battle_arena_label}
+    >
+      {stageNode}
+      {toolbarNode}
+    </div>
+  );
 }
 
-function HudBar({
+/** 1:1 Pokémon GO frosted white trainer status pill (Name + CP on top; Poké Balls & Protect Shields below). */
+function PogoTrainerCard({
   align,
   name,
   cp,
-  shadow,
-  hp,
-  hpMax,
-  pct,
   shields,
-  atkStage,
-  defStage,
   roster,
   activeSlot,
-  form,
+  lang,
 }: {
   align: 'left' | 'right';
   name: string;
   cp?: number;
-  shadow?: boolean;
-  hp: number;
-  hpMax: number;
-  pct: number;
   shields: number;
-  atkStage: number;
-  defStage: number;
-  roster?: { hp: number; hpMax: number }[];
+  roster: { hp: number; hpMax: number }[];
   activeSlot: number;
-  /** The lasting state of a form-changing Pokémon (Disguise, prey in mouth, stance…). */
-  form?: FormState | null;
+  lang: 'fr' | 'en';
 }) {
   const right = align === 'right';
   return (
-    <div className={`min-w-0 ${right ? 'text-right' : 'text-left'}`}>
-      <div className={`flex items-center gap-1 ${right ? 'flex-row-reverse' : ''}`}>
-        <span className="truncate text-xs font-extrabold leading-tight drop-shadow sm:text-sm">{name}</span>
-        {shadow && (
-          <span className="shrink-0 text-[10px]" title="Shadow" aria-label="Shadow">
-            🔥
+    <div
+      className={`pogo-hud-card min-w-0 px-2.5 py-1.5 ${
+        right ? 'rounded-l-2xl rounded-br-2xl text-right' : 'rounded-r-2xl rounded-bl-2xl text-left'
+      }`}
+    >
+      <div className={`flex items-baseline justify-between gap-1.5 ${right ? 'flex-row-reverse' : ''}`}>
+        <span className="truncate text-xs font-extrabold leading-tight sm:text-[13px]">{name}</span>
+        {cp !== undefined && (
+          <span className="tnum shrink-0 text-[10px] font-bold opacity-80 sm:text-[11px]">
+            {lang === 'fr' ? `PC ${cp}` : `CP ${cp}`}
           </span>
         )}
-        {cp !== undefined && (
-          <span className="tnum hidden shrink-0 text-[10px] font-bold text-white/75 sm:inline">{cp} PC</span>
-        )}
       </div>
-
-      {/* HP Bar with delayed white damage trail */}
-      <div className="relative mt-1 h-2.5 w-full overflow-hidden rounded-full bg-black/50 ring-1 ring-white/30">
-        <div
-          className={`pvp-hp-trail absolute top-0 h-full bg-white/80 ${right ? 'right-0' : 'left-0'}`}
-          style={{ width: `${pct}%` }}
-        />
-        <div
-          className={`pvp-hp-actual absolute top-0 h-full ${right ? 'right-0' : 'left-0'}`}
-          style={{ width: `${pct}%`, backgroundColor: hpColor(pct) }}
-        />
-      </div>
-
-      {/* Shields + HP number + 3v3 Poké Ball indicators + Stage chips */}
-      <div className={`mt-1 flex flex-wrap items-center gap-1 text-[10px] ${right ? 'flex-row-reverse' : ''}`}>
-        <span className="tnum font-bold text-white/90">
-          {hp}/{hpMax}
+      <div className={`mt-1 flex items-center gap-2 ${right ? 'flex-row-reverse' : ''}`}>
+        <span className="inline-flex items-center gap-1" aria-label={`${roster.filter((m) => m.hp > 0).length}/${roster.length}`}>
+          {roster.map((m, ri) => (
+            <PokeballPip key={ri} alive={m.hp > 0} active={ri === activeSlot} size={14} />
+          ))}
         </span>
         <span className="inline-flex items-center gap-0.5" aria-label={`${shields} shields`}>
           {[0, 1].map((si) => (
-            <ShieldPip key={si} active={si < shields} />
+            <ShieldHexIcon key={si} active={si < shields} size={15} />
           ))}
         </span>
-        {roster && (
-          <span className="inline-flex items-center gap-0.5">
-            {roster.map((m, ri) => (
-              <span
-                key={ri}
-                className={`inline-block h-2.5 w-2.5 rounded-full ring-1 ring-white/70 ${
-                  m.hp <= 0 ? 'bg-slate-600/70 opacity-45' : ri === activeSlot ? 'bg-rose-400 scale-110' : 'bg-white'
-                }`}
-              />
-            ))}
-          </span>
-        )}
-        {atkStage !== 0 && (
-          <span className={`tnum rounded px-1 font-extrabold ${atkStage > 0 ? 'bg-sky-400/35 text-sky-100' : 'bg-rose-500/45 text-rose-100'}`}>
-            A{atkStage > 0 ? `+${atkStage}` : atkStage}
-          </span>
-        )}
-        {defStage !== 0 && (
-          <span className={`tnum rounded px-1 font-extrabold ${defStage > 0 ? 'bg-emerald-400/35 text-emerald-100' : 'bg-amber-500/45 text-amber-100'}`}>
-            D{defStage > 0 ? `+${defStage}` : defStage}
-          </span>
-        )}
-        {form && <span className={`whitespace-nowrap rounded-full px-1.5 font-extrabold ring-1 ${FORM_TONE[form.tone]}`}>{form.label}</span>}
       </div>
     </div>
   );
 }
 
-function ShieldPip({ active }: { active: boolean }) {
+function StatusChips({ atkStage, defStage, form }: { atkStage: number; defStage: number; form?: FormState | null }) {
+  if (!atkStage && !defStage && !form) return null;
   return (
-    <svg width="13" height="14" viewBox="0 0 14 16" aria-hidden="true" className={active ? 'opacity-100' : 'opacity-22'}>
-      <path
-        d="M7 1 13 4v4.5c0 3.3-2.5 5.6-6 6.5-3.5-.9-6-3.2-6-6.5V4L7 1Z"
-        fill={active ? '#f472b6' : '#334155'}
-        stroke="#ffffff"
-        strokeWidth="1.2"
-      />
-    </svg>
+    <div className="flex flex-wrap items-center gap-1 text-[10px]">
+      {atkStage !== 0 && (
+        <span className={`tnum rounded-full px-1.5 py-0.5 font-extrabold ring-1 ${atkStage > 0 ? 'bg-sky-500/80 text-white ring-sky-200/70' : 'bg-rose-600/80 text-white ring-rose-200/70'}`}>
+          ATK {atkStage > 0 ? `+${atkStage}` : atkStage}
+        </span>
+      )}
+      {defStage !== 0 && (
+        <span className={`tnum rounded-full px-1.5 py-0.5 font-extrabold ring-1 ${defStage > 0 ? 'bg-emerald-500/80 text-white ring-emerald-200/70' : 'bg-amber-500/85 text-slate-950 ring-amber-200/70'}`}>
+          DEF {defStage > 0 ? `+${defStage}` : defStage}
+        </span>
+      )}
+      {form && <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 font-extrabold ring-1 ${FORM_TONE[form.tone]}`}>{form.label}</span>}
+    </div>
+  );
+}
+
+function ToggleRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition hover:bg-white/10"
+    >
+      <span className="font-semibold text-white/90">{label}</span>
+      <span
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+          checked ? 'bg-emerald-400' : 'bg-white/20'
+        }`}
+      >
+        <span
+          className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+            checked ? 'translate-x-4.5' : 'translate-x-1'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+function ShortcutRow({ k, label }: { k: string; label: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span>{label}</span>
+      <kbd className="rounded-md bg-white/12 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white ring-1 ring-white/20">
+        {k}
+      </kbd>
+    </div>
   );
 }
 
@@ -1138,9 +2073,14 @@ function EnergyOrb({
   fastLeft,
   ready,
   doubleReady,
+  effHint = null,
+  lang,
   compact = false,
+  large = false,
+  showNumbers = false,
   interactive = false,
   queued = false,
+  shortcut,
   onClick,
 }: {
   move: BattleMove;
@@ -1149,45 +2089,123 @@ function EnergyOrb({
   fastLeft: number;
   ready: boolean;
   doubleReady: boolean;
+  effHint?: 'super' | 'resisted' | null;
+  lang: 'fr' | 'en';
   compact?: boolean;
+  large?: boolean;
+  showNumbers?: boolean;
   interactive?: boolean;
   queued?: boolean;
+  shortcut?: string;
   onClick?: () => void;
 }) {
+  const [imgErr, setImgErr] = useState(false);
   const color = TYPE_COLORS[move.type] ?? '#475569';
   const fillPct = Math.max(0, Math.min(100, (100 * energy) / Math.max(1, move.energy)));
-  const size = compact ? 'h-10 w-10 sm:h-11 sm:w-11' : 'h-12 w-12 sm:h-14 sm:w-14';
+  const size = compact ? 'h-11 w-11' : large ? 'h-[66px] w-[66px] sm:h-[74px] sm:w-[74px]' : 'h-14 w-14 sm:h-16 sm:w-16';
+  const iconSize = compact ? 22 : large ? 34 : 28;
+  const orbSrc = pogoTypeIconUrl(move.type, false);
+
   const body = (
     <div className="flex flex-col items-center">
-      <div
-        className={`relative flex items-center justify-center overflow-hidden rounded-full bg-slate-900/80 ring-2 ${
-          doubleReady ? 'ring-amber-300' : ready ? 'ring-white' : 'ring-white/30'
-        } ${ready ? 'pvp-orb-ready' : ''} ${queued ? 'scale-95 ring-amber-300' : ''} ${size}`}
-        style={{ ['--orb-glow' as string]: color }}
-      >
+      <div className="relative">
         <div
-          className="absolute inset-0 transition-[clip-path] duration-150 ease-out"
-          style={{ background: color, clipPath: `inset(${100 - fillPct}% 0 0 0)` }}
-        />
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{ background: 'radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.34), transparent 58%)' }}
-        />
-        <span className="tnum relative z-10 text-[11px] font-black leading-none text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] sm:text-xs">
-          {doubleReady ? '×2' : ready ? '⚡' : fastLeft}
-        </span>
+          className={`relative flex items-center justify-center overflow-hidden rounded-full bg-slate-950/75 ring-2 ${
+            doubleReady ? 'ring-amber-300' : ready ? 'ring-white' : 'ring-white/40'
+          } ${ready ? 'pvp-orb-ready' : ''} ${queued ? 'scale-95 ring-amber-300' : ''} ${size}`}
+          style={{ ['--orb-glow' as string]: color }}
+        >
+          {!imgErr ? (
+            <>
+              {/* 1:1 Pokémon GO Charged Move Orb: dimmed official type icon base + vibrant bottom-to-top liquid reveal */}
+              <img
+                src={orbSrc}
+                alt=""
+                draggable={false}
+                onError={() => setImgErr(true)}
+                className="h-full w-full select-none object-cover opacity-85 grayscale brightness-[0.36]"
+                aria-hidden="true"
+              />
+              <img
+                src={orbSrc}
+                alt=""
+                draggable={false}
+                className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover transition-[clip-path] duration-150 ease-out"
+                style={{ clipPath: `inset(${100 - fillPct}% 0 0 0)` }}
+                aria-hidden="true"
+              />
+              {fillPct > 2 && fillPct < 98 && (
+                <span
+                  className="pointer-events-none absolute left-0 right-0 h-[2px] bg-white/75 shadow-[0_0_6px_rgba(255,255,255,0.9)]"
+                  style={{ bottom: `${fillPct}%` }}
+                  aria-hidden="true"
+                />
+              )}
+            </>
+          ) : (
+            <>
+              <div
+                className="absolute inset-0 transition-[clip-path] duration-150 ease-out"
+                style={{
+                  background: `radial-gradient(circle at 35% 28%, color-mix(in srgb, ${color} 68%, white), ${color} 72%)`,
+                  clipPath: `inset(${100 - fillPct}% 0 0 0)`,
+                }}
+              />
+              <PvpTypeIcon type={move.type} bare size={iconSize} className={`relative z-10 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)] ${ready ? 'opacity-100' : 'opacity-75'}`} />
+            </>
+          )}
+          {showNumbers && !ready && (
+            <span className="tnum absolute bottom-1 z-10 rounded-full bg-slate-950/80 px-1.5 text-[9px] font-extrabold leading-tight text-white">
+              {fastLeft}
+            </span>
+          )}
+        </div>
+        {doubleReady && (
+          <span className="tnum absolute -bottom-1 -right-1 z-10 rounded-full bg-amber-300 px-1.5 text-[9px] font-black leading-tight text-slate-950 shadow ring-1 ring-slate-950/30">
+            ×2
+          </span>
+        )}
+        {shortcut && (
+          <kbd className="pvp-kbd absolute -right-1 -top-1 z-10 items-center justify-center rounded-md bg-slate-950/90 px-1.5 py-px text-[9px] font-extrabold text-white ring-1 ring-white/35">
+            {shortcut}
+          </kbd>
+        )}
       </div>
-      <span className={`mt-1 truncate text-center text-[10px] font-bold leading-tight text-white/95 drop-shadow ${compact ? 'max-w-[54px]' : 'max-w-[68px] sm:max-w-[84px]'}`}>
+
+      {/* Move name in crisp Pokémon GO uppercase + live effectiveness line */}
+      <span
+        className={`mt-1 truncate text-center font-black uppercase tracking-tight text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] ${
+          compact ? 'max-w-[62px] text-[9px]' : 'max-w-[96px] text-[10px] sm:max-w-[112px] sm:text-[11px]'
+        }`}
+      >
         {label}
       </span>
-      <span className="tnum text-[9px] leading-none text-white/65">
-        {Math.min(energy, move.energy)}/{move.energy}
-      </span>
+      {!compact && effHint && (
+        <span
+          className={`text-center text-[9px] font-extrabold uppercase leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+            effHint === 'super' ? 'text-emerald-300' : 'text-rose-200/90'
+          }`}
+        >
+          {effHint === 'super'
+            ? (lang === 'fr' ? 'Super efficace' : 'Super effective')
+            : (lang === 'fr' ? 'Pas très efficace' : 'Not very effective')}
+        </span>
+      )}
+      {showNumbers && (
+        <span className="tnum text-[9px] font-semibold leading-tight text-white/75">
+          {Math.min(energy, move.energy)}/{move.energy}
+        </span>
+      )}
     </div>
   );
+
   if (onClick && interactive) {
     return (
-      <button type="button" onClick={onClick} className="pvp-press cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-white rounded-xl">
+      <button
+        type="button"
+        onClick={onClick}
+        className="pvp-press pvp-hover-lift cursor-pointer rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+      >
         {body}
       </button>
     );
@@ -1196,22 +2214,33 @@ function EnergyOrb({
 }
 
 function ShieldDome() {
+  const [failed, setFailed] = useState(false);
+  if (!failed) {
+    return (
+      <img
+        src={POGO_SHIELD_URL}
+        alt=""
+        draggable={false}
+        onError={() => setFailed(true)}
+        className="pvp-shield-pop pointer-events-none absolute inset-0 m-auto h-32 w-32 select-none object-contain drop-shadow-[0_0_24px_rgba(236,72,153,0.9)] sm:h-40 sm:w-40"
+        aria-hidden="true"
+      />
+    );
+  }
   return (
     <svg
       viewBox="0 0 120 120"
-      className="pvp-shield-pop pointer-events-none absolute inset-0 m-auto h-28 w-28 sm:h-36 sm:w-36"
+      className="pvp-shield-pop pointer-events-none absolute inset-0 m-auto h-32 w-32 sm:h-40 sm:w-40"
       aria-hidden="true"
     >
       <defs>
         <radialGradient id="pvpShGrad" cx="40%" cy="35%" r="65%">
-          <stop offset="0%" stopColor="#fdf2f8" stopOpacity="0.82" />
-          <stop offset="55%" stopColor="#ec4899" stopOpacity="0.46" />
-          <stop offset="100%" stopColor="#be185d" stopOpacity="0.88" />
+          <stop offset="0%" stopColor="#fdf2f8" stopOpacity="0.86" />
+          <stop offset="52%" stopColor="#ec4899" stopOpacity="0.52" />
+          <stop offset="100%" stopColor="#7e22ce" stopOpacity="0.88" />
         </radialGradient>
       </defs>
-      <circle cx="60" cy="60" r="50" fill="url(#pvpShGrad)" stroke="#ffffff" strokeWidth="2.5" />
-      <polygon points="60,20 94,40 94,80 60,100 26,80 26,40" fill="none" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="1.6" />
-      <polygon points="60,34 82,47 82,73 60,86 38,73 38,47" fill="none" stroke="#fbcfe8" strokeOpacity="0.65" strokeWidth="1.2" />
+      <polygon points="60,8 106,34 106,86 60,112 14,86 14,34" fill="url(#pvpShGrad)" stroke="#ffffff" strokeWidth="2.4" />
     </svg>
   );
 }
@@ -1267,24 +2296,25 @@ function ChargedVfx({ type }: { type: PokemonType }) {
 }
 
 const FLOAT_TONE: Record<FloatingTag['tone'], string> = {
-  dmg: 'text-white',
-  super: 'text-amber-300 text-xs sm:text-sm',
-  resisted: 'text-slate-200/80 text-[10px]',
+  dmg: 'text-white text-[11px]',
+  super: 'text-emerald-300 text-[11px] sm:text-xs',
+  resisted: 'text-slate-100/90 text-[10px]',
   shield: 'text-pink-200 text-xs sm:text-sm',
   buff: 'text-sky-200 text-[11px]',
   debuff: 'text-rose-200 text-[11px]',
-  cmp: 'text-yellow-300 text-[11px]',
-  meta: 'text-white/85 text-[10px]',
+  cmp: 'text-amber-300 text-xs',
+  meta: 'text-white/90 text-[10px]',
 };
 
 function FloatingLayer({ tags }: { tags: FloatingTag[] }) {
+  if (!tags.length) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-1 z-20 h-16">
-      {tags.slice(0, 4).map((tag) => (
+    <div className="pointer-events-none absolute -top-9 left-1/2 z-20 h-10 w-44 -translate-x-1/2">
+      {tags.slice(0, 3).map((tag) => (
         <span
           key={tag.id}
-          className={`pvp-float-text tnum absolute left-1/2 whitespace-nowrap font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.92)] ${FLOAT_TONE[tag.tone]}`}
-          style={{ top: `${tag.offset * 15}px` }}
+          className={`pvp-float-text tnum absolute left-1/2 whitespace-nowrap font-black tracking-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] ${FLOAT_TONE[tag.tone]}`}
+          style={{ top: `${tag.offset * 14}px` }}
         >
           {tag.text}
         </span>

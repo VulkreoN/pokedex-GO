@@ -83,40 +83,45 @@ def main() -> None:
     metas = [json.loads((f / "meta.json").read_text()) for f in folders]
     assert all(m.get("policy") for m in metas), "the data needs policy targets (value-gen since gen 3)"
     rec, n_in = metas[0]["record"], metas[0]["inputs"]
-    parts, val_parts = [], []
-    mask_parts, val_mask_parts = [], []
+    xs_a, xs_b, pas, pbs, mas, mbs = [], [], [], [], [], []
+    vxs_a, vxs_b, vpas, vpbs, vmas, vmbs = [], [], [], [], [], []
     for f, m in zip(folders, metas):
-        raw = np.fromfile(f / "positions.f32", dtype=np.float32)
+        raw = np.memmap(f / "positions.f32", dtype=np.float32, mode="r")
         raw = raw[: (len(raw) // rec) * rec].reshape(-1, rec)
-        pa = raw[:, 2 * n_in + 3 : 2 * n_in + 3 + CODES]
-        pb = raw[:, 2 * n_in + 3 + CODES : 2 * n_in + 3 + 2 * CODES]
+        pa = np.array(raw[:, 2 * n_in + 3 : 2 * n_in + 3 + CODES])
+        pb = np.array(raw[:, 2 * n_in + 3 + CODES : 2 * n_in + 3 + 2 * CODES])
         has_mask = bool(m.get("policyMask"))
         if has_mask:
             keep = (pa >= 0).any(1)
-            raw, pa, pb = raw[keep], pa[keep], pb[keep]
+            idx = np.flatnonzero(keep)
+            pa, pb = pa[idx], pb[idx]
             ma, mb = pa >= 0, pb >= 0
         else:
             keep = pa.sum(1) > 0.5
-            raw, pa, pb = raw[keep], pa[keep], pb[keep]
-            # Legacy files wrote 0 for both illegal and 0-visit options.
+            idx = np.flatnonzero(keep)
+            pa, pb = pa[idx], pb[idx]
             ma, mb = pa > 0, pb > 0
-        cut = int(len(raw) * 0.98)
-        parts.append(raw[:cut])
-        val_parts.append(raw[cut:])
-        mask_parts.append(np.concatenate([ma[:cut], mb[:cut]], axis=1))
-        val_mask_parts.append(np.concatenate([ma[cut:], mb[cut:]], axis=1))
-        print(f"{f}: {len(raw)} positions with policy targets ({'explicit legal mask' if has_mask else 'legacy visits>0 mask'})")
-    raw = np.concatenate(parts + val_parts)
-    masks_np = np.concatenate(mask_parts + val_mask_parts)
-    split = sum(len(p) for p in parts)
+        xa = np.array(raw[idx, :V2])
+        xb = np.array(raw[idx, n_in : n_in + V2])
+        del raw
+        cut = int(len(idx) * 0.98)
+        xs_a.append(xa[:cut]); vxs_a.append(xa[cut:])
+        xs_b.append(xb[:cut]); vxs_b.append(xb[cut:])
+        pas.append(pa[:cut]); vpas.append(pa[cut:])
+        pbs.append(pb[:cut]); vpbs.append(pb[cut:])
+        mas.append(ma[:cut]); vmas.append(ma[cut:])
+        mbs.append(mb[:cut]); vmbs.append(mb[cut:])
+        print(f"{f}: {len(idx)} positions with policy targets ({'explicit legal mask' if has_mask else 'legacy visits>0 mask'})")
+    split = sum(len(p) for p in xs_a)
+    n_total = split + sum(len(p) for p in vxs_a)
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    data = torch.from_numpy(raw).to(device)
-    masks = torch.from_numpy(masks_np).to(device)
-    x, xs = data[:, :V2].contiguous(), data[:, n_in : n_in + V2].contiguous()
-    pa = data[:, 2 * n_in + 3 : 2 * n_in + 3 + CODES].contiguous()
-    pb = data[:, 2 * n_in + 3 + CODES : 2 * n_in + 3 + 2 * CODES].contiguous()
-    ma, mb = masks[:, :CODES].contiguous(), masks[:, CODES:].contiguous()
-    print(f"{len(raw)} positions ({split} train, {len(raw) - split} validation) on {device}")
+    x = torch.from_numpy(np.concatenate(xs_a + vxs_a)).to(device); del xs_a, vxs_a
+    xs = torch.from_numpy(np.concatenate(xs_b + vxs_b)).to(device); del xs_b, vxs_b
+    pa = torch.from_numpy(np.concatenate(pas + vpas)).to(device); del pas, vpas
+    pb = torch.from_numpy(np.concatenate(pbs + vpbs)).to(device); del pbs, vpbs
+    ma = torch.from_numpy(np.concatenate(mas + vmas)).to(device); del mas, vmas
+    mb = torch.from_numpy(np.concatenate(mbs + vmbs)).to(device); del mbs, vmbs
+    print(f"{n_total} positions ({split} train, {n_total - split} validation) on {device}")
 
     hidden = [int(h) for h in args.hidden.split(",")]
     model = PolicyModel(V2, hidden).to(device)
@@ -169,7 +174,7 @@ def main() -> None:
         print(f"epoch {ep + 1}/{args.epochs}: train {float(run) / nb:.4f}, validation {v:.4f}, top choice agreement {top:.3f}, {time.time() - te:.0f} s{mark}", flush=True)
 
     model.load_state_dict(torch.load(folder / "policy.pt", map_location=device))
-    info = {"trainedAt": date.today().isoformat(), "positions": len(raw), "valCe": round(best, 4), "mcts": metas[0].get("mcts")}
+    info = {"trainedAt": date.today().isoformat(), "positions": n_total, "valCe": round(best, 4), "mcts": metas[0].get("mcts")}
     out = folder / "policyNet_v2.json"
     export(model, V2, hidden, info, out)
     print(f"exported {out} ({out.stat().st_size / 1e6:.2f} MB)")
