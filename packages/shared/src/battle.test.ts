@@ -310,6 +310,114 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     expect(busy).toEqual([true, true, true, true, false]);
   });
 
+  it('keeps simultaneous double-KO forced switches blind and lets both replacements enter together', () => {
+    let forcedSawBothFainted = false;
+    const aiDecider = {
+      turn: () => ({ kind: 'fast' as const }),
+      shield: () => false,
+      forced: (view: { tr: readonly [{ team: { hp: number }[]; active: number }, { team: { hp: number }[]; active: number }] }) => {
+        forcedSawBothFainted =
+          view.tr[0].team[view.tr[0].active]!.hp <= 0 && view.tr[1].team[view.tr[1].active]!.hp <= 0;
+        return 2;
+      },
+    };
+    const lead = { ...medicham(2), startHp: 1 };
+    const live = createLiveBattle(
+      [lead, azumarill(2), skarmory(2)],
+      [{ ...lead }, lanturn(2), skarmory(2)],
+      { shields: [2, 2], aiDecider },
+    );
+    // Counter is a 2-turn fast move: on turn 2 both land simultaneously and KO each other.
+    live.step({ kind: 'fast' });
+    const koSnap = live.step({ kind: 'fast' });
+    expect(koSnap.pendingSwitch).toBe(true);
+    expect(forcedSawBothFainted).toBe(true);
+    // Neither side has entered its replacement yet: both stay KO on screen so the player can't peek at AI's pick.
+    expect(koSnap.frame.active).toEqual([0, 0]);
+    expect(koSnap.frame.hp).toEqual([0, 0]);
+    expect(koSnap.frame.actions.filter((a) => a.kind === 'fainted')).toHaveLength(2);
+    expect(koSnap.frame.actions.filter((a) => a.kind === 'switch')).toHaveLength(0);
+
+    // Once the player picks, both replacements enter simultaneously on the exact same frame.
+    const afterSnap = live.chooseSwitch(1);
+    expect(afterSnap.pendingSwitch).toBe(false);
+    expect(afterSnap.frame.active).toEqual([1, 2]);
+    expect(afterSnap.frame.hp[0]).toBeGreaterThan(0);
+    expect(afterSnap.frame.hp[1]).toBeGreaterThan(0);
+    expect(afterSnap.frame.actions.filter((a) => a.kind === 'switch')).toHaveLength(2);
+  });
+
+  it('refreshes the catcher & 45 s switch timer immediately on a catch before the shield prompt, and avoids replaying prior actions', () => {
+    const aiDecider = {
+      turn: () => ({ kind: 'charged' as const, move: 0 }),
+      shield: () => false,
+      forced: () => 1,
+    };
+    // 1. Player catches AI's charged move with shields remaining.
+    const liveCatch = createLiveBattle(
+      [azumarill(2), skarmory(2), medicham(2)],
+      [{ ...lanturn(2), startEnergy: 60 }, medicham(2), skarmory(2)],
+      { shields: [2, 2], aiDecider },
+    );
+    const promptSnap = liveCatch.step({ kind: 'switch', toIndex: 1 });
+    expect(promptSnap.pendingShield).not.toBeNull();
+    expect(promptSnap.frame.active[0]).toBe(1);
+    expect(promptSnap.frame.switchCd[0]).toBe(90);
+    expect(promptSnap.frame.actions).toHaveLength(1);
+    expect(promptSnap.frame.actions[0]!.kind).toBe('switch');
+
+    const resolvedSnap = liveCatch.answerShield(false);
+    expect(resolvedSnap.pendingShield).toBeNull();
+    // Charged move resolution ticks switch cooldown by 20 half-second ticks (10.0 s): 90 -> 70 (35 s).
+    expect(resolvedSnap.frame.switchCd[0]).toBe(70);
+    expect(resolvedSnap.frame.actions.some((a) => a.kind === 'charged' && a.caught)).toBe(true);
+
+    // 2. Normal AI charged move (no catch) after a fast turn does not duplicate the prior turn's actions while prompting.
+    let aiTurn = 0;
+    const liveNormal = createLiveBattle(
+      [azumarill(1)],
+      [{ ...lanturn(1), startEnergy: 60 }],
+      {
+        shields: [1, 1],
+        aiDecider: {
+          turn: () => (aiTurn++ === 0 ? { kind: 'fast' as const } : { kind: 'charged' as const, move: 0 }),
+          shield: () => false,
+          forced: () => 0,
+        },
+      },
+    );
+    liveNormal.step({ kind: 'fast' });
+    const midSnap = liveNormal.step({ kind: 'fast' });
+    // After 2 fast ticks, Lanturn's Spark lands; next tick Lanturn throws its charged move.
+    const shieldPrompt = midSnap.pendingShield ? midSnap : liveNormal.step({ kind: 'fast' });
+    expect(shieldPrompt.pendingShield).not.toBeNull();
+    expect(shieldPrompt.frame.actions).toEqual([]);
+
+    // 3. AI wins CMP: AI's charged move resolves on Frame 1, and player's queued CMP move fires on Frame 2.
+    const liveCmp = createLiveBattle(
+      [{ ...azumarill(1), startEnergy: 60 }], // Lower raw ATK -> loses CMP to Medicham
+      [{ ...medicham(1), startEnergy: 60 }],
+      {
+        shields: [1, 1],
+        aiDecider: {
+          turn: () => ({ kind: 'charged' as const, move: 0 }),
+          shield: () => false,
+          forced: () => 0,
+        },
+      },
+    );
+    const cmpPrompt = liveCmp.step({ kind: 'charged', index: 0 });
+    expect(cmpPrompt.pendingShield?.playerCmpMove).toBeDefined();
+    const cmpFrame1 = liveCmp.answerShield(true);
+    expect(cmpFrame1.frame.actions.filter((a) => a.kind === 'charged')).toHaveLength(1);
+    expect(cmpFrame1.frame.actions[0]!.side).toBe(1);
+    expect(cmpFrame1.playerBusy).toBe(true);
+    const cmpFrame2 = liveCmp.step({ kind: 'fast' });
+    expect(cmpFrame2.frame.actions.filter((a) => a.kind === 'charged')).toHaveLength(1);
+    expect(cmpFrame2.frame.actions[0]!.side).toBe(0);
+    expect(cmpFrame2.playerBusy).toBe(false);
+  });
+
   it('scores team vs meta (A-F grades), multi-battle and suggests teammates', () => {
     const meta: MetaOpponent[] = [
       { id: 'azumarill', rank: 1, fighter: azumarill(1) },

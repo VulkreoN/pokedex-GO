@@ -712,16 +712,18 @@ export function PvpBattlePage() {
                     )}
                   </div>
                 </details>
-
-                <p className="mt-3 text-xs text-ink-3">
-                  {t.battle_disclaimer}{' '}
-                  {pvpokeLink && (
-                    <a href={pvpokeLink} target="_blank" rel="noreferrer" className="font-semibold text-sky">
-                      {t.battle_check_pvpoke}
-                    </a>
-                  )}
-                </p>
               </>
+            )}
+
+            {a.built && b.built && (
+              <p className="mt-3 text-xs text-ink-3">
+                {t.battle_disclaimer}{' '}
+                {pvpokeLink && (
+                  <a href={pvpokeLink} target="_blank" rel="noreferrer" className="font-semibold text-sky">
+                    {t.battle_check_pvpoke}
+                  </a>
+                )}
+              </p>
             )}
           </>
         )}

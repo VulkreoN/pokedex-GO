@@ -99,6 +99,8 @@ interface FloatingTag {
   text: string;
   tone: 'dmg' | 'super' | 'resisted' | 'shield' | 'buff' | 'debuff' | 'cmp' | 'meta';
   offset: number;
+  delayed?: boolean;
+  long?: boolean;
 }
 
 interface TapRipple {
@@ -223,8 +225,9 @@ export function BattleArena({
   const animSeqRef = useRef<[number, number]>([0, 0]);
   const lastAnimTurnRef = useRef(-1);
 
-  // Fullscreen container ref (tries native Fullscreen API, gracefully falls back to fixed overlay on iOS Safari)
+  // Fullscreen container & stage refs (stageRef anchors tap ripples accurately even when tapping Charged Move orbs)
   const fsRootRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   // Dispose worker cleanly on unmount
   useEffect(() => {
@@ -478,10 +481,14 @@ export function BattleArena({
           playBattleSfx('ko', sfxOn);
         }
       }
-      if (!playedCharged) {
-        const fast = fr.actions.find((a) => a.kind === 'fast');
-        if (fast && fast.kind === 'fast') {
-          playBattleSfx(fast.effTag === 'super' ? 'fast_super' : fast.effTag === 'resisted' ? 'fast_resisted' : 'fast_neutral', sfxOn);
+      const fast = fr.actions.find((a) => a.kind === 'fast');
+      if (fast && fast.kind === 'fast') {
+        const sfx = fast.effTag === 'super' ? 'fast_super' : fast.effTag === 'resisted' ? 'fast_resisted' : 'fast_neutral';
+        if (playedCharged) {
+          // Sneak or completing fast move during a Charged Move: play staggered right after the Charged impact!
+          setTimeout(() => playBattleSfx(sfx, sfxOn), 420);
+        } else {
+          playBattleSfx(sfx, sfxOn);
         }
       }
       if (endNow) {
@@ -524,11 +531,22 @@ export function BattleArena({
     }
   }, [mode, liveSnap, liveHistory, onLiveComplete, telemetryOn, shields, rosterA, rosterB, effectiveFormat, league, botDifficulty, liveUsingWasm, aiGuessPool, coachMode, battleLog.text]);
 
-  // Apply a live snapshot safely and append to live replay history
+  // Apply a live snapshot safely and append to live replay history (skipping empty same-turn shield-prompt pauses)
   const commitLiveSnap = useCallback(
     (next: LiveBattleSnapshot, checkReady = true) => {
       setLiveSnap(next);
-      setLiveHistory((prev) => [...prev, next.frame]);
+      setLiveHistory((prev) => {
+        const prevLast = prev[prev.length - 1];
+        if (
+          prevLast &&
+          prevLast.turn === next.frame.turn &&
+          prevLast.clock === next.frame.clock &&
+          next.frame.actions.length === 0
+        ) {
+          return prev;
+        }
+        return [...prev, next.frame];
+      });
       triggerFrameAudio(next.frame, next.finished, next.winner);
       if (checkReady && sfxOn) {
         const actA = rosterA[next.frame.active[0]]?.fighter;
@@ -556,6 +574,10 @@ export function BattleArena({
         .then((next) => {
           busyStepRef.current = false;
           if (sessionIdRef.current !== sid) return;
+          if (next.finished || next.pendingSwitch) {
+            queuedCmdRef.current = null;
+            setQueuedLabel(null);
+          }
           lastTickRef.current = performance.now();
           commitLiveSnap(next, false);
         })
@@ -641,8 +663,9 @@ export function BattleArena({
     const hadCharged = prevActions.some((a) => a.kind === 'charged');
     const hadSwitchOrKo = prevActions.some((a) => a.kind === 'switch' || a.kind === 'fainted');
     // Authentic Pokémon GO live cadence: exact 500 ms per 0.5 s turn (never faster than 1×),
-    // with realistic beats after Charged Moves (1650 ms) and switches/KOs (950 ms) so every play is readable.
-    const baseMs = hadCharged ? 1650 : hadSwitchOrKo ? 950 : 500;
+    // with generous readable beats after Charged Moves (2150 ms so move name, shield & any staggered sneak are clear)
+    // and switches/KOs (950 ms).
+    const baseMs = hadCharged ? 2150 : hadSwitchOrKo ? 950 : 500;
     const interval = speed < 1 ? Math.round(baseMs / speed) : baseMs;
     const since = performance.now() - lastTickRef.current;
     const delay = since <= 2 * interval ? Math.max(0, interval - since) : interval;
@@ -670,7 +693,7 @@ export function BattleArena({
         .then((next) => {
           busyStepRef.current = false;
           if (sessionIdRef.current !== sid) return;
-          if (hold && (next.pendingSwitch || next.frame.active[0] !== liveSnap.frame.active[0])) {
+          if (hold && (next.finished || next.pendingSwitch || next.frame.active[0] !== liveSnap.frame.active[0])) {
             queuedCmdRef.current = null;
             setQueuedLabel(null);
           }
@@ -799,11 +822,13 @@ export function BattleArena({
     [mode, liveSnap, minigame, frame, slotA, commitLiveSnap, sfxOn],
   );
 
-  const handleStageTap = useCallback(
-    (ev: React.PointerEvent<HTMLDivElement>) => {
+  const registerFastTap = useCallback(
+    (clientX?: number, clientY?: number) => {
       if (settingsOpen) setSettingsOpen(false);
       if (mode !== 'play' || !liveSnap || liveSnap.finished || liveSnap.pendingShield || liveSnap.pendingSwitch || minigame) return;
-      spawnRipple(ev.clientX, ev.clientY, ev.currentTarget);
+      if (clientX !== undefined && clientY !== undefined && stageRef.current) {
+        spawnRipple(clientX, clientY, stageRef.current);
+      }
       if (countdown) {
         setCountdown(null);
         lastTickRef.current = performance.now();
@@ -815,6 +840,33 @@ export function BattleArena({
     },
     [settingsOpen, mode, liveSnap, minigame, countdown, liveRunning, spawnRipple],
   );
+
+  const handleStageTap = useCallback(
+    (ev: React.PointerEvent<HTMLDivElement>) => {
+      registerFastTap(ev.clientX, ev.clientY);
+    },
+    [registerFastTap],
+  );
+
+  const handleOrbPress = useCallback(
+    (ci: number, label: string, moveType: PokemonType, ready: boolean, ev?: React.MouseEvent | React.PointerEvent) => {
+      if (mode !== 'play' || !liveSnap || liveSnap.finished || liveSnap.pendingShield || liveSnap.pendingSwitch || minigame) return;
+      if (ev && (ev.clientX || ev.clientY) && stageRef.current) {
+        spawnRipple(ev.clientX, ev.clientY, stageRef.current);
+      }
+      if (ready) {
+        queueCharged(ci, label, moveType);
+      } else {
+        registerFastTap();
+      }
+    },
+    [mode, liveSnap, minigame, spawnRipple, queueCharged, registerFastTap],
+  );
+
+  const cancelQueued = useCallback(() => {
+    queuedCmdRef.current = null;
+    setQueuedLabel(null);
+  }, []);
 
   // Desktop keyboard shortcuts (active in fullscreen or whenever arena is focused)
   const benchSlots = useMemo(() => {
@@ -943,7 +995,8 @@ export function BattleArena({
   // Derive per-frame animations without breaking idle breathing
   const actions: TeamFrameAction[] = frame.actions;
   const chargedAct = actions.find((a) => a.kind === 'charged');
-  const switchAct = actions.find((a) => a.kind === 'switch');
+  const switchActs = actions.filter((a): a is Extract<TeamFrameAction, { kind: 'switch' }> => a.kind === 'switch');
+  const switchAct = switchActs[0];
   const shake = !!chargedAct && chargedAct.kind === 'charged' && !chargedAct.shielded && frame.turn > 0;
   const shieldTarget: 0 | 1 | null =
     chargedAct && chargedAct.kind === 'charged' && chargedAct.shielded ? ((1 - chargedAct.side) as 0 | 1) : null;
@@ -951,13 +1004,20 @@ export function BattleArena({
     chargedAct && chargedAct.kind === 'charged'
       ? { side: (1 - chargedAct.side) as 0 | 1, type: chargedAct.moveType, shielded: chargedAct.shielded }
       : null;
-  const fastHitOn = (targetSide: 0 | 1): { type: PokemonType; effTag?: string } | null => {
+  const fastHitOn = (targetSide: 0 | 1): { type: PokemonType; effTag?: string; sneak?: boolean } | null => {
     const opp = (1 - targetSide) as 0 | 1;
     const hit = actions.find((a) => a.kind === 'fast' && a.side === opp);
-    return hit && hit.kind === 'fast' ? { type: hit.moveType, effTag: hit.effTag } : null;
+    return hit && hit.kind === 'fast' ? { type: hit.moveType, effTag: hit.effTag, sneak: hit.sneak } : null;
   };
+  const fastBySide = (side: 0 | 1): Extract<TeamFrameAction, { kind: 'fast' }> | null => {
+    const hit = actions.find((a): a is Extract<TeamFrameAction, { kind: 'fast' }> => a.kind === 'fast' && a.side === side);
+    return hit ?? null;
+  };
+  const fastActA = fastBySide(0);
+  const fastActB = fastBySide(1);
   const fastVfxA = fastHitOn(0);
   const fastVfxB = fastHitOn(1);
+  const fastDelayed = !!chargedAct;
   const switchedInA = actions.some((a) => a.kind === 'switch' && a.side === 0);
   const switchedInB = actions.some((a) => a.kind === 'switch' && a.side === 1);
 
@@ -969,7 +1029,7 @@ export function BattleArena({
     if (actions.some((a) => a.kind === 'charged' && a.side === opp && !a.shielded)) return side === 0 ? 'pvp-hit-a' : 'pvp-hit-b';
     if (actions.some((a) => a.kind === 'fast' && a.side === side)) return side === 0 ? 'pvp-lunge-a' : 'pvp-lunge-b';
     if (actions.some((a) => a.kind === 'fast' && a.side === opp)) return side === 0 ? 'pvp-hit-a' : 'pvp-hit-b';
-    if (actions.some((a) => a.kind === 'fast_start' && a.side === side && a.turns >= 3)) return 'pvp-windup';
+    if (frame.busy[side] > 0) return 'pvp-casting';
     return '';
   };
 
@@ -977,19 +1037,25 @@ export function BattleArena({
   const animB = actionAnimClass(1);
   if (lastAnimTurnRef.current !== frame.turn) {
     lastAnimTurnRef.current = frame.turn;
-    if (animA && animA !== 'pvp-faint') animSeqRef.current[0]++;
-    if (animB && animB !== 'pvp-faint') animSeqRef.current[1]++;
+    if (animA && animA !== 'pvp-faint' && animA !== 'pvp-casting') animSeqRef.current[0]++;
+    if (animB && animB !== 'pvp-faint' && animB !== 'pvp-casting') animSeqRef.current[1]++;
   }
 
-  // Authentic top event banner text ("Vas-y, Lokhlass !", "Une attaque arrive !", "Lokhlass a utilisé ...")
+  // Authentic top event banner text + rich Charged Move callout (type icon + move name + shield badge so shielded moves are always crystal clear!)
   let eventBanner: string | null = null;
+  let chargedBannerMeta: { type: PokemonType; shielded: boolean; absorbed?: boolean } | null = null;
   if (mode === 'play' && liveSnap?.pendingShield) {
     eventBanner = lang === 'fr' ? 'Une attaque arrive !' : 'Attack incoming!';
   } else if (chargedAct && chargedAct.kind === 'charged') {
     const who = chargedAct.side === 0 ? metaA.shortName ?? metaA.name : metaB.shortName ?? metaB.name;
     const mv = moveLabel(chargedAct.side, chargedAct.side === 0 ? slotA : slotB, chargedAct.move);
     eventBanner = lang === 'fr' ? `${who} a utilisé ${mv} !` : `${who} used ${mv}!`;
-  } else if (switchAct && switchAct.kind === 'switch') {
+    chargedBannerMeta = { type: chargedAct.moveType, shielded: chargedAct.shielded, absorbed: chargedAct.absorbed };
+  } else if (switchActs.length > 1) {
+    const whoA = metaA.shortName ?? metaA.name;
+    const whoB = metaB.shortName ?? metaB.name;
+    eventBanner = lang === 'fr' ? `Vas-y, ${whoA} ! · ${whoB} entre !` : `Go, ${whoA}! · ${whoB} enters!`;
+  } else if (switchAct) {
     const who = switchAct.side === 0 ? metaA.shortName ?? metaA.name : metaB.shortName ?? metaB.name;
     eventBanner = lang === 'fr' ? `Vas-y, ${who} !` : `Go, ${who}!`;
   }
@@ -998,25 +1064,26 @@ export function BattleArena({
   const floats: FloatingTag[] = [];
   let offA = 0;
   let offB = 0;
-  const pushFloat = (side: 0 | 1, text: string, tone: FloatingTag['tone'], key: string) => {
+  const pushFloat = (side: 0 | 1, text: string, tone: FloatingTag['tone'], key: string, delayed = false, long = false) => {
     const offset = side === 0 ? offA++ : offB++;
-    floats.push({ id: `${frame.turn}-${key}`, side, text, tone, offset });
+    floats.push({ id: `${frame.turn}-${key}`, side, text, tone, offset, ...(delayed ? { delayed: true } : {}), ...(long ? { long: true } : {}) });
   };
   actions.forEach((a, k) => {
     if (a.kind === 'charged') {
       const tgt = (1 - a.side) as 0 | 1;
-      if (a.caught) pushFloat(tgt, 'CATCH !', 'cmp', `cat-${k}`);
-      if (a.cmp) pushFloat(a.side, 'CMP !', 'cmp', `cmp-${k}`);
+      const mvName = moveLabel(a.side, a.side === 0 ? slotA : slotB, a.move);
+      if (a.caught) pushFloat(tgt, 'CATCH !', 'cmp', `cat-${k}`, false, true);
+      if (a.cmp) pushFloat(a.side, 'CMP !', 'cmp', `cmp-${k}`, false, true);
       if (a.absorbed) {
-        pushFloat(tgt, lang === 'fr' ? 'DÉGUISEMENT BRISÉ !' : 'DISGUISE BUSTED!', 'shield', `abs-${k}`);
+        pushFloat(tgt, lang === 'fr' ? `DÉGUISEMENT · ${mvName}` : `DISGUISE · ${mvName}`, 'shield', `abs-${k}`, false, true);
       } else if (a.shielded) {
-        pushFloat(tgt, lang === 'fr' ? 'BLOQUÉE !' : 'BLOCKED!', 'shield', `sh-${k}`);
-        if (hasDisguise(frame.forms[tgt])) pushFloat(tgt, lang === 'fr' ? 'DÉGUISEMENT GARDÉ' : 'DISGUISE KEPT', 'shield', `dk-${k}`);
+        pushFloat(tgt, lang === 'fr' ? `🛡️ BLOQUÉE · ${mvName}` : `🛡️ BLOCKED · ${mvName}`, 'shield', `sh-${k}`, false, true);
+        if (hasDisguise(frame.forms[tgt])) pushFloat(tgt, lang === 'fr' ? 'DÉGUISEMENT GARDÉ' : 'DISGUISE KEPT', 'shield', `dk-${k}`, false, true);
       } else {
-        if (a.effTag === 'super') pushFloat(tgt, lang === 'fr' ? 'SUPER EFFICACE !' : 'SUPER EFFECTIVE!', 'super', `cse-${k}`);
-        else if (a.effTag === 'resisted') pushFloat(tgt, lang === 'fr' ? 'PAS TRÈS EFFICACE…' : 'NOT VERY EFFECTIVE…', 'resisted', `cr-${k}`);
+        if (a.effTag === 'super') pushFloat(tgt, lang === 'fr' ? 'SUPER EFFICACE !' : 'SUPER EFFECTIVE!', 'super', `cse-${k}`, false, true);
+        else if (a.effTag === 'resisted') pushFloat(tgt, lang === 'fr' ? 'PAS TRÈS EFFICACE…' : 'NOT VERY EFFECTIVE…', 'resisted', `cr-${k}`, false, true);
         const ucTag = a.chargeMult && a.chargeMult < 0.99 ? ` (${Math.round(a.chargeMult * 100)}%)` : '';
-        pushFloat(tgt, `−${a.damage}${ucTag}`, 'dmg', `cd-${k}`);
+        pushFloat(tgt, `${mvName} −${a.damage}${ucTag}`, 'dmg', `cd-${k}`, false, true);
       }
       if (a.buffs) {
         a.buffs.forEach((b, bi) => {
@@ -1024,15 +1091,20 @@ export function BattleArena({
           if (b.atk) parts.push(`${t.stat_atk} ${b.atk > 0 ? `+${b.atk}` : b.atk}`);
           if (b.def) parts.push(`${t.stat_def} ${b.def > 0 ? `+${b.def}` : b.def}`);
           const pos = b.atk + b.def > 0;
-          pushFloat(b.side, `${parts.join(' ')} ${pos ? '▲' : '▼'}`, pos ? 'buff' : 'debuff', `bf-${k}-${bi}`);
+          pushFloat(b.side, `${parts.join(' ')} ${pos ? '▲' : '▼'}`, pos ? 'buff' : 'debuff', `bf-${k}-${bi}`, false, true);
         });
       }
     } else if (a.kind === 'fast') {
       const tgt = (1 - a.side) as 0 | 1;
-      if (a.effTag === 'super') pushFloat(tgt, lang === 'fr' ? 'SUPER EFFICACE !' : 'SUPER EFFECTIVE!', 'super', `fse-${k}`);
-      else if (a.effTag === 'resisted') pushFloat(tgt, lang === 'fr' ? 'PAS TRÈS EFFICACE…' : 'NOT VERY EFFECTIVE…', 'resisted', `fr-${k}`);
+      const isThroughCharged = !!chargedAct;
+      if (isThroughCharged) {
+        const fmName = moveLabel(a.side, a.side === 0 ? slotA : slotB, a.move);
+        pushFloat(a.side, a.sneak ? `SNEAK ! (${fmName})` : `+1 ${fmName}`, a.sneak ? 'cmp' : 'meta', `snk-${k}`, true);
+      }
+      if (a.effTag === 'super') pushFloat(tgt, lang === 'fr' ? 'SUPER EFFICACE !' : 'SUPER EFFECTIVE!', 'super', `fse-${k}`, isThroughCharged);
+      else if (a.effTag === 'resisted') pushFloat(tgt, lang === 'fr' ? 'PAS TRÈS EFFICACE…' : 'NOT VERY EFFECTIVE…', 'resisted', `fr-${k}`, isThroughCharged);
       if (mode === 'auto' || coachMode) {
-        pushFloat(tgt, `−${a.damage}`, 'dmg', `fd-${k}`);
+        pushFloat(tgt, `−${a.damage}`, 'dmg', `fd-${k}`, isThroughCharged);
       }
     } else if (a.kind === 'form') {
       if (a.to !== 'mimikyu_busted') {
@@ -1044,11 +1116,13 @@ export function BattleArena({
   });
 
   const showEnemyEnergy = mode === 'auto' || coachMode;
-  const zeroTurnWindow = mode === 'play' && isTeam && !!chargedAct && frame.hp[0] > 0 && frame.hp[1] > 0 && frame.switchCd[0] === 0;
+  const zeroTurnWindow =
+    mode === 'play' && isTeam && !!chargedAct && !liveSnap?.pendingShield && frame.hp[0] > 0 && frame.hp[1] > 0 && frame.switchCd[0] === 0;
 
   // Render the authentic 1:1 Pokémon GO stage (reused inline and in fullscreen)
   const stageNode = (
     <div
+      ref={stageRef}
       key={shake ? `sk-${frame.turn}` : 'sk-idle'}
       data-league={league}
       onPointerDown={handleStageTap}
@@ -1353,9 +1427,19 @@ export function BattleArena({
           <div className="pointer-events-none mt-1 flex justify-center">
             <span
               key={`ev-${frame.turn}-${eventBanner}`}
-              className="pvp-callout rounded-full bg-slate-950/45 px-3 py-0.5 text-center text-xs font-extrabold tracking-tight text-white shadow-sm backdrop-blur-[2px] sm:text-sm"
+              className={`pvp-callout inline-flex items-center gap-1.5 rounded-full text-center font-extrabold tracking-tight text-white shadow-md backdrop-blur-[3px] ${
+                chargedBannerMeta
+                  ? 'bg-slate-950/75 px-3.5 py-1 text-xs ring-1 ring-white/30 sm:text-sm'
+                  : 'bg-slate-950/45 px-3 py-0.5 text-xs sm:text-sm'
+              }`}
             >
-              {eventBanner}
+              {chargedBannerMeta && <PvpTypeIcon type={chargedBannerMeta.type} size={16} />}
+              <span>{eventBanner}</span>
+              {chargedBannerMeta?.shielded && (
+                <span className="rounded-full bg-pink-500/85 px-1.5 py-px text-[10px] font-black uppercase text-white">
+                  {lang === 'fr' ? 'Bouclier' : 'Shielded'}
+                </span>
+              )}
             </span>
           </div>
         )}
@@ -1376,6 +1460,16 @@ export function BattleArena({
               <div className="pvp-hp-trail absolute left-0 top-0 h-full bg-white/85" style={{ width: `${hpPctB}%` }} />
               <div className="pvp-hp-actual absolute left-0 top-0 h-full" style={{ width: `${hpPctB}%`, backgroundColor: hpColor(hpPctB) }} />
             </div>
+            {frame.turn > 0 && frame.hp[1] > 0 && (
+              <FastCadencePips
+                turns={activeMovesB.fast.turns}
+                busy={frame.busy[1]}
+                type={activeMovesB.fast.type}
+                hitTurn={fastActB ? frame.turn : null}
+                delayed={fastDelayed}
+                widthClass={fullscreen ? 'w-28' : 'w-24 sm:w-28'}
+              />
+            )}
             {(mode === 'auto' || coachMode) && (
               <span className="tnum mt-0.5 text-[10px] font-extrabold text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
                 {frame.hp[1]}/{frame.hpMax[1]}
@@ -1400,7 +1494,11 @@ export function BattleArena({
               />
             )}
             <div key={`b-${slotB}`} className={frame.hp[1] > 0 ? 'pvp-fighter-idle-b' : ''}>
-              <div key={animB ? `ba-${animSeqRef.current[1]}` : 'ba-0'} className={animB}>
+              <div
+                key={animB && animB !== 'pvp-casting' ? `ba-${animSeqRef.current[1]}` : 'ba-0'}
+                className={animB}
+                style={animB === 'pvp-casting' ? ({ ['--cast-glow' as string]: TYPE_COLORS[activeMovesB.fast.type] ?? '#ffffff' } as React.CSSProperties) : undefined}
+              >
                 {metaB.variant ? (
                   <Sprite
                     idx={idx}
@@ -1417,8 +1515,9 @@ export function BattleArena({
               </div>
             </div>
             {switchedInB && <SwitchFlashVfx key={`sw-b-${frame.turn}`} />}
-            {fastVfxB && !vfxTarget && <FastHitVfx key={`fvfx-b-${frame.turn}`} type={fastVfxB.type} />}
-            {vfxTarget?.side === 1 && !vfxTarget.shielded && <ChargedVfx key={`vfx-b-${frame.turn}`} type={vfxTarget.type} />}
+            {fastDelayed && fastActB && <SneakPulseVfx key={`snk-b-${frame.turn}`} type={fastActB.moveType} />}
+            {fastVfxB && <FastHitVfx key={`fvfx-b-${frame.turn}`} type={fastVfxB.type} delayed={fastDelayed} />}
+            {vfxTarget?.side === 1 && <ChargedVfx key={`vfx-b-${frame.turn}`} type={vfxTarget.type} />}
             {shieldTarget === 1 && <ShieldDome key={`sh-b-${frame.turn}`} />}
           </div>
         </div>
@@ -1435,6 +1534,16 @@ export function BattleArena({
               <div className="pvp-hp-trail absolute left-0 top-0 h-full bg-white/85" style={{ width: `${hpPctA}%` }} />
               <div className="pvp-hp-actual absolute left-0 top-0 h-full" style={{ width: `${hpPctA}%`, backgroundColor: hpColor(hpPctA) }} />
             </div>
+            {frame.turn > 0 && frame.hp[0] > 0 && (
+              <FastCadencePips
+                turns={activeMovesA.fast.turns}
+                busy={frame.busy[0]}
+                type={activeMovesA.fast.type}
+                hitTurn={fastActA ? frame.turn : null}
+                delayed={fastDelayed}
+                widthClass={fullscreen ? 'w-32' : 'w-24 sm:w-32'}
+              />
+            )}
             <span className="tnum mt-0.5 text-[10px] font-extrabold text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
               {frame.hp[0]}/{frame.hpMax[0]}
             </span>
@@ -1457,7 +1566,11 @@ export function BattleArena({
               />
             )}
             <div key={`a-${slotA}`} className={frame.hp[0] > 0 ? 'pvp-fighter-idle' : ''}>
-              <div key={animA ? `aa-${animSeqRef.current[0]}` : 'aa-0'} className={animA}>
+              <div
+                key={animA && animA !== 'pvp-casting' ? `aa-${animSeqRef.current[0]}` : 'aa-0'}
+                className={animA}
+                style={animA === 'pvp-casting' ? ({ ['--cast-glow' as string]: TYPE_COLORS[activeMovesA.fast.type] ?? '#ffffff' } as React.CSSProperties) : undefined}
+              >
                 <div className="scale-x-[-1]">
                   {metaA.variant ? (
                     <Sprite
@@ -1476,8 +1589,9 @@ export function BattleArena({
               </div>
             </div>
             {switchedInA && <SwitchFlashVfx key={`sw-a-${frame.turn}`} />}
-            {fastVfxA && !vfxTarget && <FastHitVfx key={`fvfx-a-${frame.turn}`} type={fastVfxA.type} />}
-            {vfxTarget?.side === 0 && !vfxTarget.shielded && <ChargedVfx key={`vfx-a-${frame.turn}`} type={vfxTarget.type} />}
+            {fastDelayed && fastActA && <SneakPulseVfx key={`snk-a-${frame.turn}`} type={fastActA.moveType} />}
+            {fastVfxA && <FastHitVfx key={`fvfx-a-${frame.turn}`} type={fastVfxA.type} delayed={fastDelayed} />}
+            {vfxTarget?.side === 0 && <ChargedVfx key={`vfx-a-${frame.turn}`} type={vfxTarget.type} />}
             {shieldTarget === 0 && <ShieldDome key={`sh-a-${frame.turn}`} />}
           </div>
         </div>
@@ -1580,10 +1694,7 @@ export function BattleArena({
       </div>
 
       {/* BOTTOM HUD — Authentic Pokémon GO Centered Circular Charged Move Orbs + Live Effectiveness */}
-      <div
-        className="relative z-20 mt-1 flex items-end justify-between gap-2"
-        onPointerDown={(e) => e.stopPropagation()}
-      >
+      <div className="relative z-20 mt-1 flex items-end justify-between gap-2">
         {/* In Auto mode (inline): show both sides' orbs cleanly; in Play / Fullscreen: center player orbs like the real game! */}
         <div
           className={`flex flex-1 items-end gap-3 sm:gap-4 ${
@@ -1612,10 +1723,10 @@ export function BattleArena({
                 lang={lang}
                 large={fullscreen || mode === 'play'}
                 showNumbers={mode === 'auto' || coachMode}
-                interactive={mode === 'play' && ready && !liveSnap?.finished && !minigame}
+                interactive={mode === 'play' && !liveSnap?.finished && !minigame}
                 queued={queuedLabel?.startsWith(lbl) ?? false}
                 shortcut={mode === 'play' ? String(ci + 1) : undefined}
-                onClick={() => queueCharged(ci, lbl, m.type)}
+                onClick={(ev) => handleOrbPress(ci, lbl, m.type, ready, ev)}
               />
             );
           })}
@@ -1650,17 +1761,26 @@ export function BattleArena({
         )}
       </div>
 
-      {/* Subtle queued move indicator or zero-turn hint in Play mode */}
+      {/* Subtle queued move indicator (with remaining fast-move lock turns + 1-tap cancel) or tap hint in Play mode */}
       {mode === 'play' && (queuedLabel || (!autoTap && !liveSnap?.finished)) && (
-        <div className="pointer-events-none relative z-20 mt-1 flex justify-center gap-2 text-[11px]">
+        <div className="relative z-20 mt-1 flex justify-center gap-2 text-[11px]" onPointerDown={(e) => e.stopPropagation()}>
           {queuedLabel && (
-            <span className="rounded-full bg-amber-400/90 px-2.5 py-0.5 font-extrabold text-slate-950 shadow">
-              {queuedLabel}…
-            </span>
+            <button
+              type="button"
+              onClick={cancelQueued}
+              className="pvp-press inline-flex items-center gap-1.5 rounded-full bg-amber-400/95 px-2.5 py-0.5 font-extrabold text-slate-950 shadow hover:bg-amber-300"
+              title={lang === 'fr' ? 'Cliquer pour annuler l’ordre en attente' : 'Click to cancel queued order'}
+            >
+              <span>
+                {queuedLabel}
+                {frame.busy[0] > 0 ? (lang === 'fr' ? ` · dans ${frame.busy[0]} t` : ` · in ${frame.busy[0]}t`) : '…'}
+              </span>
+              <span aria-hidden="true" className="text-[10px] opacity-75">✕</span>
+            </button>
           )}
           {!autoTap && !queuedLabel && (
-            <span className="rounded-full bg-slate-950/55 px-2.5 py-0.5 font-semibold text-white/80">
-              {lang === 'fr' ? 'Tape l’écran (ou Espace) pour attaquer' : 'Tap screen (or Space) to attack'}
+            <span className="pointer-events-none rounded-full bg-slate-950/55 px-2.5 py-0.5 font-semibold text-white/80">
+              {lang === 'fr' ? 'Tape l’écran ou la chargée pour attaquer' : 'Tap screen or charged orb to attack'}
             </span>
           )}
         </div>
@@ -2291,7 +2411,7 @@ function EnergyOrb({
   interactive?: boolean;
   queued?: boolean;
   shortcut?: string;
-  onClick?: () => void;
+  onClick?: (ev: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const [imgErr, setImgErr] = useState(false);
   const color = TYPE_COLORS[move.type] ?? '#475569';
@@ -2397,6 +2517,7 @@ function EnergyOrb({
     return (
       <button
         type="button"
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={onClick}
         className="pvp-press pvp-hover-lift cursor-pointer rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
       >
@@ -2439,17 +2560,79 @@ function ShieldDome() {
   );
 }
 
-function FastHitVfx({ type }: { type: PokemonType }) {
+/** Live segmented fast-move turn cadence bar directly synced to engine `busy` & `fast` impact ticks. */
+function FastCadencePips({
+  turns,
+  busy,
+  type,
+  hitTurn,
+  delayed = false,
+  widthClass,
+}: {
+  turns: number;
+  busy: number;
+  type: PokemonType;
+  hitTurn: number | null;
+  delayed?: boolean;
+  widthClass: string;
+}) {
+  const safeTurns = Math.max(1, turns);
+  const justHit = hitTurn !== null;
+  const inProgress = busy > 0;
+  if (!inProgress && !justHit) return <div className="mt-0.5 h-1.5" aria-hidden="true" />;
+  const color = TYPE_COLORS[type] ?? '#38bdf8';
+  const filled = justHit ? safeTurns : Math.max(1, safeTurns - busy);
+  return (
+    <div
+      key={justHit ? `cad-hit-${hitTurn}` : 'cad-run'}
+      className={`mt-0.5 flex h-1.5 items-center gap-0.5 ${widthClass} ${
+        justHit ? (delayed ? 'pvp-cadence-flash-delayed' : 'pvp-cadence-flash') : ''
+      }`}
+      aria-hidden="true"
+    >
+      {Array.from({ length: safeTurns }, (_, i) => {
+        const lit = i < filled;
+        return (
+          <span
+            key={i}
+            className="h-full flex-1 rounded-full transition-opacity duration-100"
+            style={{
+              backgroundColor: lit ? (justHit ? '#ffffff' : color) : 'rgb(15 23 42 / 0.55)',
+              boxShadow: lit ? `0 0 5px ${color}` : 'inset 0 0 0 1px rgb(255 255 255 / 0.28)',
+              opacity: lit ? 1 : 0.7,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function FastHitVfx({ type, delayed = false }: { type: PokemonType; delayed?: boolean }) {
   const color = TYPE_COLORS[type] ?? '#38bdf8';
   return (
     <svg
       viewBox="0 0 96 96"
-      className="pvp-fast-burst pointer-events-none absolute inset-0 m-auto h-20 w-20 sm:h-24 sm:w-24"
+      className={`${delayed ? 'pvp-fast-burst-delayed' : 'pvp-fast-burst'} pointer-events-none absolute inset-0 m-auto h-22 w-22 sm:h-26 sm:w-26`}
       aria-hidden="true"
     >
-      <circle cx="48" cy="48" r="24" fill={color} fillOpacity="0.28" stroke="#ffffff" strokeWidth="2.2" strokeOpacity="0.85" />
-      <line x1="20" y1="26" x2="76" y2="70" stroke="#ffffff" strokeWidth="3.2" strokeLinecap="round" strokeOpacity="0.9" />
-      <line x1="72" y1="24" x2="26" y2="74" stroke={color} strokeWidth="2.8" strokeLinecap="round" />
+      <circle cx="48" cy="48" r="26" fill={color} fillOpacity="0.34" stroke="#ffffff" strokeWidth="2.6" strokeOpacity="0.92" />
+      <line x1="18" y1="24" x2="78" y2="72" stroke="#ffffff" strokeWidth="3.8" strokeLinecap="round" strokeOpacity="0.95" />
+      <line x1="74" y1="22" x2="24" y2="76" stroke={color} strokeWidth="3.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SneakPulseVfx({ type }: { type: PokemonType }) {
+  const color = TYPE_COLORS[type] ?? '#facc15';
+  return (
+    <svg
+      viewBox="0 0 110 110"
+      className="pvp-sneak-pulse pointer-events-none absolute inset-0 m-auto h-24 w-24 sm:h-30 sm:w-30"
+      aria-hidden="true"
+    >
+      <circle cx="55" cy="55" r="34" fill="none" stroke="#fef08a" strokeWidth="3.5" strokeDasharray="10 6" />
+      <circle cx="55" cy="55" r="24" fill={color} fillOpacity="0.28" stroke="#ffffff" strokeWidth="2.2" />
     </svg>
   );
 }
@@ -2531,11 +2714,11 @@ const FLOAT_TONE: Record<FloatingTag['tone'], string> = {
 function FloatingLayer({ tags }: { tags: FloatingTag[] }) {
   if (!tags.length) return null;
   return (
-    <div className="pointer-events-none absolute -top-9 left-1/2 z-20 h-10 w-44 -translate-x-1/2">
-      {tags.slice(0, 3).map((tag) => (
+    <div className="pointer-events-none absolute -top-9 left-1/2 z-20 h-10 w-52 -translate-x-1/2">
+      {tags.slice(0, 4).map((tag) => (
         <span
           key={tag.id}
-          className={`pvp-float-text tnum absolute left-1/2 whitespace-nowrap font-black tracking-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] ${FLOAT_TONE[tag.tone]}`}
+          className={`${tag.delayed ? 'pvp-float-delayed' : tag.long ? 'pvp-float-long' : 'pvp-float-text'} tnum absolute left-1/2 whitespace-nowrap font-black tracking-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] ${FLOAT_TONE[tag.tone]}`}
           style={{ top: `${tag.offset * 14}px` }}
         >
           {tag.text}

@@ -22,6 +22,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-13-v1-11-5',
+    version: '1.11.5',
+    date: '2026-12-13',
+    banner: false,
+    fr: [
+      'Mode Jouer PvP : jauge de cadence des attaques immédiates calée tour par tour sous les PV (idéal pour compter les coups adverses et caler son timing), spam possible directement sur une orbe chargée pour taper en immédiate puis lancer la chargée dès qu’elle est pleine.',
+    ],
+    en: [
+      'PvP Play mode: per-turn Fast Move cadence bar under HP bars (makes move counting and optimal timing clear) and Pokémon GO-style tap spamming directly on Charged Move orbs to throw Fast Moves until the orb fills.',
+    ],
+    fixes: {
+      fr: [
+        'Sneaks et attaques immédiates pendant une chargée désormais clairement visibles et audibles (impact et tag « SNEAK ! » décalés juste après la chargée) ; les attaques chargées bloquées par un bouclier affichent plus longtemps leur icône et leur nom.',
+        'Double K.O. en aveugle (l’IA choisit sans voir votre sélection et les deux remplaçants entrent ensemble), CMP perdante découpée en deux temps nets, catch affiché immédiatement avec son timer de 45 s avant le choix de bouclier, et journal de combat corrigé.',
+      ],
+      en: [
+        'Sneaks and in-progress Fast Moves completing through a Charged Move are now clearly shown and heard right after the Charged impact, and shielded Charged Moves stay visible longer with their type icon and move name.',
+        'Blind simultaneous double-KO switches, distinct two-beat CMP resolution when AI wins CMP, immediate catcher & 45 s timer display before shield prompts on catches, and Battle Log fixes.',
+      ],
+    },
+  },
+  {
     id: '2026-12-13-v1-11-4',
     version: '1.11.4',
     date: '2026-12-13',

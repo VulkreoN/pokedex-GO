@@ -74,12 +74,20 @@ export function formatBattleLog({
   for (const fr of frames) {
     if (!fr.actions.length) continue;
     const tSec = (fr.clock ?? fr.turn) / 2;
+    // Reconstruct the active slot at the start of the frame so KOs & hits preceding a same-frame forced switch
+    // name the Pokémon that was actually on the field before the replacement entered.
+    const firstSw0 = fr.actions.find((a) => a.kind === 'switch' && a.side === 0);
+    const firstSw1 = fr.actions.find((a) => a.kind === 'switch' && a.side === 1);
+    const curSlot: [number, number] = [
+      firstSw0 && firstSw0.kind === 'switch' ? firstSw0.fromIndex : fr.active[0],
+      firstSw1 && firstSw1.kind === 'switch' ? firstSw1.fromIndex : fr.active[1],
+    ];
     for (const a of fr.actions) {
       if (a.kind === 'fast_start') continue;
       const side = a.side;
       const opp = (1 - side) as 0 | 1;
-      const slot = fr.active[side];
-      const oppSlot = fr.active[opp];
+      const slot = curSlot[side];
+      const oppSlot = curSlot[opp];
       const actor = nameOf(side, slot);
       const target = nameOf(opp, oppSlot);
       const who = `[${tagOf(side)}] ${actor}`;
@@ -139,6 +147,7 @@ export function formatBattleLog({
         const reason = a.forced
           ? (lang === 'fr' ? 'forcé' : 'forced')
           : (lang === 'fr' ? 'volontaire' : 'swap');
+        curSlot[side] = a.toIndex;
         entries.push({
           turn: fr.turn,
           timeSec: tSec,

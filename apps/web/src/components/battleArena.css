@@ -358,23 +358,50 @@
   50% { transform: translate3d(0, -5px, 0) scale(1.08); opacity: 0.92; }
 }
 
-.pvp-windup {
-  animation: pvp-windup 320ms ease-out;
+.pvp-casting {
+  filter: drop-shadow(0 0 8px var(--cast-glow, rgb(255 255 255 / 0.55)));
+  animation: pvp-casting-pulse 480ms ease-in-out infinite;
 }
-@keyframes pvp-windup {
-  0% { transform: translate3d(0, 0, 0) scale(1); filter: brightness(1); }
-  50% { transform: translate3d(0, 2px, 0) scale(0.96, 1.04); filter: brightness(1.22); }
-  100% { transform: translate3d(0, 0, 0) scale(1); filter: brightness(1); }
+@keyframes pvp-casting-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03, 0.97); }
 }
 
 .pvp-fast-burst {
-  animation: pvp-fast-burst 280ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  animation: pvp-fast-burst 320ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+.pvp-fast-burst-delayed {
+  opacity: 0;
+  animation: pvp-fast-burst 380ms cubic-bezier(0.23, 1, 0.32, 1) 420ms forwards;
   will-change: transform, opacity;
 }
 @keyframes pvp-fast-burst {
-  0% { opacity: 0.95; transform: scale(0.42) rotate(-14deg); }
-  45% { opacity: 0.9; transform: scale(1.06) rotate(4deg); }
-  100% { opacity: 0; transform: scale(1.38) rotate(16deg); }
+  0% { opacity: 1; transform: scale(0.45) rotate(-14deg); }
+  45% { opacity: 0.95; transform: scale(1.12) rotate(4deg); }
+  100% { opacity: 0; transform: scale(1.44) rotate(16deg); }
+}
+
+.pvp-sneak-pulse {
+  opacity: 0;
+  animation: pvp-sneak-pulse 420ms cubic-bezier(0.23, 1, 0.32, 1) 420ms forwards;
+  will-change: transform, opacity;
+}
+@keyframes pvp-sneak-pulse {
+  0% { opacity: 0.95; transform: scale(0.55); }
+  45% { opacity: 0.9; transform: scale(1.18); }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+
+.pvp-cadence-flash {
+  animation: pvp-cadence-flash 320ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pvp-cadence-flash-delayed {
+  animation: pvp-cadence-flash 360ms cubic-bezier(0.23, 1, 0.32, 1) 420ms;
+}
+@keyframes pvp-cadence-flash {
+  0% { filter: brightness(1.9); transform: scaleY(1.35); }
+  100% { filter: brightness(1); transform: scaleY(1); }
 }
 
 .pvp-switch-flash {
@@ -388,17 +415,17 @@
 }
 
 .pvp-shield-pop {
-  animation: pvp-shield-pop 760ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  animation: pvp-shield-pop 1250ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 @keyframes pvp-shield-pop {
   0% { opacity: 0; transform: scale(0.85); }
-  18% { opacity: 1; transform: scale(1.06); }
-  74% { opacity: 0.96; transform: scale(1); }
+  14% { opacity: 1; transform: scale(1.06); }
+  80% { opacity: 0.96; transform: scale(1); }
   100% { opacity: 0; transform: scale(1.14); }
 }
 
 .pvp-vfx-burst {
-  animation: pvp-vfx-burst 680ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  animation: pvp-vfx-burst 920ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 @keyframes pvp-vfx-burst {
   0% { opacity: 0.18; transform: scale(0.75) rotate(-8deg); }
@@ -408,7 +435,16 @@
 }
 
 .pvp-float-text {
-  animation: pvp-float 1050ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  animation: pvp-float 920ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+.pvp-float-long {
+  animation: pvp-float 1650ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+.pvp-float-delayed {
+  opacity: 0;
+  animation: pvp-float 1550ms cubic-bezier(0.23, 1, 0.32, 1) 420ms forwards;
   will-change: transform, opacity;
 }
 @keyframes pvp-float {
@@ -419,12 +455,12 @@
 }
 
 .pvp-callout {
-  animation: pvp-callout 1450ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  animation: pvp-callout 2050ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 @keyframes pvp-callout {
   0% { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.95); }
-  12% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  85% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  9% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  88% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   100% { opacity: 0; transform: translate3d(0, -3px, 0) scale(0.98); }
 }
 

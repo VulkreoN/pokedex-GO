@@ -8,23 +8,44 @@ const MATRIX_GAMES = 8;
 /** A fixed seed: the same duel gives the same games every time. */
 const SEED = 2026;
 
+interface QueuedJob {
+  id: number;
+  priority: 'main' | 'matrix';
+  req: Omit<BotDuelRequest, 'id'>;
+  resolve: (r: BotDuelResult) => void;
+  reject: (e: Error) => void;
+}
+
 let worker: Worker | null = null;
 let seq = 0;
-const waiting = new Map<number, { resolve: (r: BotDuelResult) => void; reject: (e: Error) => void }>();
+let inflight: QueuedJob | null = null;
+const queue: QueuedJob[] = [];
+
+function pumpQueue() {
+  if (inflight || !queue.length) return;
+  // Main duel always jumps ahead of background matrix cells so changing shields/IVs feels instant.
+  const mainIdx = queue.findIndex((j) => j.priority === 'main');
+  const next = queue.splice(mainIdx >= 0 ? mainIdx : 0, 1)[0]!;
+  inflight = next;
+  getWorker().postMessage({ id: next.id, ...next.req } satisfies BotDuelRequest);
+}
 
 function getWorker(): Worker {
   if (!worker) {
     worker = new Worker(new URL('./botDuel.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (ev: MessageEvent<BotDuelResponse>) => {
-      const w = waiting.get(ev.data.id);
+      const w = inflight && inflight.id === ev.data.id ? inflight : null;
       if (!w) return;
-      waiting.delete(ev.data.id);
+      inflight = null;
       if ('duel' in ev.data) w.resolve(ev.data.duel);
       else w.reject(new Error(ev.data.error));
+      pumpQueue();
     };
     worker.onerror = () => {
-      for (const w of waiting.values()) w.reject(new Error('Worker error'));
-      waiting.clear();
+      const err = new Error('Worker error');
+      inflight?.reject(err);
+      inflight = null;
+      for (const j of queue.splice(0)) j.reject(err);
       worker?.terminate();
       worker = null;
     };
@@ -32,12 +53,25 @@ function getWorker(): Worker {
   return worker;
 }
 
-function runBotDuel(a: Fighter, b: Fighter, opts: BotDuelRequest['opts']): Promise<BotDuelResult> {
+function runBotDuel(
+  a: Fighter,
+  b: Fighter,
+  opts: BotDuelRequest['opts'],
+  priority: 'main' | 'matrix' = 'main',
+): Promise<BotDuelResult> {
   if (typeof Worker === 'undefined') return Promise.reject(new Error('no web workers'));
   const id = ++seq;
   return new Promise<BotDuelResult>((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
-    getWorker().postMessage({ id, a, b, opts } satisfies BotDuelRequest);
+    if (priority === 'main') {
+      // Drop any still-queued superseded main request so rapid clicks never pile up.
+      for (let i = queue.length - 1; i >= 0; i--) {
+        if (queue[i]!.priority === 'main') {
+          queue.splice(i, 1)[0]!.reject(new Error('superseded'));
+        }
+      }
+    }
+    queue.push({ id, priority, req: { a, b, opts }, resolve, reject });
+    pumpQueue();
   });
 }
 
@@ -77,7 +111,7 @@ export function useBotDuel(
     const timer = setTimeout(() => {
       runBotDuel(fa, fb, { games: BOT_DUEL_GAMES, seed: SEED, buffMode: o.buffMode, cmpTie: o.cmpTie, forced: o.forced, ...(o.usual ? { usual: o.usual } : {}) }).then(
         (duel) => !cancelled && setMain({ key, duel, failed: false }),
-        () => !cancelled && setMain({ key, duel: null, failed: true }),
+        (err: unknown) => !cancelled && (!(err instanceof Error) || err.message !== 'superseded') && setMain({ key, duel: null, failed: true }),
       );
     }, 150);
     return () => {
@@ -99,7 +133,7 @@ export function useBotDuel(
         for (let sb = 0; sb < 3; sb++) {
           if (cancelled) return;
           try {
-            const d = await runBotDuel({ ...fa, shields: sa }, { ...fb, shields: sb }, { games: MATRIX_GAMES, seed: SEED, buffMode: o.buffMode, ...(o.usual ? { usual: o.usual } : {}) });
+            const d = await runBotDuel({ ...fa, shields: sa }, { ...fb, shields: sb }, { games: MATRIX_GAMES, seed: SEED, buffMode: o.buffMode, ...(o.usual ? { usual: o.usual } : {}) }, 'matrix');
             if (cancelled) return;
             m[sa]![sb] = d.mean;
             setCells({ key: matrixKey, m: m.map((r) => [...r]) });

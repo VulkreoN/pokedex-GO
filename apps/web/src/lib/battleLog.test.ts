@@ -70,4 +70,49 @@ describe('formatBattleLog', () => {
     expect(compactTelemetryLog('abc', 10)).toBe('abc');
     expect(compactTelemetryLog('x'.repeat(100), 40).length).toBeLessThanOrEqual(40);
   });
+
+  it('names the fainted Pokémon (not its same-frame forced replacement) on KO frames', () => {
+    const res = formatBattleLog({
+      league: 'great',
+      format: '3v3',
+      difficulty: 'legend',
+      mode: 'play',
+      rosterA: [
+        { name: 'Azumarill', speciesId: 'azumarill' },
+        { name: 'Charmina', speciesId: 'medicham' },
+      ],
+      rosterB: [
+        { name: 'Lanturn', speciesId: 'lanturn' },
+        { name: 'Airmure', speciesId: 'skarmory' },
+      ],
+      frames: [
+        {
+          turn: 8,
+          clock: 8,
+          active: [0, 1],
+          hp: [90, 120],
+          hpMax: [180, 120],
+          energy: [30, 0],
+          shields: [2, 2],
+          switchCd: [0, 0],
+          atkStage: [0, 0],
+          defStage: [0, 0],
+          busy: [0, 0],
+          forms: [undefined, undefined],
+          fastHits: [4, 4],
+          roster: [[], []],
+          actions: [
+            { side: 1, kind: 'fainted' },
+            { side: 1, kind: 'switch', fromIndex: 0, toIndex: 1, forced: true, name: 'Airmure' },
+          ],
+        },
+      ],
+      winner: 0,
+      moveLabel: (_s, _sl, id) => id,
+      lang: 'fr',
+    });
+    expect(res.text).toContain('[Bot] Lanturn 💀 KO');
+    expect(res.text).not.toContain('[Bot] Airmure 💀 KO');
+    expect(res.text).toContain('[Bot] ⇄ Switch (forcé) → Airmure');
+  });
 });
