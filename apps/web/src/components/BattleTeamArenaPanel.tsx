@@ -57,6 +57,8 @@ export function useResolvedRoster(
   /** The cup: in GBL's Mega Edition (`mega`) a slot may battle as its Mega form. */
   cup = 'all',
   megaLabel = 'Mega',
+  /** Open Team Sheet (Show 6): standard opponent-facing build keeps sheet moves while still hiding custom IVs/level. */
+  openMovesets = false,
 ) {
   const dexList = useMemo(() => {
     const out = new Set<number>();
@@ -113,6 +115,21 @@ export function useResolvedRoster(
         strategy: 'optimal',
       });
       if (!fighter) return null;
+      const stdSet = openMovesets ? set : resolveSpeciesMoves(sp, undefined, rec);
+      const standard =
+        buildFighter({
+          species: sp,
+          byId,
+          moves: movesMap,
+          cpm: pvp.cpm,
+          iv: { atk: da, def: dd, sta: ds },
+          level: dl,
+          fast: stdSet[0]!,
+          charged: stdSet.slice(1),
+          shields,
+          bait: true,
+          strategy: 'optimal',
+        }) ?? fighter;
       const baseName = localized(form.name, lang);
       const shortBase = baseName.replace(/ \(.*\)$/, '');
       const isMega = !!sp.tags?.includes('mega');
@@ -126,6 +143,7 @@ export function useResolvedRoster(
           : baseName;
       return {
         fighter,
+        standard,
         name: fullName,
         shortName,
         variant: picture(idx, form, sp.speciesId),
@@ -135,7 +153,7 @@ export function useResolvedRoster(
         data,
       };
     });
-  }, [slots, league, pvp, byKey, idx, byDex, lang, shadowLabel, shields, cup, megaLabel]);
+  }, [slots, league, pvp, byKey, idx, byDex, lang, shadowLabel, shields, cup, megaLabel, openMovesets]);
 
   return { resolved, loading };
 }
@@ -218,8 +236,15 @@ export function BattleTeamArenaPanel({
     return { fighters: opponents.map((o) => o.fighter), weights: opponents.map((o) => 1 / Math.pow(o.rank + 7, 0.85)) };
   }, [metaQ.data, pvp]);
   const hidden = useMemo(
-    () => (metaPool ? { pools: [metaPool.fighters, metaPool.fighters] as [Fighter[], Fighter[]], weights: [metaPool.weights, metaPool.weights] as [number[], number[]] } : undefined),
-    [metaPool],
+    () =>
+      metaPool || validA.length || validB.length
+        ? {
+            pools: [metaPool?.fighters ?? [], metaPool?.fighters ?? []] as [Fighter[], Fighter[]],
+            weights: [metaPool?.weights ?? [], metaPool?.weights ?? []] as [number[], number[]],
+            assumed: [validB.map((x) => x.standard ?? x.fighter), validA.map((x) => x.standard ?? x.fighter)] as [Fighter[], Fighter[]],
+          }
+        : undefined,
+    [metaPool, validA, validB],
   );
   const botBattle = useBotBattle(fightersA, fightersB, shields, buffMode, hidden);
   const result = botBattle.result;

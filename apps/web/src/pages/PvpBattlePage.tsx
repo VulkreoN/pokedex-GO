@@ -104,6 +104,8 @@ interface Built {
   fighter: Fighter;
   /** The same Pokémon with its usual (recommended) moveset: what the opponent assumes with hidden movesets. */
   usual: Fighter;
+  /** Standard default-IV build with recommended moves: what the live AI assumes (0 cheat on IVs/CMP/moves). */
+  standard: Fighter;
   species: PvpokeSpecies;
   form: PvpPokemon;
   shadow: boolean;
@@ -192,8 +194,18 @@ function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byK
 
     const usualSet = resolveSpeciesMoves(species, undefined, rec);
     const usual = usualSet.join(',') === set.join(',') ? fighter : (buildFighter({ ...args, fast: usualSet[0]!, charged: usualSet.slice(1) }) ?? fighter);
+    const stdPreview =
+      buildFighter({
+        ...args,
+        iv: { atk: da, def: dd, sta: ds },
+        level: dl,
+        fast: usualSet[0]!,
+        charged: usualSet.slice(1),
+      }) ?? usual;
+    const standard: Fighter =
+      startHpPct < 100 ? { ...stdPreview, startHp: Math.max(1, Math.round((stdPreview.hp * startHpPct) / 100)) } : stdPreview;
 
-    return { fighter, usual, species, form, shadow, mega: species.tags?.includes('mega') ? species.speciesId : null, data: data.data, strategy, iv, level, startEnergy, startHpPct, startBuffs };
+    return { fighter, usual, standard, species, form, shadow, mega: species.tags?.includes('mega') ? species.speciesId : null, data: data.data, strategy, iv, level, startEnergy, startHpPct, startBuffs };
   }, [form, pvp, data.data, shadow, mega, league, rawMoves, rawIv, rawLv, rawS, rawBait, rawStrat, rawEn, rawHp, rawBf]);
 
   return { built, loading: !!form && data.isPending, form, shadow, set: p.set, get: p.get };
@@ -427,6 +439,7 @@ export function PvpBattlePage() {
     ? [
         {
           fighter: a.built.fighter,
+          standard: a.built.standard,
           name: nameOf(a),
           shortName: shortOf(a),
           variant: picture(idx, a.built.form, a.built.species.speciesId),
@@ -439,6 +452,7 @@ export function PvpBattlePage() {
     ? [
         {
           fighter: b.built.fighter,
+          standard: b.built.standard,
           name: nameOf(b),
           shortName: shortOf(b),
           variant: picture(idx, b.built.form, b.built.species.speciesId),

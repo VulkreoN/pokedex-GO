@@ -8,6 +8,7 @@ import {
   type LiveBattleSnapshot,
   type LivePlayerCommand,
   type PvpBot,
+  type WasmDeciderOptions,
 } from '@mydexpogo/shared';
 import { SITE_BOT_ITERS, loadPvpBot } from './pvpBot.js';
 
@@ -27,7 +28,7 @@ export type LiveBotRequest =
       seed: number;
       /** Lower default iterations on 1v1/3v3 live play keep every turn well under 40 ms while still playing strongly. */
       iters?: number;
-      hidden?: { pools: [Fighter[], Fighter[]]; weights?: [number[], number[]] };
+      hidden?: WasmDeciderOptions['hidden'];
     }
   | { id: number; kind: 'step'; cmd: LivePlayerCommand }
   | { id: number; kind: 'shield'; use: boolean }
@@ -50,18 +51,17 @@ self.onmessage = async (event: MessageEvent<LiveBotRequest>) => {
       try {
         const raw = await loadPvpBot();
         bot = { ...raw, loadTeams: (ta, tb) => raw.loadTeams(pad3(ta), pad3(tb)) };
-        bot.loadTeams(req.teamA, req.teamB);
+        bot.loadTeams(req.hidden?.assumed?.[1] ?? req.teamA, req.teamB);
       } catch {
         bot = null;
       }
       usingWasm = bot !== null;
-      const isThree = req.teamA.length === 3 && req.teamB.length === 3;
       const aiDecider = bot
         ? wasmDecider(bot, {
             iters: req.iters ?? Math.min(SITE_BOT_ITERS, 1024),
             buffMode: req.buffMode,
             seed: req.seed,
-            ...(isThree && req.hidden ? { hidden: req.hidden } : {}),
+            ...(req.hidden ? { hidden: req.hidden } : {}),
           })
         : undefined;
       ctrl = createLiveBattle(req.teamA, req.teamB, {

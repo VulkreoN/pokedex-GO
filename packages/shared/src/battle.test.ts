@@ -946,11 +946,108 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     const pool = [azumarill(2), medicham(2), skarmory(2), lanturn(2)];
     const d = wasmDecider(spy, { iters: 32, hidden: { pools: [pool, pool], guesses: 2 } });
     const res = simulateTeam(teamA, teamB, { recordFrames: false, deciders: [undefined, d] });
-    // Its first picture of Azumarill is a usual move; Hydro Pump appears once Azumarill has thrown it.
-    expect(loads[0]).toEqual(['ICE_BEAM']);
+    // Its first picture of Azumarill is the full usual moveset (even hiding single-moved count); Hydro Pump appears once thrown.
+    expect(loads[0]).toEqual(['ICE_BEAM', 'PLAY_ROUGH']);
     const firstPump = res.events.findIndex((e) => e.kind === 'charged' && e.side === 0 && e.slot === 0 && e.move === 'HYDRO_PUMP');
     expect(firstPump).toBeGreaterThanOrEqual(0);
     expect(loads.some((l) => l.includes('HYDRO_PUMP'))).toBe(true);
+  });
+
+  it('never leaks opponent IVs, exact HP, off-meta moves, fast move before use, or same-turn input to the AI (0 cheat)', async () => {
+    const fsName = 'node:fs';
+    const fs = (await import(fsName)) as { readFileSync(u: URL): Uint8Array<ArrayBuffer> };
+    const bot = await instantiatePvpBot(fs.readFileSync(new URL('./data/pvpBot.wasm', import.meta.url)));
+    bot.loadNet(JSON.stringify(PVP_NN_WEIGHTS));
+
+    // Player runs a custom Attack-weighted, off-meta fast+charged Azumarill (not in pool, 1v1 live battle).
+    const standardAzu = azumarill(2); // default stats (hp 184, Bubble + Ice Beam / Play Rough)
+    const customAzu: Fighter = {
+      ...standardAzu,
+      atk: standardAzu.atk + 18,
+      def: standardAzu.def - 15,
+      cmpAtk: standardAzu.atk + 18,
+      hp: 142,
+      fast: INCINERATE,
+      charged: [HYDRO_PUMP],
+    };
+    const opp = lanturn(2);
+
+    const seenTeams: Fighter[][] = [];
+    const seenStates: Int32Array[] = [];
+    const pad3 = (t: Fighter[]): Fighter[] => [t[0]!, t[1] ?? t[0]!, t[2] ?? t[0]!];
+    const spy: typeof bot = {
+      ...bot,
+      loadTeams: (a, b) => {
+        seenTeams.push(a.map((f) => ({ ...f })));
+        bot.loadTeams(pad3(a), pad3(b));
+      },
+      decide: (st, iters, wide, seed) => {
+        seenStates.push(Int32Array.from(st));
+        return bot.decide(st, iters, wide, seed);
+      },
+      decideHidden: (st, side, unseen, weights, iters, wide, seed, guesses) => {
+        seenStates.push(Int32Array.from(st));
+        return bot.decideHidden(st, side, unseen, weights, iters, wide, seed, guesses);
+      },
+    };
+    spy.loadTeams([standardAzu], [opp]);
+    seenTeams.length = 0;
+
+    const ai = wasmDecider(spy, {
+      iters: 32,
+      seed: 42,
+      hidden: { pools: [[], []], assumed: [[], [standardAzu]] },
+    });
+    const live = createLiveBattle([customAzu], [opp], { shields: [2, 2], seed: 42, aiDecider: ai });
+
+    // Turn 0: player stays idle -> AI must see standard stats, standard HP (184, never 142), standard fast (BUBBLE), standard charged.
+    live.step({ kind: 'idle' });
+    expect(seenTeams.length).toBeGreaterThan(0);
+    expect(seenTeams[0]![0]!.atk).toBe(standardAzu.atk);
+    expect(seenTeams[0]![0]!.cmpAtk).toBe(standardAzu.cmpAtk);
+    expect(seenTeams[0]![0]!.hp).toBe(standardAzu.hp);
+    expect(seenTeams[0]![0]!.fast.id).toBe('BUBBLE');
+    expect(seenTeams[0]![0]!.charged.map((m) => m.id)).toEqual(['ICE_BEAM', 'PLAY_ROUGH']);
+
+    // Turn 1..6: player uses fast moves (INCINERATE) -> fast move reveals once started, charged + IVs/HP stay masked.
+    for (let i = 0; i < 6; i++) {
+      const snap = live.step({ kind: 'fast' });
+      if (snap.pendingShield) live.answerShield(true);
+    }
+    expect(seenTeams.some((t) => t[0]!.fast.id === 'INCINERATE')).toBe(true);
+    // Across EVERY single AI call: real custom atk, real custom hpMax (142), and unthrown HYDRO_PUMP are NEVER exposed.
+    for (const t of seenTeams) {
+      expect(t[0]!.atk).toBe(standardAzu.atk);
+      expect(t[0]!.hp).toBe(standardAzu.hp);
+      expect(t[0]!.charged.map((m) => m.id)).not.toContain('HYDRO_PUMP');
+    }
+    // Side 0 slot 0 hpMax sits at index 11 + 4 + 1 = 16 in wasmBattleState layout.
+    for (const st of seenStates) {
+      expect(st[16]).toBe(standardAzu.hp);
+      expect(st[15]).toBeLessThanOrEqual(standardAzu.hp);
+    }
+
+    // Show 6 openMovesets: movesets are visible immediately while custom IVs/HP remain hidden.
+    const show6Teams: Fighter[][] = [];
+    const openStd: Fighter = { ...standardAzu, fast: INCINERATE, charged: [HYDRO_PUMP] };
+    const spyOpen: typeof bot = {
+      ...bot,
+      loadTeams: (a, b) => {
+        show6Teams.push(a.map((f) => ({ ...f })));
+        bot.loadTeams(pad3(a), pad3(b));
+      },
+    };
+    const aiOpen = wasmDecider(spyOpen, {
+      iters: 16,
+      seed: 7,
+      hidden: { pools: [[], []], assumed: [[], [openStd]], openMovesets: true },
+    });
+    const liveOpen = createLiveBattle([customAzu], [opp], { shields: [2, 2], seed: 7, aiDecider: aiOpen });
+    liveOpen.step({ kind: 'idle' });
+    expect(show6Teams[0]![0]!.fast.id).toBe('INCINERATE');
+    expect(show6Teams[0]![0]!.charged.map((m) => m.id)).toEqual(['HYDRO_PUMP']);
+    expect(show6Teams[0]![0]!.atk).toBe(standardAzu.atk);
+    expect(show6Teams[0]![0]!.hp).toBe(standardAzu.hp);
   });
 
   it('keeps pvpBot.wasm in step with the TypeScript engine (rebuild with pnpm rust:wasm after an engine change)', async () => {

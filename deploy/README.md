@@ -37,6 +37,10 @@ chmod 600 /opt/mydexpogo/.env
 
 `POSTGRES_PASSWORD` : une longue chaîne aléatoire, lettres et chiffres seulement (`openssl rand -hex 32`), à ne jamais changer ensuite.
 
+Facultatif : renseigne `DISCORD_ALERT_WEBHOOK` (webhook d'un salon privé) et `DISCORD_ALERT_USER_ID` pour recevoir sur Discord les échecs de mise à jour des données ou une source muette depuis 30 min.
+
+> Si le dépôt GitHub est **privé**, récupère `deploy/bootstrap.sh` via `scp` ou un jeton lecture seule plutôt que `raw.githubusercontent.com` anonyme.
+
 ## 2. Le domaine
 
 Chez ton registrar, fais pointer le nom choisi (par exemple `dex.tondomaine.fr`) vers l'IP du VPS : un enregistrement
@@ -59,7 +63,7 @@ Dans le dépôt, Settings > Secrets and variables > Actions :
 Settings > Environments > `production` : tu peux y exiger ton approbation avant chaque déploiement.
 
 Au premier passage, va dans l'onglet Packages du profil GitHub et vérifie que `pokedex-go-api` et `pokedex-go-web`
-sont publics (sinon le VPS ne peut pas les télécharger).
+sont publics (sinon connecte le VPS à GHCR via `docker login ghcr.io` avec un PAT `read:packages`).
 
 Ensuite, chaque push sur `main` déploie. Pour relancer à la main : onglet Actions > CI / CD > Run workflow.
 

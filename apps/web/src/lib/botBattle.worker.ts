@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { simulateTeam, wasmDecider, type BuffMode, type Fighter, type TeamBattleResult } from '@mydexpogo/shared';
+import { simulateTeam, wasmDecider, type BuffMode, type Fighter, type TeamBattleResult, type WasmDeciderOptions } from '@mydexpogo/shared';
 import { SITE_BOT_ITERS, loadPvpBot } from './pvpBot.js';
 
 /** A 3v3 played by the strong bot for the sides in `bot` (the built-in rules play the others), off the main thread. */
@@ -12,7 +12,7 @@ export interface BotBattleRequest {
   bot: [boolean, boolean];
   seed: number;
   /** Hidden information: each side guesses the other's unseen Pokémon among `pools[side]` (see `wasmDecider`). */
-  hidden?: { pools: [Fighter[], Fighter[]]; weights?: [number[], number[]] };
+  hidden?: WasmDeciderOptions['hidden'];
 }
 
 export type BotBattleResponse = { id: number; result: TeamBattleResult } | { id: number; error: string };

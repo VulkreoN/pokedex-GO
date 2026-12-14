@@ -117,8 +117,8 @@ export function BattleShow6Panel({
     );
   }, [rosterA, rosterB, setParams]);
 
-  const resA = useResolvedRoster(rosterA, league, pvp, byKey, idx, lang, t.tag_shadow, 2);
-  const resB = useResolvedRoster(rosterB, league, pvp, byKey, idx, lang, t.tag_shadow, 2);
+  const resA = useResolvedRoster(rosterA, league, pvp, byKey, idx, lang, t.tag_shadow, 2, 'all', 'Mega', true);
+  const resB = useResolvedRoster(rosterB, league, pvp, byKey, idx, lang, t.tag_shadow, 2, 'all', 'Mega', true);
   const fullA = useMemo(() => resA.resolved.filter((x): x is NonNullable<typeof x> => !!x), [resA.resolved]);
   const fullB = useMemo(() => resB.resolved.filter((x): x is NonNullable<typeof x> => !!x), [resB.resolved]);
   const ready = fullA.length === 6 && fullB.length === 6;
@@ -154,6 +154,8 @@ export function BattleShow6Panel({
   // other's). Your suggested lines, the opponent's and the AI's pick all come from it, so they never contradict.
   const fightersA = useMemo(() => (ready ? fullA.map((x) => x.fighter) : null), [ready, fullA]);
   const fightersB = useMemo(() => (ready ? fullB.map((x) => x.fighter) : null), [ready, fullB]);
+  const stdFightersA = useMemo(() => (ready ? fullA.map((x) => x.standard ?? x.fighter) : null), [ready, fullA]);
+  const stdFightersB = useMemo(() => (ready ? fullB.map((x) => x.standard ?? x.fighter) : null), [ready, fullB]);
   const s6 = useShow6Plan(fightersA, fightersB, buffMode, league);
   const plan = s6.plan;
   // How often each of a side's six is brought at the equilibrium: what the other side expects in its unseen slots.
@@ -254,10 +256,18 @@ export function BattleShow6Panel({
     const teamBFighters = chosenAi.map((i) => fullB[i]!.fighter);
     // Both sides played by the strong bot (Rust MCTS in WebAssembly, in a worker): the game the picks were made for.
     setLaunching(true);
-    // Hidden information: each side knows the other's six but not which three it brought, beyond those it has seen.
+    // Hidden information: each side knows the other's six and sheet movesets, never their exact IVs or which three they brought.
     const hidden =
-      fightersA && fightersB && presence
-        ? { pools: [fightersB, fightersA] as [Fighter[], Fighter[]], weights: [presence.b, presence.a] as [number[], number[]] }
+      stdFightersA && stdFightersB && presence
+        ? {
+            pools: [stdFightersB, stdFightersA] as [Fighter[], Fighter[]],
+            weights: [presence.b, presence.a] as [number[], number[]],
+            assumed: [
+              chosenAi.map((i) => fullB[i]!.standard ?? fullB[i]!.fighter),
+              orderA.map((i) => fullA[i]!.standard ?? fullA[i]!.fighter),
+            ] as [Fighter[], Fighter[]],
+            openMovesets: true,
+          }
         : undefined;
     const { result: res } = await runBotBattle(teamAFighters, teamBFighters, { shields: [2, 2], buffMode, ...(hidden ? { hidden } : {}) });
     setLaunching(false);
@@ -799,7 +809,8 @@ export function BattleShow6Panel({
             battleFormat="s6p3"
             rosterA={activeTrioA}
             rosterB={activeTrioB}
-            {...(fightersA && presence ? { aiGuessPool: { fighters: fightersA, weights: presence.a } } : {})}
+            openMovesets
+            {...(stdFightersA && presence ? { aiGuessPool: { fighters: stdFightersA, weights: presence.a } } : {})}
             frames={activeGameResult.frames}
             winner={activeGameResult.winner}
             rating={activeGameResult.rating}

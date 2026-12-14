@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { simulateTeam, type BuffMode, type Fighter, type TeamBattleResult } from '@mydexpogo/shared';
+import { simulateTeam, type BuffMode, type Fighter, type TeamBattleResult, type WasmDeciderOptions } from '@mydexpogo/shared';
 import type { BotBattleRequest, BotBattleResponse } from './botBattle.worker.js';
 
 let worker: Worker | null = null;
@@ -33,7 +33,7 @@ export interface BotBattleOptions {
   bot?: [boolean, boolean];
   seed?: number;
   /** Hidden information: each side only knows the other's Pokémon once seen, and guesses the rest among `pools[side]`. */
-  hidden?: { pools: [Fighter[], Fighter[]]; weights?: [number[], number[]] };
+  hidden?: WasmDeciderOptions['hidden'];
 }
 
 /**

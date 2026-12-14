@@ -114,15 +114,25 @@ export interface RustPendingShield {
   queuedSlot?: number;
 }
 
-/** The battle state as `pvp_decide` reads it (layout in tools/pvp-rust/src/wasm.rs). */
-export function wasmBattleState(view: TeamDecisionView, pending?: RustPendingShield): Int32Array {
+/**
+ * The battle state as `pvp_decide` reads it (layout in tools/pvp-rust/src/wasm.rs).
+ * When `hpMaxOverride[side][slot]` is set (hidden-info mode), that slot's HP is projected onto the assumed default-IV
+ * max HP (`hp / hpMax * assumedHp`), so the bot only sees the opponent's HP bar percentage — never their real HP IV.
+ */
+export function wasmBattleState(
+  view: TeamDecisionView,
+  pending?: RustPendingShield,
+  hpMaxOverride?: readonly [readonly number[] | undefined, readonly number[] | undefined],
+): Int32Array {
   const out: number[] = [view.turn, view.clock ?? view.turn, view.afterCharged ? 1 : 0];
   if (pending) {
     out.push(1, pending.attacker, 1 - pending.attacker, pending.slot, pending.energyBefore, pending.cmp ? 1 : 0, pending.queuedSlot !== undefined ? 1 : 0, pending.queuedSlot ?? 0);
   } else {
     out.push(0, 0, 0, 0, 0, 0, 0, 0);
   }
-  for (const t of view.tr) {
+  for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+    const t = view.tr[sideIdx]!;
+    const ov = hpMaxOverride?.[sideIdx];
     out.push(t.active, t.shields, t.switchCd, Math.min(t.justSwitchedIn, 65535));
     for (let m = 0; m < 3; m++) {
       const s = t.team[m];
@@ -130,7 +140,15 @@ export function wasmBattleState(view: TeamDecisionView, pending?: RustPendingShi
         out.push(0, 1, 0, 0, 0, 0, 0, 0, 0);
         continue;
       }
-      out.push(s.hp, s.hpMax, s.energy, s.atkStage, s.defStage, s.busy, s.shieldsUsed, rustFormState(s.f.form), s.disguiseBroken ? 1 : 0);
+      const assumedMax = ov?.[m];
+      const hpMax = assumedMax && assumedMax > 0 ? assumedMax : s.hpMax;
+      const hp =
+        assumedMax && assumedMax > 0
+          ? s.hp <= 0
+            ? 0
+            : Math.max(1, Math.min(hpMax, Math.round((s.hp / Math.max(1, s.hpMax)) * hpMax)))
+          : s.hp;
+      out.push(hp, hpMax, s.energy, s.atkStage, s.defStage, s.busy, s.shieldsUsed, rustFormState(s.f.form), s.disguiseBroken ? 1 : 0);
     }
   }
   return Int32Array.from(out);
@@ -242,12 +260,21 @@ export interface WasmDeciderOptions {
   /** MCTS iterations per decision (default 512). */
   iters?: number;
   /**
-   * Hidden information: each side only knows the opponent's Pokémon it has already seen, and guesses the others among
-   * `pools[side]` (with `weights[side]`, e.g. meta usage; uniform by default) over `guesses` searches (default 8).
-   * It doesn't know their charged moves either until they are thrown: until then it assumes the moves of the pool's
-   * fighter of the same name (the usual moveset). Without it, both sides see both teams and their moves.
+   * Hidden information (fair GBL play): each side only knows the opponent's Pokémon it has already seen, and guesses
+   * the others among `pools[side]` (with `weights[side]`, e.g. meta usage; uniform by default) over `guesses` searches
+   * (default 8). For shown opponents it never sees their real IVs, level, Atk/Def/CMP, or exact HP — only default-IV
+   * stats from `assumed[side][slot]` (or matching pool entry) and their HP bar percentage — nor their fast move before
+   * first use or charged moves before they are thrown (unless `openMovesets` is true for Play! Pokémon Show 6).
    */
-  hidden?: { pools: [Fighter[], Fighter[]]; weights?: [number[], number[]]; guesses?: number };
+  hidden?: {
+    pools: [Fighter[], Fighter[]];
+    weights?: [number[], number[]];
+    guesses?: number;
+    /** Per-slot standard builds (`assumed[viewer][oppSlot]`) for every shown opponent, including off-meta spice & 1v1. */
+    assumed?: [Fighter[], Fighter[]];
+    /** Open Team Sheet (Show 6): movesets are public on the sheet while IVs/stats and unseen picks stay hidden. */
+    openMovesets?: boolean;
+  };
   /** Swaps considered on every turn, not only in the usual windows (default true: it catches far better). */
   wide?: boolean;
   /** Buff rules the bot searches under (default `'guaranteed'`, matching `simulateTeam`). */
@@ -268,6 +295,8 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
   let last: [number, number] = [0, 0];
   // Members each side has shown (been active), so the other side knows them.
   const seen: [Set<number>, Set<number>] = [new Set(), new Set()];
+  // Members whose fast move has been observed on the battlefield (started or landed at least once).
+  const fastSeen: [Set<number>, Set<number>] = [new Set(), new Set()];
   let poolSide: 0 | 1 | null = null;
   // Hidden movesets: charged moves each member has thrown (by side, slot), read from the battle's events.
   const thrown: [Map<number, Set<string>>, Map<number, Set<string>>] = [new Map(), new Map()];
@@ -275,24 +304,53 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
   // The teams as they started (members' fighters may change form during the battle), and what the bot has loaded.
   let start: [Fighter[], Fighter[]] | null = null;
   let loaded = '';
+  // Assumed max HP per opponent slot for each viewer, used to project HP% without leaking exact HP IVs.
+  let loadedHpMax: [number[] | undefined, number[] | undefined] = [undefined, undefined];
   const reveal = (side: 0 | 1, slot: number, id: string) => {
     const set = thrown[side].get(slot) ?? new Set<string>();
     set.add(id);
     thrown[side].set(slot, set);
   };
-  /** What `side` believes `f` (the opponent's slot `slot`) runs: the moves it threw, then the usual ones. */
+  /**
+   * What `side` believes `f` (the opponent's slot `slot`) is: default-IV stats/HP/CMP from `assumed` (or pool),
+   * standard fast move until first observed, and standard charged moves until thrown (or sheet moves in Show 6).
+   */
   const believed = (side: 0 | 1, slot: number, f: Fighter): Fighter => {
-    const usual = opts.hidden?.pools[side].find((p) => p.name === f.name);
-    if (!usual || f.forms) return f;
-    const known = f.charged.filter((m) => thrown[(1 - side) as 0 | 1].get(slot)?.has(m.id));
-    const guess = usual.charged.filter((m) => !known.some((k) => k.id === m.id));
-    const charged = [...known, ...guess].slice(0, Math.max(f.charged.length, known.length));
-    return charged.length ? { ...f, charged } : f;
+    const opp = (1 - side) as 0 | 1;
+    const usual =
+      opts.hidden?.assumed?.[side]?.[slot] ??
+      opts.hidden?.pools[side].find((p) => p.name === f.name && !!p.shadow === !!f.shadow);
+    if (!usual) return f;
+    const openMoves = !!opts.hidden?.openMovesets;
+    const fast = openMoves || fastSeen[opp].has(slot) ? f.fast : usual.fast;
+    let charged: BattleMove[];
+    if (openMoves) {
+      charged = usual.charged;
+    } else {
+      const known = f.charged.filter((m) => thrown[opp].get(slot)?.has(m.id));
+      const guess = usual.charged.filter((m) => !known.some((k) => k.id === m.id));
+      const targetLen = Math.max(usual.charged.length, known.length);
+      charged = [...known, ...guess].slice(0, targetLen);
+      if (!charged.length) charged = usual.charged;
+    }
+    let forms = usual.forms;
+    if (forms) {
+      if (forms.morpeko_hangry) {
+        const darkWheel = forms.morpeko_hangry.charged.find((m) => m.id === 'AURA_WHEEL_DARK');
+        const hangryCharged = charged.map((m) => (m.id === 'AURA_WHEEL_ELECTRIC' && darkWheel ? darkWheel : m));
+        forms = { ...forms, morpeko_hangry: { ...forms.morpeko_hangry, fast, charged: hangryCharged } };
+      } else if (forms.aegislash_blade && (openMoves || fastSeen[opp].has(slot)) && f.forms?.aegislash_blade) {
+        forms = { ...forms, aegislash_blade: { ...forms.aegislash_blade, fast: f.forms.aegislash_blade.fast, charged } };
+      }
+    }
+    return { ...usual, fast, charged, ...(forms ? { forms } : {}) };
   };
-  /** Loads the teams as `side` sees them: its own, and the opponent's with believed movesets. */
+  /** Loads the teams as `side` sees them: its own, and the opponent's with masked stats/moves (and unseen slots hidden). */
   const loadFor = (view: TeamDecisionView, side: 0 | 1) => {
     start ??= [view.tr[0].team.map((m) => m.f), view.tr[1].team.map((m) => m.f)];
     if (!opts.hidden) return;
+    seen[0].add(view.tr[0].active);
+    seen[1].add(view.tr[1].active);
     const ev = view.events ?? [];
     if (ev.length < eventsRead) eventsRead = 0;
     for (let i = eventsRead; i < ev.length; i++) {
@@ -301,9 +359,17 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
     }
     eventsRead = ev.length;
     const opp = (1 - side) as 0 | 1;
+    view.tr[opp].team.forEach((m, k) => {
+      if (m.fastHits > 0 || m.busy > 0) fastSeen[opp].add(k);
+    });
     const teams: [Fighter[], Fighter[]] = [start[0], start[1]];
-    teams[opp] = start[opp].map((f, k) => believed(side, k, f));
-    const key = `${side}|${teams[opp].map((f) => f.charged.map((m) => m.id).join('+')).join('/')}`;
+    const maskedOpp = start[opp].map((f, k) => believed(side, k, f));
+    // If an opponent slot is still unseen and no pool is loaded to sample over it, never expose the real unseen fighter.
+    const activeMasked = maskedOpp[view.tr[opp].active] ?? maskedOpp[0]!;
+    teams[opp] = maskedOpp.map((f, k) => (!seen[opp].has(k) && !opts.hidden!.pools[side].length ? activeMasked : f));
+    loadedHpMax = [undefined, undefined];
+    loadedHpMax[opp] = teams[opp].map((f) => f.hp);
+    const key = `${side}|${teams[opp].map((f) => `${f.name}:${f.hp}:${f.fast.id}:${f.charged.map((m) => m.id).join('+')}`).join('/')}`;
     if (key !== loaded) {
       bot.loadTeams(teams[0], teams[1]);
       loaded = key;
@@ -312,21 +378,21 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
   const decideFor = (view: TeamDecisionView, side: 0 | 1, pending?: RustPendingShield): number => {
     seen[0].add(view.tr[0].active);
     seen[1].add(view.tr[1].active);
-    loadFor(view, side);
-    const st = wasmBattleState(view, pending);
     const opp = (1 - side) as 0 | 1;
     const oppTeam = view.tr[opp].team;
     const unseen = [0, 1, 2].map((k) => !!oppTeam[k] && oppTeam[k]!.hp > 0 && !seen[opp].has(k)) as [boolean, boolean, boolean];
-    if (!opts.hidden || !unseen.some(Boolean)) {
-      // With hidden movesets each side searches its own picture of the battle.
-      const key = `${opts.hidden ? `${side}:` : ''}${st.join(',')}`;
+    loadFor(view, side);
+    const st = wasmBattleState(view, pending, opts.hidden ? loadedHpMax : undefined);
+    const pool = opts.hidden?.pools[side] ?? [];
+    if (!opts.hidden || !unseen.some(Boolean) || pool.length === 0) {
+      // With hidden movesets/stats each side searches its own picture of the battle.
+      const key = `${opts.hidden ? `${side}:${loaded}:` : ''}${st.join(',')}`;
       if (key !== lastKey) {
         last = bot.decide(st, iters, wide, seed + view.turn * 7919);
         lastKey = key;
       }
       return last[side];
     }
-    const pool = opts.hidden.pools[side];
     if (poolSide !== side) {
       bot.loadPool(pool);
       poolSide = side;
@@ -344,9 +410,12 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
    */
   const slotOf = (view: TeamDecisionView, side: 0 | 1, move: BattleMove, viewer: 0 | 1, energy = 100) => {
     const t = view.tr[side];
-    const f = start && opts.hidden && side !== viewer ? believed(viewer, t.active, start[side][t.active]!) : t.team[t.active]!.f;
-    const i = f.charged.findIndex((m) => m.id === move.id);
-    return i >= 0 ? i : Math.max(0, f.charged.findIndex((m) => m.energy <= energy));
+    const active = t.team[t.active]!;
+    const f = start && opts.hidden && side !== viewer ? believed(viewer, t.active, start[side][t.active]!) : active.f;
+    const formName = active.f.form;
+    const curCharged = formName && f.forms?.[formName]?.charged ? f.forms[formName]!.charged : f.charged;
+    const i = curCharged.findIndex((m) => m.id === move.id);
+    return i >= 0 ? i : Math.max(0, curCharged.findIndex((m) => m.energy <= energy));
   };
   return {
     turn: (view, side) => {

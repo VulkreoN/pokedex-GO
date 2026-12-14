@@ -5,6 +5,7 @@ import {
   type LiveBattleController,
   type LiveBattleSnapshot,
   type LivePlayerCommand,
+  type WasmDeciderOptions,
 } from '@mydexpogo/shared';
 import type { LiveBotRequest, LiveBotResponse } from './liveBot.worker.js';
 
@@ -16,7 +17,7 @@ export interface LiveBattleClient {
     buffMode: BuffMode;
     seed: number;
     iters?: number;
-    hidden?: { pools: [Fighter[], Fighter[]]; weights?: [number[], number[]] };
+    hidden?: WasmDeciderOptions['hidden'];
   }): Promise<{ snapshot: LiveBattleSnapshot; usingWasm: boolean }>;
   step(cmd: LivePlayerCommand): Promise<LiveBattleSnapshot>;
   answerShield(use: boolean): Promise<LiveBattleSnapshot>;

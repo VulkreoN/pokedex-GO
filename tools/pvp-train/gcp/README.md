@@ -28,7 +28,7 @@ The script then does everything in order:
 Results land in `tools/pvp-train/data/` (git-ignored). The training scripts read them directly, for example `train_policy.py --data tools/pvp-train/data/gen5/oracle`.
 
 ## Writing a job
-A job is a bash script that runs on the VM. `jobs/selfplay.sh` is the example. The VM provides:
+A job is a bash script that runs on the VM. Ready-made jobs live in `tools/pvp-train/gcp/jobs/` (`selfplay-gbl2026.sh`, `meta-open-gbl2026.sh`, `meta-mega-gbl2026.sh`, `show6-{great,ultra,master}-gbl2026.sh`). The VM provides:
 - `$B`: the pvp-rust binary.
 - `$DATA`: the fighter data.
 - `$F`: the `--file` files, by name.

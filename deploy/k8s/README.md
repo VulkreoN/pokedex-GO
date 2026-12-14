@@ -1,6 +1,6 @@
 # MyDexPoGo sur Kubernetes avec ArgoCD
 
-Ce dossier décrit toute l'appli pour un cluster Kubernetes. ArgoCD le surveille dans le dépôt public
+Ce dossier décrit toute l'appli pour un cluster Kubernetes. ArgoCD le surveille dans le dépôt
 `VulkreoN/pokedex-GO` et applique chaque changement. À chaque push sur `main`, la CI teste, publie les images sur
 `ghcr.io/vulkreon/pokedex-go-api` et `-web`, puis écrit le nouveau numéro de version dans `kustomization.yaml` :
 ArgoCD déploie, et la CI vérifie ensuite le site en ligne.
@@ -84,7 +84,8 @@ Si `main` est protégée, autoriser GitHub Actions à y pousser (les commits `re
 `deploy/k8s/kustomization.yaml`). En local, faire un `git pull --rebase` avant de pousser.
 
 Les images `pokedex-go-api` et `pokedex-go-web` doivent être publiques (onglet Packages du profil GitHub), sinon le
-cluster ne peut pas les télécharger.
+cluster ne peut pas les télécharger sans `imagePullSecrets` (et si le dépôt passe en privé, ajouter aussi un identifiant
+lecture seule dans ArgoCD > Settings > Repositories).
 
 ## Exploitation
 

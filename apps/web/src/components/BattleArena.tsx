@@ -55,6 +55,8 @@ import './battleArena.css';
 
 export interface ArenaFighterMeta {
   fighter: Fighter;
+  /** Default-IV standard build assumed by the AI opponent (hides real IVs/stats/CMP and unrevealed moves). */
+  standard?: Fighter;
   name: string;
   shortName?: string;
   variant?: Variant;
@@ -133,6 +135,8 @@ interface Props {
   buffMode?: BuffMode;
   /** Hidden information for the AI opponent in Play mode: it guesses your unseen Pokémon among these (with weights). */
   aiGuessPool?: { fighters: Fighter[]; weights?: number[] };
+  /** Open Team Sheet (Play! Pokémon Show 6): AI sees sheet movesets, still never your IVs/stats or unseen picks. */
+  openMovesets?: boolean;
   /** Optional callback fired when a live human-vs-AI battle ends (e.g. Show 6 series or custom replay). */
   onLiveComplete?: (battle: LiveCompletedBattle) => void;
 }
@@ -177,6 +181,7 @@ export function BattleArena({
   shields,
   buffMode = 'guaranteed',
   aiGuessPool,
+  openMovesets = false,
   onLiveComplete,
 }: Props) {
   const t = useT();
@@ -340,6 +345,10 @@ export function BattleArena({
         setCountdown('3');
       }
 
+      const poolsA = aiGuessPool?.fighters ?? [];
+      const weightsA = aiGuessPool?.weights ?? poolsA.map(() => 1);
+      const assumedA = rosterA.map((r) => r.standard ?? r.fighter);
+      const hasHidden = assumedA.length > 0 || poolsA.length > 0;
       void client
         .init({
           teamA,
@@ -348,11 +357,13 @@ export function BattleArena({
           buffMode,
           seed: Math.floor(Math.random() * 1e9),
           iters: BOT_DIFFICULTY_ITERS[diff],
-          ...(aiGuessPool?.fighters.length
+          ...(hasHidden
             ? {
                 hidden: {
-                  pools: [[], aiGuessPool.fighters] as [Fighter[], Fighter[]],
-                  weights: [[], aiGuessPool.weights ?? aiGuessPool.fighters.map(() => 1)] as [number[], number[]],
+                  pools: [[], poolsA] as [Fighter[], Fighter[]],
+                  weights: [[], weightsA] as [number[], number[]],
+                  assumed: [[], assumedA] as [Fighter[], Fighter[]],
+                  ...(openMovesets ? { openMovesets: true } : {}),
                 },
               }
             : {}),
@@ -370,7 +381,7 @@ export function BattleArena({
         })
         .catch(() => {});
     },
-    [rosterA, rosterB, shields, buffMode, aiGuessPool, botDifficulty],
+    [rosterA, rosterB, shields, buffMode, aiGuessPool, openMovesets, botDifficulty],
   );
 
   // 3 - 2 - 1 - GO! authentic Pokémon GO launch cadence
@@ -591,7 +602,7 @@ export function BattleArena({
         shieldsUsedA: Math.max(0, Math.min(2, startSh[0] - (liveSnap.frame.shields[0] ?? 0))),
         shieldsUsedB: Math.max(0, Math.min(2, startSh[1] - (liveSnap.frame.shields[1] ?? 0))),
         usedWasm: liveUsingWasm,
-        hiddenInfo: !!(aiGuessPool?.fighters.length && rosterA.length === 3 && rosterB.length === 3),
+        hiddenInfo: !!(rosterA.some((r) => r.standard) || (aiGuessPool?.fighters.length && rosterA.length === 3 && rosterB.length === 3)),
         coachMode,
         log: compactTelemetryLog(battleLog.text),
       });
