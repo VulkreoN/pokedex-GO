@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   bestUnderCap,
   cpOf,
@@ -12,21 +12,29 @@ import {
   toBattleMove,
   type PvpData,
   type PvpPokemon,
+  type PvpTeam,
+  type PvpTeamSlot,
 } from '@mydexpogo/shared';
 import { normalize } from '../lib/dataset.js';
+import { errorMessage } from '../lib/errors.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
+import { teamToSlots, useSavePvpTeam } from '../lib/myPvp.js';
 import {
   LEAGUE_CP,
+  maxLevelForSpecies,
+  megaOptionLabel,
   moveName,
-  megaVariant,
   megasOf,
+  resolveSpeciesMoves,
   speciesFor,
   useBattleData,
   type League,
 } from '../lib/pvpoke.js';
 import type { ArenaFighterMeta } from './BattleArena.js';
 import type { SlotSpec } from './BattleTeamArenaPanel.js';
-import { Button, CopyButton, Sheet, Spinner } from './ui.js';
+import { ShadowIcon } from './PvpTypeIcon.js';
+import { useToast } from './toast.js';
+import { Button, Chip, CopyButton, Sheet, Spinner, TextField } from './ui.js';
 
 /** Modal sheet for customizing a single team slot's Shadow flag (or Mega form), Fast/Charged moves, IVs & level. */
 export function SlotEditorSheet({
@@ -69,14 +77,11 @@ export function SlotEditorSheet({
 
   const hasShadow = !mega && !!(dataQ.data && form && dataQ.data.species.some((p) => p.dex === form.dex && p.tags?.includes('shadow')));
   const rec = sp && dataQ.data ? dataQ.data.recommended[sp.speciesId]?.[recLeague] : undefined;
-  const currentMoves = slot?.moves?.length
-    ? slot.moves
-    : sp
-      ? (rec ?? [sp.fastMoves[0]!, ...sp.chargedMoves.slice(0, 2), ...(megaSlot ? sp.extraChargedMoves!.slice(0, 1) : [])])
-      : [];
+  const currentMoves = sp ? resolveSpeciesMoves(sp, slot?.moves, rec) : [];
   const [dl, da, dd, ds] = sp ? defaultIvs(sp, LEAGUE_CP[league], pvp.cpm) : [40, 15, 15, 15];
   const iv = slot?.iv ?? { atk: da, def: dd, sta: ds };
   const level = slot?.level ?? dl;
+  const maxSelectableLevel = maxLevelForSpecies(sp, pvp.maxLevel);
   const base = sp ? { atk: sp.baseStats.atk, def: sp.baseStats.def, sta: sp.baseStats.hp } : null;
   const liveCp = base ? cpOf(base, iv, cpmAt(pvp.cpm, level)) : null;
   const overCap = liveCp !== null && Number.isFinite(cap) && liveCp > cap;
@@ -117,22 +122,22 @@ export function SlotEditorSheet({
                   <option value="">{t.battle_mega_normal}</option>
                   {megas.map((m) => (
                     <option key={m.speciesId} value={m.speciesId}>
-                      {t.tag_mega}
-                      {megaVariant(m) ? ` ${megaVariant(m)}` : ''}
+                      {megaOptionLabel(m, lang, t.tag_mega)}
                     </option>
                   ))}
                 </select>
               </label>
             )}
             {hasShadow && (
-              <label className="inline-flex items-center gap-1.5 font-semibold">
+              <label className="inline-flex items-center gap-1.5 font-semibold text-shadow-ink">
                 <input
                   type="checkbox"
                   checked={shadow}
                   onChange={(e) => patch({ shadow: e.target.checked, moves: undefined })}
                   className="h-4 w-4 accent-go"
                 />
-                🔥 {t.tag_shadow}
+                <ShadowIcon size={15} />
+                {t.tag_shadow}
               </label>
             )}
           </div>
@@ -165,7 +170,9 @@ export function SlotEditorSheet({
               <select
                 value={currentMoves[ci] ?? ''}
                 onChange={(e) => {
-                  const next = [currentMoves[0] ?? sp.fastMoves[0]!, currentMoves[1] ?? '', currentMoves[2] ?? '', currentMoves[3] ?? ''];
+                  const maxSlots = megaSlot ? 4 : 3;
+                  const next = Array.from({ length: maxSlots }, (_, idxMv) => currentMoves[idxMv] ?? '');
+                  next[0] = next[0] || sp.fastMoves[0]!;
                   next[ci] = e.target.value;
                   patch({ moves: [next[0]!, ...next.slice(1).filter(Boolean)] });
                 }}
@@ -222,7 +229,9 @@ export function SlotEditorSheet({
             <div className="grid grid-cols-4 gap-1.5">
               {(['atk', 'def', 'sta'] as const).map((k) => (
                 <label key={k} className="block">
-                  <span className="block text-[10px] text-ink-3">{k === 'atk' ? 'ATK' : k === 'def' ? 'DEF' : 'PV'}</span>
+                  <span className="block text-[10px] text-ink-3">
+                    {k === 'atk' ? t.stat_atk : k === 'def' ? t.stat_def : lang === 'fr' ? 'PV' : 'HP'}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -231,7 +240,7 @@ export function SlotEditorSheet({
                     onChange={(e) => {
                       const val = Math.max(0, Math.min(15, Number(e.target.value) || 0));
                       const nextIv = { ...iv, [k]: val };
-                      const fit = base ? bestUnderCap(pvp, base, nextIv, cap, pvp.maxLevel) : null;
+                      const fit = base ? bestUnderCap(pvp, base, nextIv, cap, Math.min(maxSelectableLevel, pvp.maxLevel)) : null;
                       patch({ iv: nextIv, level: fit?.level ?? level });
                     }}
                     className="tnum min-h-9 w-full rounded-lg border border-field bg-card px-1 text-center font-bold text-ink"
@@ -243,15 +252,17 @@ export function SlotEditorSheet({
                 <input
                   type="number"
                   min={1}
-                  max={pvp.maxLevel + 1}
+                  max={maxSelectableLevel}
                   step={0.5}
                   value={level}
-                  onChange={(e) => patch({ level: Math.max(1, Math.min(pvp.maxLevel + 1, Number(e.target.value) || level)) })}
+                  onChange={(e) => patch({ level: Math.max(1, Math.min(maxSelectableLevel, Number(e.target.value) || level)) })}
                   className="tnum min-h-9 w-full rounded-lg border border-field bg-card px-1 text-center font-bold text-ink"
                 />
               </label>
             </div>
           </div>
+
+          <p className="text-[11px] text-ink-3">* {t.pvp_legacy_move}</p>
 
           <Button tone="primary" className="w-full" onClick={onClose}>
             OK
@@ -262,9 +273,14 @@ export function SlotEditorSheet({
   );
 }
 
-/** Match a PvPoke speciesId (e.g. `marowak_alolan_shadow`, `stunfisk_galarian`, `azumarill`) to our `PvpPokemon`. */
+/** Match a PvPoke speciesId (e.g. `marowak_alolan_shadow`, `stunfisk_galarian`, `groudon_primal`, `azumarill`) to our `PvpPokemon`. */
 export function matchPvpPokemonBySlug(pvp: PvpData, rawId: string): PvpPokemon | undefined {
-  const clean = rawId.toLowerCase().replace(/_shadow$/, '').replace(/_shadow_/, '_').trim();
+  const clean = rawId
+    .toLowerCase()
+    .replace(/_shadow$/, '')
+    .replace(/_shadow_/, '_')
+    .replace(/_(mega(_[xy])?|primal)$/, '')
+    .trim();
   const regionMap: [string, string][] = [
     ['_alolan', 'ALOLA'],
     ['_galarian', 'GALARIAN'],
@@ -280,6 +296,27 @@ export function matchPvpPokemonBySlug(pvp: PvpData, rawId: string): PvpPokemon |
     ['_armored', '.fA'],
     ['_crowned_sword', 'CROWNED_SWORD'],
     ['_crowned_shield', 'CROWNED_SHIELD'],
+    ['_dusk_mane', 'DUSK_MANE'],
+    ['_dawn_wings', 'DAWN_WINGS'],
+    ['_rapid_strike', 'RAPID_STRIKE'],
+    ['_single_strike', 'SINGLE_STRIKE'],
+    ['_full_belly', 'FULL_BELLY'],
+    ['_resolute', 'RESOLUTE'],
+    ['_ordinary', 'ORDINARY'],
+    ['_complete', '.fCOMPLETE'],
+    ['_standard', '.fSTANDARD'],
+    ['_black', 'BLACK'],
+    ['_white', 'WHITE'],
+    ['_trash', 'TRASH'],
+    ['_sandy', 'SANDY'],
+    ['_plant', 'PLANT'],
+    ['_aria', 'ARIA'],
+    ['_burn', 'BURN'],
+    ['_chill', 'CHILL'],
+    ['_douse', 'DOUSE'],
+    ['_shock', 'SHOCK'],
+    ['_hero', 'HERO'],
+    ['_female', 'FEMALE'],
   ];
   let baseSlug = clean;
   let formHint = '';
@@ -301,6 +338,10 @@ export function matchPvpPokemonBySlug(pvp: PvpData, rawId: string): PvpPokemon |
     return pvp.pokemon.find((p) => normalize(`${p.name.en} ${p.name.fr ?? ''}`).includes(full));
   }
   if (formHint) {
+    const exact = formHint.startsWith('.')
+      ? candidates.find((p) => p.key.toUpperCase().endsWith(formHint.toUpperCase()))
+      : candidates.find((p) => p.key.toUpperCase().endsWith(`.F${formHint}`));
+    if (exact) return exact;
     const hit = candidates.find((p) => p.key.toUpperCase().includes(formHint.replace(/^\./, '')));
     if (hit) return hit;
   }
@@ -404,5 +445,156 @@ export function PvpokeCsvSheet({
         </Button>
       </div>
     </Sheet>
+  );
+}
+
+/** Snapshot non-null team slots with their resolved IVs, level, moveset, Shadow & Mega form so saved teams replay identically. */
+export function snapshotTeamSlots(
+  slots: (SlotSpec | null)[],
+  resolved: ((ArenaFighterMeta & { form: PvpPokemon }) | null)[],
+  cup = 'all',
+): PvpTeamSlot[] {
+  const out: PvpTeamSlot[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (!s) continue;
+    const r = resolved[i];
+    const mega = cup === 'mega' && s.mega ? s.mega : undefined;
+    const shadow = !mega && !!s.shadow;
+    const moves = r
+      ? [r.fighter.fast.id, ...r.fighter.charged.map((c) => c.id)]
+      : s.moves?.length
+        ? s.moves
+        : undefined;
+    const iv = s.iv ?? r?.fighter.iv;
+    const level = s.level ?? r?.fighter.level;
+    out.push({
+      key: s.key,
+      ...(shadow ? { shadow: true } : {}),
+      ...(mega ? { mega } : {}),
+      ...(moves?.length ? { moves } : {}),
+      ...(iv ? { iv: { atk: iv.atk, def: iv.def, sta: iv.sta } } : {}),
+      ...(level ? { level } : {}),
+    });
+  }
+  return out;
+}
+
+/** Reusable modal sheet to save a 3- or 6-Pokémon team with full IV, level, moveset, Shadow & Mega specs. */
+export function SaveTeamSheet({
+  open,
+  league,
+  defaultName,
+  slots,
+  onClose,
+}: {
+  open: boolean;
+  league: League;
+  defaultName: string;
+  slots: PvpTeamSlot[];
+  onClose: () => void;
+}) {
+  const t = useT();
+  const { lang } = useLang();
+  const toast = useToast();
+  const saveTeam = useSavePvpTeam();
+  const [name, setName] = useState(defaultName);
+
+  useEffect(() => {
+    if (open) setName(defaultName);
+  }, [open, defaultName]);
+
+  return (
+    <Sheet open={open} onClose={onClose} title={t.pvp_save_team}>
+      {open && (
+        <form
+          className="space-y-3"
+          onSubmit={async (e: FormEvent) => {
+            e.preventDefault();
+            const clean = name.trim();
+            if (!clean || !slots.length) return;
+            try {
+              await saveTeam.mutateAsync({
+                name: clean,
+                league,
+                members: slots.map((s) => s.key),
+                slots,
+              });
+              toast(t.pvp_team_saved);
+              onClose();
+            } catch (err) {
+              toast(errorMessage(t, err));
+            }
+          }}
+        >
+          <p className="text-xs text-ink-3">
+            {lang === 'fr'
+              ? 'Enregistre tes Pokémon avec leurs IV, niveau, attaques, statut Obscur et forme Méga.'
+              : 'Saves your Pokémon with their IVs, level, moveset, Shadow status and Mega form.'}
+          </p>
+          <TextField
+            label={t.pvp_team_name}
+            placeholder={t.pvp_team_name_placeholder}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={60}
+            autoFocus
+          />
+          <Button tone="primary" type="submit" className="w-full" disabled={saveTeam.isPending || !name.trim() || !slots.length}>
+            {t.save}
+          </Button>
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+/** Compact saved-team picker shown inside 3v3 & Show 6 battle boxes: loads full IV/moveset/Shadow/Mega builds in 1 tap. */
+export function SavedTeamBar({
+  teams,
+  onPick,
+  prefix = '',
+}: {
+  teams: PvpTeam[];
+  onPick: (slots: PvpTeamSlot[], team: PvpTeam) => void;
+  prefix?: string;
+}) {
+  const { lang } = useLang();
+  if (!teams.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1">
+      <span className="text-[10px] font-bold text-ink-3">
+        {lang === 'fr' ? 'Mes équipes :' : 'My teams:'}
+      </span>
+      {teams.length <= 4 ? (
+        teams.map((st) => (
+          <Chip
+            key={st.id}
+            onClick={() => onPick(teamToSlots(st), st)}
+            className="min-h-7 px-2 text-[11px]"
+          >
+            {prefix}{st.name}
+          </Chip>
+        ))
+      ) : (
+        <select
+          aria-label={lang === 'fr' ? 'Charger une de mes équipes' : 'Load one of my teams'}
+          defaultValue=""
+          onChange={(e) => {
+            const hit = teams.find((x) => x.id === e.target.value);
+            if (hit) onPick(teamToSlots(hit), hit);
+            e.target.value = '';
+          }}
+          className="min-h-7 max-w-full rounded-full border border-field bg-card px-2.5 text-[11px] font-semibold text-ink"
+        >
+          <option value="">{lang === 'fr' ? `Choisir (${teams.length})…` : `Pick (${teams.length})…`}</option>
+          {teams.map((st) => (
+            <option key={st.id} value={st.id}>
+              {prefix}{st.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
   );
 }

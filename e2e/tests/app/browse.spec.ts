@@ -339,7 +339,7 @@ test('my PvP Pokémon: saved from the PvP page, listed by their best league rank
 
 test('a team of three: picked from a search, shared weaknesses, and it lives in the URL', async ({ page }) => {
   await page.goto('/pvp');
-  await page.getByRole('link', { name: /Composer une équipe/ }).click();
+  await page.getByRole('navigation', { name: 'Navigation PvP' }).getByRole('link', { name: 'Équipes' }).click();
   await expect(page).toHaveURL(/\/pvp\/team/);
   await page.getByRole('button', { name: 'Ajouter' }).first().click();
   await page.locator('dialog[open]').getByPlaceholder('Chercher un Pokémon').fill('azumarill');

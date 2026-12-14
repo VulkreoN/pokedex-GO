@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
   PLAY_POKEMON_BANNED_DEX,
@@ -10,6 +10,7 @@ import {
   suggestTeammates,
   type PokemonType,
   type PvpPokemon,
+  type PvpTeamSlot,
   type TeamGrade,
   type WeightMode,
 } from '@mydexpogo/shared';
@@ -17,30 +18,33 @@ import { useResolvedRoster, type SlotSpec } from '../components/BattleTeamArenaP
 import { PvpGlossaryButton } from '../components/PvpGlossarySheet.js';
 import { PvpHubNav } from '../components/PvpHubNav.js';
 import { PickSheet, type PickedPokemon } from '../components/PvpPickSheet.js';
-import { PvpokeCsvSheet, SlotEditorSheet } from '../components/PvpSlotEditorSheet.js';
+import { PvpokeCsvSheet, SaveTeamSheet, SlotEditorSheet, snapshotTeamSlots } from '../components/PvpSlotEditorSheet.js';
 import { LeagueIcon } from '../components/PvpTops.js';
+import { ShadowBadge, ShadowIcon } from '../components/PvpTypeIcon.js';
 import { Sprite } from '../components/Sprite.js';
 import { useToast } from '../components/toast.js';
 import { TypeBadge } from '../components/TypeBadge.js';
-import { Button, Chip, CopyButton, Empty, HoldButton, Sheet, Spinner, TextField, TopBar } from '../components/ui.js';
+import { Button, Chip, CopyButton, Empty, HoldButton, Spinner, TopBar } from '../components/ui.js';
 import { useViridianPageFound } from '../components/ViridianNotebook.js';
 import { useMe } from '../lib/auth.js';
 import { normalize } from '../lib/dataset.js';
 import { errorMessage } from '../lib/errors.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { useDeletePvpTeam, usePvpTeams, useSavePvpTeam } from '../lib/myPvp.js';
+import { teamToSlots, useDeletePvpTeam, usePvpTeams } from '../lib/myPvp.js';
 import {
   LEAGUE_LIST,
   buildMetaOpponents,
   buildMetaWeights,
   formOf,
+  formatCupLabel,
+  formatMegaSpeciesName,
   leagueName,
   moveName,
   usePopularTeams,
   usePvpMeta,
   type League,
 } from '../lib/pvpoke.js';
-import { writeSlots } from '../lib/pvpSlotsUrl.js';
+import { readSlots, writeSlots } from '../lib/pvpSlotsUrl.js';
 import { noteViridianPatrolTeam } from '../lib/viridianQuest.js';
 import { picture, usePvp } from './PvpPage.js';
 
@@ -61,43 +65,48 @@ export function PvpTeamPage() {
   const toast = useToast();
   const me = useMe();
   const { ds, pvp, byKey } = usePvp();
-  const saveTeam = useSavePvpTeam();
   const [params, setParams] = useSearchParams();
   const league: League = LEAGUE_LIST.find((l) => l === params.get('l')) ?? 'great';
+  const rawCup = params.get('cup') ?? 'all';
 
   const rawKeys = (params.get('p') ?? '').split(',').filter((_, i, a) => i < 6 && !(a.length === 1 && a[0] === ''));
-  const rawSh = (params.get('sh') ?? '').split(',');
   const isShow6 = params.get('fmt') === '6' || rawKeys.filter(Boolean).length > 3;
+  const cup = isShow6 ? 'all' : rawCup;
   const slotCount = isShow6 ? 6 : 3;
 
-  const team = Array.from({ length: slotCount }, (_, i) => {
-    const k = rawKeys[i]?.trim();
-    return k ? byKey.get(k) : undefined;
-  });
-  const shadows = Array.from({ length: slotCount }, (_, i) => rawSh[i] === '1');
+  const slots: (SlotSpec | null)[] = useMemo(() => {
+    const parsed = readSlots(params, 'p', slotCount);
+    // Backward compatibility with legacy `/pvp/team?p=...&sh=1,0,0` URLs.
+    if (!params.has('psh') && params.has('sh')) {
+      const legacySh = (params.get('sh') ?? '').split(',');
+      return parsed.map((s, i) => (s ? { ...s, shadow: legacySh[i] === '1' } : null));
+    }
+    return parsed;
+  }, [params, slotCount]);
+
+  const team = useMemo(() => slots.map((s) => (s ? byKey.get(s.key) : undefined)), [slots, byKey]);
+  const shadows = useMemo(() => slots.map((s) => !!s?.shadow), [slots]);
   const [picking, setPicking] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [csvOpen, setCsvOpen] = useState(false);
-  const [slotOverrides, setSlotOverrides] = useState<Record<number, Pick<SlotSpec, 'moves' | 'iv' | 'level'>>>({});
   const [savingOpen, setSavingOpen] = useState(false);
-  const [teamName, setTeamName] = useState('');
   const [metaShields, setMetaShields] = useState<0 | 1 | 2>(1);
   const [weightMode, setWeightMode] = useState<WeightMode>('equal');
   const [customWeights, setCustomWeights] = useState<Record<string, number>>({});
 
-  const setTeam = (next: (string | undefined)[], nextSh?: boolean[], forceFmt6?: boolean) =>
+  const setSlots = (next: (SlotSpec | null)[], forceFmt6?: boolean) =>
     setParams(
       (prev) => {
         const n = new URLSearchParams(prev);
-        const p = next.map((k) => k ?? '').join(',').replace(/,+$/, '');
-        if (p) n.set('p', p);
-        else n.delete('p');
-        const shArr = nextSh ?? next.map((_, i) => shadows[i] ?? false);
-        if (shArr.some(Boolean)) n.set('sh', shArr.slice(0, next.length).map((b) => (b ? '1' : '0')).join(','));
-        else n.delete('sh');
+        n.delete('sh');
+        writeSlots(n, 'p', next);
         if (forceFmt6 !== undefined) {
-          if (forceFmt6) n.set('fmt', '6');
-          else n.delete('fmt');
+          if (forceFmt6) {
+            n.set('fmt', '6');
+            n.delete('cup');
+          } else {
+            n.delete('fmt');
+          }
         }
         return n;
       },
@@ -105,12 +114,6 @@ export function PvpTeamPage() {
     );
 
   const members = team.filter((p): p is PvpPokemon => !!p);
-  const slots: (SlotSpec | null)[] = useMemo(
-    () =>
-      team.map((m, i) => (m ? { key: m.key, shadow: shadows[i], ...slotOverrides[i] } : null)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [params.get('p'), params.get('sh'), slotCount, byKey, slotOverrides],
-  );
 
   // Viridian Forest hunt, page 6: 3-slot PvP team holding #010 Caterpie, #013 Weedle, and #025 Pikachu (Game Boy theme).
   const viridianPage = useViridianPageFound();
@@ -119,9 +122,9 @@ export function PvpTeamPage() {
     if (noteViridianPatrolTeam(members.map((m) => m.dex))) viridianPage();
   }, [patrolSig, viridianPage]);
 
-  // Real live meta simulation against the league's Top 30 meta!
-  const metaQ = usePvpMeta(league, { enabled: members.length > 0 });
-  const roster = useResolvedRoster(slots, league, pvp, byKey, ds.data, lang, t.tag_shadow, metaShields);
+  // Real live meta simulation against the league's Top 40 meta!
+  const metaQ = usePvpMeta(league, { cup, enabled: members.length > 0 });
+  const roster = useResolvedRoster(slots, league, pvp, byKey, ds.data, lang, t.tag_shadow, metaShields, cup, t.tag_mega);
   const validResolved = useMemo(() => roster.resolved.filter((x): x is NonNullable<typeof x> => !!x), [roster.resolved]);
   const { opponents, bySpecies } = useMemo(() => buildMetaOpponents(metaQ.data, pvp, metaShields), [metaQ.data, pvp, metaShields]);
 
@@ -160,7 +163,7 @@ export function PvpTeamPage() {
 
   const dupDex = useMemo(() => (isShow6 ? speciesClauseDuplicates(members.map((m) => m.dex)) : []), [isShow6, members]);
   const bannedMons = useMemo(
-    () => (isShow6 ? validResolved.filter((m) => PLAY_POKEMON_BANNED_DEX.has(m.form.dex) || m.speciesId.includes('_mega')) : []),
+    () => (isShow6 ? validResolved.filter((m) => PLAY_POKEMON_BANNED_DEX.has(m.form.dex) || /_(mega(_[xy])?|primal)$/i.test(m.speciesId)) : []),
     [isShow6, validResolved],
   );
 
@@ -172,7 +175,7 @@ export function PvpTeamPage() {
         const ch = m.fighter.charged
           .map((c) => moveName(pvp, { id: c.id, name: m.data.moves.find((x) => x.moveId === c.id)?.name ?? c.id }, lang))
           .join(' / ');
-        return `${i + 1}. ${m.name} (${m.fighter.cp ?? '?'} PC) — ${fast} + ${ch}`;
+        return `${i + 1}. ${m.name} (${m.fighter.cp ?? '?'} ${lang === 'fr' ? 'PC' : 'CP'}) — ${fast} + ${ch}`;
       })
       .join('\n');
   }, [pvp, validResolved, lang]);
@@ -190,12 +193,24 @@ export function PvpTeamPage() {
   const uncovered = types.filter((x) => x.weak >= 1 && x.resist === 0 && x.weak < 2);
 
   const battleUrl = (() => {
-    const slots = team.flatMap((m, i) => (m ? [{ key: m.key, shadow: !!shadows[i] }] : []));
-    if (!isShow6 && members.length < 2) {
-      return `/pvp/battle?l=${league}&a=${encodeURIComponent(members[0]?.key ?? '')}${slots[0]?.shadow ? '&ash=1' : ''}`;
+    const filled = slots.filter((s): s is SlotSpec => !!s);
+    if (!isShow6 && filled.length < 2) {
+      const s0 = filled[0];
+      const q = new URLSearchParams({ l: league });
+      if (cup !== 'all') q.set('cup', cup);
+      if (s0) {
+        q.set('a', s0.key);
+        if (s0.shadow && !s0.mega) q.set('ash', '1');
+        if (s0.mega && cup === 'mega') q.set('amg', s0.mega);
+        if (s0.moves?.length) q.set('am', s0.moves.join(','));
+        if (s0.iv) q.set('aiv', `${s0.iv.atk}-${s0.iv.def}-${s0.iv.sta}`);
+        if (s0.level) q.set('alv', String(s0.level));
+      }
+      return `/pvp/battle?${q.toString()}`;
     }
     const q = new URLSearchParams({ mode: isShow6 ? 's6p3' : '3v3', l: league });
-    writeSlots(q, isShow6 ? 's6a' : 'ta', slots);
+    if (!isShow6 && cup !== 'all') q.set('cup', cup);
+    writeSlots(q, isShow6 ? 's6a' : 'ta', filled);
     return `/pvp/battle?${q.toString()}`;
   })();
 
@@ -204,21 +219,29 @@ export function PvpTeamPage() {
     if (!entry) return;
     const f = formOf(pvp, entry);
     if (!f) return;
-    const keysNext = [...team.map((m) => m?.key)];
-    const shNext = [...shadows];
-    const emptyIdx = keysNext.findIndex((k) => !k);
+    const prevSlots = [...slots];
+    const nextSlots = [...slots];
+    const emptyIdx = nextSlots.findIndex((s) => !s);
     const targetIdx = emptyIdx >= 0 ? emptyIdx : slotCount - 1;
-    keysNext[targetIdx] = f.key;
-    shNext[targetIdx] = entry.shadow;
-    setTeam(keysNext, shNext);
+    const replaced = emptyIdx < 0 ? team[targetIdx] : undefined;
+    nextSlots[targetIdx] = { key: f.key, shadow: entry.shadow, ...(entry.moveset.length ? { moves: entry.moveset } : {}) };
+    setSlots(nextSlots);
+    if (replaced) {
+      toast(
+        lang === 'fr'
+          ? `${localized(f.name, lang)} a remplacé ${localized(replaced.name, lang)}`
+          : `${localized(f.name, lang)} replaced ${localized(replaced.name, lang)}`,
+        { action: { label: t.undo, onClick: () => setSlots(prevSlots) } },
+      );
+    }
   };
 
   return (
     <>
       <TopBar title={t.nav_pvp} actions={<PvpGlossaryButton />} />
       <main className="mx-auto max-w-6xl px-3 pb-24 pt-3 sm:px-5">
-        <PvpHubNav active="teams" league={league} />
-        {/* League chips + Format toggle (GBL 3 vs Play! Pokémon Show 6) */}
+        <PvpHubNav active="teams" league={league} cup={cup} />
+        {/* League chips + Mega Edition toggle + Format toggle (GBL 3 vs Play! Pokémon Show 6) */}
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {LEAGUE_LIST.map((l) => (
             <Chip
@@ -239,11 +262,40 @@ export function PvpTeamPage() {
               {leagueName(t, l)}
             </Chip>
           ))}
+          {!isShow6 && (
+            <Chip
+              active={cup === 'mega'}
+              onClick={() =>
+                setParams(
+                  (prev) => {
+                    const n = new URLSearchParams(prev);
+                    if (cup === 'mega') {
+                      n.delete('cup');
+                      writeSlots(
+                        n,
+                        'p',
+                        slots.map((s) =>
+                          s?.mega ? { ...s, mega: undefined, moves: undefined, iv: undefined, level: undefined } : s,
+                        ),
+                      );
+                    } else {
+                      n.set('cup', 'mega');
+                    }
+                    return n;
+                  },
+                  { replace: true },
+                )
+              }
+              className="min-h-8 px-2.5 text-xs"
+            >
+              {formatCupLabel('mega', lang)}
+            </Chip>
+          )}
           <div className="ml-auto flex items-center rounded-full border border-line bg-paper-2 p-0.5 text-xs font-bold">
             <button
               type="button"
               aria-pressed={!isShow6}
-              onClick={() => setTeam(team.slice(0, 3).map((m) => m?.key), shadows.slice(0, 3), false)}
+              onClick={() => setSlots(slots.slice(0, 3), false)}
               className={`rounded-full px-2.5 py-1 transition ${!isShow6 ? 'bg-ink text-card' : 'text-ink-2'}`}
             >
               GBL · 3
@@ -251,7 +303,7 @@ export function PvpTeamPage() {
             <button
               type="button"
               aria-pressed={isShow6}
-              onClick={() => setTeam(Array.from({ length: 6 }, (_, i) => team[i]?.key), Array.from({ length: 6 }, (_, i) => shadows[i] ?? false), true)}
+              onClick={() => setSlots(Array.from({ length: 6 }, (_, i) => slots[i] ?? null), true)}
               className={`rounded-full px-2.5 py-1 transition ${isShow6 ? 'bg-ink text-card' : 'text-ink-2'}`}
             >
               🏆 Show 6
@@ -274,9 +326,16 @@ export function PvpTeamPage() {
         {/* Team Slots (3 or 6) */}
         <ul className={`grid gap-2 ${isShow6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-3'}`}>
           {Array.from({ length: slotCount }, (_, i) => {
+            const slot = slots[i];
             const m = team[i];
             const sh = shadows[i];
-            const v = m && picture(idx, m);
+            const megaId = cup === 'mega' ? slot?.mega : undefined;
+            const v = m && picture(idx, m, megaId);
+            const displayName = m
+              ? megaId
+                ? formatMegaSpeciesName(localized(m.name, lang).replace(/ \(.*\)$/, ''), megaId, lang, t.tag_mega)
+                : localized(m.name, lang).replace(/ \(.*\)$/, '')
+              : t.team_add;
             const isDup = !!(isShow6 && m && dupDex.includes(m.dex));
             const resIdx = m ? validResolved.findIndex((r) => r.form.key === m.key && !!r.shadow === !!sh) : -1;
             const isSafeSwap = report && resIdx >= 0 && report.bestSafeSwap === resIdx && validResolved.length >= 2;
@@ -289,49 +348,59 @@ export function PvpTeamPage() {
                   }`}
                 >
                   <span className="text-[9px] font-bold text-ink-3">
-                    {!isShow6 ? (i === 0 ? 'LEAD' : i === 1 ? 'SWAP' : 'CLOSER') : `#${i + 1}`}
+                    {!isShow6
+                      ? i === 0
+                        ? 'LEAD'
+                        : i === 1
+                          ? lang === 'fr'
+                            ? 'PIVOT'
+                            : 'SWAP'
+                          : 'CLOSER'
+                      : `#${i + 1}`}
                   </span>
                   <button
                     type="button"
                     onClick={() => setPicking(i)}
                     className="flex w-full flex-col items-center rounded-lg py-0.5 hover:bg-paper-2"
-                    aria-label={m ? `${t.team_change} ${localized(m.name, lang)}` : t.team_add}
+                    aria-label={m ? `${t.team_change} ${displayName}` : t.team_add}
                   >
                     {m && v ? <Sprite idx={idx} variant={v} size={isShow6 ? 54 : 64} /> : <span className={`flex items-center text-3xl text-ink-3 ${isShow6 ? 'h-[54px]' : 'h-16'}`}>+</span>}
-                    <span className="w-full truncate text-center text-[12px] font-semibold">
-                      {m ? localized(m.name, lang).replace(/ \(.*\)$/, '') : t.team_add}
-                    </span>
+                    <span className="w-full truncate text-center text-[12px] font-semibold">{displayName}</span>
                     {m && (
                       <span className="mt-0.5 flex flex-wrap justify-center gap-0.5">
-                        {m.types.map((ty) => (
+                        {(validResolved[resIdx]?.fighter.types ?? m.types).map((ty) => (
                           <TypeBadge key={ty} type={ty} small />
                         ))}
                       </span>
                     )}
                   </button>
-                  {m && (
+                  {m && slot && (
                     <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextSh = [...shadows];
-                          nextSh[i] = !sh;
-                          setTeam(team.map((x) => x?.key), nextSh);
-                        }}
-                        className={`rounded px-1.5 py-px text-[10px] font-bold transition ${
-                          sh ? 'bg-berry/15 text-berry' : 'bg-paper-2 text-ink-3 hover:text-ink'
-                        }`}
-                      >
-                        {sh ? `🔥 ${t.tag_shadow}` : t.normal}
-                      </button>
+                      {!megaId && (
+                        <button
+                          type="button"
+                          aria-pressed={sh}
+                          onClick={() => {
+                            const next = [...slots];
+                            next[i] = { ...slot, shadow: !sh, moves: undefined };
+                            setSlots(next);
+                          }}
+                          className={`inline-flex min-h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition ${
+                            sh ? 'bg-shadow-ink/15 text-shadow-ink' : 'bg-paper-2 text-ink-3 hover:text-ink'
+                          }`}
+                        >
+                          {sh && <ShadowIcon size={13} />}
+                          {sh ? t.tag_shadow : t.normal}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setEditing(i)}
-                        className={`rounded bg-paper-2 px-1 py-px text-[10px] font-bold ${slotOverrides[i]?.moves?.length || slotOverrides[i]?.iv ? 'text-sky' : 'text-ink-3 hover:text-ink'}`}
+                        className={`inline-flex min-h-7 items-center rounded-lg bg-paper-2 px-2 text-[11px] font-bold ${slot.moves?.length || slot.iv || slot.mega ? 'bg-info-soft text-info-ink' : 'text-ink-2 hover:text-ink'}`}
                         title={t.battle_slot_edit}
                         aria-label={t.battle_slot_edit}
                       >
-                        ✏️
+                        {lang === 'fr' ? 'Éditer' : 'Edit'}
                       </button>
                       {isSafeSwap && (
                         <span className="rounded bg-info-soft px-1 text-[9px] font-bold text-info-ink" title={t.team_safeswap_hint}>
@@ -373,17 +442,7 @@ export function PvpTeamPage() {
               <Button
                 tone="primary"
                 className="shrink-0"
-                onClick={() => {
-                  setTeamName(
-                    members
-                      .slice(0, 3)
-                      .map((m) => localized(m.name, lang).replace(/ \(.*\)$/, ''))
-                      .join(' · ')
-                      .concat(members.length > 3 ? ` +${members.length - 3}` : '')
-                      .slice(0, 60),
-                  );
-                  setSavingOpen(true);
-                }}
+                onClick={() => setSavingOpen(true)}
               >
                 {t.pvp_save_team}
               </Button>
@@ -404,7 +463,7 @@ export function PvpTeamPage() {
               <div className="mr-auto">
                 <h2 className="text-base font-bold">{t.team_grades_title}</h2>
                 <p className="tnum text-xs text-ink-3">
-                  {t.team_meta_coverage(report.coveredCount, report.totalCount)} · Threat Score{' '}
+                  {t.team_meta_coverage(report.coveredCount, report.totalCount)} · {lang === 'fr' ? 'Score de menace' : 'Threat Score'}{' '}
                   <strong className={report.threatScore < 620 ? 'text-go-ink' : report.threatScore > 740 ? 'text-berry' : 'text-ink'}>
                     {report.threatScore}
                   </strong>
@@ -466,12 +525,12 @@ export function PvpTeamPage() {
               <div className="mt-2.5 flex flex-wrap gap-2 text-[11px]">
                 {report.bestCoreDuo && (
                   <span className="rounded-full bg-go-soft px-2.5 py-1 font-semibold text-go-ink">
-                    Core Duo : {validResolved[report.bestCoreDuo.pair[0]]?.shortName} + {validResolved[report.bestCoreDuo.pair[1]]?.shortName} ({report.bestCoreDuo.covered}/{report.totalCount})
+                    {lang === 'fr' ? 'Duo central' : 'Core Duo'} : {validResolved[report.bestCoreDuo.pair[0]]?.shortName} + {validResolved[report.bestCoreDuo.pair[1]]?.shortName} ({report.bestCoreDuo.covered}/{report.totalCount})
                   </span>
                 )}
                 {report.bestSafeSwap !== null && (
                   <span className="rounded-full bg-info-soft px-2.5 py-1 font-semibold text-info-ink">
-                    Safe Swap : {validResolved[report.bestSafeSwap]?.shortName}
+                    {lang === 'fr' ? 'Pivot sûr' : 'Safe Swap'} : {validResolved[report.bestSafeSwap]?.shortName}
                   </span>
                 )}
               </div>
@@ -504,9 +563,9 @@ export function PvpTeamPage() {
                         <div key={row.id} className="contents">
                           <div className="flex min-w-0 items-center gap-1 text-left">
                             {v && <Sprite idx={idx} variant={v} size={24} />}
-                            <span className="truncate text-[11px] font-semibold">
-                              {oppName}
-                              {entry?.shadow ? ' 🔥' : ''}
+                            <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold">
+                              <span className="truncate">{oppName}</span>
+                              {entry?.shadow && <ShadowBadge compact label={t.tag_shadow} size={13} />}
                             </span>
                           </div>
                           {row.ratings.map((val, mi) => {
@@ -565,9 +624,9 @@ export function PvpTeamPage() {
                     const mult = customWeights[opp.id] ?? 1;
                     return (
                       <div key={opp.id} className="contents">
-                        <span className={`truncate text-left text-[10px] font-medium ${mult === 0 ? 'line-through opacity-45' : ''}`}>
-                          #{opp.rank} {oppName}
-                          {entry?.shadow ? ' 🔥' : ''}
+                        <span className={`inline-flex min-w-0 items-center gap-1 truncate text-left text-[10px] font-medium ${mult === 0 ? 'line-through opacity-45' : ''}`}>
+                          <span className="truncate">#{opp.rank} {oppName}</span>
+                          {entry?.shadow && <ShadowBadge compact label={t.tag_shadow} size={12} />}
                         </span>
                         <button
                           type="button"
@@ -641,7 +700,7 @@ export function PvpTeamPage() {
                     >
                       {v && <Sprite idx={idx} variant={v} size={44} />}
                       <span className="w-full truncate text-xs font-bold">{label}</span>
-                      {entry?.shadow && <span className="text-[10px] font-bold text-berry">{t.tag_shadow}</span>}
+                      {entry?.shadow && <ShadowBadge label={t.tag_shadow} size={12} className="mt-0.5" />}
                       <span className="tnum mt-0.5 rounded bg-go-soft px-1.5 py-px text-[10px] font-bold text-go-ink">
                         {sg.threatsCovered}/{sg.totalThreats} ✓ · {sg.newCoveredPct} %
                       </span>
@@ -686,24 +745,51 @@ export function PvpTeamPage() {
         {me.data && (
           <SavedTeams
             league={league}
-            onLoad={(loaded) => setTeam(loaded, loaded.map(() => false), loaded.length > 3)}
+            onLoad={(loadedSlots) => {
+              const prevSlots = [...slots];
+              const hadTeam = members.length > 0;
+              const nextIsShow6 = loadedSlots.length > 3;
+              const hasMega = !nextIsShow6 && loadedSlots.some((s) => s.mega);
+              setParams(
+                (prev) => {
+                  const n = new URLSearchParams(prev);
+                  n.delete('sh');
+                  writeSlots(n, 'p', loadedSlots);
+                  if (nextIsShow6) {
+                    n.set('fmt', '6');
+                    n.delete('cup');
+                  } else {
+                    n.delete('fmt');
+                    if (hasMega) n.set('cup', 'mega');
+                  }
+                  return n;
+                },
+                { replace: true },
+              );
+              if (hadTeam) {
+                toast(t.pvp_team_load, { action: { label: t.undo, onClick: () => setSlots(prevSlots, isShow6) } });
+              }
+            }}
           />
         )}
         <PopularTeams
           league={league}
           onLoad={(keys, shFlags) => {
+            const prevSlots = [...slots];
+            const hadTeam = members.length > 0;
             if (isShow6) {
               // Fill first 3 slots or append to slots 3..5 if first 3 already filled!
-              const nextK = Array.from({ length: 6 }, (_, i) => team[i]?.key);
-              const nextSh = Array.from({ length: 6 }, (_, i) => shadows[i] ?? false);
-              const offset = nextK.slice(0, 3).some(Boolean) && !nextK.slice(3, 6).some(Boolean) ? 3 : 0;
+              const nextS = Array.from({ length: 6 }, (_, i) => slots[i] ?? null);
+              const offset = nextS.slice(0, 3).some(Boolean) && !nextS.slice(3, 6).some(Boolean) ? 3 : 0;
               keys.slice(0, 3).forEach((k, i) => {
-                nextK[offset + i] = k;
-                nextSh[offset + i] = shFlags[i] ?? false;
+                nextS[offset + i] = { key: k, shadow: shFlags[i] ?? false };
               });
-              setTeam(nextK, nextSh, true);
+              setSlots(nextS, true);
             } else {
-              setTeam(keys, shFlags, false);
+              setSlots(keys.map((k, i) => ({ key: k, shadow: shFlags[i] ?? false })), false);
+            }
+            if (hadTeam) {
+              toast(t.pvp_team_load, { action: { label: t.undo, onClick: () => setSlots(prevSlots, isShow6) } });
             }
           }}
         />
@@ -714,29 +800,28 @@ export function PvpTeamPage() {
         league={league}
         onClose={() => setPicking(null)}
         onPick={(k) => {
-          const next = [...team.map((m) => m?.key)];
-          const nextSh = [...shadows];
-          next[picking!] = k;
-          nextSh[picking!] = false;
-          setTeam(next, nextSh);
+          const next = [...slots];
+          next[picking!] = { key: k };
+          setSlots(next);
           setPicking(null);
         }}
         onPickDetail={(picked: PickedPokemon) => {
-          const next = [...team.map((m) => m?.key)];
-          const nextSh = [...shadows];
-          next[picking!] = picked.key;
-          nextSh[picking!] = !!picked.shadow;
-          setTeam(next, nextSh);
+          const next = [...slots];
+          next[picking!] = {
+            key: picked.key,
+            shadow: !!picked.shadow,
+            ...(picked.iv ? { iv: picked.iv } : {}),
+            ...(picked.level ? { level: picked.level } : {}),
+          };
+          setSlots(next);
           setPicking(null);
         }}
         onClear={
           team[picking ?? -1]
             ? () => {
-                const next = [...team.map((m) => m?.key)];
-                const nextSh = [...shadows];
-                next[picking!] = undefined;
-                nextSh[picking!] = false;
-                setTeam(next, nextSh);
+                const next = [...slots];
+                next[picking!] = null;
+                setSlots(next);
                 setPicking(null);
               }
             : undefined
@@ -748,19 +833,14 @@ export function PvpTeamPage() {
         slot={editing !== null ? slots[editing] ?? null : null}
         form={editing !== null ? team[editing] : undefined}
         league={league}
+        cup={cup}
         pvp={pvp}
         onClose={() => setEditing(null)}
         onSave={(nextSlot) => {
           if (editing === null) return;
-          if (!!nextSlot.shadow !== !!shadows[editing]) {
-            const nextSh = [...shadows];
-            nextSh[editing] = !!nextSlot.shadow;
-            setTeam(team.map((x) => x?.key), nextSh);
-          }
-          setSlotOverrides((prev) => ({
-            ...prev,
-            [editing]: { moves: nextSlot.moves, iv: nextSlot.iv, level: nextSlot.level },
-          }));
+          const next = [...slots];
+          next[editing] = nextSlot;
+          setSlots(next);
         }}
       />
 
@@ -771,49 +851,23 @@ export function PvpTeamPage() {
         pvp={pvp}
         onClose={() => setCsvOpen(false)}
         onImport={(imported) => {
-          const nextK = imported.map((s) => s?.key);
-          const nextSh = imported.map((s) => !!s?.shadow);
-          const ovs: Record<number, Pick<SlotSpec, 'moves' | 'iv' | 'level'>> = {};
-          imported.forEach((s, i) => {
-            if (s && (s.moves?.length || s.iv || s.level)) ovs[i] = { moves: s.moves, iv: s.iv, level: s.level };
-          });
-          setSlotOverrides(ovs);
-          setTeam(nextK, nextSh, imported.filter(Boolean).length > 3 ? true : isShow6);
+          setSlots(imported, imported.filter(Boolean).length > 3 ? true : isShow6);
           toast(t.battle_csv_loaded);
         }}
       />
 
-      <Sheet open={savingOpen} onClose={() => setSavingOpen(false)} title={t.pvp_save_team}>
-        {savingOpen && (
-          <form
-            className="space-y-3"
-            onSubmit={async (e: FormEvent) => {
-              e.preventDefault();
-              const clean = teamName.trim();
-              if (!clean || !members.length) return;
-              try {
-                await saveTeam.mutateAsync({ name: clean, league, members: members.map((m) => m.key) });
-                toast(t.pvp_team_saved);
-                setSavingOpen(false);
-              } catch (err) {
-                toast(errorMessage(t, err));
-              }
-            }}
-          >
-            <TextField
-              label={t.pvp_team_name}
-              placeholder={t.pvp_team_name_placeholder}
-              value={teamName}
-              onChange={(e) => setTeamName(e.target.value)}
-              maxLength={60}
-              autoFocus
-            />
-            <Button tone="primary" type="submit" className="w-full" disabled={saveTeam.isPending || !teamName.trim()}>
-              {t.save}
-            </Button>
-          </form>
-        )}
-      </Sheet>
+      <SaveTeamSheet
+        open={savingOpen}
+        league={league}
+        defaultName={members
+          .slice(0, 3)
+          .map((m) => localized(m.name, lang).replace(/ \(.*\)$/, ''))
+          .join(' · ')
+          .concat(members.length > 3 ? ` +${members.length - 3}` : '')
+          .slice(0, 60)}
+        slots={snapshotTeamSlots(slots, roster.resolved, cup)}
+        onClose={() => setSavingOpen(false)}
+      />
     </>
   );
 }
@@ -841,8 +895,8 @@ function TypeGrid({ types, size }: { types: { type: PokemonType; weak: number; r
   );
 }
 
-/** The player's own saved teams (3 or 6 members) for this league, ready to load in one tap or delete. */
-function SavedTeams({ league, onLoad }: { league: League; onLoad: (keys: string[]) => void }) {
+/** The player's own saved teams (3 or 6 members) for this league, ready to load with IV/moveset/Shadow/Mega in one tap. */
+function SavedTeams({ league, onLoad }: { league: League; onLoad: (slots: PvpTeamSlot[]) => void }) {
   const t = useT();
   const { lang } = useLang();
   const toast = useToast();
@@ -858,53 +912,66 @@ function SavedTeams({ league, onLoad }: { league: League; onLoad: (keys: string[
         {t.pvp_saved_teams} <span className="tnum font-normal text-ink-3">{list.length}</span>
       </h2>
       <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-        {list.map((saved) => (
-          <li key={saved.id} className="card flex items-center gap-2 p-2">
-            <button
-              type="button"
-              onClick={() => onLoad(saved.members)}
-              className="min-w-0 flex-1 text-left"
-              aria-label={`${t.pvp_team_load} ${saved.name}`}
-            >
-              <div className="mb-1 flex items-center gap-1.5 px-1">
-                <span className="truncate text-sm font-bold">{saved.name}</span>
-                {saved.members.length > 3 && (
-                  <span className="shrink-0 rounded bg-shiny-soft px-1.5 text-[10px] font-bold text-shiny-ink">Show 6</span>
-                )}
-              </div>
-              <div className={`grid gap-1 ${saved.members.length > 3 ? 'grid-cols-6' : 'grid-cols-3'}`}>
-                {saved.members.map((key, i) => {
-                  const p = byKey.get(key);
-                  const v = p && picture(idx, p);
-                  return (
-                    <span key={`${key}-${i}`} className="flex min-w-0 flex-col items-center">
-                      {v && <Sprite idx={idx} variant={v} size={saved.members.length > 3 ? 32 : 40} />}
-                      <span className="w-full truncate text-center text-[10px] font-semibold leading-tight">
-                        {p ? localized(p.name, lang).replace(/ \(.*\)$/, '') : key}
-                      </span>
+        {list.map((saved) => {
+          const savedSlots = teamToSlots(saved);
+          const hasBuild = savedSlots.some((s) => s.iv || s.moves?.length || s.shadow || s.mega);
+          return (
+            <li key={saved.id} className="card flex items-center gap-2 p-2">
+              <button
+                type="button"
+                onClick={() => onLoad(savedSlots)}
+                className="min-w-0 flex-1 text-left"
+                aria-label={`${t.pvp_team_load} ${saved.name}`}
+              >
+                <div className="mb-1 flex items-center gap-1.5 px-1">
+                  <span className="truncate text-sm font-bold">{saved.name}</span>
+                  {savedSlots.length > 3 && (
+                    <span className="shrink-0 rounded bg-shiny-soft px-1.5 text-[10px] font-bold text-shiny-ink">Show 6</span>
+                  )}
+                  {hasBuild && (
+                    <span className="shrink-0 rounded bg-info-soft px-1.5 text-[10px] font-bold text-info-ink">
+                      {lang === 'fr' ? 'IV · Att.' : 'IV · Moves'}
                     </span>
-                  );
-                })}
-              </div>
-            </button>
-            <HoldButton
-              small
-              ms={700}
-              disabled={remove.isPending}
-              onConfirm={async () => {
-                try {
-                  await remove.mutateAsync(saved.id);
-                  toast(t.pvp_team_deleted);
-                } catch (err) {
-                  toast(errorMessage(t, err));
-                }
-              }}
-              className="shrink-0"
-            >
-              {t.delete}
-            </HoldButton>
-          </li>
-        ))}
+                  )}
+                </div>
+                <div className={`grid gap-1 ${savedSlots.length > 3 ? 'grid-cols-6' : 'grid-cols-3'}`}>
+                  {savedSlots.map((slot, i) => {
+                    const p = byKey.get(slot.key);
+                    const v = p && picture(idx, p, slot.mega);
+                    const lbl = p
+                      ? slot.mega
+                        ? formatMegaSpeciesName(localized(p.name, lang).replace(/ \(.*\)$/, ''), slot.mega, lang, t.tag_mega)
+                        : localized(p.name, lang).replace(/ \(.*\)$/, '')
+                      : slot.key;
+                    return (
+                      <span key={`${slot.key}-${i}`} className="flex min-w-0 flex-col items-center">
+                        {v && <Sprite idx={idx} variant={v} size={savedSlots.length > 3 ? 32 : 40} />}
+                        <span className="w-full truncate text-center text-[10px] font-semibold leading-tight">{lbl}</span>
+                        {slot.shadow && !slot.mega && <ShadowBadge compact label={t.tag_shadow} size={11} className="mt-0.5" />}
+                      </span>
+                    );
+                  })}
+                </div>
+              </button>
+              <HoldButton
+                small
+                ms={700}
+                disabled={remove.isPending}
+                onConfirm={async () => {
+                  try {
+                    await remove.mutateAsync(saved.id);
+                    toast(t.pvp_team_deleted);
+                  } catch (err) {
+                    toast(errorMessage(t, err));
+                  }
+                }}
+                className="shrink-0"
+              >
+                {t.delete}
+              </HoldButton>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -991,7 +1058,7 @@ function PopularTeams({ league, onLoad }: { league: League; onLoad: (keys: strin
                       <span className="w-full truncate text-center text-[11px] font-semibold leading-tight">
                         {localized(p!.name, lang).replace(/ \(.*\)$/, '')}
                       </span>
-                      {m.shadow && <span className="text-[11px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
+                      {m.shadow && <ShadowBadge label={t.tag_shadow} size={11} className="mt-0.5" />}
                     </span>
                   );
                 })}

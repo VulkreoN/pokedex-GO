@@ -16,6 +16,7 @@ import {
   type RankedDetail,
 } from '../lib/pvpoke.js';
 import { LeagueIcon } from './PvpTops.js';
+import { ShadowBadge } from './PvpTypeIcon.js';
 import { Sprite } from './Sprite.js';
 import { TypeBadge } from './TypeBadge.js';
 import { Chip } from './ui.js';
@@ -130,22 +131,6 @@ export function PvpokeCard({ idx, pvp, me }: { idx: DatasetIndex; pvp: PvpData; 
               <div className="tnum text-xl font-bold leading-none text-go-ink">{r.score.toLocaleString(lang, { maximumFractionDigits: 1 })}</div>
               <div className="mt-1 text-xs text-ink-3">{t.pvpoke_score}</div>
             </div>
-          </div>
-
-          {/* Quick launcher into Multi-Battle & IV Matrix for this exact league/form */}
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            <Link
-              to={`/pvp/battle?mode=multi&l=${l}&a=${encodeURIComponent(me.key)}${sh ? '&ash=1' : ''}`}
-              className="rounded-lg bg-paper-2 px-2.5 py-1 text-xs font-semibold text-ink hover:brightness-95"
-            >
-              ⚔️ {t.battle_tab_multi}
-            </Link>
-            <Link
-              to={`/pvp/battle?mode=iv&l=${l}&a=${encodeURIComponent(me.key)}${sh ? '&ash=1' : ''}`}
-              className="rounded-lg bg-paper-2 px-2.5 py-1 text-xs font-semibold text-ink hover:brightness-95"
-            >
-              ⚖️ {t.battle_tab_iv}
-            </Link>
           </div>
 
           {r.moveset.length > 0 && (
@@ -268,7 +253,7 @@ function Matchups({
             <span className="flex flex-col items-center text-center">
               {v && <Sprite idx={idx} variant={v} size={44} />}
               <span className="w-full truncate text-[11px] font-semibold leading-tight">{name}</span>
-              {o.shadow && <span className="text-[10px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
+              {o.shadow && <ShadowBadge label={t.tag_shadow} size={11} className="mt-0.5" />}
               <span className={`tnum mt-0.5 rounded px-1 text-[10px] font-bold ${tone === 'go' ? 'bg-go-soft text-go-ink' : 'bg-berry/15 text-berry'}`}>
                 {o.rating}
               </span>

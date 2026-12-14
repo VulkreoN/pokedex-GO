@@ -37,7 +37,7 @@ export function PvpTops({ p, link = false }: { p: PvpPokemon | undefined; link?:
     const [a, d, s, level, cp] = top;
     const under = level >= 50 && cp < LEAGUES[league] * 0.9;
     const name = league === 'great' ? t.league_great : t.league_ultra;
-    const title = `${name} · ${t.pvp_rank1} ${a}/${d}/${s} · ${t.pvp_level} ${level.toLocaleString(lang)} · PC ${cp}`;
+    const title = `${name} · ${t.pvp_rank1} ${a}/${d}/${s} · ${t.pvp_level} ${level.toLocaleString(lang)} · ${lang === 'fr' ? 'PC' : 'CP'} ${cp}`;
     return (
       <span key={league} title={title} aria-label={title} className={`flex items-center justify-center gap-1 ${under ? 'opacity-45' : ''}`}>
         <LeagueIcon league={league} />

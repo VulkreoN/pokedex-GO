@@ -42,6 +42,7 @@ import { PickSheet, type PickedPokemon } from '../components/PvpPickSheet.js';
 import { PvpGlossaryButton } from '../components/PvpGlossarySheet.js';
 import { PvpHubNav } from '../components/PvpHubNav.js';
 import { LeagueIcon } from '../components/PvpTops.js';
+import { ShadowIcon } from '../components/PvpTypeIcon.js';
 import { Sprite } from '../components/Sprite.js';
 import { TypeBadge } from '../components/TypeBadge.js';
 import { useToast } from '../components/toast.js';
@@ -54,12 +55,18 @@ import { localized, useLang, useT } from '../lib/i18n.js';
 import {
   LEAGUE_CP,
   LEAGUE_LIST,
+  formatCupLabel,
+  formatMegaSpeciesName,
   leagueName,
-  moveName,
+  maxLevelForSpecies,
+  megaOptionLabel,
   megaVariant,
   megasOf,
+  moveName,
+  resolveSpeciesMoves,
   speciesFor,
   useBattleData,
+  usePvpRankings,
   type BattleData,
   type League,
 } from '../lib/pvpoke.js';
@@ -136,8 +143,7 @@ function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byK
     const moves = new Map(data.data.moves.map((m) => [m.moveId, m]));
     const rec = data.data.recommended[species.speciesId]?.[league];
     const chosen = rawMoves?.split(',').filter(Boolean);
-    const megaMove = species.tags?.includes('mega') ? (species.extraChargedMoves ?? []).slice(0, 1) : [];
-    const set = chosen?.length ? chosen : (rec ?? [species.fastMoves[0]!, ...species.chargedMoves.slice(0, 2), ...megaMove]);
+    const set = resolveSpeciesMoves(species, chosen, rec);
     const [fast, ...charged] = set;
     const cpCap = LEAGUE_CP[league];
     const [dl, da, dd, ds] = defaultIvs(species, cpCap, pvp.cpm);
@@ -147,8 +153,9 @@ function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byK
       : null;
     const iv = parsedIv ?? { atk: da, def: dd, sta: ds };
     const base = { atk: species.baseStats.atk, def: species.baseStats.def, sta: species.baseStats.hp };
-    const capLevel = parsedIv ? bestUnderCap(pvp, base, iv, cpCap >= 10000 ? Infinity : cpCap, pvp.maxLevel).level : dl;
-    const level = Math.max(1, Math.min(pvp.maxLevel + 1, Number(rawLv) || capLevel));
+    const maxSelectable = maxLevelForSpecies(species, pvp.maxLevel);
+    const capLevel = parsedIv ? bestUnderCap(pvp, base, iv, cpCap >= 10000 ? Infinity : cpCap, Math.min(maxSelectable, pvp.maxLevel)).level : dl;
+    const level = Math.max(1, Math.min(maxSelectable, Number(rawLv) || capLevel));
     const strategy: BattleStrategy =
       rawStrat === 'bait' || rawStrat === 'straight' || rawStrat === 'optimal'
         ? rawStrat
@@ -183,7 +190,7 @@ function useFighter(side: SideKey, league: League, pvp: PvpData | undefined, byK
     const fighter: Fighter =
       startHpPct < 100 ? { ...preview, startHp: Math.max(1, Math.round((preview.hp * startHpPct) / 100)) } : preview;
 
-    const usualSet = rec ?? set;
+    const usualSet = resolveSpeciesMoves(species, undefined, rec);
     const usual = usualSet.join(',') === set.join(',') ? fighter : (buildFighter({ ...args, fast: usualSet[0]!, charged: usualSet.slice(1) }) ?? fighter);
 
     return { fighter, usual, species, form, shadow, mega: species.tags?.includes('mega') ? species.speciesId : null, data: data.data, strategy, iv, level, startEnergy, startHpPct, startBuffs };
@@ -197,6 +204,7 @@ export function PvpBattlePage() {
   const { lang } = useLang();
   const toast = useToast();
   const { ds, pvp, byKey } = usePvp();
+  const rankings = usePvpRankings();
   const [params, setParams] = useSearchParams();
   const league: League = LEAGUE_LIST.find((l) => l === params.get('l')) ?? 'great';
   const explicitMode = MODES.find((m) => m === params.get('mode'));
@@ -204,8 +212,8 @@ export function PvpBattlePage() {
   const isToolMode = TOOL_MODES.includes(mode);
   const visibleModes = isToolMode ? TOOL_MODES : BATTLE_MODES;
   const cup = params.get('cup') ?? 'all';
-  // In the URL so a shared link replays the same battles; 3v3 and Show 6 read it too.
-  const buffMode: BuffMode = BUFF_MODES.find((m) => m === params.get('bm')) ?? 'guaranteed';
+  // Stored under `rng` (never `bm`, which is Side B's custom moveset in 1v1!).
+  const buffMode: BuffMode = BUFF_MODES.find((m) => m === params.get('rng')) ?? 'guaranteed';
   // 1v1: each side only learns the other's charged moves once thrown (off by default, as on PvPoke).
   const hiddenMoves = params.get('hm') === '1';
   const [picking, setPicking] = useState<SideKey | null>(null);
@@ -340,7 +348,7 @@ export function PvpBattlePage() {
       { replace: true },
     );
 
-  const setBuffMode = (bm: BuffMode) => setRoot({ bm: bm === 'guaranteed' ? null : bm });
+  const setBuffMode = (bm: BuffMode) => setRoot({ rng: bm === 'guaranteed' ? null : bm });
   // 3v3 and Show 6 have no buff control of their own: a setting carried over from 1v1 stays visible and removable.
   const buffChip =
     buffMode !== 'guaranteed' ? (
@@ -355,11 +363,15 @@ export function PvpBattlePage() {
     if (!s.form) return '';
     const base = localized(s.form.name, lang);
     const megaSp = s.built?.mega ? s.built.data.species.find((p) => p.speciesId === s.built!.mega) : undefined;
-    if (megaSp) return `${t.tag_mega} ${base}${megaVariant(megaSp) ? ` ${megaVariant(megaSp)}` : ''}`;
+    if (megaSp) return `${megaSp.speciesId.endsWith('_primal') ? (lang === 'fr' ? 'Primo-' : 'Primal ') : `${t.tag_mega} `}${base}${megaVariant(megaSp) ? ` ${megaVariant(megaSp)}` : ''}`;
     if (!s.shadow) return base;
     return lang === 'fr' ? `${base} ${t.tag_shadow.toLowerCase()}` : `${t.tag_shadow} ${base}`;
   };
-  const shortOf = (s: ReturnType<typeof useFighter>) => (s.form ? localized(s.form.name, lang).replace(/ \(.*\)$/, '') : '');
+  const shortOf = (s: ReturnType<typeof useFighter>) => {
+    if (!s.form) return '';
+    const base = localized(s.form.name, lang).replace(/ \(.*\)$/, '');
+    return s.built?.mega ? formatMegaSpeciesName(base, s.built.mega, lang, t.tag_mega) : base;
+  };
 
   const pvpokeLink =
     a.built && b.built
@@ -367,7 +379,7 @@ export function PvpBattlePage() {
       : null;
 
   const swapSides = () => {
-    const suffixKeys = ['', 'sh', 'm', 'iv', 'lv', 's', 'bait', 'st', 'en', 'hp', 'bf'];
+    const suffixKeys = ['', 'sh', 'mg', 'm', 'iv', 'lv', 's', 'bait', 'st', 'en', 'hp', 'bf'];
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -417,7 +429,7 @@ export function PvpBattlePage() {
           fighter: a.built.fighter,
           name: nameOf(a),
           shortName: shortOf(a),
-          variant: picture(idx, a.built.form),
+          variant: picture(idx, a.built.form, a.built.species.speciesId),
           shadow: a.shadow,
           speciesId: a.built.species.speciesId,
         },
@@ -429,7 +441,7 @@ export function PvpBattlePage() {
           fighter: b.built.fighter,
           name: nameOf(b),
           shortName: shortOf(b),
-          variant: picture(idx, b.built.form),
+          variant: picture(idx, b.built.form, b.built.species.speciesId),
           shadow: b.shadow,
           speciesId: b.built.species.speciesId,
         },
@@ -479,22 +491,43 @@ export function PvpBattlePage() {
           ))}
         </div>
 
-        {/* League Selector + Quick actions */}
+        {/* League Selector + Mega Edition toggle + Quick actions */}
         <div className="mb-3 flex flex-wrap items-center gap-1.5">
           {LEAGUE_LIST.map((l) => (
             <Chip
               key={l}
               active={league === l}
-              onClick={() => setRoot({ l, cup: null })}
+              onClick={() => setRoot({ l, cup: cup === 'mega' ? 'mega' : null })}
               className="min-h-8 px-2.5 text-xs"
             >
               <LeagueIcon league={l} size={15} />
               {leagueName(t, l)}
             </Chip>
           ))}
-          {cup !== 'all' && (
+          {mode !== 's6p3' && (
+            <Chip
+              active={cup === 'mega'}
+              onClick={() =>
+                setRoot(
+                  cup === 'mega'
+                    ? {
+                        cup: null,
+                        amg: null,
+                        bmg: null,
+                        ...(a.built?.mega ? { am: null, aiv: null, alv: null } : {}),
+                        ...(b.built?.mega ? { bm: null, biv: null, blv: null } : {}),
+                      }
+                    : { cup: 'mega' },
+                )
+              }
+              className="min-h-8 px-2.5 text-xs"
+            >
+              {formatCupLabel('mega', lang)}
+            </Chip>
+          )}
+          {cup !== 'all' && cup !== 'mega' && (
             <Chip active onClick={() => setRoot({ cup: null })} className="min-h-8 px-2.5 text-xs">
-              {cup} ✕
+              {formatCupLabel(cup, lang, rankings.data?.cups)} ✕
             </Chip>
           )}
           {mode === '1v1' && (a.form || b.form) && (
@@ -539,14 +572,14 @@ export function PvpBattlePage() {
                     onClick={() => setRoot({ l: 'great', a: '184', b: '308', as: '1', bs: '1' })}
                     className="rounded-xl bg-paper-2 px-3 py-1.5 text-xs font-bold hover:brightness-95"
                   >
-                    ⚔️ Azumarill vs Médicham
+                    ⚔️ {lang === 'fr' ? 'Azumarill vs Médicham' : 'Azumarill vs Medicham'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setRoot({ l: 'great', a: '260', b: '227', as: '1', bs: '1' })}
                     className="rounded-xl bg-paper-2 px-3 py-1.5 text-xs font-bold hover:brightness-95"
                   >
-                    ⚔️ Laggron vs Airmure
+                    ⚔️ {lang === 'fr' ? 'Laggron vs Airmure' : 'Swampert vs Skarmory'}
                   </button>
                 </div>
               </div>
@@ -747,19 +780,22 @@ export function PvpBattlePage() {
         {/* Direct Fighter switcher bar inside Multi-Meta & IV Matrix so players never get stuck! */}
         {(mode === 'multi' || mode === 'iv') && a.built && a.form && (
           <div className="card mb-3 flex flex-wrap items-center gap-2.5 px-3 py-2">
-            {picture(idx, a.form) && <Sprite idx={idx} variant={picture(idx, a.form)!} size={42} />}
+            {picture(idx, a.form, a.built.species.speciesId) && (
+              <Sprite idx={idx} variant={picture(idx, a.form, a.built.species.speciesId)!} size={42} />
+            )}
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-extrabold">{nameOf(a)}</div>
               <div className="tnum text-[11px] text-ink-3">
-                {a.built.fighter.cp} {lang === 'fr' ? 'PC' : 'CP'} · {a.built.iv.atk}/{a.built.iv.def}/{a.built.iv.sta} · N.{a.built.level}
+                {a.built.fighter.cp} {lang === 'fr' ? 'PC' : 'CP'} · {a.built.iv.atk}/{a.built.iv.def}/{a.built.iv.sta} · {lang === 'fr' ? 'N.' : 'Lv.'}{a.built.level}
               </div>
             </div>
-            {a.built.data.species.some((p) => p.dex === a.form?.dex && p.tags?.includes('shadow')) && (
+            {!a.built.mega && a.built.data.species.some((p) => p.dex === a.form?.dex && p.tags?.includes('shadow')) && (
               <Chip
                 active={a.shadow}
                 onClick={() => a.set({ sh: a.shadow ? null : '1', m: null })}
                 className="min-h-8 px-2.5 text-xs"
               >
+                <ShadowIcon size={14} />
                 {t.tag_shadow}
               </Chip>
             )}
@@ -858,7 +894,7 @@ function FighterCard({
 }) {
   const t = useT();
   const { lang } = useLang();
-  const v = s.form && picture(idx, s.form);
+  const v = s.form && picture(idx, s.form, s.built?.species.speciesId);
   const built = s.built;
   const species = built?.species;
   const moves = built ? new Map(built.data.moves.map((m) => [m.moveId, m])) : new Map<string, PvpokeMove>();
@@ -868,16 +904,17 @@ function FighterCard({
     return species && isLegacyMove(species, id) ? `${label} *` : label;
   };
   const current = built ? [built.fighter.fast.id, ...built.fighter.charged.map((c) => c.id)] : [];
+  const megaSlot = !!(species?.tags?.includes('mega') && species.extraChargedMoves?.length);
   const setMove = (slot: number, id: string) => {
-    const next = [...current];
+    const next = current.slice(0, megaSlot ? 4 : 3);
     next[slot] = id;
     s.set({ m: next.filter(Boolean).join(',') });
   };
   const hasShadow = !!(built && !built.mega && built.data.species.some((p) => p.dex === s.form?.dex && p.tags?.includes('shadow')));
   // GBL Mega Edition: this Pokémon's Mega forms, if any (X and Y apart).
   const megas = cup === 'mega' && built && s.form ? megasOf(built.data.species, s.form) : [];
-  const megaSlot = !!(species?.tags?.includes('mega') && species.extraChargedMoves?.length);
   const cap = LEAGUE_CP[league] >= 10000 ? Infinity : LEAGUE_CP[league];
+  const maxSelectableLevel = maxLevelForSpecies(species, pvp.maxLevel);
   const hasAdvanced = !!(built && (s.get('iv') || s.get('lv') || built.startEnergy > 0 || built.startHpPct < 100 || built.startBuffs[0] !== 0 || built.startBuffs[1] !== 0));
 
   const setIvPreset = (kind: 'default' | 'rank1' | 'hundo') => {
@@ -906,19 +943,23 @@ function FighterCard({
       >
         <div className="relative">
           {v ? <Sprite idx={idx} variant={v} size={60} /> : <span className="flex h-[60px] items-center text-3xl text-ink-3">+</span>}
-          {s.shadow && <span className="absolute -right-1 top-0 text-xs" aria-hidden="true">🔥</span>}
+          {s.shadow && (
+            <span className="absolute -right-1 top-0" title={t.tag_shadow}>
+              <ShadowIcon size={16} />
+            </span>
+          )}
         </div>
         <span className="w-full truncate text-center text-sm font-bold">{s.form ? name : t.battle_pick}</span>
         {s.form && (
           <span className="mt-0.5 flex flex-wrap justify-center gap-0.5">
-            {s.form.types.map((ty) => (
+            {(built?.fighter.types ?? s.form.types).map((ty) => (
               <TypeBadge key={ty} type={ty} small />
             ))}
           </span>
         )}
         {built && (
           <span className="tnum mt-0.5 text-[11px] font-semibold text-ink-3">
-            {built.fighter.cp} {lang === 'fr' ? 'PC' : 'CP'} · N.{built.level} ({built.iv.atk}/{built.iv.def}/{built.iv.sta})
+            {built.fighter.cp} {lang === 'fr' ? 'PC' : 'CP'} · {lang === 'fr' ? 'N.' : 'Lv.'}{built.level} ({built.iv.atk}/{built.iv.def}/{built.iv.sta})
           </span>
         )}
       </button>
@@ -937,21 +978,21 @@ function FighterCard({
                   <option value="">{t.battle_mega_normal}</option>
                   {megas.map((m) => (
                     <option key={m.speciesId} value={m.speciesId}>
-                      {t.tag_mega}
-                      {megaVariant(m) ? ` ${megaVariant(m)}` : ''}
+                      {megaOptionLabel(m, lang, t.tag_mega)}
                     </option>
                   ))}
                 </select>
               </label>
             )}
             {hasShadow && (
-              <label className="inline-flex items-center gap-1 font-medium">
+              <label className="inline-flex items-center gap-1 font-medium text-shadow-ink">
                 <input
                   type="checkbox"
                   checked={s.shadow}
                   onChange={(e) => s.set({ sh: e.target.checked ? '1' : null, m: null })}
                   className="h-4 w-4 accent-go"
                 />
+                <ShadowIcon size={14} />
                 {t.tag_shadow}
               </label>
             )}
@@ -1071,7 +1112,9 @@ function FighterCard({
               <div className="grid grid-cols-3 gap-1">
                 {(['atk', 'def', 'sta'] as const).map((k) => (
                   <label key={k} className="block">
-                    <span className="block text-[9px] text-ink-3">{k === 'atk' ? 'ATK' : k === 'def' ? 'DEF' : 'PV'}</span>
+                    <span className="block text-[9px] text-ink-3">
+                      {k === 'atk' ? t.stat_atk : k === 'def' ? t.stat_def : lang === 'fr' ? 'PV' : 'HP'}
+                    </span>
                     <input
                       type="number"
                       min={0}
@@ -1080,7 +1123,7 @@ function FighterCard({
                       onChange={(e) => {
                         const val = Math.max(0, Math.min(15, Number(e.target.value) || 0));
                         const nextIv = { ...built.iv, [k]: val };
-                        const fit = bestUnderCap(pvp, { atk: species.baseStats.atk, def: species.baseStats.def, sta: species.baseStats.hp }, nextIv, cap, pvp.maxLevel);
+                        const fit = bestUnderCap(pvp, { atk: species.baseStats.atk, def: species.baseStats.def, sta: species.baseStats.hp }, nextIv, cap, Math.min(maxSelectableLevel, pvp.maxLevel));
                         s.set({ iv: `${nextIv.atk}-${nextIv.def}-${nextIv.sta}`, lv: String(fit.level) });
                       }}
                       className="tnum w-full rounded border border-field bg-card px-1 py-0.5 text-center font-bold text-ink"
@@ -1088,18 +1131,18 @@ function FighterCard({
                   </label>
                 ))}
               </div>
-              {/* Level + 1-tap Best Buddy (+1 N.) toggle */}
+              {/* Level + 1-tap Best Buddy (+1 Lv) toggle */}
               <div className="flex items-center justify-between gap-2">
                 <label className="flex items-center gap-1.5">
                   <span className="text-ink-3">{t.pvp_level}</span>
                   <input
                     type="number"
                     min={1}
-                    max={pvp.maxLevel + 1}
+                    max={maxSelectableLevel}
                     step={0.5}
                     value={built.level}
                     onChange={(e) => {
-                      const lv = Math.max(1, Math.min(pvp.maxLevel + 1, Number(e.target.value) || built.level));
+                      const lv = Math.max(1, Math.min(maxSelectableLevel, Number(e.target.value) || built.level));
                       s.set({ lv: String(lv) });
                     }}
                     className="tnum w-14 rounded border border-field bg-card px-1 py-0.5 text-right font-bold text-ink"
@@ -1118,7 +1161,7 @@ function FighterCard({
                         const target = isBb ? bestUnderCap(pvp, baseStats, built.iv, cap, pvp.maxLevel).level : bbFit.level;
                         s.set({ lv: String(target) });
                       }}
-                      title={`${t.battle_best_buddy} (N.${bbFit.level})`}
+                      title={`${t.battle_best_buddy} (${lang === 'fr' ? 'N.' : 'Lv.'}${bbFit.level})`}
                       className={`rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 transition ${
                         isBb ? 'bg-shiny-soft text-shiny-ink ring-shiny/60' : 'bg-card text-ink-3 ring-line hover:text-ink'
                       }`}
@@ -1187,7 +1230,9 @@ function FighterCard({
               <div className="grid grid-cols-2 gap-1">
                 {(['atk', 'def'] as const).map((stKey, si) => (
                   <label key={stKey} className="block">
-                    <span className="block text-[9px] text-ink-3">{stKey === 'atk' ? 'Stage ATK' : 'Stage DEF'}</span>
+                    <span className="block text-[9px] text-ink-3">
+                      {lang === 'fr' ? (stKey === 'atk' ? 'Cran ATK' : 'Cran DEF') : (stKey === 'atk' ? 'ATK Stage' : 'DEF Stage')}
+                    </span>
                     <select
                       value={built.startBuffs[si]}
                       onChange={(e) => {
@@ -1330,15 +1375,15 @@ function NashSolverCard({
                   <div className="bg-sky transition-all" style={{ width: `${spot.nukePct}%` }} />
                 </div>
                 <p className="text-[10px] text-ink-3">
-                  🛡️ {names[spot.attacker === 0 ? 1 : 0]} : <strong>{spot.shieldPct}%</strong> shield /{' '}
-                  <strong>{100 - spot.shieldPct}%</strong> call
+                  🛡️ {names[spot.attacker === 0 ? 1 : 0]} : <strong>{spot.shieldPct}%</strong> {lang === 'fr' ? 'bouclier' : 'shield'} /{' '}
+                  <strong>{100 - spot.shieldPct}%</strong> {lang === 'fr' ? 'encaisse' : 'no shield'}
                 </p>
               </div>
               {/* 2×2 payoff matrix rendered as semantic CSS grid (keeps <table> count strictly at 1 on 1v1) */}
               <div className="tnum grid grid-cols-3 gap-1 text-center text-[10px]">
                 <div className="p-1 text-left font-semibold text-ink-3">{names[0]}</div>
-                <div className="rounded bg-paper-2 px-1 py-0.5 font-bold text-ink-2">🛡️ Shield</div>
-                <div className="rounded bg-paper-2 px-1 py-0.5 font-bold text-ink-2">Call</div>
+                <div className="rounded bg-paper-2 px-1 py-0.5 font-bold text-ink-2">🛡️ {lang === 'fr' ? 'Bouclier' : 'Shield'}</div>
+                <div className="rounded bg-paper-2 px-1 py-0.5 font-bold text-ink-2">{lang === 'fr' ? 'Encaisse' : 'No shield'}</div>
                 <div className="truncate rounded bg-paper-2/60 px-1 py-1 text-left font-semibold text-ink">
                   {moveLabel(spot.attacker, spot.cheapMoveId)}
                 </div>
@@ -1488,7 +1533,7 @@ function ResultCard({
               type="button"
               onClick={() => onRemoveOverride(i)}
               className="tnum rounded-full bg-info-soft px-2 py-0.5 font-bold text-info-ink hover:brightness-95"
-              title="Retirer"
+              title={t.delete}
             >
               {describeOv(ov)} ✕
             </button>
@@ -1534,8 +1579,8 @@ function ResultCard({
             >
               <option value="charged">⚡ {t.battle_charged}</option>
               <option value="fast">👊 {t.battle_sb_fast}</option>
-              <option value="shield_on">🛡️ Shield ON</option>
-              <option value="shield_off">✕🛡️ Shield OFF</option>
+              <option value="shield_on">🛡️ {lang === 'fr' ? 'Forcer bouclier' : 'Force shield'}</option>
+              <option value="shield_off">✕🛡️ {lang === 'fr' ? 'Sans bouclier' : 'No shield'}</option>
             </select>
             {sbKind === 'charged' && sideCharged.length > 0 && (
               <>
@@ -1639,7 +1684,7 @@ function ResultCard({
                   type="button"
                   onClick={() => onAddOverride({ turn: e.turn, side: e.side === 0 ? 1 : 0, shield: !e.shielded })}
                   className="rounded bg-paper-2 px-1.5 py-0.5 font-bold hover:brightness-95"
-                  title={e.shielded ? 'Ne pas shield' : 'Forcer shield'}
+                  title={e.shielded ? (lang === 'fr' ? 'Retirer bouclier' : 'Skip shield') : (lang === 'fr' ? 'Forcer bouclier' : 'Force shield')}
                 >
                   {e.shielded ? '✕🛡️' : '+🛡️'}
                 </button>
@@ -1647,7 +1692,7 @@ function ResultCard({
                   type="button"
                   onClick={() => onAddOverride({ turn: e.turn, side: e.side, action: 'fast' })}
                   className="tnum rounded bg-paper-2 px-1.5 py-0.5 font-bold hover:brightness-95"
-                  title="Retarder (immédiate)"
+                  title={lang === 'fr' ? 'Retarder (immédiate)' : 'Delay (fast move)'}
                 >
                   +1t
                 </button>

@@ -729,14 +729,24 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     expect(vAB).toBeLessThan(1);
     expect(vAB + vBA).toBeCloseTo(1, 10);
 
-    expect(PVP_META_3V3.totalGames).toBe(6_000_000);
+    expect(PVP_META_3V3.totalGames).toBe(5_000_000);
     expect(PVP_META_3V3.sampling).toBe('zipf+spice');
     expect(PVP_META_3V3.spiceRatio).toBeCloseTo(0.2, 5);
-    expect(PVP_META_3V3.policy).toBe('alphazero-1ply+nash-bait');
-    expect(PVP_META_3V3.poolSizes).toEqual({ great: 500, ultra: 450, master: 200 });
+    expect(PVP_META_3V3.policy).toContain('mcts256');
+    expect(PVP_META_3V3.poolSizes).toEqual({
+      great: 500,
+      ultra: 450,
+      master: 200,
+      great_mega: 500,
+      ultra_mega: 450,
+      master_mega: 200,
+    });
     expect(PVP_META_3V3.leagues.great).toHaveLength(150);
     expect(PVP_META_3V3.leagues.ultra).toHaveLength(150);
     expect(PVP_META_3V3.leagues.master).toHaveLength(150);
+    expect(PVP_META_3V3.leagues.great_mega).toHaveLength(150);
+    expect(PVP_META_3V3.leagues.ultra_mega).toHaveLength(150);
+    expect(PVP_META_3V3.leagues.master_mega).toHaveLength(150);
   });
 
   it('picks a Show 6 line (trio and lead) from 3v3 battles against every line of the opponent', () => {

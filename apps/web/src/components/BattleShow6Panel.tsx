@@ -16,6 +16,7 @@ import {
   type PvpPokemon,
 } from '@mydexpogo/shared';
 import type { DatasetIndex } from '../lib/dataset.js';
+import { useMe } from '../lib/auth.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { usePvpTeams } from '../lib/myPvp.js';
 import { LEAGUE_CP, formOf, moveName, usePvpMeta, type League } from '../lib/pvpoke.js';
@@ -27,10 +28,11 @@ import { readSlots, writeSlots } from '../lib/pvpSlotsUrl.js';
 import { useShow6Plan } from '../lib/useShow6Plan.js';
 import { runBotBattle } from '../lib/useBotBattle.js';
 import { PickSheet, type PickedPokemon } from './PvpPickSheet.js';
-import { PvpokeCsvSheet, SlotEditorSheet } from './PvpSlotEditorSheet.js';
+import { PvpokeCsvSheet, SaveTeamSheet, SavedTeamBar, SlotEditorSheet, snapshotTeamSlots } from './PvpSlotEditorSheet.js';
+import { ShadowIcon } from './PvpTypeIcon.js';
 import { Sprite } from './Sprite.js';
 import { useToast } from './toast.js';
-import { Chip, CopyButton, Spinner } from './ui.js';
+import { Chip, CopyButton, HoldButton, Spinner } from './ui.js';
 
 interface GameRecord {
   game: number;
@@ -66,6 +68,7 @@ export function BattleShow6Panel({
 }) {
   const t = useT();
   const { lang } = useLang();
+  const me = useMe();
   const [params, setParams] = useSearchParams();
   const [rosterA, setRosterA] = useState<(SlotSpec | null)[]>(() => readSlots(params, 's6a', 6));
   const [rosterB, setRosterB] = useState<(SlotSpec | null)[]>(() => readSlots(params, 's6b', 6));
@@ -74,6 +77,7 @@ export function BattleShow6Panel({
   const [picking, setPicking] = useState<{ side: 0 | 1; slot: number } | null>(null);
   const [editing, setEditing] = useState<{ side: 0 | 1; slot: number } | null>(null);
   const [csvSide, setCsvSide] = useState<0 | 1 | null>(null);
+  const [saveOpen, setSaveOpen] = useState(false);
   const toast = useToast();
 
   // Series state
@@ -129,7 +133,7 @@ export function BattleShow6Panel({
   );
   const cap = LEAGUE_CP[league];
   const legalityIssues = (resolvedList: typeof fullA) => {
-    const banned = resolvedList.filter((m) => PLAY_POKEMON_BANNED_DEX.has(m.form.dex) || m.speciesId.includes('_mega'));
+    const banned = resolvedList.filter((m) => PLAY_POKEMON_BANNED_DEX.has(m.form.dex) || /_(mega(_[xy])?|primal)$/i.test(m.speciesId));
     const overCp = cap < 10000 ? resolvedList.filter((m) => (m.fighter.cp ?? 0) > cap) : [];
     return { banned, overCp };
   };
@@ -206,7 +210,7 @@ export function BattleShow6Panel({
     const seenDex = new Set<number>();
     for (const e of pool) {
       // Play! Pokémon bans Megas, even when the simulator is set to a Mega Edition cup.
-      if (seenDex.has(e.dex) || /_mega(_[xy])?$/.test(e.speciesId)) continue;
+      if (seenDex.has(e.dex) || /_(mega(_[xy])?|primal)$/i.test(e.speciesId)) continue;
       const f = formOf(pvp, e);
       if (!f) continue;
       seenDex.add(e.dex);
@@ -298,10 +302,22 @@ export function BattleShow6Panel({
         const ch = m.fighter.charged
           .map((c) => moveName(pvp, { id: c.id, name: m.data.moves.find((x) => x.moveId === c.id)?.name ?? c.id }, lang))
           .join(' / ');
-        return `${i + 1}. ${m.name} (${m.fighter.cp ?? '?'} PC) — ${fast} + ${ch}`;
+        return `${i + 1}. ${m.name} (${m.fighter.cp ?? '?'} ${lang === 'fr' ? 'PC' : 'CP'}) — ${fast} + ${ch}`;
       })
       .join('\n');
   }, [fullA, pvp, lang]);
+
+  const savedSnapshotA = useMemo(() => snapshotTeamSlots(rosterA, resA.resolved, 'all'), [rosterA, resA.resolved]);
+  const defaultRosterNameA = useMemo(
+    () =>
+      fullA
+        .slice(0, 3)
+        .map((m) => m.shortName ?? m.name)
+        .join(' · ')
+        .concat(fullA.length > 3 ? ` +${fullA.length - 3}` : '')
+        .slice(0, 60),
+    [fullA],
+  );
 
   const renderRoster = (
     side: 0 | 1,
@@ -317,6 +333,16 @@ export function BattleShow6Panel({
         </h2>
         {!seriesLocked && (
           <>
+            {side === 0 && me.data && savedSnapshotA.length >= 4 && (
+              <button
+                type="button"
+                onClick={() => setSaveOpen(true)}
+                className="rounded-full border border-line bg-paper-2 px-2 py-0.5 text-[11px] font-semibold hover:brightness-95"
+                title={t.pvp_save_team}
+              >
+                💾 {t.save}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setCsvSide(side)}
@@ -392,47 +418,55 @@ export function BattleShow6Panel({
                   }
                 }}
                 className="flex w-full flex-col items-center rounded-lg py-0.5 hover:bg-paper-2/70"
+                aria-label={
+                  side === 0 && ready && seriesLocked
+                    ? `${pickPos >= 0 ? t.team_remove : t.battle_s6_pick_btn} ${form ? localized(form.name, lang) : `#${i + 1}`}`
+                    : `${t.team_change} ${form ? localized(form.name, lang) : `#${i + 1}`}`
+                }
               >
-                {v ? <Sprite idx={idx} variant={v} size={42} /> : <span className="flex h-[42px] items-center text-xl text-ink-3">+</span>}
-                <span className="w-full truncate text-center text-[10px] font-semibold">
+                {v ? <Sprite idx={idx} variant={v} size={44} /> : <span className="flex h-[44px] items-center text-xl text-ink-3">+</span>}
+                <span className="w-full truncate text-center text-[11px] font-semibold">
                   {form ? localized(form.name, lang).replace(/ \(.*\)$/, '') : `#${i + 1}`}
                 </span>
               </button>
-              <div className="flex w-full items-center justify-center gap-1">
+              <div className="mt-1 flex w-full flex-wrap items-center justify-center gap-1">
                 {s && !seriesLocked && (
                   <>
                     <button
                       type="button"
+                      aria-pressed={!!s.shadow}
                       onClick={() => {
                         const next = [...slots];
                         next[i] = { ...s, shadow: !s.shadow };
                         setSlots(next);
                       }}
-                      className={`rounded px-1 text-[9px] font-bold ${s.shadow ? 'bg-berry/15 text-berry' : 'text-ink-3 hover:bg-paper-2'}`}
+                      className={`inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-[11px] font-bold transition ${s.shadow ? 'bg-shadow-ink/15 text-shadow-ink' : 'bg-card/80 text-ink-3 hover:bg-paper-2'}`}
                       title={t.tag_shadow}
+                      aria-label={t.tag_shadow}
                     >
-                      {s.shadow ? '🔥' : '○'}
+                      <ShadowIcon size={14} className={s.shadow ? '' : 'opacity-40 grayscale'} />
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditing({ side, slot: i })}
-                      className={`rounded px-1 text-[9px] font-bold hover:bg-paper-2 ${s.moves?.length || s.iv ? 'text-sky' : 'text-ink-3'}`}
+                      className={`inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg px-2 text-[11px] font-bold transition hover:bg-paper-2 ${s.moves?.length || s.iv ? 'bg-info-soft text-info-ink' : 'bg-card/80 text-ink-2'}`}
                       title={t.battle_slot_edit}
                       aria-label={t.battle_slot_edit}
                     >
-                      ✏️
+                      {lang === 'fr' ? 'Édit.' : 'Edit'}
                     </button>
                   </>
                 )}
                 {side === 0 && ready && !activeGameResult && seriesWinner === null && (
                   <button
                     type="button"
+                    aria-pressed={pickPos >= 0}
                     onClick={() => togglePickA(i)}
-                    className={`rounded px-1.5 py-px text-[9px] font-extrabold ${
-                      pickPos >= 0 ? 'bg-go text-white' : 'bg-card text-ink-2 ring-1 ring-line'
+                    className={`min-h-8 w-full rounded-lg px-2 text-[11px] font-extrabold transition ${
+                      pickPos >= 0 ? 'bg-go text-white' : 'bg-card text-ink-2 ring-1 ring-line hover:bg-paper-2'
                     }`}
                   >
-                    {pickPos >= 0 ? '✓' : t.battle_s6_pick_btn}
+                    {pickPos >= 0 ? (pickPos === 0 ? '✓ LEAD' : `✓ #${pickPos + 1}`) : t.battle_s6_pick_btn}
                   </button>
                 )}
               </div>
@@ -441,18 +475,20 @@ export function BattleShow6Panel({
         })}
       </div>
 
-      {side === 0 && !seriesLocked && saved6.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {saved6.slice(0, 4).map((st) => (
-            <Chip
-              key={st.id}
-              onClick={() => setSlots(Array.from({ length: 6 }, (_, i) => (st.members[i] ? { key: st.members[i]! } : null)))}
-              className="min-h-6 px-2 text-[10px]"
-            >
-              🏆 {st.name}
-            </Chip>
-          ))}
-        </div>
+      {!seriesLocked && (
+        <SavedTeamBar
+          teams={saved6}
+          prefix="🏆 "
+          onPick={(loadedSlots) => {
+            setSlots(
+              Array.from({ length: 6 }, (_, i) => {
+                const s = loadedSlots[i];
+                return s ? { ...s, mega: undefined } : null;
+              }),
+            );
+            resetSeries();
+          }}
+        />
       )}
     </section>
   );
@@ -478,20 +514,23 @@ export function BattleShow6Panel({
             </button>
           ))}
         </div>
-        {(seriesLocked || fullA.length === 0 || fullB.length === 0) && (
-          <button
-            type="button"
-            onClick={() => {
-              if (seriesLocked) resetSeries();
-              else {
+        {seriesLocked ? (
+          <HoldButton small ms={700} onConfirm={resetSeries}>
+            ↺ {t.battle_s6_reset}
+          </HoldButton>
+        ) : (
+          (fullA.length === 0 || fullB.length === 0) && (
+            <button
+              type="button"
+              onClick={() => {
                 fillRandom6(0);
                 fillRandom6(1);
-              }
-            }}
-            className="rounded-full bg-paper-2 px-3 py-1.5 text-xs font-bold hover:brightness-95"
-          >
-            {seriesLocked ? `↺ ${t.battle_s6_reset}` : `🎲 ${t.battle_s6_demo}`}
-          </button>
+              }}
+              className="min-h-8 rounded-full bg-paper-2 px-3 py-1.5 text-xs font-bold hover:brightness-95"
+            >
+              🎲 {t.battle_s6_demo}
+            </button>
+          )
         )}
       </div>
 
@@ -700,54 +739,60 @@ export function BattleShow6Panel({
           <div className="card flex flex-wrap items-center justify-between gap-2 px-3 py-2">
             <span className="text-xs font-extrabold">
               ⚔️ {t.battle_s6_game_n(history.length + 1, format === 'bo5' ? 5 : 3)}
+              {liveOutcome && (
+                <span className="ml-2 rounded-full bg-go-soft px-2 py-0.5 text-[11px] font-bold text-go-ink">
+                  {lang === 'fr'
+                    ? `Joué : ${liveOutcome.winner === 0 ? 'Victoire' : liveOutcome.winner === 1 ? 'Défaite' : 'Égalité'}`
+                    : `Live: ${liveOutcome.winner === 0 ? 'Win' : liveOutcome.winner === 1 ? 'Loss' : 'Draw'}`}
+                </span>
+              )}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
+              {liveOutcome ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const w = liveOutcome.winner;
+                    setLiveOutcome(null);
+                    recordGame(w);
+                  }}
+                  className="min-h-8 rounded-lg bg-go px-3 py-1.5 text-xs font-extrabold text-white"
+                >
+                  ✓ {lang === 'fr' ? 'Enregistrer cette manche' : 'Record live game'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => recordGame()}
+                  className="min-h-8 rounded-lg bg-go px-3 py-1.5 text-xs font-extrabold text-white"
+                >
+                  ✓ {t.battle_s6_confirm_auto}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => recordGame()}
-                className="rounded-lg bg-go px-3 py-1.5 text-xs font-extrabold text-white"
-              >
-                ✓ {t.battle_s6_confirm_auto}
-              </button>
-              <button
-                type="button"
-                onClick={() => recordGame(0)}
-                className="rounded-lg border border-go/40 bg-go-soft px-2 py-1 text-[11px] font-bold text-go-ink"
+                onClick={() => {
+                  setLiveOutcome(null);
+                  recordGame(0);
+                }}
+                className="min-h-8 rounded-lg border border-go/40 bg-go-soft px-2.5 py-1 text-[11px] font-bold text-go-ink"
                 title={t.battle_s6_manual_hint}
               >
                 +1 {t.battle_you}
               </button>
               <button
                 type="button"
-                onClick={() => recordGame(1)}
-                className="rounded-lg border border-berry/40 bg-berry/10 px-2 py-1 text-[11px] font-bold text-berry"
+                onClick={() => {
+                  setLiveOutcome(null);
+                  recordGame(1);
+                }}
+                className="min-h-8 rounded-lg border border-berry/40 bg-berry/10 px-2.5 py-1 text-[11px] font-bold text-berry"
                 title={t.battle_s6_manual_hint}
               >
                 +1 {t.battle_opponent}
               </button>
             </div>
           </div>
-
-          {liveOutcome && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-go/40 bg-go-soft px-3 py-2 text-xs">
-              <span className="font-bold text-go-ink">
-                {lang === 'fr'
-                  ? `Combat joué : ${liveOutcome.winner === 0 ? 'Victoire' : liveOutcome.winner === 1 ? 'Défaite' : 'Égalité'}`
-                  : `Live match: ${liveOutcome.winner === 0 ? 'Win' : liveOutcome.winner === 1 ? 'Loss' : 'Draw'}`}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const w = liveOutcome.winner;
-                  setLiveOutcome(null);
-                  recordGame(w ?? undefined);
-                }}
-                className="rounded-xl bg-go px-3 py-1.5 text-xs font-extrabold text-white"
-              >
-                {lang === 'fr' ? 'Enregistrer cette manche' : 'Record this game'}
-              </button>
-            </div>
-          )}
 
           <BattleArena
             league={league}
@@ -913,6 +958,14 @@ export function BattleShow6Panel({
               }
             : undefined
         }
+      />
+
+      <SaveTeamSheet
+        open={saveOpen}
+        league={league}
+        defaultName={defaultRosterNameA}
+        slots={savedSnapshotA}
+        onClose={() => setSaveOpen(false)}
       />
 
       <SlotEditorSheet

@@ -40,7 +40,7 @@ export function PvpHubNav({
     },
     {
       id: 'teams',
-      to: `/pvp/team${league ? `?l=${league}` : ''}`,
+      to: `/pvp/team${suffix}`,
       label: lang === 'fr' ? 'Équipes' : 'Teams',
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -53,7 +53,7 @@ export function PvpHubNav({
     },
     {
       id: 'rankings',
-      to: '/pvp',
+      to: `/pvp${suffix}`,
       label: lang === 'fr' ? 'Classement' : 'Rankings',
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

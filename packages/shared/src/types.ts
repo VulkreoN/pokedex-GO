@@ -470,12 +470,23 @@ export interface PostcardFriendSuggestion {
 
 export type PvpLeague = 'great' | 'ultra' | 'master';
 
-/** A player's saved team of up to 3 PvP Pokémon for a given league. */
+/** Per-member custom PvP build stored inside a saved team (IVs, level, moveset, Shadow, Mega form). */
+export interface PvpTeamSlot {
+  key: string;
+  shadow?: boolean;
+  iv?: { atk: number; def: number; sta: number };
+  level?: number;
+  moves?: string[];
+  mega?: string;
+}
+
+/** A player's saved team of up to 6 PvP Pokémon (GBL 3 or Show 6) for a given league. */
 export interface PvpTeam {
   id: string;
   name: string;
   league: PvpLeague;
   members: string[];
+  slots?: PvpTeamSlot[] | null;
   note: string | null;
   createdAt: string;
   updatedAt: string;

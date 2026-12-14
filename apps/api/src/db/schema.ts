@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, foreignKey, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import type { PvpTeamSlot } from '@mydexpogo/shared';
 
 export const NOTIFICATION_TYPES = ['friend_request', 'friend_accepted', 'offer', 'offer_caught', 'raid', 'spawn', 'quest', 'announcement', 'account', 'admin'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -400,6 +401,8 @@ export const pvpTeams = pgTable(
     league: text('league', { enum: ['great', 'ultra', 'master'] }).notNull(),
     /** Up to 6 PvP form keys ("184", "105.fALOLA"). */
     members: jsonb('members').$type<string[]>().notNull(),
+    /** Optional per-member builds (shadow, IVs, level, moveset, mega), parallel to `members`. */
+    slots: jsonb('slots').$type<PvpTeamSlot[] | null>(),
     note: text('note'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

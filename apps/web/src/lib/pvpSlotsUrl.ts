@@ -25,7 +25,7 @@ function parseIv(raw: string | undefined): Pick<SlotSpec, 'iv' | 'level'> {
   const [atk, def, sta] = [Number(m[1]), Number(m[2]), Number(m[3])];
   if (![atk, def, sta].every(ivOk)) return {};
   const level = m[4] ? Number(m[4]) : undefined;
-  return { iv: { atk, def, sta }, ...(level && level >= 1 && level <= 51 ? { level } : {}) };
+  return { iv: { atk, def, sta }, ...(level && level >= 1 && level <= 52 ? { level } : {}) };
 }
 
 export function readSlots(params: URLSearchParams, prefix: string, max: number): (SlotSpec | null)[] {
@@ -45,7 +45,7 @@ export function readSlots(params: URLSearchParams, prefix: string, max: number):
       shadow: shs[i] === '1',
       ...(mv.length >= 2 ? { moves: mv } : {}),
       ...parseIv(ivs[i]),
-      ...(mega && /^[a-z0-9_]+_mega(_[xy])?$/.test(mega) ? { mega } : {}),
+      ...(mega && /^[a-z0-9_]+_(mega(_[xy])?|primal)$/.test(mega) ? { mega } : {}),
     };
   });
 }

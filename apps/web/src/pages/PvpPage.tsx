@@ -7,11 +7,12 @@ import { HiddenCoin } from '../components/HiddenCoin.js';
 import { BannerSlot } from '../components/BannerSlot.js';
 import { cupName, cupsOf } from '../components/GameTools.js';
 import { LeagueIcon } from '../components/PvpTops.js';
+import { ShadowBadge, ShadowIcon } from '../components/PvpTypeIcon.js';
 import { PvpGlossaryButton } from '../components/PvpGlossarySheet.js';
 import { PvpHubNav } from '../components/PvpHubNav.js';
 import { matchPvpPokemonBySlug } from '../components/PvpSlotEditorSheet.js';
 import { PvpokeCard } from '../components/PvpokeCard.js';
-import { LEAGUE_LIST, PVPOKE_URL, ROLES, buildMetaOpponents, formOf, leagueName, moveName, pvpokeCupUrl, pvpokeRanks, pvpokeUrl, resolveGblCup, useCupRankings, usePvpDetails, usePvpMeta, usePvpRankings, type League, type PvpCupInfo, type PvpRole, type RankedDetail, type RankedPokemon } from '../lib/pvpoke.js';
+import { LEAGUE_LIST, PVPOKE_URL, ROLES, buildMetaOpponents, formOf, formatCupLabel, formatMegaSpeciesName, isMegaOrPrimalId, leagueName, moveName, pvpokeCupUrl, pvpokeRanks, pvpokeUrl, resolveGblCup, useCupRankings, usePvpDetails, usePvpMeta, usePvpRankings, type League, type PvpCupInfo, type PvpRole, type RankedDetail, type RankedPokemon } from '../lib/pvpoke.js';
 import { TypeBadge } from '../components/TypeBadge.js';
 import { Badge, Button, Chip, CopyButton, Empty, Spinner, TopBar } from '../components/ui.js';
 import { PageTourButton } from '../components/PageTour.js';
@@ -36,7 +37,14 @@ export function usePvp() {
   return { ds, pvp, byKey };
 }
 
-export function picture(idx: DatasetIndex, p: PvpPokemon): Variant | undefined {
+export function picture(idx: DatasetIndex, p: PvpPokemon, speciesId?: string): Variant | undefined {
+  if (speciesId) {
+    const m = speciesId.toLowerCase().match(/_(mega(?:_[xy])?|primal)$/);
+    if (m) {
+      const megaVar = idx.variantByKey.get(`${p.dex}.f${m[1]!.toUpperCase()}`);
+      if (megaVar) return megaVar;
+    }
+  }
   return idx.variantByKey.get(p.key) ?? idx.coverOf.get(p.dex);
 }
 
@@ -71,14 +79,39 @@ function PvpSearch() {
   const { lang } = useLang();
   const toast = useToast();
   const { ds, pvp, byKey } = usePvp();
+  const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [recentKeys, setRecentKeys] = useState<string[]>(recentPvp);
   const rankings = usePvpRankings();
   const mine = useMyPvp();
-  const [league, setLeague] = useState<League>('great');
-  const [activeCup, setActiveCup] = useState<{ slug: string; cp: number; label: string } | null>(null);
+
+  // Persist league, cup, ranking view & sort in URL so going to a Pokémon detail and pressing Back restores exact context.
+  const league: League = LEAGUE_LIST.find((l) => l === params.get('l')) ?? 'great';
+  const rawCup = params.get('cup');
+  const activeCup = useMemo(() => {
+    if (!rawCup || rawCup === 'all') return null;
+    const cp = league === 'master' ? 10000 : league === 'ultra' ? 2500 : 1500;
+    return { slug: rawCup, cp, label: formatCupLabel(rawCup, lang, rankings.data?.cups) };
+  }, [rawCup, league, lang, rankings.data?.cups]);
   const [season, setSeason] = useState<'current' | 'preview'>('current');
-  const [rankModePicked, setRankMode] = useState<'pvpoke' | 'sim3v3' | 'unbiased' | 'usage'>('pvpoke');
+  const rawView = params.get('view');
+  const rankModePicked: 'pvpoke' | 'sim3v3' | 'unbiased' | 'usage' =
+    rawView === 'sim3v3' || rawView === 'unbiased' || rawView === 'usage' ? rawView : 'pvpoke';
+  const simSort: 'rank' | 'wr' = params.get('sort') === 'wr' ? 'wr' : 'rank';
+  const setUrl = (patch: Record<string, string | null>) =>
+    setParams(
+      (prev) => {
+        const n = new URLSearchParams(prev);
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null) n.delete(k);
+          else n.set(k, v);
+        }
+        return n;
+      },
+      { replace: true },
+    );
+  const setRankMode = (next: 'pvpoke' | 'sim3v3' | 'unbiased' | 'usage') => setUrl({ view: next === 'pvpoke' ? null : next });
+
   // The 3v3 AI meta covers open Great/Ultra/Master and their Mega Editions (never show one cup's meta for another).
   const megaMetaKey = `${league}_mega` as PvpMeta3v3League;
   const sim3v3League: PvpMeta3v3League | null = !activeCup
@@ -94,6 +127,7 @@ function PvpSearch() {
   const [shadowFilter, setShadowFilter] = useState<'all' | 'shadow' | 'normal'>('all');
   const [inBoxOnly, setInBoxOnly] = useState(false);
   const [topLimit, setTopLimit] = useState(20);
+  const [simLimit, setSimLimit] = useState(30);
   const cupQ = useCupRankings(activeCup ? activeCup.slug : null, activeCup ? activeCup.cp : 1500);
   const rrMetaQ = usePvpMeta(league, {
     cup: activeCup ? activeCup.slug : 'all',
@@ -111,7 +145,27 @@ function PvpSearch() {
   }, [rankMode, rrMetaQ.data, pvp, rrShields]);
   const myKeys = useMemo(() => new Set((mine.data ?? []).map((m) => m.formKey)), [mine.data]);
   const preview = rankings.data?.preview;
-  const activeSeason = !activeCup && season === 'preview' && preview ? 'preview' : 'current';
+  const activeSeason = !activeCup && rankMode === 'pvpoke' && season === 'preview' && preview ? 'preview' : 'current';
+  const sim3v3List = useMemo(() => {
+    if (rankMode !== 'sim3v3' || !sim3v3League || !pvp) return [];
+    const rows = (PVP_META_3V3.leagues[sim3v3League] ?? []).map((s) => {
+      const p = matchPvpPokemonBySlug(pvp, s.id);
+      const isSh = s.id.endsWith('_shadow');
+      // Genuine sleeper: ranked Top 75 in our 3v3 AI meta despite being outside PvPoke's Top 60 (+30 ranks jump).
+      const isSpice = s.pvpokeRank > 60 && s.delta >= 30 && s.rank <= 75;
+      return { s, p, isSh, isSpice };
+    });
+    let filtered = rows;
+    if (spiceOnly) filtered = filtered.filter((x) => x.isSpice);
+    if (typeFilter) filtered = filtered.filter((x) => (x.p?.types as string[] | undefined)?.includes(typeFilter));
+    if (shadowFilter === 'shadow') filtered = filtered.filter((x) => x.isSh);
+    else if (shadowFilter === 'normal') filtered = filtered.filter((x) => !x.isSh);
+    if (inBoxOnly) filtered = filtered.filter((x) => x.p && myKeys.has(x.p.key));
+    if (simSort === 'wr') {
+      filtered = [...filtered].sort((a, b) => b.s.wr - a.s.wr || a.s.rank - b.s.rank);
+    }
+    return filtered;
+  }, [rankMode, sim3v3League, pvp, spiceOnly, typeFilter, shadowFilter, inBoxOnly, myKeys, simSort]);
   const picks = useMemo(() => {
     if (!pvp) return { recent: [], popular: [], top: [], hasMore: false, maxRank: 0, totalFiltered: 0 };
     const recent = recentKeys.flatMap((k) => byKey.get(k) ?? []);
@@ -154,11 +208,16 @@ function PvpSearch() {
     });
   };
   const tile = (p: PvpPokemon, r?: RankedPokemon) => {
-    const v = ds.data && picture(ds.data, p);
+    const v = ds.data && picture(ds.data, p, r?.speciesId);
     const delta = activeSeason === 'preview' ? r?.delta : undefined;
+    const isMega = !!(r && isMegaOrPrimalId(r.speciesId));
+    const displayName = isMega
+      ? formatMegaSpeciesName(localized(p.name, lang).replace(/ \(.*\)$/, ''), r.speciesId, lang, t.tag_mega)
+      : localized(p.name, lang);
+    const href = `/pvp/${encodeURIComponent(p.key)}${r?.shadow ? '?k=shadow' : ''}`;
     return (
       <li key={r ? r.speciesId : p.key}>
-        <Link to={`/pvp/${encodeURIComponent(p.key)}`} data-mon className="card relative flex flex-col items-center px-1 pb-2 pt-1 hover:brightness-[0.98]">
+        <Link to={href} data-mon className="card relative flex flex-col items-center px-1 pb-2 pt-1 hover:brightness-[0.98]">
           {r && <span className="tnum absolute left-1.5 top-1 text-[11px] font-bold text-ink-3">#{r.rank}</span>}
           {delta !== undefined && (
             <span
@@ -172,7 +231,7 @@ function PvpSearch() {
           {v && ds.data && <Sprite idx={ds.data} variant={v} size={60} />}
           {(() => {
             // "Corayon (de Galar)": the form on a line of its own, small tiles cut long names.
-            const [, base, form] = /^(.*?)(?: \((.*)\))?$/.exec(localized(p.name, lang))!;
+            const [, base, form] = /^(.*?)(?: \((.*)\))?$/.exec(displayName)!;
             return (
               <>
                 <span className="w-full truncate text-center text-[12px] font-semibold">{base}</span>
@@ -180,7 +239,7 @@ function PvpSearch() {
               </>
             );
           })()}
-          {r?.shadow && <span className="text-[11px] font-semibold leading-tight text-berry">{t.tag_shadow}</span>}
+          {r?.shadow && <ShadowBadge label={t.tag_shadow} size={11} className="mt-0.5" />}
           {rankMode === 'usage' && r?.usage !== undefined && (
             <span className="tnum mt-0.5 rounded bg-info-soft px-1 text-[10px] font-bold text-info-ink">
               {r.usage.toLocaleString(lang, { maximumFractionDigits: 1 })} %
@@ -195,8 +254,6 @@ function PvpSearch() {
     if (!q || !pvp) return [];
     return pvp.pokemon.filter((p) => normalize(`${p.dex} ${p.name.en} ${p.name.fr ?? ''}`).includes(q)).slice(0, 60);
   }, [query, pvp]);
-  // The simulator opens on the league and cup this page is showing.
-  const simQs = `l=${league}${activeCup ? `&cup=${encodeURIComponent(activeCup.slug)}` : ''}`;
   return (
     <>
       <TopBar
@@ -213,8 +270,6 @@ function PvpSearch() {
             <input
               type="search"
               inputMode="search"
-              // Ready to type on a computer; on a phone the keyboard would cover the page at once.
-              autoFocus={matchMedia('(pointer: fine)').matches}
               placeholder={t.pvp_search}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -241,36 +296,18 @@ function PvpSearch() {
         {ds.data && !pvp && <Empty>{t.pvp_unavailable}</Empty>}
         {pvp && !query && (
           <>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-ink-2">{t.pvp_intro}</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Link
-                  to={`/pvp/battle?${simQs}`}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-go px-3 text-xs font-extrabold text-white shadow-xs hover:brightness-105"
-                >
-                  {lang === 'fr' ? 'Combattre 3v3' : 'Battle 3v3'}
-                </Link>
-                <Link
-                  to={`/pvp/team?l=${league}`}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-card px-3 text-xs font-bold text-ink hover:bg-paper-2"
-                >
-                  {t.team_open}
-                </Link>
-              </div>
-            </div>
+            <p className="mb-3 text-sm text-ink-2">{t.pvp_intro}</p>
             <GblScheduleCard
               cups={rankings.data?.cups}
               onSelectCup={(raw) => {
                 const resolved = resolveGblCup(raw, rankings.data?.cups);
                 if (!resolved) return;
-                if (resolved.cup === 'all') {
-                  setActiveCup(null);
-                  setLeague(resolved.league);
-                } else {
-                  setLeague(resolved.league);
-                  setActiveCup({ slug: resolved.cup, cp: resolved.cp, label: cupName(raw, lang) });
-                }
+                setUrl({
+                  l: resolved.league,
+                  cup: resolved.cup === 'all' ? null : resolved.cup,
+                });
                 setTopLimit(20);
+                setSimLimit(30);
                 document.getElementById('pvp-top-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
             />
@@ -297,7 +334,7 @@ function PvpSearch() {
               <section id="pvp-top-section">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <h2 className="mr-auto text-base font-bold">{t.pvp_top}</h2>
-                  {preview && !activeCup && (
+                  {preview && !activeCup && rankMode === 'pvpoke' && (
                     <div className="flex gap-1">
                       <Chip active={activeSeason === 'current'} onClick={() => setSeason('current')} className="min-h-8 px-2.5 text-xs">{t.pvp_season_current}</Chip>
                       <Chip active={activeSeason === 'preview'} onClick={() => setSeason('preview')} className="min-h-8 px-2.5 text-xs">✨ {t.pvp_season_preview}</Chip>
@@ -309,29 +346,40 @@ function PvpSearch() {
                     {t.pvp_preview_banner(gblSeasonFr(preview.title, lang))}
                   </p>
                 )}
-                <div className="mb-2 flex flex-wrap gap-1.5">
+                <div className="mb-2 flex flex-wrap items-center gap-1.5">
                   {LEAGUE_LIST.map((l) => (
                     <Chip
                       key={l}
-                      active={!activeCup && league === l}
+                      active={league === l}
                       onClick={() => {
-                        setActiveCup(null);
-                        setLeague(l);
+                        setUrl({ l, cup: activeCup?.slug === 'mega' ? 'mega' : null });
                         setTopLimit(20);
+                        setSimLimit(30);
                       }}
                     >
                       <LeagueIcon league={l} size={16} />
                       {leagueName(t, l)}
                     </Chip>
                   ))}
-                  {activeCup && (
-                    <Chip active onClick={() => setActiveCup(null)} className="text-xs">
+                  <Chip
+                    active={activeCup?.slug === 'mega'}
+                    onClick={() => {
+                      setUrl({ cup: activeCup?.slug === 'mega' ? null : 'mega' });
+                      setTopLimit(20);
+                      setSimLimit(30);
+                    }}
+                    className="min-h-8 px-2.5 text-xs"
+                  >
+                    {formatCupLabel('mega', lang)}
+                  </Chip>
+                  {activeCup && activeCup.slug !== 'mega' && (
+                    <Chip active onClick={() => setUrl({ cup: null })} className="text-xs">
                       🏆 {activeCup.label} ✕
                     </Chip>
                   )}
                 </div>
 
-                {/* Simplified Ranking Selector: primary Meta vs 3v3 AI, secondary views tucked in compact select */}
+                {/* Unified 4-view Ranking Selector */}
                 <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
                   <Chip
                     active={rankMode === 'pvpoke'}
@@ -349,25 +397,20 @@ function PvpSearch() {
                       {t.pvp_rank_3v3}
                     </Chip>
                   )}
-                  <select
-                    aria-label={lang === 'fr' ? 'Autres classements' : 'Other rankings'}
-                    value={rankMode === 'usage' || rankMode === 'unbiased' ? rankMode : ''}
-                    onChange={(e) => setRankMode((e.target.value || 'pvpoke') as 'pvpoke' | 'sim3v3' | 'unbiased' | 'usage')}
-                    className="min-h-8 rounded-full border border-field bg-card px-2.5 text-xs font-semibold text-ink"
+                  <Chip
+                    active={rankMode === 'usage'}
+                    onClick={() => setRankMode('usage')}
+                    className="min-h-8 px-2.5 text-xs"
                   >
-                    <option value="">{lang === 'fr' ? 'Autres vues…' : 'More views…'}</option>
-                    <option value="usage">{t.pvp_rank_usage}</option>
-                    <option value="unbiased">{t.pvp_rank_unbiased}</option>
-                  </select>
-                  {rankMode === 'sim3v3' && (
-                    <Chip
-                      active={spiceOnly}
-                      onClick={() => setSpiceOnly((v) => !v)}
-                      className="ml-auto min-h-8 px-2.5 text-xs"
-                    >
-                      {t.pvp_sim3v3_spice}
-                    </Chip>
-                  )}
+                    {t.pvp_rank_usage}
+                  </Chip>
+                  <Chip
+                    active={rankMode === 'unbiased'}
+                    onClick={() => setRankMode('unbiased')}
+                    className="min-h-8 px-2.5 text-xs"
+                  >
+                    {t.pvp_rank_unbiased}
+                  </Chip>
                   {rankMode === 'unbiased' && (
                     <div className="ml-auto flex items-center gap-1">
                       {([0, 1, 2] as const).map((sh) => (
@@ -394,22 +437,52 @@ function PvpSearch() {
                   </p>
                 )}
 
-                {/* Role, Type, Shadow & In-box filters */}
-                {rankMode !== 'sim3v3' && rankMode !== 'unbiased' && (
+                {/* Role / Sort / Type / Shadow / Box / Sleepers filters */}
+                {rankMode !== 'unbiased' && (
                 <div className="mb-2.5 flex flex-wrap items-center gap-1.5 text-xs">
-                  <select
-                    aria-label={t.pvpoke_roles}
-                    value={roleFilter}
-                    onChange={(e) => setRoleFilter(e.target.value as 'overall' | PvpRole)}
-                    className="min-h-8 rounded-full border border-field bg-card px-2.5 text-xs font-semibold text-ink"
-                  >
-                    <option value="overall">{t.pvp_role_overall}</option>
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {t.pvpoke_role[r]}
-                      </option>
-                    ))}
-                  </select>
+                  {rankMode === 'sim3v3' ? (
+                    <>
+                      <div className="inline-flex items-center rounded-full border border-line bg-paper-2 p-0.5 text-[11px] font-bold" role="group" aria-label={t.team_popular_sort}>
+                        <button
+                          type="button"
+                          aria-pressed={simSort === 'rank'}
+                          onClick={() => setUrl({ sort: null })}
+                          className={`rounded-full px-2.5 py-1 transition ${simSort === 'rank' ? 'bg-ink text-card' : 'text-ink-2 hover:text-ink'}`}
+                        >
+                          {lang === 'fr' ? 'Note IA' : 'AI Rating'}
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={simSort === 'wr'}
+                          onClick={() => setUrl({ sort: 'wr' })}
+                          className={`rounded-full px-2.5 py-1 transition ${simSort === 'wr' ? 'bg-ink text-card' : 'text-ink-2 hover:text-ink'}`}
+                        >
+                          {lang === 'fr' ? 'Victoires %' : 'Winrate %'}
+                        </button>
+                      </div>
+                      <Chip
+                        active={spiceOnly}
+                        onClick={() => setSpiceOnly((v) => !v)}
+                        className="min-h-8 px-2.5 text-xs"
+                      >
+                        🌶️ {t.pvp_sim3v3_spice}
+                      </Chip>
+                    </>
+                  ) : (
+                    <select
+                      aria-label={t.pvpoke_roles}
+                      value={roleFilter}
+                      onChange={(e) => setRoleFilter(e.target.value as 'overall' | PvpRole)}
+                      className="min-h-8 rounded-full border border-field bg-card px-2.5 text-xs font-semibold text-ink"
+                    >
+                      <option value="overall">{t.pvp_role_overall}</option>
+                      {ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {t.pvpoke_role[r]}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <select
                     aria-label="Type"
                     value={typeFilter}
@@ -428,14 +501,15 @@ function PvpSearch() {
                     onClick={() => setShadowFilter((s) => (s === 'all' ? 'shadow' : s === 'shadow' ? 'normal' : 'all'))}
                     className="min-h-8 px-2.5 text-xs"
                   >
-                    {shadowFilter === 'all' ? `${t.tag_shadow}: ${t.filter_all}` : shadowFilter === 'shadow' ? `🔥 ${t.tag_shadow}` : t.normal}
+                    {shadowFilter === 'shadow' && <ShadowIcon size={14} />}
+                    {shadowFilter === 'all' ? `${t.tag_shadow}: ${t.filter_all}` : shadowFilter === 'shadow' ? t.tag_shadow : t.normal}
                   </Chip>
                   {myKeys.size > 0 && (
                     <Chip active={inBoxOnly} onClick={() => setInBoxOnly((v) => !v)} className="min-h-8 px-2.5 text-xs">
                       ★ {t.pvp_in_my_box}
                     </Chip>
                   )}
-                  {(roleFilter !== 'overall' || typeFilter || shadowFilter !== 'all' || inBoxOnly) && (
+                  {(roleFilter !== 'overall' || typeFilter || shadowFilter !== 'all' || inBoxOnly || (rankMode === 'sim3v3' && spiceOnly)) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -443,8 +517,11 @@ function PvpSearch() {
                         setTypeFilter('');
                         setShadowFilter('all');
                         setInBoxOnly(false);
+                        setSpiceOnly(false);
                       }}
-                      className="px-1.5 text-xs font-semibold text-sky hover:underline"
+                      aria-label={t.pvp_weight_reset}
+                      title={t.pvp_weight_reset}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-sky hover:bg-paper-2"
                     >
                       ↺
                     </button>
@@ -453,42 +530,107 @@ function PvpSearch() {
                 )}
 
                 {rankMode === 'sim3v3' && sim3v3League ? (
-                  <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
-                    {(PVP_META_3V3.leagues[sim3v3League] ?? [])
-                      .filter((s) => !spiceOnly || s.pvpokeRank > 60)
-                      .map((s) => {
-                      const p = matchPvpPokemonBySlug(pvp, s.id);
-                      const v = p && ds.data && picture(ds.data, p);
-                      const isSh = s.id.endsWith('_shadow');
-                      const isSpice = s.pvpokeRank > 60;
-                      return (
-                        <li key={s.id}>
-                          <Link to={p ? `/pvp/${encodeURIComponent(p.key)}` : '/pvp'} className="card flex items-center gap-2 p-2 hover:brightness-[0.98]">
-                            <div className="tnum w-9 shrink-0 text-center">
-                              <div className="text-sm font-black">#{s.rank}</div>
-                              <div className={`text-[9px] font-bold ${s.delta > 0 ? 'text-go-ink' : s.delta < 0 ? 'text-berry' : 'text-ink-3'}`}>
-                                {s.delta > 0 ? `▲${s.delta}` : s.delta < 0 ? `▼${Math.abs(s.delta)}` : '='}
-                              </div>
-                            </div>
-                            {v && ds.data && <Sprite idx={ds.data} variant={v} size={40} />}
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-xs font-bold">
-                                {p ? localized(p.name, lang).replace(/ \(.*\)$/, '') : s.id}
-                                {isSh ? ' 🔥' : ''}
-                                {isSpice ? ' 🌶️' : ''}
-                              </div>
-                              <div className="tnum text-[10px] text-ink-3">
-                                Lead {s.leadWr.toFixed(1)}% · Back {s.backWr.toFixed(1)}% · PvPoke #{s.pvpokeRank}
-                              </div>
-                            </div>
-                            <span className={`tnum shrink-0 rounded px-1.5 py-0.5 text-xs font-extrabold ${s.wr >= 53 ? 'bg-go-soft text-go-ink' : s.wr <= 47 ? 'bg-berry/15 text-berry' : 'bg-paper-2 text-ink-2'}`}>
-                              {s.wr.toFixed(1)}%
-                            </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  sim3v3List.length === 0 ? (
+                    <p className="rounded-xl bg-paper-2/60 py-6 text-center text-sm text-ink-3">{t.nothing_here}</p>
+                  ) : (
+                    <>
+                      <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                        {sim3v3List.slice(0, simLimit).map(({ s, p, isSh, isSpice }, idxRow) => {
+                          const v = p && ds.data && picture(ds.data, p, s.id);
+                          const isMega = isMegaOrPrimalId(s.id);
+                          const label = p
+                            ? isMega
+                              ? formatMegaSpeciesName(localized(p.name, lang).replace(/ \(.*\)$/, ''), s.id, lang, t.tag_mega)
+                              : localized(p.name, lang)
+                            : s.id;
+                          const displayRank = simSort === 'wr' ? idxRow + 1 : s.rank;
+                          const pillTone =
+                            simSort === 'wr'
+                              ? s.wr >= 54
+                                ? 'bg-go-soft text-go-ink'
+                                : s.wr <= 48
+                                  ? 'bg-berry/15 text-berry'
+                                  : 'bg-paper-2 text-ink-2'
+                              : s.avgRating >= 515
+                                ? 'bg-go-soft text-go-ink'
+                                : s.avgRating <= 495
+                                  ? 'bg-berry/15 text-berry'
+                                  : 'bg-paper-2 text-ink-2';
+                          const href = p ? `/pvp/${encodeURIComponent(p.key)}${isSh ? '?k=shadow' : ''}` : '/pvp';
+                          const backLabel = lang === 'fr' ? 'Arr.' : 'Back';
+                          return (
+                            <li key={s.id}>
+                              <Link to={href} className="card flex items-center gap-2 p-2 hover:brightness-[0.98]">
+                                <div
+                                  className="tnum w-10 shrink-0 text-center"
+                                  title={lang === 'fr' ? `Écart vs PvPoke (#${s.pvpokeRank})` : `Delta vs PvPoke (#${s.pvpokeRank})`}
+                                >
+                                  <div className="text-sm font-black">#{displayRank}</div>
+                                  <div className={`text-[9px] font-bold ${s.delta > 0 ? 'text-go-ink' : s.delta < 0 ? 'text-berry' : 'text-ink-3'}`}>
+                                    {s.delta > 0 ? `▲${s.delta}` : s.delta < 0 ? `▼${Math.abs(s.delta)}` : '='}
+                                  </div>
+                                </div>
+                                {v && ds.data && <Sprite idx={ds.data} variant={v} size={40} />}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1 text-xs font-bold">
+                                    <span className="truncate">{label}</span>
+                                    {isSh && <ShadowBadge compact label={t.tag_shadow} size={14} />}
+                                    {isSpice && (
+                                      <span
+                                        className="shrink-0 text-[11px]"
+                                        title={lang === 'fr' ? `Surprise IA : #${s.rank} IA vs #${s.pvpokeRank} PvPoke` : `AI sleeper: #${s.rank} AI vs #${s.pvpokeRank} PvPoke`}
+                                        aria-label={t.pvp_sim3v3_spice}
+                                      >
+                                        🌶️
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="tnum truncate text-[10px] text-ink-3">
+                                    {simSort === 'wr'
+                                      ? `${lang === 'fr' ? 'Note' : 'Rating'} ${s.avgRating} · Lead ${s.leadWr.toFixed(1)}% · ${backLabel} ${s.backWr.toFixed(1)}%`
+                                      : `${s.wr.toFixed(1)}% · Lead ${s.leadWr.toFixed(1)}% · ${backLabel} ${s.backWr.toFixed(1)}%`}
+                                    {` · PvPoke #${s.pvpokeRank}`}
+                                  </div>
+                                </div>
+                                <span
+                                  className={`tnum shrink-0 rounded-lg px-2 py-1 text-right leading-none ${pillTone}`}
+                                  title={
+                                    simSort === 'wr'
+                                      ? lang === 'fr'
+                                        ? `Taux de victoire brut (${s.games.toLocaleString(lang)} matchs)`
+                                        : `Raw winrate (${s.games.toLocaleString(lang)} games)`
+                                      : lang === 'fr'
+                                        ? `Note IA moyenne : ${s.avgRating} (500 = égalité · ${s.wr.toFixed(1)} % de victoires)`
+                                        : `Mean AI rating: ${s.avgRating} (500 = even · ${s.wr.toFixed(1)}% winrate)`
+                                  }
+                                >
+                                  {simSort === 'wr' ? (
+                                    <span className="text-xs font-extrabold">{s.wr.toFixed(1)}%</span>
+                                  ) : (
+                                    <>
+                                      <span className="block text-xs font-extrabold">{s.avgRating}</span>
+                                      <span className="block text-[9px] font-semibold opacity-75">{lang === 'fr' ? 'Note' : 'Rating'}</span>
+                                    </>
+                                  )}
+                                </span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {sim3v3List.length > simLimit && (
+                        <div className="mt-3 text-center">
+                          <Button
+                            tone="quiet"
+                            className="min-h-9 px-4 text-xs"
+                            onClick={() => setSimLimit((n) => (n < 75 ? 75 : sim3v3List.length))}
+                          >
+                            {t.pvp_show_more(Math.min(sim3v3List.length, simLimit < 75 ? 75 : sim3v3List.length))}
+                          </Button>
+                        </div>
+                      )}
+                    </>
+                  )
                 ) : rankMode === 'unbiased' ? (
                   rrMetaQ.isPending ? (
                     <Spinner />
@@ -497,17 +639,17 @@ function PvpSearch() {
                   ) : (
                     <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                       {unbiased.map(({ row, entry, p }) => {
-                        const v = ds.data && picture(ds.data, p);
+                        const v = ds.data && picture(ds.data, p, entry.speciesId);
                         const d = row.deltaVsPvpoke;
                         return (
                           <li key={row.id}>
-                            <Link to={`/pvp/${encodeURIComponent(p.key)}`} className="card flex items-center gap-2.5 p-2 hover:brightness-[0.98]">
+                            <Link to={`/pvp/${encodeURIComponent(p.key)}${entry.shadow ? '?k=shadow' : ''}`} className="card flex items-center gap-2.5 p-2 hover:brightness-[0.98]">
                               <span className="tnum w-7 shrink-0 text-center text-sm font-black text-ink">#{row.unbiasedRank}</span>
                               {v && ds.data && <Sprite idx={ds.data} variant={v} size={42} />}
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1">
                                   <span className="truncate text-xs font-bold">{localized(p.name, lang).replace(/ \(.*\)$/, '')}</span>
-                                  {entry.shadow && <span className="text-[10px] font-bold text-berry">🔥</span>}
+                                  {entry.shadow && <ShadowBadge compact label={t.tag_shadow} size={13} />}
                                 </div>
                                 <div className="tnum text-[10px] text-ink-3">
                                   {row.wins}–{row.losses}
@@ -523,7 +665,7 @@ function PvpSearch() {
                                 >
                                   {d > 0 ? `▲ +${d}` : d < 0 ? `▼ ${d}` : '='}
                                 </span>
-                                <span className="text-[9px] text-ink-3">PvP #{row.pvpokeRank}</span>
+                                <span className="text-[9px] text-ink-3">PvPoke #{row.pvpokeRank}</span>
                               </div>
                             </Link>
                           </li>
@@ -538,20 +680,34 @@ function PvpSearch() {
                 ) : (
                   <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-7 lg:grid-cols-8">{picks.top.map(({ p, r }) => tile(p, r))}</ul>
                 )}
-                {rankMode !== 'unbiased' && picks.hasMore && (
+                {(rankMode === 'pvpoke' || rankMode === 'usage') && picks.hasMore && (
                   <div className="mt-3 text-center">
                     <Button tone="quiet" className="min-h-9 px-4 text-xs" onClick={() => setTopLimit((n) => (n < 50 ? 50 : 100))}>
                       {t.pvp_show_more(Math.min(picks.maxRank, topLimit < 50 ? 50 : 100))}
                     </Button>
                   </div>
                 )}
-                {topLimit >= 100 && !picks.hasMore && (
+                {(rankMode === 'pvpoke' || rankMode === 'usage') && topLimit >= 100 && !picks.hasMore && (
                   <div className="mt-3 flex justify-end">
                     <HiddenLeaf spot="pvp_top100" />
                   </div>
                 )}
                 <p className="mt-2 text-xs text-ink-3">
-                  {t.pvp_source}{' '}
+                  {rankMode === 'sim3v3' ? (
+                    <>
+                      {lang === 'fr'
+                        ? `Simulations 3v3 IA MyDexPoGo (${PVP_META_3V3.generatedAt}) · données de base & rangs de référence : `
+                        : `MyDexPoGo AI 3v3 simulations (${PVP_META_3V3.generatedAt}) · base data & reference ranks: `}
+                    </>
+                  ) : rankMode === 'unbiased' ? (
+                    <>
+                      {lang === 'fr'
+                        ? 'Tournoi 1v1 toutes rondes MyDexPoGo · données de base : '
+                        : 'MyDexPoGo unweighted 1v1 round-robin · base data: '}
+                    </>
+                  ) : (
+                    <>{t.pvp_source}{' '}</>
+                  )}
                   <a
                     href={
                       activeCup
@@ -675,14 +831,15 @@ function GblScheduleCard({ cups, onSelectCup }: { cups?: PvpCupInfo[]; onSelectC
             <li key={w.eventID} className="rounded-xl bg-paper-2/50 p-2">
               <p className="tnum text-[11px] font-semibold text-ink-3">{date(w.start)} → {date(w.end)}</p>
               <div className="mt-1 flex flex-wrap gap-1">
-                {cupsOf(w.name).map((c) =>
-                  onSelectCup ? (
+                {cupsOf(w.name).map((c) => {
+                  const canOpen = !!onSelectCup && !!resolveGblCup(c, cups);
+                  return canOpen ? (
                     <a
                       key={c}
                       href="#pvp-top-section"
                       onClick={(e) => {
                         e.preventDefault();
-                        onSelectCup(c);
+                        onSelectCup!(c);
                       }}
                       className="rounded-full bg-card px-2 py-0.5 text-xs font-semibold text-ink-2 transition hover:bg-go-soft hover:text-go-ink"
                     >
@@ -692,8 +849,8 @@ function GblScheduleCard({ cups, onSelectCup }: { cups?: PvpCupInfo[]; onSelectC
                     <span key={c} className="rounded-full bg-card px-2 py-0.5 text-xs font-semibold text-ink-2">
                       {cupName(c, lang)}
                     </span>
-                  ),
-                )}
+                  );
+                })}
               </div>
             </li>
           ))}
@@ -834,7 +991,9 @@ function PvpDetail({ pkey }: { pkey: string }) {
           </div>
         }
       />
-      <main className="mx-auto max-w-6xl px-3 pb-24 pt-3 sm:px-5 lg:grid lg:grid-cols-[minmax(0,390px)_minmax(0,1fr)] lg:items-start lg:gap-5">
+      <main className="mx-auto max-w-6xl px-3 pb-24 pt-3 sm:px-5">
+        <PvpHubNav active="rankings" league={battleLeague} />
+        <div className="lg:grid lg:grid-cols-[minmax(0,390px)_minmax(0,1fr)] lg:items-start lg:gap-5">
         <section className="card p-3 lg:sticky lg:top-20">
           <div className="flex items-center gap-3">
             {meVariant && <Sprite idx={ds.data} variant={meVariant} size={80} />}
@@ -985,6 +1144,7 @@ function PvpDetail({ pkey }: { pkey: string }) {
         <div>
           <Results me={me} line={line} chosen={chosenEvo} onChoose={setChosenEvo} idx={ds.data} pvp={pvp} iv={iv} level={level} floor={floor} maxLevel={maxLevel} costKind={costKind} />
           <PvpokeCard idx={ds.data!} pvp={pvp} me={battleForm} />
+        </div>
         </div>
       </main>
     </>
@@ -1154,7 +1314,9 @@ function LeagueCard({ league, p, idx, pvp, iv, level, floor, maxLevel, costKind,
               <strong className="text-ink-2">{effDef.toFixed(1)}</strong> · {lang === 'fr' ? 'PV' : 'HP'}{' '}
               <strong className="text-ink-2">{effHp}</strong>
             </span>
-            <span>SP {Math.round(r.product / 1000).toLocaleString(lang)}k</span>
+            <span title={lang === 'fr' ? 'Produit de stats (Attaque × Défense × PV)' : 'Stat product (Attack × Defense × HP)'}>
+              {lang === 'fr' ? 'Prod.' : 'SP'} {Math.round(r.product / 1000).toLocaleString(lang)}k
+            </span>
           </p>
         );
       })()}
@@ -1219,6 +1381,7 @@ function LeagueCard({ league, p, idx, pvp, iv, level, floor, maxLevel, costKind,
 /** Quick comparison table when the user has saved 2+ copies of the same evolution line in "My Pokémon". */
 function CompareSavedCopies({ line, target, pvp, maxLevel }: { line: PvpPokemon[]; target: PvpPokemon; pvp: PvpData; maxLevel: number }) {
   const t = useT();
+  const { lang } = useLang();
   const mine = useMyPvp();
   const keys = useMemo(() => new Set(line.map((x) => x.key)), [line]);
   const copies = useMemo(() => (mine.data ?? []).filter((m) => keys.has(m.formKey)), [mine.data, keys]);
@@ -1240,14 +1403,14 @@ function CompareSavedCopies({ line, target, pvp, maxLevel }: { line: PvpPokemon[
           return (
             <li key={c.id}>
               <Link to={`/pvp/${encodeURIComponent(c.formKey)}?${qs}`} className="flex items-center justify-between gap-2 rounded-lg bg-paper-2/60 px-2.5 py-1.5 hover:bg-paper-2">
-                <span className="font-bold">
+                <span className="inline-flex items-center gap-1 font-bold">
                   {c.atk}/{c.def}/{c.sta}
-                  {c.shadow ? ` 🔥` : ''}
-                  {c.level ? ` · N.${c.level}` : ''}
+                  {c.shadow && <ShadowBadge compact label={t.tag_shadow} size={13} />}
+                  {c.level ? ` · ${lang === 'fr' ? 'N.' : 'Lv.'}${c.level}` : ''}
                 </span>
                 <span className="flex items-center gap-3 text-[11px]">
-                  <span>GL <strong>#{rg.rank}</strong> ({rg.percent.toFixed(1)}%)</span>
-                  <span>UL <strong>#{ru.rank}</strong> ({ru.percent.toFixed(1)}%)</span>
+                  <span>{lang === 'fr' ? 'Super' : 'GL'} <strong>#{rg.rank}</strong> ({rg.percent.toFixed(1)}%)</span>
+                  <span>{lang === 'fr' ? 'Hyper' : 'UL'} <strong>#{ru.rank}</strong> ({ru.percent.toFixed(1)}%)</span>
                 </span>
               </Link>
             </li>
@@ -1338,10 +1501,18 @@ function SaveMine({ me, iv, level, shadow, mineId, onSaved, onRemoved }: { me: P
           tone="danger"
           disabled={del.isPending}
           onClick={async () => {
+            const snapshot = { formKey: saved.formKey, atk: saved.atk, def: saved.def, sta: saved.sta, level: saved.level, shadow: saved.shadow };
             try {
               await del.mutateAsync(saved.id);
-              toast(t.pvp_mine_removed);
               onRemoved();
+              toast(t.pvp_mine_removed, {
+                action: {
+                  label: t.undo,
+                  onClick: () => {
+                    void save.mutateAsync(snapshot).then((r) => onSaved(r.pokemon.id)).catch((err) => toast(errorMessage(t, err)));
+                  },
+                },
+              });
             } catch (err) {
               toast(errorMessage(t, err));
             }
@@ -1423,7 +1594,7 @@ function MyPokemon({ idx, pvp, byKey }: { idx: DatasetIndex; pvp: PvpData; byKey
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <span className="truncate font-semibold">{localized(start.name, lang)}</span>
-                    {m.shadow && <Badge tone="muted">{t.tag_shadow}</Badge>}
+                    {m.shadow && <ShadowBadge label={t.tag_shadow} size={12} />}
                   </div>
                   <div className="tnum text-xs text-ink-3">
                     {m.atk}/{m.def}/{m.sta}{m.level ? ` · ${t.pvp_level} ${m.level.toLocaleString(lang)}` : ''}

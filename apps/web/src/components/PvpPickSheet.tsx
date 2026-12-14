@@ -5,6 +5,7 @@ import { localized, useLang, useT } from '../lib/i18n.js';
 import { useMyPvp } from '../lib/myPvp.js';
 import { formOf, usePvpRankings, type League } from '../lib/pvpoke.js';
 import { picture, usePvp } from '../pages/PvpPage.js';
+import { ShadowBadge } from './PvpTypeIcon.js';
 import { Sprite } from './Sprite.js';
 import { Sheet } from './ui.js';
 
@@ -107,7 +108,7 @@ export function PickSheet({
           {v && ds.data && <Sprite idx={ds.data} variant={v} size={48} />}
           <span className="w-full truncate text-center text-[11px] font-semibold">{localized(p.name, lang)}</span>
           {opts?.sub && <span className="tnum text-[10px] text-ink-3">{opts.sub}</span>}
-          {opts?.shadow && <span className="text-[10px] font-semibold text-berry">{t.tag_shadow}</span>}
+          {opts?.shadow && <ShadowBadge label={t.tag_shadow} size={11} className="mt-0.5" />}
         </button>
       </li>
     );
@@ -115,18 +116,34 @@ export function PickSheet({
 
   return (
     <Sheet open={open} onClose={onClose} title={t.team_pick}>
-      <input
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder={t.pvp_search}
-        aria-label={t.pvp_search}
-        className="mb-2 min-h-11 w-full rounded-xl border border-field bg-card px-3 text-[16px] placeholder:text-ink-3"
-      />
+      <div className="relative mb-2">
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t.pvp_search}
+          aria-label={t.pvp_search}
+          className="min-h-11 w-full rounded-xl border border-field bg-card px-3 pr-10 text-[16px] placeholder:text-ink-3"
+        />
+        {q && (
+          <button
+            type="button"
+            onClick={() => setQ('')}
+            aria-label={t.search_clear}
+            className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2 hover:text-ink"
+          >
+            ✕
+          </button>
+        )}
+      </div>
       {q.trim() ? (
-        <ul className="grid grid-cols-4 gap-1.5">
-          {searchList.map((p) => tile(p.key, p))}
-        </ul>
+        searchList.length === 0 ? (
+          <p className="rounded-xl bg-paper-2/60 py-6 text-center text-sm text-ink-3">{t.nothing_here}</p>
+        ) : (
+          <ul className="grid grid-cols-4 gap-1.5">
+            {searchList.map((p) => tile(p.key, p))}
+          </ul>
+        )
       ) : (
         <div className="space-y-3">
           {mineList.length > 0 && (

@@ -146,6 +146,24 @@ const TERMS: GlossaryTerm[] = [
     en: 'Expensive, high-damage charged move meant to heavily chunk or KO unshielded opponents.',
   },
   {
+    term: 'Méta 3v3 IA & Surprises 🌶️',
+    cat: 'stats',
+    fr: 'Classement calculé sur des millions de vrais combats 3v3 joués par notre IA. Le rang ajuste la force des équipiers et des adversaires (un Pokémon peut donc être mieux classé qu’un autre malgré un taux de victoire brut légèrement inférieur). Le badge 🌶️ marque les vraies surprises : Top 75 IA alors que classées au-delà du #60 sur PvPoke (+30 places).',
+    en: 'Ranking computed from millions of full 3v3 battles played by our AI. Rank adjusts for teammate and opponent strength (so a Pokémon can rank higher than another with a slightly higher raw winrate). The 🌶️ badge marks genuine sleepers: AI Top 75 despite ranking #61+ on PvPoke (+30 ranks).',
+  },
+  {
+    term: 'Nash (Équilibre de Nash)',
+    cat: 'stats',
+    fr: 'Répartition de choix (feinte vs nuke en 1v1, ou proportions de trios en Show 6) telle que l’adversaire ne peut pas exploiter tes habitudes, même s’il connaît ta stratégie.',
+    en: 'Mix of choices (bait vs nuke in 1v1, or trio frequencies in Show 6) that cannot be exploited even if the opponent knows your exact strategy.',
+  },
+  {
+    term: 'Note de combat (échelle 500)',
+    cat: 'stats',
+    fr: 'Score d’un duel entre 0 et 1 000 basé sur les PV restants : 500 = égalité parfaite, > 500 = victoire (600+ = victoire nette), < 500 = défaite.',
+    en: 'Battle rating from 0 to 1,000 based on remaining HP: 500 = exact tie, > 500 = win (600+ = dominant win), < 500 = loss.',
+  },
+  {
     term: 'Overfarm',
     cat: 'timing',
     fr: 'Accumuler volontairement plus d’énergie que nécessaire avant de lancer sa chargée (pour menacer un nuke, préparer le Pokémon suivant ou gérer un timing optimal).',
@@ -217,6 +235,7 @@ export function PvpGlossaryButton({ className = '' }: { className?: string }) {
         onClick={() => setOpen(true)}
         className={`inline-flex min-h-8 items-center gap-1 rounded-full border border-line bg-card/85 px-2.5 text-xs font-bold text-ink transition hover:bg-paper-2 active:scale-95 ${className}`}
         aria-label={t.pvp_glossary_title}
+        title={t.pvp_glossary_title}
       >
         <span aria-hidden="true">📖</span>
         <span className="hidden sm:inline">{t.pvp_glossary_btn}</span>

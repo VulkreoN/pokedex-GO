@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   buildFighter,
   defaultIvs,
+  megaLevelOf,
   type Lang,
   type MetaOpponent,
   type PvpData,
@@ -328,6 +329,85 @@ export const megasOf = (list: PvpokeSpecies[], form: Pick<PvpPokemon, 'dex'>) =>
 
 /** "X" or "Y" for Megas that have two (PvPoke's "Charizard (Mega Y)"), "" otherwise. */
 export const megaVariant = (p: PvpokeSpecies) => p.speciesName.match(/\(Mega ([XY])\)/)?.[1] ?? '';
+
+/** Whether a PvPoke speciesId is a Mega Evolution or Primal Reversion. */
+export const isMegaOrPrimalId = (speciesId: string) => /_(mega(_[xy])?|primal)$/i.test(speciesId);
+
+/** Display name for a Mega or Primal speciesId (`groudon_primal`, `charizard_mega_x`, `sableye_mega`). */
+export function formatMegaSpeciesName(base: string, speciesId: string, lang: 'fr' | 'en', megaLabel: string): string {
+  const low = speciesId.toLowerCase();
+  if (low.endsWith('_primal')) return lang === 'fr' ? `Primo-${base}` : `Primal ${base}`;
+  const xy = low.endsWith('_mega_x') ? ' X' : low.endsWith('_mega_y') ? ' Y' : '';
+  if (low.endsWith('_mega') || xy) return `${megaLabel} ${base}${xy}`;
+  return base;
+}
+
+/** Select-option label for a Mega or Primal form (`Primo`, `Méga X`, `Méga`). */
+export function megaOptionLabel(p: Pick<PvpokeSpecies, 'speciesId' | 'speciesName'>, lang: 'fr' | 'en', megaLabel: string): string {
+  if (p.speciesId.toLowerCase().endsWith('_primal')) return lang === 'fr' ? 'Primo' : 'Primal';
+  const xy = megaVariant(p as PvpokeSpecies);
+  return xy ? `${megaLabel} ${xy}` : megaLabel;
+}
+
+/** Max selectable level for a species: Super Megas reach Lv 52, others Lv 51 (Best Buddy). */
+export function maxLevelForSpecies(species: Pick<PvpokeSpecies, 'tags'> | undefined, baseMaxLevel: number): number {
+  return species && megaLevelOf(species) >= 4 ? Math.max(52, baseMaxLevel + 2) : baseMaxLevel + 1;
+}
+
+/**
+ * Resolve & sanitize a species' [fast, ...charged] moveset.
+ * Guarantees a non-Mega form NEVER keeps a 3rd charged move or a Mega-only "+" move
+ * (e.g. when switching a Mega back to normal or toggling Mega Edition off).
+ */
+export function resolveSpeciesMoves(
+  species: PvpokeSpecies,
+  chosen: string[] | undefined,
+  recommended: string[] | undefined,
+): string[] {
+  const isMega = !!species.tags?.includes('mega');
+  const extra = isMega ? (species.extraChargedMoves ?? []) : [];
+  const maxCharged = extra.length ? 3 : 2;
+  const allowedFast = new Set(species.fastMoves);
+  const allowedCharged = new Set([...species.chargedMoves, ...extra]);
+  const fallback = recommended?.length
+    ? recommended
+    : [species.fastMoves[0]!, ...species.chargedMoves.slice(0, 2), ...extra.slice(0, 1)];
+  const raw = chosen?.length ? chosen : fallback;
+  const fast =
+    raw[0] && allowedFast.has(raw[0])
+      ? raw[0]
+      : fallback[0] && allowedFast.has(fallback[0])
+        ? fallback[0]
+        : species.fastMoves[0]!;
+  const charged: string[] = [];
+  const seen = new Set<string>();
+  for (const id of raw.slice(1)) {
+    if (!id || seen.has(id) || !allowedCharged.has(id)) continue;
+    if (charged.length >= maxCharged) break;
+    seen.add(id);
+    charged.push(id);
+  }
+  if (!charged.length) {
+    for (const id of fallback.slice(1)) {
+      if (!id || seen.has(id) || !allowedCharged.has(id)) continue;
+      if (charged.length >= maxCharged) break;
+      seen.add(id);
+      charged.push(id);
+    }
+  }
+  if (!charged.length && species.chargedMoves[0]) charged.push(species.chargedMoves[0]);
+  return [fast, ...charged];
+}
+
+/** Human-readable localized label for a PvPoke cup slug (`mega` → `Édition Méga` / `Mega Edition`). */
+export function formatCupLabel(cup: string, lang: 'fr' | 'en', cups?: PvpCupInfo[]): string {
+  if (cup === 'mega') return lang === 'fr' ? 'Édition Méga' : 'Mega Edition';
+  if (cup === 'premier') return lang === 'fr' ? 'Coupe Premier' : 'Premier Cup';
+  if (cup === 'remix') return lang === 'fr' ? 'Remix' : 'Remix';
+  const hit = cups?.find((c) => c.name === cup);
+  if (hit?.title) return hit.title;
+  return cup.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 export interface PopularTeam {
   members: (FormRef & { fast: string; charged: string[] })[];

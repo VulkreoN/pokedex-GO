@@ -260,6 +260,13 @@
       "when": 1797180000000,
       "tag": "0036_pvp_bot_matches",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797220000000,
+      "tag": "0037_pvp_team_slots",
+      "breakpoints": true
     }
   ]
 }

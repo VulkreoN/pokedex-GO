@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { TeamBattleFrame } from '@mydexpogo/shared';
 import { useLang, useT } from '../lib/i18n.js';
 import { formChangeText } from '../lib/pvpForms.js';
@@ -73,6 +73,29 @@ export function BattleTimeline({ frames, frameIdx, onSeek, names, moveLabel }: P
   const onPointerUp = () => {
     draggingRef.current = false;
   };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (count <= 1) return;
+    const step = e.shiftKey ? 5 : 1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      onSeek(Math.min(count - 1, frameIdx + step));
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      onSeek(Math.max(0, frameIdx - step));
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      onSeek(Math.min(count - 1, frameIdx + 10));
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      onSeek(Math.max(0, frameIdx - 10));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      onSeek(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      onSeek(count - 1);
+    }
+  };
 
   // Summary line for the currently selected turn.
   const activeSummary = (() => {
@@ -113,27 +136,34 @@ export function BattleTimeline({ frames, frameIdx, onSeek, names, moveLabel }: P
 
   return (
     <div className="mt-2.5 rounded-xl border border-line bg-paper-2/45 p-2">
-      <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="font-semibold text-ink-2">{t.battle_scrub_hint}</span>
-        <span className="tnum shrink-0 font-bold text-ink">
-          {(activeFrame ? activeFrame.turn / 2 : 0).toLocaleString(lang, { minimumFractionDigits: 1 })} s
+        <span className="flex items-center gap-2 text-[10px] text-ink-3">
+          <span className="font-bold text-go-ink">▲ {names[0]}</span>
+          <span className="font-bold text-berry">▼ {names[1]}</span>
+          <span className="tnum shrink-0 text-[11px] font-bold text-ink">
+            {(activeFrame ? activeFrame.turn / 2 : 0).toLocaleString(lang, { minimumFractionDigits: 1 })} s
+          </span>
         </span>
       </div>
 
       <div ref={scrollRef} className="overflow-x-auto rounded-lg bg-card ring-1 ring-line/70 [scrollbar-width:thin]">
         <div
           ref={trackRef}
+          tabIndex={0}
+          onKeyDown={onKeyDown}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          className="relative h-[78px] cursor-ew-resize touch-pan-y select-none"
+          className="relative h-[78px] cursor-ew-resize touch-pan-y select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky"
           style={{ width }}
           role="slider"
           aria-label={t.battle_timeline}
           aria-valuemin={0}
           aria-valuemax={Math.max(0, count - 1)}
           aria-valuenow={frameIdx}
+          aria-valuetext={`${(activeFrame ? activeFrame.turn / 2 : 0).toLocaleString(lang, { minimumFractionDigits: 1 })} s`}
         >
           {/* Second ticks */}
           {ticks.map((trn) => (

@@ -30,6 +30,7 @@ import {
   type League,
 } from '../lib/pvpoke.js';
 import { picture } from '../pages/PvpPage.js';
+import { ShadowBadge } from './PvpTypeIcon.js';
 import { Sprite } from './Sprite.js';
 import { Chip, Empty, Spinner } from './ui.js';
 
@@ -156,25 +157,20 @@ export function MultiBattlePanel({
   const baseIv = built.fighter.iv ? `${built.fighter.iv.atk}-${built.fighter.iv.def}-${built.fighter.iv.sta}` : null;
   const baseMoves = [built.fighter.fast.id, ...built.fighter.charged.map((c) => c.id)].join(',');
 
+  const hasSimOptions = energyLeadFasts > 0 || weightMode !== 'equal' || Object.keys(customWeights).length > 0;
   return (
     <section className="mt-3 space-y-3">
-      {/* Controls & summary bar */}
+      {/* Controls & summary bar (Fighter A identity already shown in top switcher bar) */}
       <div className="card p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="mr-auto flex items-center gap-2">
-            {picture(idx, built.form) && <Sprite idx={idx} variant={picture(idx, built.form)!} size={44} />}
-            <div>
-              <h2 className="text-sm font-extrabold sm:text-base">{name}</h2>
-              <p className="tnum text-xs text-ink-3">
-                {t.battle_multi_subtitle(weightedStats?.activeCount ?? sim.rows.length)} · {t.battle_avg_rating}{' '}
-                <strong className={(weightedStats?.avgRating ?? sim.avgRating) >= 500 ? 'text-go-ink' : 'text-berry'}>
-                  {weightedStats?.avgRating ?? sim.avgRating}
-                </strong>
-                {weightMode !== 'equal' || Object.keys(customWeights).length > 0 ? ` (${t.pvp_weight_short[weightMode]})` : ''}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-1">
+          <p className="tnum mr-auto text-xs text-ink-2">
+            {t.battle_multi_subtitle(weightedStats?.activeCount ?? sim.rows.length)} · {t.battle_avg_rating}{' '}
+            <strong className={`text-sm ${(weightedStats?.avgRating ?? sim.avgRating) >= 500 ? 'text-go-ink' : 'text-berry'}`}>
+              {weightedStats?.avgRating ?? sim.avgRating}
+            </strong>
+            {weightMode !== 'equal' || Object.keys(customWeights).length > 0 ? ` (${t.pvp_weight_short[weightMode]})` : ''}
+          </p>
+          <div className="flex flex-wrap gap-1" role="group" aria-label={t.battle_shields}>
             {([
               [0, 0],
               [1, 1],
@@ -194,35 +190,48 @@ export function MultiBattlePanel({
           </div>
         </div>
 
-        {/* Safe-swap energy advantage + transparent anti-bias weighting */}
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-0.5 text-[11px] font-semibold text-ink-3">⚡ {t.battle_energy_lead} :</span>
-            {([0, 1, 2, 3] as const).map((n) => (
-              <Chip
-                key={n}
-                active={energyLeadFasts === n}
-                onClick={() => setEnergyLeadFasts(n)}
-                className="tnum min-h-7 px-2 text-[11px]"
-              >
-                {n === 0 ? '0' : `+${n} ${lang === 'fr' ? 'imm.' : 'fast'}`}
-              </Chip>
-            ))}
+        {/* Progressive disclosure for Safe-swap energy lead & meta weights */}
+        <details className="mt-2 rounded-xl bg-paper-2/50 px-2.5 py-1.5 text-xs" open={hasSimOptions}>
+          <summary className="cursor-pointer font-semibold text-ink-2">
+            {lang === 'fr' ? 'Options de simulation' : 'Simulation options'}
+            {energyLeadFasts > 0 ? ` · +${energyLeadFasts} ${lang === 'fr' ? 'imm.' : 'fast'}` : ''}
+            {weightMode !== 'equal' ? ` · ${t.pvp_weight_mode[weightMode]}` : ''}
+          </summary>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-0.5 text-[11px] font-semibold text-ink-3">⚡ {t.battle_energy_lead} :</span>
+              {([0, 1, 2, 3] as const).map((n) => (
+                <Chip
+                  key={n}
+                  active={energyLeadFasts === n}
+                  onClick={() => setEnergyLeadFasts(n)}
+                  className="tnum min-h-7 px-2 text-[11px]"
+                >
+                  {n === 0 ? '0' : `+${n} ${lang === 'fr' ? 'imm.' : 'fast'}`}
+                </Chip>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-0.5 text-[11px] font-semibold text-ink-3">{t.pvp_weight_label} :</span>
+              {(['equal', 'usage', 'rank'] as const).map((wm) => (
+                <Chip key={wm} active={weightMode === wm} onClick={() => setWeightMode(wm)} className="min-h-7 px-2 text-[11px]">
+                  {t.pvp_weight_mode[wm]}
+                </Chip>
+              ))}
+              {Object.keys(customWeights).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCustomWeights({})}
+                  aria-label={t.pvp_weight_reset}
+                  title={t.pvp_weight_reset}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-sky hover:bg-paper-2"
+                >
+                  ↺
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-0.5 text-[11px] font-semibold text-ink-3">{t.pvp_weight_label} :</span>
-            {(['equal', 'usage', 'rank'] as const).map((wm) => (
-              <Chip key={wm} active={weightMode === wm} onClick={() => setWeightMode(wm)} className="min-h-7 px-2 text-[11px]">
-                {t.pvp_weight_mode[wm]}
-              </Chip>
-            ))}
-            {Object.keys(customWeights).length > 0 && (
-              <button type="button" onClick={() => setCustomWeights({})} className="px-1 text-[11px] font-semibold text-sky hover:underline">
-                ↺
-              </button>
-            )}
-          </div>
-        </div>
+        </details>
 
         {/* W / D / L stacked progress bar */}
         <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-paper-2">
@@ -268,7 +277,7 @@ export function MultiBattlePanel({
         {rows.map((r) => {
           const entry = bySpecies.get(r.id);
           const f = entry ? formOf(pvp, entry) : undefined;
-          const v = f ? picture(idx, f) : undefined;
+          const v = f ? picture(idx, f, entry?.speciesId) : undefined;
           const oppName = f ? localized(f.name, lang).replace(/ \(.*\)$/, '') : entry?.name ?? r.id;
           const qs = new URLSearchParams({
             l: league,
@@ -305,10 +314,10 @@ export function MultiBattlePanel({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
                       <span className="truncate text-xs font-bold">{oppName}</span>
-                      {entry?.shadow && <span className="text-[10px] font-bold text-berry">🔥</span>}
+                      {entry?.shadow && <ShadowBadge compact label={t.tag_shadow} size={13} />}
                     </div>
                     <div className="tnum text-[10px] text-ink-3">
-                      {r.winner === 0 ? `${r.hpLeft}/${r.hpMax} PV · ${r.energyLeft} E` : `${(r.turns / 2).toLocaleString(lang)} s`}
+                      {r.winner === 0 ? `${r.hpLeft}/${r.hpMax} ${lang === 'fr' ? 'PV' : 'HP'} · ${r.energyLeft} E` : `${(r.turns / 2).toLocaleString(lang)} s`}
                       {entry?.usage ? ` · ${entry.usage}%` : ''}
                       {r.cmpWinner === 0 ? ' · CMP ✓' : r.cmpWinner === 1 ? ' · CMP ✕' : ' · CMP 🎲'}
                     </div>
@@ -376,12 +385,16 @@ export function IvMatrixPanel({
   const [ddBuddy, setDdBuddy] = useState(false);
   const [deepDive, setDeepDive] = useState<IvDeepDiveResult | null>(null);
 
+  const [ddOpen, setDdOpen] = useState(false);
+
   const cap = LEAGUE_CP[league] >= 10000 ? Infinity : LEAGUE_CP[league];
 
-  const ddSig = `${league}|${cup}|${built?.species.speciesId ?? ''}|${built?.fighter.fast.id ?? ''}|${built?.fighter.charged.map((c) => c.id).join(',') ?? ''}|${built?.fighter.iv ? `${built.fighter.iv.atk}-${built.fighter.iv.def}-${built.fighter.iv.sta}` : ''}|${shields[0]}-${shields[1]}|${ddBuddy}`;
+  // Reset Deep Dive only when changing Pokémon, league, cup, or moveset; changing shields or Best Buddy re-runs it live!
+  const fighterSig = `${league}|${cup}|${built?.species.speciesId ?? ''}|${built?.fighter.fast.id ?? ''}|${built?.fighter.charged.map((c) => c.id).join(',') ?? ''}`;
   useEffect(() => {
+    setDdOpen(false);
     setDeepDive(null);
-  }, [ddSig]);
+  }, [fighterSig]);
 
   const spreads = useMemo<SpreadSlot[]>(() => {
     if (!built) return [];
@@ -489,8 +502,16 @@ export function IvMatrixPanel({
       currentIv,
       savedIvs,
     });
+    setDdOpen(true);
     setDeepDive(res);
   };
+
+  // Keep Deep Dive synced when the user switches shields, Best Buddy, or current IV while Deep Dive is open.
+  const ddRefreshSig = `${shields[0]}-${shields[1]}|${ddBuddy}|${built?.fighter.iv ? `${built.fighter.iv.atk}-${built.fighter.iv.def}-${built.fighter.iv.sta}` : ''}`;
+  useEffect(() => {
+    if (ddOpen) runDeepDive();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ddRefreshSig]);
 
   const oppNameOf = (id: string) => {
     const e = bySpecies.get(id);
@@ -530,7 +551,7 @@ export function IvMatrixPanel({
               <span className="shrink-0 font-bold">
                 {th.flips ? (
                   <span className="rounded bg-go-soft px-1.5 py-px text-[10px] text-go-ink">
-                    FLIP {th.baseRating}→{th.targetRating}
+                    {lang === 'fr' ? 'BASCULE' : 'FLIP'} {th.baseRating}→{th.targetRating}
                   </span>
                 ) : (
                   <span className="text-[10px] text-go-ink">+{th.ratingGain}</span>
@@ -543,21 +564,49 @@ export function IvMatrixPanel({
     );
   };
 
+  const winChar = lang === 'fr' ? 'V' : 'W';
+  const lossChar = lang === 'fr' ? 'D' : 'L';
+  const lvPrefix = lang === 'fr' ? 'N.' : 'Lv.';
+  const cpLabel = lang === 'fr' ? 'PC' : 'CP';
+  const hpLabel = lang === 'fr' ? 'PV' : 'HP';
+
   return (
     <section className="mt-3 space-y-3">
+      {/* Shared Shields & Best Buddy toolbar governing both Deep Dive & IV Matrix */}
+      <div className="card flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
+        <span className="font-bold text-ink-2">{t.battle_shields} :</span>
+        {([
+          [0, 0],
+          [1, 1],
+          [2, 2],
+        ] as const).map(([sa, sb]) => (
+          <Chip
+            key={`${sa}${sb}`}
+            active={shields[0] === sa && shields[1] === sb}
+            onClick={() => setShields([sa, sb])}
+            className="tnum min-h-8 px-2.5 text-xs"
+          >
+            🛡️ {sa}–{sb}
+          </Chip>
+        ))}
+        <label className="ml-auto inline-flex items-center gap-1.5 font-semibold text-ink-2">
+          <input
+            type="checkbox"
+            checked={ddBuddy}
+            onChange={(e) => {
+              setDdBuddy(e.target.checked);
+              setDraft((p) => ({ ...p, buddy: e.target.checked }));
+            }}
+            className="h-4 w-4 accent-go"
+          />
+          🏅 {t.battle_best_buddy}
+        </label>
+      </div>
+
       {/* Accessible IV Deep Dive card (verdict + real breakpoints/bulkpoints/CMP + top 5 builds) */}
       <div className="card p-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="mr-auto text-sm font-extrabold">🔬 {t.battle_dd_title}</h3>
-          <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-2">
-            <input
-              type="checkbox"
-              checked={ddBuddy}
-              onChange={(e) => setDdBuddy(e.target.checked)}
-              className="h-4 w-4 accent-go"
-            />
-            🏅 {t.battle_best_buddy}
-          </label>
           <button
             type="button"
             onClick={runDeepDive}
@@ -589,8 +638,8 @@ export function IvMatrixPanel({
                   {deepDive.current.iv.atk}/{deepDive.current.iv.def}/{deepDive.current.iv.sta} (#{deepDive.current.rank})
                 </span>
                 <span>
-                  {deepDive.current.wins}/{deepDive.metaCount} W ({deepDive.current.avgRating}) ·{' '}
-                  {deepDive.verdict.deltaWinsVsRank1 >= 0 ? `+${deepDive.verdict.deltaWinsVsRank1}` : deepDive.verdict.deltaWinsVsRank1} W vs #1
+                  {deepDive.current.wins}/{deepDive.metaCount} {winChar} ({deepDive.current.avgRating}) ·{' '}
+                  {deepDive.verdict.deltaWinsVsRank1 >= 0 ? `+${deepDive.verdict.deltaWinsVsRank1}` : deepDive.verdict.deltaWinsVsRank1} {winChar} vs #1
                 </span>
               </div>
               {(deepDive.verdict.gainedVsRank1.length > 0 || deepDive.verdict.lostVsRank1.length > 0) && (
@@ -648,7 +697,7 @@ export function IvMatrixPanel({
                         <span className="text-[10px] font-semibold text-ink-3">#{sp.rank}</span>
                       </div>
                       <div className="text-[10px] text-ink-3">
-                        {sp.cp} {lang === 'fr' ? 'PC' : 'CP'} · N.{sp.level}
+                        {sp.cp} {cpLabel} · {lvPrefix}{sp.level}
                       </div>
                       <div className="mt-0.5 text-[10px] text-ink-2">
                         A {sp.cmpAtk.toFixed(1)} · D {sp.def.toFixed(1)} · {sp.hp}
@@ -687,29 +736,9 @@ export function IvMatrixPanel({
       </div>
 
       <div className="card p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto text-sm font-extrabold sm:text-base">
-            {t.battle_tab_iv} · {name}
-          </h2>
-          {([
-            [0, 0],
-            [1, 1],
-            [2, 2],
-          ] as const).map(([sa, sb]) => (
-            <Chip
-              key={`${sa}${sb}`}
-              active={shields[0] === sa && shields[1] === sb}
-              onClick={() => setShields([sa, sb])}
-              className="tnum min-h-8 px-2.5 text-xs"
-            >
-              🛡️ {sa}–{sb}
-            </Chip>
-          ))}
-        </div>
-
-        {/* Add custom IV spread */}
+        {/* Add custom IV spread + Flips filter */}
         <form
-          className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs"
+          className="flex flex-wrap items-center gap-1.5 text-xs"
           onSubmit={(e) => {
             e.preventDefault();
             setCustomSpreads((prev) => [
@@ -745,7 +774,7 @@ export function IvMatrixPanel({
               onChange={(e) => setDraft((p) => ({ ...p, buddy: e.target.checked }))}
               className="h-4 w-4 accent-go"
             />
-            Lv51
+            {lvPrefix}51
           </label>
           <button type="submit" className="min-h-8 rounded-lg bg-ink px-2.5 text-xs font-bold text-card">
             + {t.team_add}
@@ -768,7 +797,7 @@ export function IvMatrixPanel({
                     <button
                       type="button"
                       onClick={() => setCustomSpreads((p) => p.filter((x) => x.id !== c.sp.id))}
-                      className="text-ink-3 hover:text-berry"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-3 hover:bg-paper-2 hover:text-berry"
                       aria-label={t.delete}
                     >
                       ✕
@@ -776,10 +805,10 @@ export function IvMatrixPanel({
                   )}
                 </div>
                 <p className="tnum text-[10px] text-ink-3">
-                  {c.sp.atk}/{c.sp.def}/{c.sp.sta} · #{c.rk.rank} · {c.fit.cp} PC (N.{c.fit.level})
+                  {c.sp.atk}/{c.sp.def}/{c.sp.sta} · #{c.rk.rank} · {c.fit.cp} {cpLabel} ({lvPrefix}{c.fit.level})
                 </p>
                 <p className="tnum mt-1 text-[10px] text-ink-2">
-                  A {c.fighter.atk.toFixed(1)} · D {c.fighter.def.toFixed(1)} · {c.fighter.hp} PV
+                  A {c.fighter.atk.toFixed(1)} · D {c.fighter.def.toFixed(1)} · {c.fighter.hp} {hpLabel}
                 </p>
                 <div className="tnum mt-1.5 flex items-baseline justify-between font-extrabold">
                   <span className="text-go-ink">
@@ -790,8 +819,8 @@ export function IvMatrixPanel({
                 </div>
                 {ci > 0 && (gained > 0 || lost > 0) && (
                   <p className="tnum mt-0.5 text-[10px] font-bold">
-                    {gained > 0 && <span className="mr-1.5 text-go-ink">+{gained} W</span>}
-                    {lost > 0 && <span className="text-berry">−{lost} L</span>}
+                    {gained > 0 && <span className="mr-1.5 text-go-ink">+{gained} {winChar}</span>}
+                    {lost > 0 && <span className="text-berry">−{lost} {lossChar}</span>}
                   </p>
                 )}
               </div>
@@ -820,7 +849,7 @@ export function IvMatrixPanel({
             {shown.map(({ o, ratings, hasFlip }) => {
               const e = bySpecies.get(o.id);
               const f = e ? formOf(pvp, e) : undefined;
-              const v = f ? picture(idx, f) : undefined;
+              const v = f ? picture(idx, f, e?.speciesId) : undefined;
               const oppName = f ? localized(f.name, lang).replace(/ \(.*\)$/, '') : e?.name ?? o.id;
               return (
                 <div

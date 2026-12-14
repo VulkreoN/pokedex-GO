@@ -1,7 +1,7 @@
 /** "My PvP Pokémon" and saved PvP teams: kept server-side per player, private. */
 import { checkPvpTeam } from './eggBus.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { PvpLeague, PvpTeam } from '@mydexpogo/shared';
+import type { PvpLeague, PvpTeam, PvpTeamSlot } from '@mydexpogo/shared';
 import { api } from './api.js';
 import { useMe } from './auth.js';
 
@@ -37,10 +37,16 @@ export function usePvpTeams() {
   return useQuery({ queryKey: TEAMS_KEY, queryFn: () => api<{ teams: PvpTeam[] }>('/pvp-teams').then((r) => r.teams), enabled: !!me.data });
 }
 
+/** Resolve a saved team into full `PvpTeamSlot[]` (preserving custom IVs, level, moveset, Shadow & Mega when saved). */
+export function teamToSlots(team: PvpTeam): PvpTeamSlot[] {
+  if (team.slots?.length) return team.slots.map((s) => ({ ...s }));
+  return team.members.map((key) => ({ key }));
+}
+
 export function useSavePvpTeam() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name: string; league: PvpLeague; members: string[]; note?: string | null }) =>
+    mutationFn: (body: { name: string; league: PvpLeague; members: string[]; slots?: PvpTeamSlot[] | null; note?: string | null }) =>
       api<{ team: PvpTeam }>('/pvp-teams', { body }).then((r) => (checkPvpTeam(body.members), r)),
     onSuccess: () => qc.invalidateQueries({ queryKey: TEAMS_KEY }),
   });
@@ -49,8 +55,11 @@ export function useSavePvpTeam() {
 export function useUpdatePvpTeam() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { id: string; name?: string; league?: PvpLeague; members?: string[]; note?: string | null }) =>
-      api<{ team: PvpTeam }>(`/pvp-teams/${vars.id}`, { method: 'PATCH', body: { name: vars.name, league: vars.league, members: vars.members, note: vars.note } }).then((r) => (checkPvpTeam(vars.members), r)),
+    mutationFn: (vars: { id: string; name?: string; league?: PvpLeague; members?: string[]; slots?: PvpTeamSlot[] | null; note?: string | null }) =>
+      api<{ team: PvpTeam }>(`/pvp-teams/${vars.id}`, {
+        method: 'PATCH',
+        body: { name: vars.name, league: vars.league, members: vars.members, slots: vars.slots, note: vars.note },
+      }).then((r) => (checkPvpTeam(vars.members), r)),
     onSuccess: () => qc.invalidateQueries({ queryKey: TEAMS_KEY }),
   });
 }

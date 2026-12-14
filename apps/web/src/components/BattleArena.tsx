@@ -67,6 +67,7 @@ export interface LiveCompletedBattle {
   frames: TeamBattleFrame[];
   events: TeamBattleEvent[];
   clock: number;
+  difficulty?: BotDifficulty;
 }
 
 /** Convert 1v1 `BattleFrame[]` into `TeamBattleFrame[]` so 1v1 and 3v3 share the exact same live arena. */
@@ -192,6 +193,9 @@ export function BattleArena({
   const busyStepRef = useRef(false);
   const sessionIdRef = useRef(0);
   const [liveSnap, setLiveSnap] = useState<LiveBattleSnapshot | null>(null);
+  const liveSnapRef = useRef<LiveBattleSnapshot | null>(null);
+  liveSnapRef.current = liveSnap;
+  const [liveRunId, setLiveRunId] = useState(0);
   const [liveHistory, setLiveHistory] = useState<TeamBattleFrame[]>([]);
   const [liveReplay, setLiveReplay] = useState<LiveCompletedBattle | null>(null);
   const [liveReplayIdx, setLiveReplayIdx] = useState(0);
@@ -228,6 +232,14 @@ export function BattleArena({
   // Fullscreen container & stage refs (stageRef anchors tap ripples accurately even when tapping Charged Move orbs)
   const fsRootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+
+  const BOT_TIERS: readonly { id: BotDifficulty; label: string; sub: string }[] = [
+    { id: 'rival', label: 'Rival', sub: lang === 'fr' ? 'Accessible' : 'Casual' },
+    { id: 'veteran', label: lang === 'fr' ? 'Vétéran' : 'Veteran', sub: lang === 'fr' ? 'Solide' : 'Solid' },
+    { id: 'legend', label: lang === 'fr' ? 'Légende' : 'Legend', sub: lang === 'fr' ? 'Niveau max' : 'Max level' },
+  ];
+  const tierLabelOf = (id: BotDifficulty) => BOT_TIERS.find((x) => x.id === id)?.label ?? (lang === 'fr' ? 'Légende' : 'Legend');
+  const botTierLabel = tierLabelOf(botDifficulty);
 
   // Dispose worker cleanly on unmount
   useEffect(() => {
@@ -319,6 +331,14 @@ export function BattleArena({
       setSettingsOpen(false);
       prevReadyRef.current = [false, false, false];
       const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const useCd = !skipCountdown && !reduceMotion;
+      setLiveRunning(false);
+      setLiveRunId(sid);
+      if (useCd) {
+        setLiveSnap(null);
+        setLiveHistory([]);
+        setCountdown('3');
+      }
 
       void client
         .init({
@@ -342,13 +362,10 @@ export function BattleArena({
           setLiveUsingWasm(usingWasm);
           setLiveSnap(snapshot);
           setLiveHistory([snapshot.frame]);
-          if (skipCountdown || reduceMotion) {
+          if (!useCd) {
             setCountdown(null);
             lastTickRef.current = performance.now();
             setLiveRunning(true);
-          } else {
-            setLiveRunning(false);
-            setCountdown('3');
           }
         })
         .catch(() => {});
@@ -372,32 +389,23 @@ export function BattleArena({
       }
     }, delay);
     return () => window.clearTimeout(id);
-  }, [mode, countdown]);
+  }, [mode, countdown, liveRunId]);
 
   useEffect(() => {
     if (prevSigRef.current !== battleSig) {
       prevSigRef.current = battleSig;
       setPlaying(false);
       setLiveReplay(null);
-      if (mode === 'play') {
+      if (mode === 'play' && liveSnapRef.current) {
         startLive();
       }
     }
   }, [battleSig, mode, startLive]);
 
-  const enterPlayMode = useCallback(
-    (openFs = false) => {
-      setPlaying(false);
-      setLiveReplay(null);
-      setMode('play');
-      if (openFs) enterFullscreen();
-      startLive();
-    },
-    [enterFullscreen, startLive],
-  );
-
-  const exitPlayMode = useCallback(() => {
+  const openPlayLobby = useCallback(() => {
     sessionIdRef.current++;
+    setPlaying(false);
+    setLiveReplay(null);
     setLiveRunning(false);
     setCountdown(null);
     setMinigame(null);
@@ -405,6 +413,45 @@ export function BattleArena({
     clientRef.current?.dispose();
     clientRef.current = null;
     setLiveSnap(null);
+    setLiveHistory([]);
+    setMode('play');
+  }, []);
+
+  const launchPlay = useCallback(
+    (openFs = false, diffOverride?: BotDifficulty) => {
+      setPlaying(false);
+      setLiveReplay(null);
+      setMode('play');
+      if (openFs) enterFullscreen();
+      startLive(false, diffOverride);
+    },
+    [enterFullscreen, startLive],
+  );
+
+  const selectBotDifficulty = useCallback(
+    (id: BotDifficulty, forceRestart = false) => {
+      const changed = id !== botDifficulty;
+      setBotDifficulty(id);
+      setSavedBotDifficulty(id);
+      if (mode === 'play' && (forceRestart || ((liveSnapRef.current || countdown) && (changed || liveSnapRef.current?.finished)))) {
+        startLive(false, id);
+      }
+    },
+    [botDifficulty, mode, countdown, startLive],
+  );
+
+  const exitPlayMode = useCallback(() => {
+    sessionIdRef.current++;
+    setPlaying(false);
+    setLiveReplay(null);
+    setLiveRunning(false);
+    setCountdown(null);
+    setMinigame(null);
+    setSettingsOpen(false);
+    clientRef.current?.dispose();
+    clientRef.current = null;
+    setLiveSnap(null);
+    setLiveHistory([]);
     setMode('auto');
   }, []);
 
@@ -416,6 +463,7 @@ export function BattleArena({
       frames: liveHistory,
       events: liveSnap.events,
       clock: liveSnap.frame.clock ?? liveSnap.frame.turn,
+      difficulty: botDifficulty,
     };
     setLiveReplay(completed);
     setLiveReplayIdx(0);
@@ -424,7 +472,10 @@ export function BattleArena({
     setMinigame(null);
     setMode('auto');
     setPlaying(true);
-  }, [liveSnap, liveHistory]);
+  }, [liveSnap, liveHistory, botDifficulty]);
+
+  const inPlayLobby = mode === 'play' && !liveSnap && !countdown;
+  const inLiveMatch = mode === 'play' && !inPlayLobby;
 
   // Active frames (Auto uses either a reviewed live match or the simulated `frames`)
   const activeFrames = liveReplay ? liveReplay.frames : frames;
@@ -438,7 +489,7 @@ export function BattleArena({
   );
 
   const safeIdx = Math.max(0, Math.min(activeFrames.length - 1, activeFrameIdx));
-  const frame: TeamBattleFrame | undefined = mode === 'play' ? liveSnap?.frame : activeFrames[safeIdx];
+  const frame: TeamBattleFrame | undefined = mode === 'play' ? (liveSnap?.frame ?? frames[0]) : activeFrames[safeIdx];
   const isEnd = mode === 'play' ? !!liveSnap?.finished : safeIdx >= activeFrames.length - 1 && activeFrames.length > 1;
   const chargedThrown = useMemo(
     () => activeFrames.slice(0, safeIdx + 1).reduce((n, f) => n + f.actions.filter((a) => a.kind === 'charged').length, 0),
@@ -452,7 +503,7 @@ export function BattleArena({
       formatBattleLog({
         league,
         format: effectiveFormat,
-        difficulty: botDifficulty,
+        difficulty: liveReplay ? (liveReplay.difficulty ?? botDifficulty) : mode === 'play' ? botDifficulty : 'legend',
         mode: mode === 'play' || liveReplay ? 'play' : 'auto',
         rosterA,
         rosterB,
@@ -1280,12 +1331,12 @@ export function BattleArena({
         {/* Sub-HUD row: Top-left Flee button + Buff/Form badges + Top-right Coach Enemy Energy + Settings gear */}
         <div className="mt-1.5 flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            {(mode === 'play' || fullscreen) && (
+            {(inLiveMatch || fullscreen) && (
               <button
                 type="button"
                 onClick={() => {
                   if (fullscreen) exitFullscreen();
-                  else exitPlayMode();
+                  else openPlayLobby();
                 }}
                 title={fullscreen ? (lang === 'fr' ? 'Quitter le plein écran' : 'Exit fullscreen') : (lang === 'fr' ? 'Quitter le combat' : 'Leave battle')}
                 aria-label={fullscreen ? (lang === 'fr' ? 'Quitter le plein écran' : 'Exit fullscreen') : (lang === 'fr' ? 'Quitter le combat' : 'Leave battle')}
@@ -1300,8 +1351,16 @@ export function BattleArena({
           <div className="flex flex-col items-end gap-1">
             <div className="flex flex-wrap items-center justify-end gap-1">
               <StatusChips atkStage={frame.atkStage[1]} defStage={frame.defStage[1]} form={formState(frame.forms[1], lang)} />
-              {mode === 'play' && (
-                <div className="relative">
+              {inLiveMatch && (
+                <div className="relative flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen((v) => !v)}
+                    className="pvp-press inline-flex h-8 items-center gap-1 rounded-full bg-slate-950/55 px-2.5 text-[10px] font-extrabold text-white/95 ring-1 ring-white/25 hover:bg-slate-950/75"
+                    title={lang === 'fr' ? 'Changer le niveau du bot ou les réglages' : 'Change bot level or battle settings'}
+                  >
+                    <span>Bot · {botTierLabel}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setSettingsOpen((v) => !v)}
@@ -1320,37 +1379,29 @@ export function BattleArena({
                       </p>
                       <div className="mb-2.5 border-b border-white/10 pb-2.5">
                         <div className="mb-1 flex items-center justify-between text-[11px] text-white/75">
-                          <span>{lang === 'fr' ? 'Niveau de l’IA' : 'AI difficulty'}</span>
+                          <span>{lang === 'fr' ? 'Niveau du bot' : 'Bot level'}</span>
                           <span className="text-[10px] font-bold text-emerald-300">
-                            {botDifficulty === 'legend'
-                              ? (lang === 'fr' ? 'Max' : 'Max')
-                              : botDifficulty === 'veteran'
-                                ? (lang === 'fr' ? 'Intermédiaire' : 'Medium')
-                                : (lang === 'fr' ? 'Accessible' : 'Casual')}
+                            {BOT_TIERS.find((x) => x.id === botDifficulty)?.sub}
                           </span>
                         </div>
                         <div className="grid grid-cols-3 gap-1">
-                          {([
-                            ['rival', lang === 'fr' ? 'Rival' : 'Rival'],
-                            ['veteran', lang === 'fr' ? 'Vétéran' : 'Veteran'],
-                            ['legend', lang === 'fr' ? 'Légende' : 'Legend'],
-                          ] as const).map(([id, lbl]) => (
+                          {BOT_TIERS.map((tier) => (
                             <button
-                              key={id}
+                              key={tier.id}
                               type="button"
-                              onClick={() => {
-                                setBotDifficulty(id);
-                                setSavedBotDifficulty(id);
-                                if (mode === 'play') startLive(true, id);
-                              }}
+                              aria-pressed={botDifficulty === tier.id}
+                              onClick={() => selectBotDifficulty(tier.id)}
                               className={`rounded-lg py-1 text-[11px] font-bold transition ${
-                                botDifficulty === id ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/20'
+                                botDifficulty === tier.id ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/20'
                               }`}
                             >
-                              {lbl}
+                              {tier.label}
                             </button>
                           ))}
                         </div>
+                        <p className="mt-1 text-[10px] text-white/55">
+                          {lang === 'fr' ? 'Relance le combat au tour 0' : 'Restarts the match from turn 0'}
+                        </p>
                       </div>
                       <div className="space-y-1.5">
                         <ToggleRow
@@ -1651,7 +1702,7 @@ export function BattleArena({
         </div>
 
         {/* RIGHT EDGE BENCH SWITCH STACK (1:1 Pokémon GO stacked bench tiles with radial 45s cooldown!) */}
-        {mode === 'play' && isTeam && (
+        {inLiveMatch && isTeam && (
           <div
             className="absolute bottom-3 right-0 z-20 flex flex-col gap-2"
             onPointerDown={(e) => e.stopPropagation()}
@@ -1722,27 +1773,97 @@ export function BattleArena({
           </div>
         )}
 
-        {/* Tap-to-watch CTA when parked at turn 0 in Auto mode */}
+        {/* Auto mode: clean single CTA to watch the max-level AI vs AI simulation */}
         {mode === 'auto' && !playing && safeIdx === 0 && activeFrames.length > 1 && (
-          <div className="absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-wrap items-center justify-center gap-2" onPointerDown={(e) => e.stopPropagation()}>
+          <div
+            className="absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
             <button
               type="button"
               onClick={handlePlayToggle}
-              className="pvp-press inline-flex min-h-10 items-center gap-2 rounded-full bg-slate-950/75 px-4 py-2 text-xs font-extrabold text-white shadow-xl ring-1 ring-white/45 backdrop-blur-xs hover:bg-slate-950/90 sm:text-sm"
+              className="pvp-press inline-flex min-h-10 items-center gap-2 rounded-full bg-slate-950/78 px-5 py-2 text-xs font-extrabold text-white shadow-xl ring-1 ring-white/45 backdrop-blur-xs hover:bg-slate-950/92 sm:text-sm"
             >
               <span aria-hidden="true">▶</span>
               <span>{t.battle_watch_auto}</span>
             </button>
-            {allowInteractive && (
-              <button
-                type="button"
-                onClick={() => enterPlayMode(true)}
-                className="pvp-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-emerald-500 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-xl ring-2 ring-white/85 hover:bg-emerald-400 sm:text-sm"
-              >
-                <FullscreenIcon size={14} />
-                <span>{lang === 'fr' ? 'Jouer' : 'Play'}</span>
-              </button>
+            {!liveReplay && (
+              <span className="rounded-full bg-slate-950/60 px-2.5 py-0.5 text-[10px] font-bold text-white/80 backdrop-blur-xs">
+                {lang === 'fr' ? 'IA Légende vs IA Légende' : 'Legend AI vs Legend AI'}
+              </span>
             )}
+          </div>
+        )}
+
+        {/* Play mode lobby: pick bot difficulty clearly before launching the interactive match */}
+        {inPlayLobby && (
+          <div
+            className="absolute inset-0 z-25 flex items-center justify-center bg-slate-950/48 p-3 backdrop-blur-[2px]"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <div className="w-full max-w-[320px] rounded-2xl border border-white/15 bg-slate-950/85 p-4 text-center text-white shadow-2xl backdrop-blur-md">
+              <p className="text-sm font-black tracking-tight">
+                {lang === 'fr' ? 'Jouer contre l’IA' : 'Play vs AI'}
+              </p>
+              <p className="mt-0.5 text-[11px] text-white/70">
+                {lang === 'fr' ? 'Choisis le niveau du bot adverse' : 'Pick the opponent bot level'}
+              </p>
+              <div
+                className="mt-3 grid grid-cols-3 gap-1.5"
+                role="group"
+                aria-label={lang === 'fr' ? 'Niveau du bot' : 'Bot level'}
+              >
+                {BOT_TIERS.map((tier) => (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    aria-pressed={botDifficulty === tier.id}
+                    onClick={() => selectBotDifficulty(tier.id)}
+                    className={`pvp-press flex flex-col items-center rounded-xl px-2 py-2 transition ${
+                      botDifficulty === tier.id
+                        ? 'bg-emerald-400 text-slate-950 shadow-md ring-2 ring-white/80'
+                        : 'bg-white/10 text-white/85 ring-1 ring-white/15 hover:bg-white/18'
+                    }`}
+                  >
+                    <span className="text-xs font-extrabold">{tier.label}</span>
+                    <span className={`text-[9px] font-semibold ${botDifficulty === tier.id ? 'text-slate-900/80' : 'text-white/60'}`}>
+                      {tier.sub}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3.5 flex flex-wrap justify-center gap-2">
+                {fullscreen ? (
+                  <button
+                    type="button"
+                    onClick={() => launchPlay(false)}
+                    className="pvp-press inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-emerald-400 px-5 text-xs font-black uppercase tracking-wide text-slate-950 shadow-lg ring-1 ring-white/70 hover:bg-emerald-300"
+                  >
+                    <span aria-hidden="true">▶</span>
+                    <span>{lang === 'fr' ? `Lancer vs ${botTierLabel}` : `Start vs ${botTierLabel}`}</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => launchPlay(true)}
+                      className="pvp-press inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-400 px-4 text-xs font-black text-slate-950 shadow-lg ring-1 ring-white/70 hover:bg-emerald-300"
+                    >
+                      <FullscreenIcon size={13} />
+                      <span>{lang === 'fr' ? 'Plein écran' : 'Fullscreen'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => launchPlay(false)}
+                      className="pvp-press inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-white/14 px-4 text-xs font-extrabold text-white ring-1 ring-white/30 hover:bg-white/22"
+                    >
+                      <span aria-hidden="true">▶</span>
+                      <span>{lang === 'fr' ? 'Jouer ici' : 'Play here'}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -1777,9 +1898,9 @@ export function BattleArena({
                 lang={lang}
                 large={fullscreen || mode === 'play'}
                 showNumbers={mode === 'auto' || coachMode}
-                interactive={mode === 'play' && !liveSnap?.finished && !minigame}
+                interactive={inLiveMatch && !liveSnap?.finished && !minigame}
                 queued={queuedLabel?.startsWith(lbl) ?? false}
-                shortcut={mode === 'play' ? String(ci + 1) : undefined}
+                shortcut={inLiveMatch ? String(ci + 1) : undefined}
                 onClick={(ev) => handleOrbPress(ci, lbl, m.type, ready, ev)}
               />
             );
@@ -1816,7 +1937,7 @@ export function BattleArena({
       </div>
 
       {/* Subtle queued move indicator (with remaining fast-move lock turns + 1-tap cancel) or tap hint in Play mode */}
-      {mode === 'play' && (queuedLabel || (!autoTap && !liveSnap?.finished)) && (
+      {inLiveMatch && (queuedLabel || (!autoTap && !liveSnap?.finished)) && (
         <div className="relative z-20 mt-1 flex justify-center gap-2 text-[11px]" onPointerDown={(e) => e.stopPropagation()}>
           {queuedLabel && (
             <button
@@ -1849,13 +1970,16 @@ export function BattleArena({
             lastTickRef.current = performance.now();
             setLiveRunning(true);
           }}
-          className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/30 backdrop-blur-[1px]"
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 bg-slate-950/35 backdrop-blur-[1px]"
         >
           <span
-            key={countdown}
+            key={`${liveRunId}-${countdown}`}
             className="pogo-countdown-pop select-none text-7xl font-black tracking-tight text-white drop-shadow-[0_6px_18px_rgba(0,0,0,0.8)] sm:text-8xl"
           >
             {countdown}
+          </span>
+          <span className="rounded-full bg-slate-950/75 px-3 py-1 text-xs font-extrabold text-emerald-300 ring-1 ring-white/25 backdrop-blur-xs">
+            {lang === 'fr' ? `vs IA · ${botTierLabel}` : `vs AI · ${botTierLabel}`}
           </span>
         </div>
       )}
@@ -1979,7 +2103,13 @@ export function BattleArena({
                 : (lang === 'fr' ? 'ÉGALITÉ' : 'DRAW')}
           </span>
           <span className="tnum mt-1 rounded-full bg-slate-950/60 px-3 py-0.5 text-xs font-bold text-white/90">
-            {mode === 'auto' && !liveReplay ? `${t.battle_rating} ${rating[0]} – ${rating[1]} · ` : ''}
+            {mode === 'play'
+              ? `vs ${lang === 'fr' ? 'IA' : 'AI'} · ${botTierLabel} · `
+              : !liveReplay
+                ? `${t.battle_rating} ${rating[0]} – ${rating[1]} · `
+                : liveReplay.difficulty
+                  ? `vs ${lang === 'fr' ? 'IA' : 'AI'} · ${tierLabelOf(liveReplay.difficulty)} · `
+                  : ''}
             {(clockTicks / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s
           </span>
           {mode === 'auto' && chargedThrown > 0 && frame.clock === undefined && (
@@ -2028,6 +2158,26 @@ export function BattleArena({
               </button>
             )}
           </div>
+          {mode === 'play' && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/70 p-1 text-[11px] text-white ring-1 ring-white/20">
+              <span className="px-1.5 text-[10px] font-bold text-white/70">
+                {lang === 'fr' ? 'Rejouer vs' : 'Rematch vs'}
+              </span>
+              {BOT_TIERS.map((tier) => (
+                <button
+                  key={tier.id}
+                  type="button"
+                  aria-pressed={botDifficulty === tier.id}
+                  onClick={() => selectBotDifficulty(tier.id, true)}
+                  className={`rounded-full px-2.5 py-1 font-extrabold transition ${
+                    botDifficulty === tier.id ? 'bg-emerald-400 text-slate-950' : 'text-white/80 hover:bg-white/15'
+                  }`}
+                >
+                  {tier.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -2056,28 +2206,58 @@ export function BattleArena({
           </button>
         </div>
 
-        {/* Mode & speed switch */}
+        {/* Mode switch: Simulation (AI max vs max) vs Play (You vs AI) */}
         <div className="flex gap-1.5">
           <button
             type="button"
             onClick={exitPlayMode}
             className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${mode === 'auto' ? 'bg-white text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/18'}`}
           >
-            {t.battle_mode_auto}
+            {lang === 'fr' ? 'Simulation IA' : 'AI Simulation'}
           </button>
           {allowInteractive && (
             <button
               type="button"
-              onClick={() => enterPlayMode(false)}
+              onClick={() => {
+                if (mode !== 'play') openPlayLobby();
+              }}
               className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${mode === 'play' ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/18'}`}
             >
-              {t.battle_mode_play}
+              {lang === 'fr' ? 'Jouer vs IA' : 'Play vs AI'}
             </button>
           )}
         </div>
 
         {mode === 'play' ? (
-          <div className="space-y-2 rounded-2xl bg-white/5 p-3 text-xs">
+          <div className="space-y-2.5 rounded-2xl bg-white/5 p-3 text-xs">
+            <div className="border-b border-white/10 pb-2.5">
+              <div className="mb-1.5 flex items-center justify-between text-[11px] text-white/75">
+                <span>{lang === 'fr' ? 'Niveau du bot' : 'Bot level'}</span>
+                <span className="text-[10px] font-bold text-emerald-300">
+                  {BOT_TIERS.find((x) => x.id === botDifficulty)?.sub}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {BOT_TIERS.map((tier) => (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    aria-pressed={botDifficulty === tier.id}
+                    onClick={() => selectBotDifficulty(tier.id)}
+                    className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
+                      botDifficulty === tier.id ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/20'
+                    }`}
+                  >
+                    {tier.label}
+                  </button>
+                ))}
+              </div>
+              {inLiveMatch && (
+                <p className="mt-1.5 text-[10px] text-white/55">
+                  {lang === 'fr' ? 'Changer de niveau relance le combat' : 'Changing level restarts the match'}
+                </p>
+              )}
+            </div>
             <ToggleRow label={lang === 'fr' ? 'Attaques immédiates auto' : 'Auto-tap fast'} checked={autoTap} onChange={setAutoTap} />
             <ToggleRow label={lang === 'fr' ? 'Mode Coach' : 'Coach mode'} checked={coachMode} onChange={setCoachMode} />
             <ToggleRow label={lang === 'fr' ? 'Mini-jeu bulles' : 'Bubble minigame'} checked={bubbleGameOn} onChange={setBubbleGameOn} />
@@ -2086,6 +2266,13 @@ export function BattleArena({
           </div>
         ) : (
           <div className="space-y-2 rounded-2xl bg-white/5 p-3 text-xs">
+            <p className="text-center text-[10px] font-bold text-white/65">
+              {liveReplay
+                ? (lang === 'fr'
+                    ? `Replay · vs IA ${tierLabelOf(liveReplay.difficulty ?? botDifficulty)}`
+                    : `Replay · vs ${tierLabelOf(liveReplay.difficulty ?? botDifficulty)} AI`)
+                : (lang === 'fr' ? 'IA Légende vs IA Légende' : 'Legend AI vs Legend AI')}
+            </p>
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -2148,19 +2335,115 @@ export function BattleArena({
               : (lang === 'fr' ? `📋 Copier le log (${battleLog.entries.length})` : `📋 Copy log (${battleLog.entries.length})`)}
           </button>
         )}
-        <button
-          type="button"
-          onClick={handleReplay}
-          className="pvp-press w-full rounded-xl bg-white/10 py-2.5 text-xs font-bold text-white hover:bg-white/18"
-        >
-          ↺ {mode === 'play' ? (lang === 'fr' ? 'Recommencer le combat' : 'Restart battle') : t.battle_replay}
-        </button>
+        {!inPlayLobby && (
+          <button
+            type="button"
+            onClick={handleReplay}
+            className="pvp-press w-full rounded-xl bg-white/10 py-2.5 text-xs font-bold text-white hover:bg-white/18"
+          >
+            ↺ {mode === 'play' ? (lang === 'fr' ? 'Recommencer le combat' : 'Restart battle') : t.battle_replay}
+          </button>
+        )}
       </div>
     </aside>
   ) : null;
 
-  // Compact docked toolbar below the inline stage
-  const toolbarNode = (
+  // Clear top header cleanly separating Simulation (AI max vs AI max) from Interactive Play (You vs chosen bot tier)
+  const modeHeaderNode = allowInteractive ? (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper-2/70 px-2.5 py-2 sm:px-3">
+      <div
+        className="inline-flex rounded-xl border border-line bg-card p-0.5 text-xs font-bold"
+        role="tablist"
+        aria-label={lang === 'fr' ? 'Mode de l’arène' : 'Arena mode'}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'auto'}
+          onClick={exitPlayMode}
+          className={`rounded-lg px-3 py-1.5 transition ${
+            mode === 'auto' ? 'bg-ink text-card shadow-xs' : 'text-ink-2 hover:text-ink'
+          }`}
+        >
+          {lang === 'fr' ? 'Simulation IA' : 'AI Simulation'}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'play'}
+          onClick={() => {
+            if (mode !== 'play') openPlayLobby();
+          }}
+          className={`rounded-lg px-3 py-1.5 transition ${
+            mode === 'play' ? 'bg-go text-white shadow-xs' : 'text-ink-2 hover:text-ink'
+          }`}
+        >
+          {lang === 'fr' ? 'Jouer vs IA' : 'Play vs AI'}
+        </button>
+      </div>
+
+      {mode === 'auto' ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {liveReplay ? (
+            <>
+              <span className="rounded-full bg-go/15 px-2.5 py-0.5 font-bold text-go">
+                {lang === 'fr'
+                  ? `Replay · vs ${tierLabelOf(liveReplay.difficulty ?? botDifficulty)}`
+                  : `Replay · vs ${tierLabelOf(liveReplay.difficulty ?? botDifficulty)}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLiveReplay(null);
+                  setPlaying(false);
+                }}
+                className="font-semibold text-ink-2 underline hover:text-ink"
+              >
+                {lang === 'fr' ? 'Voir simu IA' : 'Back to AI sim'}
+              </button>
+            </>
+          ) : (
+            <span className="rounded-full bg-card px-2.5 py-0.5 font-bold text-ink-2 ring-1 ring-line">
+              {lang === 'fr' ? 'IA max vs IA max' : 'Max AI vs Max AI'}
+            </span>
+          )}
+        </div>
+      ) : inPlayLobby ? (
+        <span className="rounded-full bg-go/15 px-2.5 py-0.5 text-[11px] font-bold text-go">
+          {lang === 'fr' ? `Toi vs IA · ${botTierLabel}` : `You vs AI · ${botTierLabel}`}
+        </span>
+      ) : (
+        <div
+          className="inline-flex items-center gap-0.5 rounded-xl border border-line bg-card p-0.5 text-[11px]"
+          role="group"
+          aria-label={lang === 'fr' ? 'Niveau du bot' : 'Bot level'}
+        >
+          <span className="px-1.5 text-[10px] font-bold text-ink-3">Bot</span>
+          {BOT_TIERS.map((tier) => (
+            <button
+              key={tier.id}
+              type="button"
+              aria-pressed={botDifficulty === tier.id}
+              onClick={() => selectBotDifficulty(tier.id)}
+              title={
+                botDifficulty !== tier.id
+                  ? (lang === 'fr' ? `Relancer le match contre IA ${tier.label}` : `Restart match vs ${tier.label} AI`)
+                  : tier.sub
+              }
+              className={`rounded-lg px-2 py-1 font-bold transition ${
+                botDifficulty === tier.id ? 'bg-go text-white' : 'text-ink-2 hover:bg-paper-2'
+              }`}
+            >
+              {tier.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  // Compact docked toolbar below the inline stage (pure replay controls in Auto, pure live controls in Play; hidden in Lobby)
+  const toolbarNode = !inPlayLobby ? (
     <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-paper-2/60 px-2.5 py-2 sm:px-3">
       <button
         type="button"
@@ -2242,30 +2525,9 @@ export function BattleArena({
         >
           <FullscreenIcon size={15} />
         </button>
-
-        {allowInteractive && (
-          <button
-            type="button"
-            onClick={() => (mode === 'play' ? exitPlayMode() : enterPlayMode(true))}
-            className={`pvp-press inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold transition ${
-              mode === 'play'
-                ? 'border border-line bg-card text-ink hover:bg-paper-2'
-                : 'bg-go text-white shadow-sm hover:brightness-105'
-            }`}
-          >
-            {mode === 'play' ? (
-              <span>{t.battle_mode_auto}</span>
-            ) : (
-              <>
-                <FullscreenIcon size={13} />
-                <span>{lang === 'fr' ? 'Jouer' : 'Play'}</span>
-              </>
-            )}
-          </button>
-        )}
       </div>
     </div>
-  );
+  ) : null;
 
   if (fullscreen && typeof document !== 'undefined') {
     return createPortal(
@@ -2286,6 +2548,7 @@ export function BattleArena({
       onKeyDown={(e) => onKeyAction(e.nativeEvent)}
       aria-label={t.battle_arena_label}
     >
+      {modeHeaderNode}
       {stageNode}
       {toolbarNode}
       {battleLog.entries.length > 0 && (

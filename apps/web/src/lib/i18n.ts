@@ -510,10 +510,10 @@ const fr = {
   battle_mcts_gameplan: 'Plan de jeu optimal (décisions clés)',
   battle_mcts_nn_tip: (games: number, wr: number, elo: number) =>
     `IA entraînée contre elle-même sur ${games.toLocaleString('fr')} parties 3v3 (${wr} % de victoires, +${elo} Elo face à la recherche sans IA).`,
-  pvp_rank_3v3: 'Méta 3v3 IA (2M)',
-  pvp_sim3v3_spice: 'Surprises (#61+)',
+  pvp_rank_3v3: 'Méta 3v3 IA',
+  pvp_sim3v3_spice: 'Surprises',
   pvp_sim3v3_hint: (n: string, pool: number) =>
-    `Top 150 issu de ${n} combats 3v3 joués par notre réseau AlphaZero (+ timing optimal & bait/shield mixte Nash) sur ${pool} Pokémon jouables — tirage 80 % méta Zipf + 20 % spice picks pour révéler les vrais outsiders. 🌶️ = classé au-delà du #60 sur PvPoke.`,
+    `Top 150 issu de ${n} combats 3v3 joués par notre IA sur ${pool} Pokémon jouables (règles GBL 2026). Note IA : 500 = équilibré (le rang ajuste la force des équipes). ▲▼ = écart vs PvPoke · 🌶️ = Top 75 IA mais #61+ sur PvPoke (+30 places).`,
   battle_s6_nash_title: 'Trios conseillés',
   battle_s6_nash_hint: 'Chaque trio, avec chacun de ses leads, affronte chaque choix adverse en 3v3 : 3 600 combats. Alterne tes trios dans ces proportions : l’adversaire ne peut pas te lire. L’IA tire les siens de la même façon. Le lead est en gras. Touche un trio pour le charger.',
   battle_s6_nash_hint_model: 'Chaque trio, avec chacun de ses leads, face à chaque choix adverse : 3 600 face-à-face estimés par un modèle entraîné sur des millions de combats joués par notre IA la plus forte. Alterne tes trios dans ces proportions : l’adversaire ne peut pas te lire. L’IA tire les siens de la même façon. Le lead est en gras. Touche un trio pour le charger.',
@@ -2843,10 +2843,10 @@ const en: Dict = {
   battle_mcts_gameplan: 'Optimal gameplan (key decisions)',
   battle_mcts_nn_tip: (games: number, wr: number, elo: number) =>
     `AI trained against itself on ${games.toLocaleString('en')} 3v3 games (${wr}% wins, +${elo} Elo vs the search without AI).`,
-  pvp_rank_3v3: 'AI 3v3 Meta (2M)',
-  pvp_sim3v3_spice: 'Sleepers (#61+)',
+  pvp_rank_3v3: 'AI 3v3 Meta',
+  pvp_sim3v3_spice: 'Sleepers',
   pvp_sim3v3_hint: (n: string, pool: number) =>
-    `Top 150 from ${n} 3v3 battles played by our AlphaZero Value Network (optimal fast-move timing & mixed Nash bait/shield calls) across ${pool} playable Pokémon — 80% Zipf meta + 20% spice sampling to uncover real anti-meta sleepers. 🌶️ = ranked outside PvPoke’s Top 60.`,
+    `Top 150 from ${n} 3v3 battles played by our AI across ${pool} playable Pokémon (GBL 2026 rules). AI Rating: 500 = even (rank adjusts for teammate & opponent strength). ▲▼ = vs PvPoke · 🌶️ = AI Top 75 but PvPoke #61+ (+30 ranks).`,
   battle_s6_nash_title: 'Suggested trios',
   battle_s6_nash_hint: 'Every trio, with each of its leads, battles every opposing choice in 3v3: 3,600 battles. Rotate your trios in these proportions and the opponent can’t read you. The AI draws its own the same way. The lead is in bold. Tap a trio to load it.',
   battle_s6_nash_hint_model: 'Every trio, with each of its leads, against every opposing choice: 3,600 match-ups estimated by a model trained on millions of battles played by our strongest AI. Rotate your trios in these proportions and the opponent can’t read you. The AI draws its own the same way. The lead is in bold. Tap a trio to load it.',

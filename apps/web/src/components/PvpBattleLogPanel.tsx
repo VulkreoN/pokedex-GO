@@ -1,17 +1,19 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import type { PvpData, PvpPokemon } from '@mydexpogo/shared';
 import { useMe } from '../lib/auth.js';
 import type { DatasetIndex } from '../lib/dataset.js';
 import { errorMessage } from '../lib/errors.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
-import { useDeletePvpLog, useLogPvpBattle, usePvpLogs, usePvpTeams } from '../lib/myPvp.js';
+import { teamToSlots, useDeletePvpLog, useLogPvpBattle, usePvpLogs, usePvpTeams } from '../lib/myPvp.js';
 import type { League } from '../lib/pvpoke.js';
 import { picture } from '../pages/PvpPage.js';
 import { PickSheet, type PickedPokemon } from './PvpPickSheet.js';
 import { matchPvpPokemonBySlug } from './PvpSlotEditorSheet.js';
+import { ShadowBadge, ShadowIcon } from './PvpTypeIcon.js';
 import { Sprite } from './Sprite.js';
 import { useToast } from './toast.js';
-import { Button, Chip } from './ui.js';
+import { Button, Chip, HoldButton } from './ui.js';
 
 interface DraftMon {
   key: string;
@@ -104,24 +106,34 @@ export function PvpBattleLogPanel({
 
   const renderSlugChip = (slug: string, size = 24) => {
     const p = matchPvpPokemonBySlug(pvp, slug);
-    const v = p ? picture(idx, p) : undefined;
+    const v = p ? picture(idx, p, slug) : undefined;
     const isSh = slug.endsWith('_shadow');
     const lbl = p ? localized(p.name, lang).replace(/ \(.*\)$/, '') : slug.replace(/_/g, ' ');
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-[11px] font-semibold">
         {v && <Sprite idx={idx} variant={v} size={size} />}
         <span className="max-w-[78px] truncate">{lbl}</span>
-        {isSh && <span className="text-[9px]">🔥</span>}
+        {isSh && <ShadowBadge compact label={t.tag_shadow} size={12} />}
       </span>
     );
   };
+
+  const winChar = lang === 'fr' ? 'V' : 'W';
+  const lossChar = lang === 'fr' ? 'D' : 'L';
+  const drawChar = lang === 'fr' ? 'N' : 'D';
 
   return (
     <div className="mt-3 space-y-3">
       {/* Personal quick match logger */}
       {!me.data ? (
-        <section className="card p-4 text-center text-xs text-ink-2">
+        <section className="card space-y-2.5 p-5 text-center text-xs text-ink-2">
           <p>{t.battle_log_signin}</p>
+          <Link
+            to="/login"
+            className="inline-flex min-h-9 items-center justify-center rounded-xl bg-go px-4 text-xs font-extrabold text-white shadow-xs hover:brightness-105"
+          >
+            {t.login}
+          </Link>
         </section>
       ) : (
         <>
@@ -150,11 +162,13 @@ export function PvpBattleLogPanel({
                             key={st.id}
                             type="button"
                             onClick={() => {
+                              const loaded = teamToSlots(st);
                               setTeamA(
                                 [0, 1, 2].map((idxSlot) => {
-                                  const k = st.members[idxSlot];
-                                  const fp = k ? byKey.get(k) : undefined;
-                                  return fp ? { key: fp.key, shadow: false, slug: keyToSlug(fp, false) } : null;
+                                  const sl = loaded[idxSlot];
+                                  const fp = sl ? byKey.get(sl.key) : undefined;
+                                  const sh = !!sl?.shadow;
+                                  return fp ? { key: fp.key, shadow: sh, slug: keyToSlug(fp, sh) } : null;
                                 }),
                               );
                             }}
@@ -186,15 +200,17 @@ export function PvpBattleLogPanel({
                           {m && fp && (
                             <button
                               type="button"
+                              aria-pressed={m.shadow}
                               onClick={() => {
                                 const next = [...arr];
                                 const nextSh = !m.shadow;
                                 next[i] = { ...m, shadow: nextSh, slug: keyToSlug(fp, nextSh) };
                                 setArr(next);
                               }}
-                              className={`mt-0.5 rounded px-1.5 py-px text-[9px] font-bold ${m.shadow ? 'bg-berry/15 text-berry' : 'text-ink-3 hover:bg-paper-2'}`}
+                              className={`mt-1 inline-flex min-h-7 items-center gap-0.5 rounded-md px-1.5 text-[10px] font-bold transition ${m.shadow ? 'bg-shadow-ink/15 text-shadow-ink' : 'bg-paper-2 text-ink-3 hover:text-ink'}`}
                             >
-                              {m.shadow ? t.tag_shadow : '○'}
+                              {m.shadow && <ShadowIcon size={12} />}
+                              {m.shadow ? t.tag_shadow : t.normal}
                             </button>
                           )}
                         </div>
@@ -248,8 +264,8 @@ export function PvpBattleLogPanel({
                   {t.battle_log_mine} ({myLogs.length})
                 </h3>
                 <span className="tnum text-xs font-extrabold">
-                  <span className="text-go-ink">{summary.wins}V</span> – <span className="text-berry">{summary.losses}D</span>
-                  {summary.draws > 0 ? ` – ${summary.draws}N` : ''} ({summary.wr} %)
+                  <span className="text-go-ink">{summary.wins}{winChar}</span> – <span className="text-berry">{summary.losses}{lossChar}</span>
+                  {summary.draws > 0 ? ` – ${summary.draws}${drawChar}` : ''} ({summary.wr} %)
                 </span>
               </div>
               {summary.topLeads.length > 0 && (
@@ -267,7 +283,7 @@ export function PvpBattleLogPanel({
                 {myLogs.map((l) => (
                   <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-paper-2/45 px-2.5 py-1.5">
                     <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-black ${l.winner === 0 ? 'bg-go-soft text-go-ink' : l.winner === 1 ? 'bg-berry/15 text-berry' : 'bg-paper-2 text-ink-2'}`}>
-                      {l.winner === 0 ? 'W' : l.winner === 1 ? 'L' : '='}
+                      {l.winner === 0 ? winChar : l.winner === 1 ? lossChar : '='}
                     </span>
                     <div className="flex flex-wrap items-center gap-1">
                       {l.teamA.map((s, i) => <span key={i}>{renderSlugChip(s, 18)}</span>)}
@@ -275,14 +291,21 @@ export function PvpBattleLogPanel({
                       {l.teamB.map((s, i) => <span key={i}>{renderSlugChip(s, 18)}</span>)}
                     </div>
                     {l.note && <span className="text-[11px] italic text-ink-3">« {l.note} »</span>}
-                    <button
-                      type="button"
-                      onClick={() => void delMut.mutateAsync(l.id)}
-                      className="ml-auto text-[11px] text-ink-3 hover:text-berry"
-                      aria-label={t.delete}
+                    <HoldButton
+                      small
+                      ms={600}
+                      disabled={delMut.isPending}
+                      onConfirm={async () => {
+                        try {
+                          await delMut.mutateAsync(l.id);
+                        } catch (err) {
+                          toast(errorMessage(t, err));
+                        }
+                      }}
+                      className="ml-auto shrink-0"
                     >
-                      ✕
-                    </button>
+                      {t.delete}
+                    </HoldButton>
                   </li>
                 ))}
               </ul>

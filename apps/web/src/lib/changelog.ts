@@ -22,6 +22,32 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-14-v1-11-7',
+    version: '1.11.7',
+    date: '2026-12-14',
+    banner: false,
+    fr: [
+      'Aperçu PvP (admins) : refonte complète de l’interface, séparation nette entre « Simulation IA » (IA max vs IA max) et « Jouer vs IA » (lobby de difficulté Rival / Vétéran / Légende avec redémarrage propre au tour 0), icônes Obscur unifiées, affichage Édition Méga & niveau 52 Super-Méga, et « Méta 3v3 IA » paginée et triable.',
+      'Sauvegarde complète d’équipes PvP (IV, niveau, attaques, Obscur, Méga) chargeables en un clic dans le Créateur d’équipe, l’arène 3v3 et Show 6.',
+      'Classements « Méta 3v3 IA » recalculés sur 5 millions de combats (Super, Hyper, Master + leurs éditions Méga) et recommandations Show 6 entraînées sur plus de 26 millions de matchs.',
+    ],
+    en: [
+      'PvP preview (admins): UI/UX overhaul with a clear split between “AI Simulation” (max AI vs max AI) and “Play vs AI” (Rival / Veteran / Legend lobby with clean turn-0 restart), unified Shadow icons, Mega Edition & Lv 52 Super-Mega visibility, and paginated/sortable “AI 3v3 Meta”.',
+      'Full PvP team saving (IVs, level, movesets, Shadow, Mega) with one-tap loading across Team Builder, 3v3 arena, and Show 6.',
+      '“AI 3v3 Meta” rankings recomputed across 5 million battles (Great, Ultra, Master + their Mega Editions) and Show 6 recommendations trained on over 26 million games.',
+    ],
+    fixes: {
+      fr: [
+        'Assainissement des attaques Méga (les Pokémon non-Méga sont strictement bornés à 2 attaques chargées sans attaques « + », et quitter l’Édition Méga nettoie les slots Méga).',
+        'Correction de la collision de paramètre URL buffMode, enregistrement des égalités Show 6, navigation clavier sur la frise et ergonomie mobile.',
+      ],
+      en: [
+        'Mega moveset sanitization (non-Mega Pokémon are strictly capped at 2 Charged Moves with no “+” moves, and leaving Mega Edition cleans Mega slots).',
+        'Fixed buffMode URL parameter collision, Show 6 draw recording, BattleTimeline keyboard navigation, and mobile touch targets.',
+      ],
+    },
+  },
+  {
     id: '2026-12-13-v1-11-6',
     version: '1.11.6',
     date: '2026-12-13',

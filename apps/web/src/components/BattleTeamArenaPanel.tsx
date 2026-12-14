@@ -12,6 +12,7 @@ import {
   type TeamBattleResult,
 } from '@mydexpogo/shared';
 import type { DatasetIndex } from '../lib/dataset.js';
+import { useMe } from '../lib/auth.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
 import { usePvpTeams } from '../lib/myPvp.js';
 import {
@@ -19,8 +20,10 @@ import {
   battleDataQuery,
   buildMetaOpponents,
   formOf,
+  formatMegaSpeciesName,
+  isMegaOrPrimalId,
   moveName,
-  megaVariant,
+  resolveSpeciesMoves,
   speciesFor,
   usePopularTeams,
   usePvpMeta,
@@ -33,10 +36,11 @@ import { picture } from '../pages/PvpPage.js';
 import { BattleArena, type ArenaFighterMeta } from './BattleArena.js';
 import { BattleTimeline } from './BattleTimeline.js';
 import { PickSheet, type PickedPokemon } from './PvpPickSheet.js';
-import { PvpokeCsvSheet, SlotEditorSheet } from './PvpSlotEditorSheet.js';
+import { PvpokeCsvSheet, SaveTeamSheet, SavedTeamBar, SlotEditorSheet, snapshotTeamSlots } from './PvpSlotEditorSheet.js';
+import { ShadowIcon } from './PvpTypeIcon.js';
 import { Sprite } from './Sprite.js';
 import { useToast } from './toast.js';
-import { Chip, Spinner } from './ui.js';
+import { Spinner } from './ui.js';
 
 export type { SlotSpec };
 
@@ -91,8 +95,7 @@ export function useResolvedRoster(
       const byId = new Map(data.species.map((x) => [x.speciesId, x]));
       const movesMap = new Map(data.moves.map((x) => [x.moveId, x]));
       const rec = data.recommended[sp.speciesId]?.[recLeague];
-      const megaMove = sp.tags?.includes('mega') ? (sp.extraChargedMoves ?? []).slice(0, 1) : [];
-      const set = s.moves?.length ? s.moves : (rec ?? [sp.fastMoves[0]!, ...sp.chargedMoves.slice(0, 2), ...megaMove]);
+      const set = resolveSpeciesMoves(sp, s.moves, rec);
       const [fast, ...charged] = set;
       if (!fast || !charged.length) return null;
       const [dl, da, dd, ds] = defaultIvs(sp, LEAGUE_CP[league], pvp.cpm);
@@ -113,8 +116,9 @@ export function useResolvedRoster(
       const baseName = localized(form.name, lang);
       const shortBase = baseName.replace(/ \(.*\)$/, '');
       const isMega = !!sp.tags?.includes('mega');
+      const shortName = isMega ? formatMegaSpeciesName(shortBase, sp.speciesId, lang, megaLabel) : shortBase;
       const fullName = isMega
-        ? `${megaLabel} ${baseName}${megaVariant(sp) ? ` ${megaVariant(sp)}` : ''}`
+        ? formatMegaSpeciesName(baseName, sp.speciesId, lang, megaLabel)
         : s.shadow
           ? lang === 'fr'
             ? `${baseName} ${shadowLabel.toLowerCase()}`
@@ -123,8 +127,8 @@ export function useResolvedRoster(
       return {
         fighter,
         name: fullName,
-        shortName: shortBase,
-        variant: picture(idx, form),
+        shortName,
+        variant: picture(idx, form, sp.speciesId),
         shadow: !!s.shadow && !isMega,
         speciesId: sp.speciesId,
         form,
@@ -156,6 +160,7 @@ export function BattleTeamArenaPanel({
 }) {
   const t = useT();
   const { lang } = useLang();
+  const me = useMe();
   const [params, setParams] = useSearchParams();
   const [teamA, setTeamA] = useState<(SlotSpec | null)[]>(() => readSlots(params, 'ta', 3));
   const [teamB, setTeamB] = useState<(SlotSpec | null)[]>(() => readSlots(params, 'tb', 3));
@@ -163,6 +168,7 @@ export function BattleTeamArenaPanel({
   const [picking, setPicking] = useState<{ side: 0 | 1; slot: number } | null>(null);
   const [editing, setEditing] = useState<{ side: 0 | 1; slot: number } | null>(null);
   const [csvSide, setCsvSide] = useState<0 | 1 | null>(null);
+  const [saveOpen, setSaveOpen] = useState(false);
   const [frameIdx, setFrameIdx] = useState(0);
   const toast = useToast();
 
@@ -170,6 +176,17 @@ export function BattleTeamArenaPanel({
   const popular = usePopularTeams(popLeague);
   const savedTeams = usePvpTeams();
   const metaQ = usePvpMeta(league, { cup });
+
+  // When leaving Mega Edition, drop Mega forms and their Mega-only moves/IVs/levels from active slots.
+  useEffect(() => {
+    if (cup === 'mega') return;
+    const strip = (arr: (SlotSpec | null)[]) =>
+      arr.some((s) => s?.mega)
+        ? arr.map((s) => (s?.mega ? { ...s, mega: undefined, moves: undefined, iv: undefined, level: undefined } : s))
+        : arr;
+    setTeamA(strip);
+    setTeamB(strip);
+  }, [cup]);
 
   // Sync URL params softly when slots change so 3v3 battles are shareable.
   useEffect(() => {
@@ -212,7 +229,7 @@ export function BattleTeamArenaPanel({
   }, [result]);
 
   const fillRandom = (side: 0 | 1) => {
-    const popList = popular.data?.teams ?? [];
+    const popList = cup === 'all' ? (popular.data?.teams ?? []) : [];
     if (popList.length) {
       const pick = popList[Math.floor(Math.random() * Math.min(18, popList.length))]!;
       const next = pick.members.slice(0, 3).map((m): SlotSpec | null => {
@@ -234,8 +251,8 @@ export function BattleTeamArenaPanel({
         const f = formOf(pvp, e);
         if (!f) continue;
         seenDex.add(e.dex);
-        // A Mega from the Mega Edition meta keeps its Mega form (our forms only know the base one).
-        const mega = /_mega(_[xy])?$/.test(e.speciesId) ? e.speciesId : undefined;
+        // A Mega or Primal from the Mega Edition meta keeps its form (our forms only know the base one).
+        const mega = isMegaOrPrimalId(e.speciesId) ? e.speciesId : undefined;
         chosen.push({ key: f.key, shadow: e.shadow && !mega, moves: e.moveset, ...(mega ? { mega } : {}) });
         if (chosen.length === 3) break;
       }
@@ -251,11 +268,31 @@ export function BattleTeamArenaPanel({
   };
 
   const myLeagueTeams = (savedTeams.data ?? []).filter((x) => x.league === popLeague && x.members.length <= 3);
+  const savedSnapshotA = useMemo(() => snapshotTeamSlots(teamA, resA.resolved, cup), [teamA, resA.resolved, cup]);
+  const defaultTeamNameA = useMemo(
+    () =>
+      validA
+        .slice(0, 3)
+        .map((m) => m.shortName ?? m.name)
+        .join(' · ')
+        .slice(0, 60),
+    [validA],
+  );
 
   const renderTeamBox = (side: 0 | 1, slots: (SlotSpec | null)[], setSlots: (fn: (SlotSpec | null)[]) => void, label: string) => (
     <section className="card p-2.5">
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         <h2 className="mr-auto text-xs font-extrabold sm:text-sm">{label}</h2>
+        {side === 0 && me.data && savedSnapshotA.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setSaveOpen(true)}
+            className="rounded-full border border-line bg-paper-2 px-2 py-0.5 text-[11px] font-semibold hover:brightness-95"
+            title={t.pvp_save_team}
+          >
+            💾 {t.save}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setCsvSide(side)}
@@ -270,14 +307,15 @@ export function BattleTeamArenaPanel({
         >
           🎲 {t.battle_random_meta}
         </button>
-        <div className="flex items-center gap-0.5 text-[11px]">
-          <span className="text-ink-3">🛡️</span>
+        <div className="flex items-center gap-1 text-xs" role="group" aria-label={t.battle_shields}>
+          <span className="text-ink-3" aria-hidden="true">🛡️</span>
           {[0, 1, 2].map((n) => (
             <button
               key={n}
               type="button"
+              aria-pressed={shields[side] === n}
               onClick={() => setShields((prev) => (side === 0 ? [n, prev[1]] : [prev[0], n]))}
-              className={`h-6 w-6 rounded-full border text-[11px] font-bold ${shields[side] === n ? 'border-ink bg-ink text-card' : 'border-line'}`}
+              className={`h-8 w-8 rounded-full border text-xs font-bold transition active:scale-95 ${shields[side] === n ? 'border-ink bg-ink text-card' : 'border-line'}`}
             >
               {n}
             </button>
@@ -288,7 +326,13 @@ export function BattleTeamArenaPanel({
       <div className="grid grid-cols-3 gap-1.5">
         {slots.map((s, i) => {
           const form = s ? byKey.get(s.key) : undefined;
-          const v = form ? picture(idx, form) : undefined;
+          const megaId = cup === 'mega' ? s?.mega : undefined;
+          const v = form ? picture(idx, form, megaId) : undefined;
+          const slotName = form
+            ? megaId
+              ? formatMegaSpeciesName(localized(form.name, lang).replace(/ \(.*\)$/, ''), megaId, lang, t.tag_mega)
+              : localized(form.name, lang).replace(/ \(.*\)$/, '')
+            : t.team_add;
           return (
             <div key={i} className="relative flex flex-col items-center rounded-xl border border-line/80 bg-paper-2/40 p-1.5">
               <span className="text-[9px] font-bold text-ink-3">{i === 0 ? 'LEAD' : `#${i + 1}`}</span>
@@ -298,29 +342,31 @@ export function BattleTeamArenaPanel({
                 className="flex w-full flex-col items-center rounded-lg py-0.5 hover:bg-paper-2"
               >
                 {v ? <Sprite idx={idx} variant={v} size={48} /> : <span className="flex h-12 items-center text-2xl text-ink-3">+</span>}
-                <span className="w-full truncate text-center text-[11px] font-semibold">
-                  {form ? localized(form.name, lang).replace(/ \(.*\)$/, '') : t.team_add}
-                </span>
+                <span className="w-full truncate text-center text-[11px] font-semibold">{slotName}</span>
               </button>
               {s && (
-                <div className="mt-1 flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = [...slots];
-                      next[i] = { ...s, shadow: !s.shadow };
-                      setSlots(next);
-                    }}
-                    className={`min-h-7 rounded-lg px-2 text-[11px] font-bold transition ${s.shadow ? 'bg-berry/15 text-berry' : 'bg-card/80 text-ink-3 hover:bg-paper-2'}`}
-                    title={t.tag_shadow}
-                    aria-pressed={!!s.shadow}
-                  >
-                    {s.shadow ? (lang === 'fr' ? 'Obscur' : 'Shadow') : '○'}
-                  </button>
+                <div className="mt-1 flex w-full flex-wrap items-center justify-center gap-1">
+                  {!megaId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = [...slots];
+                        next[i] = { ...s, shadow: !s.shadow, mega: undefined };
+                        setSlots(next);
+                      }}
+                      className={`inline-flex min-h-8 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-bold transition ${s.shadow ? 'bg-shadow-ink/15 text-shadow-ink' : 'bg-card/80 text-ink-3 hover:bg-paper-2'}`}
+                      title={t.tag_shadow}
+                      aria-label={t.tag_shadow}
+                      aria-pressed={!!s.shadow}
+                    >
+                      <ShadowIcon size={13} className={s.shadow ? '' : 'opacity-40 grayscale'} />
+                      <span className="hidden sm:inline">{s.shadow ? t.tag_shadow : t.normal}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setEditing({ side, slot: i })}
-                    className={`min-h-7 rounded-lg px-2 text-[11px] font-bold transition hover:bg-paper-2 ${s.moves?.length || s.iv ? 'bg-info-soft text-info-ink' : 'bg-card/80 text-ink-2'}`}
+                    className={`inline-flex min-h-8 items-center justify-center rounded-lg px-2 text-[11px] font-bold transition hover:bg-paper-2 ${s.moves?.length || s.iv || s.mega ? 'bg-info-soft text-info-ink' : 'bg-card/80 text-ink-2'}`}
                     title={t.battle_slot_edit}
                     aria-label={t.battle_slot_edit}
                   >
@@ -333,19 +379,22 @@ export function BattleTeamArenaPanel({
         })}
       </div>
 
-      {side === 0 && myLeagueTeams.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {myLeagueTeams.slice(0, 4).map((st) => (
-            <Chip
-              key={st.id}
-              onClick={() => setSlots([0, 1, 2].map((i) => (st.members[i] ? { key: st.members[i]! } : null)))}
-              className="min-h-6 px-2 text-[10px]"
-            >
-              {st.name}
-            </Chip>
-          ))}
-        </div>
-      )}
+      <SavedTeamBar
+        teams={myLeagueTeams}
+        onPick={(loadedSlots) => {
+          setSlots([0, 1, 2].map((i) => loadedSlots[i] ?? null));
+          if (loadedSlots.some((s) => s.mega) && cup !== 'mega') {
+            setParams(
+              (prev) => {
+                const n = new URLSearchParams(prev);
+                n.set('cup', 'mega');
+                return n;
+              },
+              { replace: true },
+            );
+          }
+        }}
+      />
     </section>
   );
 
@@ -436,6 +485,14 @@ export function BattleTeamArenaPanel({
               }
             : undefined
         }
+      />
+
+      <SaveTeamSheet
+        open={saveOpen}
+        league={league}
+        defaultName={defaultTeamNameA}
+        slots={savedSnapshotA}
+        onClose={() => setSaveOpen(false)}
       />
 
       <SlotEditorSheet

@@ -359,10 +359,32 @@ export function FleeIcon({ size = 30 }: { size?: number }) {
   );
 }
 
-/** Official Pokémon GO Shadow flame icon (`shadow_icon.png`). */
+/** Official Pokémon GO Shadow flame icon (`shadow_icon.png`) with an inline purple-flame SVG fallback. */
 export function ShadowIcon({ size = 18, className = '' }: { size?: number; className?: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  if (failed) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        className={`shrink-0 select-none text-shadow-ink ${className}`}
+        aria-hidden="true"
+      >
+        <path
+          d="M12.6 2.5c.6 3.2-1.8 5.2-1.8 7.8 0 1.3.9 2.2 2.1 2.2 1.6 0 2.7-1.6 2.7-3.4 2.5 2 3.9 4.7 3.9 7.4A7.5 7.5 0 0 1 12 24a7.5 7.5 0 0 1-7.5-7.5c0-4.4 3.4-7.6 5.6-10.2 1-1.2 1.8-2.4 2.5-3.8Z"
+          fill="currentColor"
+          opacity="0.92"
+        />
+        <path
+          d="M12 13.2c1.8 1.5 2.8 3.2 2.8 5a3 3 0 0 1-6 0c0-1.6 1.1-3.3 3.2-5Z"
+          fill="#f3e8ff"
+          opacity="0.9"
+        />
+      </svg>
+    );
+  }
   return (
     <img
       src={POGO_SHADOW_URL}
@@ -371,10 +393,40 @@ export function ShadowIcon({ size = 18, className = '' }: { size?: number; class
       height={size}
       draggable={false}
       onError={() => setFailed(true)}
-      className={`shrink-0 select-none object-contain drop-shadow-[0_1px_3px_rgba(88,28,135,0.75)] ${className}`}
+      className={`shrink-0 select-none object-contain drop-shadow-[0_1px_3px_rgba(88,28,135,0.65)] ${className}`}
       style={{ width: size, height: size }}
       aria-hidden="true"
     />
+  );
+}
+
+/** Unified Shadow Pokémon badge using the official purple GO flame icon and `--shadow-ink` theme token. */
+export function ShadowBadge({
+  label,
+  compact = false,
+  size = 14,
+  className = '',
+}: {
+  label: string;
+  compact?: boolean;
+  size?: number;
+  className?: string;
+}) {
+  if (compact) {
+    return (
+      <span className={`inline-flex shrink-0 items-center align-middle ${className}`} title={label}>
+        <ShadowIcon size={size} />
+        <span className="sr-only">{label}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-0.5 rounded-md bg-shadow-ink/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-shadow-ink ${className}`}
+    >
+      <ShadowIcon size={size} />
+      <span>{label}</span>
+    </span>
   );
 }
 
