@@ -511,11 +511,16 @@ export function BattleShow6Panel({
           <h2 className="text-sm font-extrabold sm:text-base">🏆 Show 6, Pick 3</h2>
           <p className="text-xs text-ink-3">{t.battle_s6_intro}</p>
         </div>
-        <div className="flex items-center gap-1 rounded-full border border-line bg-paper-2 p-0.5 text-xs font-bold">
+        <div
+          className="flex items-center gap-1 rounded-full border border-line bg-paper-2 p-0.5 text-xs font-bold"
+          role="group"
+          aria-label={lang === 'fr' ? 'Format de la série' : 'Series format'}
+        >
           {(['bo3', 'bo5'] as const).map((fmt) => (
             <button
               key={fmt}
               type="button"
+              aria-pressed={format === fmt}
               disabled={seriesLocked}
               onClick={() => setFormat(fmt)}
               className={`rounded-full px-2.5 py-1 uppercase transition ${format === fmt ? 'bg-ink text-card' : 'text-ink-2'} disabled:opacity-50`}
@@ -859,7 +864,7 @@ export function BattleShow6Panel({
           <ul className="space-y-1.5 text-xs">
             {history.map((g) => (
               <li key={g.game} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper-2/60 px-2.5 py-1.5">
-                <span className="tnum font-bold text-ink-3">M{g.game}</span>
+                <span className="tnum font-bold text-ink-3">{lang === 'fr' ? `M${g.game}` : `G${g.game}`}</span>
                 <div className="flex items-center gap-0.5">
                   {g.pickA.map((s) => fullA[s]?.variant && <Sprite key={s} idx={idx} variant={fullA[s]!.variant!} size={26} />)}
                 </div>

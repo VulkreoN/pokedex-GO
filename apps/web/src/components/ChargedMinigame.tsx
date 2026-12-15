@@ -361,6 +361,7 @@ export function ChargedMinigame({ moveType, moveLabel, lang, sfxOn, onComplete }
   const [poppedCount, setPoppedCount] = useState(0);
   const [bursts, setBursts] = useState<PopBurst[]>([]);
   const [pointerGlow, setPointerGlow] = useState<{ x: number; y: number } | null>(null);
+  const [swipeTrail, setSwipeTrail] = useState<{ x: number; y: number }[]>([]);
 
   const finish = useCallback(
     (override?: ChargeMult) => {
@@ -410,6 +411,9 @@ export function ChargedMinigame({ moveType, moveLabel, lang, sfxOn, onComplete }
       const x = clientX - box.left;
       const y = clientY - box.top;
       setPointerGlow({ x, y });
+      if (!reduceMotion) {
+        setSwipeTrail((old) => (isStart ? [{ x, y }] : [...old.slice(-9), { x, y }]));
+      }
       const prev = isStart || !prevPtrRef.current ? { x, y } : prevPtrRef.current;
       prevPtrRef.current = { x, y };
 
@@ -436,7 +440,7 @@ export function ChargedMinigame({ moveType, moveLabel, lang, sfxOn, onComplete }
         }, 320);
       }
     },
-    [sfxOn],
+    [sfxOn, reduceMotion],
   );
 
   const rating = chargedRating(poppedCount, specs.length, lang);
@@ -461,11 +465,13 @@ export function ChargedMinigame({ moveType, moveLabel, lang, sfxOn, onComplete }
         draggingRef.current = false;
         prevPtrRef.current = null;
         setPointerGlow(null);
+        setSwipeTrail([]);
       }}
       onPointerLeave={() => {
         draggingRef.current = false;
         prevPtrRef.current = null;
         setPointerGlow(null);
+        setSwipeTrail([]);
       }}
       className="absolute inset-0 z-30 flex flex-col items-center justify-between overflow-hidden bg-slate-950/60 p-3 backdrop-blur-[2px] touch-none select-none"
       role="region"
@@ -480,8 +486,17 @@ export function ChargedMinigame({ moveType, moveLabel, lang, sfxOn, onComplete }
           />
         </div>
         <p
-          className={`bg-gradient-to-b bg-clip-text text-2xl font-black tracking-tight text-transparent drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] sm:text-3xl ${
-            poppedCount === 0 ? 'from-white to-slate-200' : rating.tone
+          key={poppedCount === 0 ? 'ready' : rating.label}
+          className={`pogo-countdown-pop text-2xl font-black tracking-tight drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)] sm:text-3xl ${
+            poppedCount === 0
+              ? 'text-white'
+              : rating.mult >= 1
+                ? 'text-amber-300'
+                : rating.mult >= 0.75
+                  ? 'text-yellow-200'
+                  : rating.mult >= 0.5
+                    ? 'text-sky-200'
+                    : 'text-slate-100'
           }`}
         >
           {poppedCount === 0
@@ -495,6 +510,30 @@ export function ChargedMinigame({ moveType, moveLabel, lang, sfxOn, onComplete }
 
       {/* Interactive 60 fps bubble playfield */}
       <div ref={stageRef} className="relative flex-1 w-full overflow-hidden">
+        {/* Authentic luminous swipe ribbon trail */}
+        {swipeTrail.length >= 2 && (
+          <svg className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible" aria-hidden="true">
+            <polyline
+              points={swipeTrail.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+              fill="none"
+              stroke={color}
+              strokeOpacity="0.58"
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <polyline
+              points={swipeTrail.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+              fill="none"
+              stroke="#ffffff"
+              strokeOpacity="0.92"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+
         {/* Soft swipe cursor halo */}
         {pointerGlow && (
           <span

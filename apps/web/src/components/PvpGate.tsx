@@ -4,11 +4,8 @@ import { useMe } from '../lib/auth.js';
 import { useT } from '../lib/i18n.js';
 import { Spinner, TopBar } from './ui.js';
 
-/**
- * The PvP module is being reworked: only admins get in, players see a "rework in progress" screen.
- * The end-to-end build opens it (VITE_PVP_OPEN=1 in scripts/test-all.sh) so its tests keep running; set to true to reopen it.
- */
-export const PVP_OPEN = import.meta.env.VITE_PVP_OPEN === '1';
+/** Public PvP module availability flag (reopened to all trainers in v1.12.0). */
+export const PVP_OPEN = true;
 
 export function PvpGate({ children }: { children: ReactNode }) {
   const me = useMe();

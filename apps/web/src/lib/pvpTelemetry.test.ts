@@ -11,12 +11,12 @@ describe('pvpTelemetry preferences', () => {
   it('orders difficulty levels up to Legend (max) and persists preferences safely', () => {
     expect(BOT_DIFFICULTY_ITERS.rival).toBeLessThan(BOT_DIFFICULTY_ITERS.veteran);
     expect(BOT_DIFFICULTY_ITERS.veteran).toBeLessThan(BOT_DIFFICULTY_ITERS.legend);
-    expect(savedBotDifficulty()).toBe('legend');
+    expect(savedBotDifficulty()).toBe('veteran');
     expect(savedBotTelemetry()).toBe(true);
     setSavedBotDifficulty('rival');
     setSavedBotTelemetry(false);
     // In Node without localStorage, setters degrade cleanly without throwing.
-    expect(['rival', 'legend']).toContain(savedBotDifficulty());
+    expect(['rival', 'veteran']).toContain(savedBotDifficulty());
     expect(typeof savedBotTelemetry()).toBe('boolean');
   });
 });

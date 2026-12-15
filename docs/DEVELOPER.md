@@ -209,7 +209,7 @@ Le moteur de combat suit les règles live de la Ligue Combat GO (tours de 0,5 s,
 5. Contrôles lecture seule contre un serveur déployé si `DEPLOY_URL` est défini (`e2e/tests/deploy`).
 
 ### Versioning (`VERSION` + `scripts/version.sh` + `changelog.ts`)
-- Le fichier [`VERSION`](../VERSION) épingle la version courante au format `X.Y.Z` (ex. `1.11.8`), incrémentée à chaque correctif ou release (voir [`AGENTS.md`](../AGENTS.md)). Si `VERSION` est au format `X.Y`, `scripts/version.sh` calcule automatiquement le patch depuis le nombre de commits hors `release:`.
+- Le fichier [`VERSION`](../VERSION) épingle la version courante au format `X.Y.Z` (ex. `1.12.0`), incrémentée à chaque correctif ou release (voir [`AGENTS.md`](../AGENTS.md)). Si `VERSION` est au format `X.Y`, `scripts/version.sh` calcule automatiquement le patch depuis le nombre de commits hors `release:`.
 - Chaque release dispose d’une entrée correspondante (FR & EN, `id: 'YYYY-MM-DD-vX-Y-Z'`, `banner: true` pour les fonctionnalités visibles, `banner: false` pour les correctifs ou aperçus internes) en tête de [`apps/web/src/lib/changelog.ts`](../apps/web/src/lib/changelog.ts).
 
 ### CI / CD (`.github/workflows/ci.yml`)

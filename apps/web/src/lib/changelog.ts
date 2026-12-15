@@ -22,6 +22,32 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15-v1-12-0',
+    version: '1.12.0',
+    date: '2026-12-15',
+    banner: true,
+    fr: [
+      'L’onglet PvP fait peau neuve et ouvre à tous les dresseurs ! Retrouve tout au même endroit (Combattre · Équipes · Classement · Outils) pour les ligues Super, Hyper, Master et leurs Éditions Méga (niveau 52 Super-Méga inclus).',
+      'Nouvelle arène de combat façon Pokémon GO (1v1, 3v3 et Show 6) : plein écran sur mobile comme sur ordinateur, animations pour les 18 types, bouclier protecteur, choix de relève après un K.O., les 18 mini-jeux d’attaques chargées au doigt ou à la souris et les changements de forme en plein combat (Exagide, Morpeko, Mimiqui, Nigosier, Météno).',
+      'Entraîne-toi en « Jouer vs IA » avec 3 niveaux progressifs — Rival (facile, idéal pour s’échauffer), Vétéran (solide) et Légende (niveau max) — dans les vraies conditions de la Ligue Combat GO : l’IA ne triche pas et ne connaît ni ton équipe en réserve, ni tes IVs, ni tes attaques avant que tu les joues. Tu peux aussi lancer une « Simulation IA » pour observer un duel au niveau max.',
+      'Classements « Méta 3v3 IA » (5 millions de combats simulés) aux côtés de PvPoke, aide au choix d’équipe Show 6, sauvegarde complète de tes équipes (IV, niveau, attaques, Obscur, Méga) avec import/export PvPoke, test face au Top 40, comparateur d’IVs, Journal de combats et Lexique PvP.',
+    ],
+    en: [
+      'The reworked PvP hub is now open to all trainers! Everything in one place (Battle · Teams · Rankings · Tools) across Great, Ultra, Master, and their Mega Editions (including Lv 52 Super-Mega).',
+      'Brand-new Pokémon GO-style Battle Arena (1v1, 3v3, and Show 6): fullscreen on mobile and desktop, animations for all 18 types, Protect Shield, post-KO switch picker, all 18 swipeable Charged Move minigames, and live in-battle form changes (Aegislash, Morpeko, Mimikyu, Cramorant, Minior).',
+      'Practice in “Play vs AI” across 3 distinct difficulty levels — Rival (easy warm-up), Veteran (solid), and Legend (max challenge) — under true GO Battle League fair-play rules: the AI never peeks at your hidden bench, IVs, or unrevealed moves. You can also run “AI Simulation” to watch a max-level matchup unfold.',
+      '“AI 3v3 Meta” rankings (5 million simulated battles) alongside PvPoke, Show 6 team picks, full team saving (IVs, level, movesets, Shadow, Mega) with PvPoke import/export, Top 40 matchup tester, IV comparer, personal Battle Log, and PvP Glossary.',
+    ],
+    fixes: {
+      fr: [
+        'Nombreux ajustements de confort sur mobile et ordinateur : menu Réglages plus lisible, séparation claire entre quitter un combat et réduire le plein écran, affichage fidèle des formes en relève, navigation au clavier et saisie plus confortable sur iPhone.',
+      ],
+      en: [
+        'Smoothness and comfort tweaks across mobile and desktop: cleaner Settings menu, clear separation between fleeing a match and leaving fullscreen, accurate form sprites when switching after a KO, keyboard navigation, and smoother text inputs on iPhone.',
+      ],
+    },
+  },
+  {
     id: '2026-12-14-v1-11-7',
     version: '1.11.7',
     date: '2026-12-14',

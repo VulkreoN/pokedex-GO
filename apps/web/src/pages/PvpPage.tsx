@@ -1142,7 +1142,7 @@ function PvpDetail({ pkey }: { pkey: string }) {
         </section>
 
         <div>
-          <Results me={me} line={line} chosen={chosenEvo} onChoose={setChosenEvo} idx={ds.data} pvp={pvp} iv={iv} level={level} floor={floor} maxLevel={maxLevel} costKind={costKind} />
+          <Results me={me} line={line} chosen={chosenEvo} onChoose={setChosenEvo} idx={ds.data} pvp={pvp} iv={iv} level={level} floor={floor} maxLevel={maxLevel} costKind={costKind} battleLeague={battleLeague} />
           <PvpokeCard idx={ds.data!} pvp={pvp} me={battleForm} />
         </div>
         </div>
@@ -1183,8 +1183,8 @@ function IvSlider({ label, value, onChange }: { label: string; value: number; on
 }
 
 /** Results for one form of the evolution line at a time: the last one first, as that is what gets played. */
-function Results(props: { me: PvpPokemon; line: PvpPokemon[]; chosen: string | null; onChoose: (k: string) => void; idx: DatasetIndex; pvp: PvpData; iv: Ivs; level: number | null; floor: number; maxLevel: number; costKind: PowerUpKind }) {
-  const { me, line, chosen, onChoose, idx, pvp, iv, level, maxLevel } = props;
+function Results(props: { me: PvpPokemon; line: PvpPokemon[]; chosen: string | null; onChoose: (k: string) => void; idx: DatasetIndex; pvp: PvpData; iv: Ivs; level: number | null; floor: number; maxLevel: number; costKind: PowerUpKind; battleLeague: League }) {
+  const { me, line, chosen, onChoose, idx, pvp, iv, level, maxLevel, battleLeague } = props;
   const t = useT();
   const { lang } = useLang();
   const p = line.find((x) => x.key === chosen) ?? line[line.length - 1] ?? me;
@@ -1223,7 +1223,7 @@ function Results(props: { me: PvpPokemon; line: PvpPokemon[]; chosen: string | n
           <LeagueCard league="master" {...props} p={p} pvpoke={pvpokeIn('master')} />
         </div>
       </div>
-      <CompareSavedCopies line={line} target={p} pvp={pvp} maxLevel={maxLevel} />
+      <CompareSavedCopies line={line} target={p} pvp={pvp} maxLevel={maxLevel} battleLeague={battleLeague} />
       {line.length > 1 && <p className="mt-2 text-xs text-ink-3">{t.pvp_evo_note}</p>}
     </section>
   );
@@ -1379,7 +1379,7 @@ function LeagueCard({ league, p, idx, pvp, iv, level, floor, maxLevel, costKind,
 }
 
 /** Quick comparison table when the user has saved 2+ copies of the same evolution line in "My Pokémon". */
-function CompareSavedCopies({ line, target, pvp, maxLevel }: { line: PvpPokemon[]; target: PvpPokemon; pvp: PvpData; maxLevel: number }) {
+function CompareSavedCopies({ line, target, pvp, maxLevel, battleLeague }: { line: PvpPokemon[]; target: PvpPokemon; pvp: PvpData; maxLevel: number; battleLeague: League }) {
   const t = useT();
   const { lang } = useLang();
   const mine = useMyPvp();
@@ -1390,7 +1390,7 @@ function CompareSavedCopies({ line, target, pvp, maxLevel }: { line: PvpPokemon[
     <section className="card mt-3 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold">⚖️ {t.pvp_compare_mine} ({copies.length})</h3>
-        <Link to={`/pvp/battle?mode=iv&l=great&a=${encodeURIComponent(target.key)}`} className="text-xs font-semibold text-sky">
+        <Link to={`/pvp/battle?mode=iv&l=${battleLeague}&a=${encodeURIComponent(target.key)}`} className="text-xs font-semibold text-sky">
           {t.battle_tab_iv} ›
         </Link>
       </div>

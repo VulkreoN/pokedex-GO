@@ -222,7 +222,7 @@ export function PvpBattleLogPanel({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex gap-1">
+              <div className="flex gap-1" role="group" aria-label={t.battle_result}>
                 {([
                   [0, t.battle_victory, 'bg-go text-white'],
                   [1, t.battle_defeat, 'bg-berry text-white'],
@@ -231,8 +231,9 @@ export function PvpBattleLogPanel({
                   <button
                     key={String(val)}
                     type="button"
+                    aria-pressed={winner === val}
                     onClick={() => setWinner(val)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${winner === val ? cls : 'border border-line bg-card text-ink-2'}`}
+                    className={`min-h-9 rounded-full px-3 py-1.5 text-xs font-bold transition ${winner === val ? cls : 'border border-line bg-card text-ink-2'}`}
                   >
                     {lbl}
                   </button>
@@ -244,7 +245,8 @@ export function PvpBattleLogPanel({
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={160}
                 placeholder={t.battle_log_note}
-                className="min-h-9 min-w-[140px] flex-1 rounded-xl border border-field bg-card px-3 text-xs placeholder:text-ink-3"
+                aria-label={t.battle_log_note}
+                className="min-h-9 min-w-[140px] flex-1 rounded-xl border border-field bg-card px-3 text-[16px] placeholder:text-ink-3 sm:text-xs"
               />
               <Button
                 tone="primary"

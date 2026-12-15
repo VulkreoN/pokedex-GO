@@ -3,10 +3,15 @@ import type { League } from './pvpoke.js';
 export type BotDifficulty = 'rival' | 'veteran' | 'legend';
 export type LiveBattleFormat = '1v1' | '3v3' | 's6p3';
 
-/** MCTS iterations per live turn in WebAssembly: Legend is the full-strength tactical bot. */
+/**
+ * MCTS iterations per live turn in WebAssembly:
+ * - `rival`: 0 (dedicated easy casual decider — no neural MCTS, no catch swaps, predictable shields)
+ * - `veteran`: 128 (narrow-switch Rust WASM MCTS with restrained catches & slight human looseness)
+ * - `legend`: 1024 (full-strength tactical Rust WASM bot with wide switches)
+ */
 export const BOT_DIFFICULTY_ITERS: Record<BotDifficulty, number> = {
-  rival: 96,
-  veteran: 384,
+  rival: 0,
+  veteran: 128,
   legend: 1024,
 };
 
@@ -18,7 +23,7 @@ export function savedBotDifficulty(): BotDifficulty {
     const v = localStorage.getItem(DIFF_KEY);
     if (v === 'rival' || v === 'veteran' || v === 'legend') return v;
   } catch {}
-  return 'legend';
+  return 'veteran';
 }
 
 export function setSavedBotDifficulty(d: BotDifficulty) {

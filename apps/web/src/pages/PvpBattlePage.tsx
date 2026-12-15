@@ -1579,6 +1579,7 @@ function ResultCard({
               <span className="text-[10px] text-ink-3">({(sbTurn / 2).toFixed(1)}s)</span>
             </label>
             <select
+              aria-label={lang === 'fr' ? 'Pokémon concerné' : 'Fighter'}
               value={sbSide}
               onChange={(e) => setSbSide(Number(e.target.value) as 0 | 1)}
               className="rounded border border-field bg-card px-1.5 py-0.5 font-semibold text-ink"
@@ -1587,6 +1588,7 @@ function ResultCard({
               <option value={1}>{shortNames[1]}</option>
             </select>
             <select
+              aria-label={lang === 'fr' ? 'Action forcée' : 'Forced action'}
               value={sbKind}
               onChange={(e) => setSbKind(e.target.value as 'fast' | 'charged' | 'shield_on' | 'shield_off')}
               className="rounded border border-field bg-card px-1.5 py-0.5 font-semibold text-ink"
@@ -1599,6 +1601,7 @@ function ResultCard({
             {sbKind === 'charged' && sideCharged.length > 0 && (
               <>
                 <select
+                  aria-label={t.battle_charged}
                   value={activeSbMove}
                   onChange={(e) => setSbMove(e.target.value)}
                   className="rounded border border-field bg-card px-1.5 py-0.5 text-ink"
@@ -1614,6 +1617,7 @@ function ResultCard({
                     <button
                       key={mult}
                       type="button"
+                      aria-pressed={sbCharge === mult}
                       onClick={() => setSbCharge(mult)}
                       className={`tnum rounded px-1 py-px text-[10px] font-bold ${
                         sbCharge === mult ? 'bg-ink text-card' : 'text-ink-3'
@@ -1628,6 +1632,8 @@ function ResultCard({
             <button
               type="button"
               onClick={commitSandbox}
+              aria-label={lang === 'fr' ? 'Ajouter l’action forcée' : 'Add forced action'}
+              title={lang === 'fr' ? 'Ajouter l’action forcée' : 'Add forced action'}
               className="ml-auto rounded-lg bg-ink px-2.5 py-1 text-[11px] font-bold text-card hover:brightness-110 active:scale-95"
             >
               +

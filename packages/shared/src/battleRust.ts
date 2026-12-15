@@ -5,7 +5,7 @@
  * The TypeScript and Rust 3v3 engines end every battle the same way under the same decisions (`pnpm rust:verify`
  * checks it), so the bot searches the very battle the TypeScript engine then plays and shows.
  */
-import { TYPES } from './typeChart.js';
+import { TYPES, effectiveness } from './typeChart.js';
 import { moveBuffDeltas, rawCmpAtk, type BattleMove, type BuffMode, type CmpTie, type Fighter, type SandboxOverride } from './battle.js';
 import { simulateTeam, type TeamDecider, type TeamDecisionView, type TeamTurnChoice } from './battleTeam.js';
 
@@ -442,6 +442,180 @@ export function wasmDecider(bot: PvpBot, opts: WasmDeciderOptions = {}): TeamDec
       const t = view.tr[side];
       return t.team.findIndex((m, i) => i !== t.active && m.hp > 0);
     },
+  };
+}
+
+/** Play-vs-AI difficulty tiers: Rival (easy casual), Veteran (solid Rust AI), Legend (full-strength Rust AI). */
+export type BotTier = 'rival' | 'veteran' | 'legend';
+
+function tierRng(seed: number): () => number {
+  let a = (seed >>> 0) || 1;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Visible-info static type intuition (never peeks at hidden bench, opponent IVs, or unthrown moves). */
+function casualTypeScore(me: TeamDecisionView['tr'][0]['team'][0], opp: TeamDecisionView['tr'][0]['team'][0]): number {
+  const fastEff = effectiveness(me.f.fast.type, opp.f.types);
+  const chEff = me.f.charged.reduce((mx, m) => Math.max(mx, effectiveness(m.type, opp.f.types)), 1);
+  const oppEff =
+    opp.fastHits > 0 || opp.busy > 0
+      ? effectiveness(opp.f.fast.type, me.f.types)
+      : opp.f.types.reduce((mx, t) => Math.max(mx, effectiveness(t, me.f.types)), 1);
+  return (fastEff - 1) * 0.9 + (chEff - 1) * 0.6 - (oppEff - 1) * 1.1;
+}
+
+function casualMoveScore(me: TeamDecisionView['tr'][0]['team'][0], m: BattleMove, opp: TeamDecisionView['tr'][0]['team'][0]): number {
+  return m.power * (me.f.types.includes(m.type) ? 1.2 : 1) * effectiveness(m.type, opp.f.types);
+}
+
+function hasIntactDisguise(me: TeamDecisionView['tr'][0]['team'][0]): boolean {
+  const dis = me.f.forms && me.f.form ? me.f.forms[me.f.form]?.change : undefined;
+  return Boolean(dis?.protect && dis.trigger === 'charged_move_damage');
+}
+
+/**
+ * Easy "Rival" GBL decider: plays straightforward, readable Pokémon GO without neural MCTS, catch swaps, overfarming,
+ * or bait math. 100% fair-play (never peeks at hidden opponent bench, IVs, or unthrown moves).
+ */
+export function casualDecider(seed = 1): TeamDecider {
+  const rand = tierRng(seed ^ 0x51a7);
+  return {
+    turn: (view, side) => {
+      const t = view.tr[side];
+      const oppTr = view.tr[(1 - side) as 0 | 1];
+      const me = t.team[t.active]!;
+      const opp = oppTr.team[oppTr.active]!;
+      if (me.busy > 0) return { kind: 'fast' };
+
+      // Slow, obvious bad-matchup switch only (never turn 0, never catch/sac swaps, never Throw & Dip).
+      if (t.switchCd === 0 && view.turn >= 4 && view.turn % 6 === 4 && me.hp > me.hpMax * 0.42) {
+        const cur = casualTypeScore(me, opp);
+        if (cur < -0.42) {
+          let bestIdx = -1;
+          let bestScore = cur;
+          t.team.forEach((cand, i) => {
+            if (i === t.active || cand.hp <= 0) return;
+            const sc = casualTypeScore(cand, opp);
+            if (sc > bestScore) {
+              bestScore = sc;
+              bestIdx = i;
+            }
+          });
+          if (bestIdx >= 0 && bestScore >= cur + 0.55 && rand() < 0.7) {
+            return { kind: 'switch', to: bestIdx };
+          }
+        }
+      }
+
+      const affordable = me.f.charged.map((m, i) => ({ m, i })).filter((x) => x.m.energy <= me.energy);
+      if (affordable.length > 0) {
+        if (opp.hp / Math.max(1, opp.hpMax) < 0.08 && me.f.fast.power > 0 && rand() < 0.85) {
+          return { kind: 'fast' };
+        }
+        // Slight human hesitation (no robotic alignment timing).
+        if (me.energy < 92 && rand() < 0.16) return { kind: 'fast' };
+        if (affordable.length === 1) {
+          const cur = affordable[0]!;
+          const curScore = casualMoveScore(me, cur.m, opp);
+          const better = me.f.charged.find(
+            (m) =>
+              m.energy > cur.m.energy &&
+              m.energy - me.energy <= Math.max(15, me.f.fast.energyGain * 2) &&
+              casualMoveScore(me, m, opp) > curScore * 1.35,
+          );
+          if (better && me.hp > me.hpMax * 0.35 && rand() < 0.35) return { kind: 'fast' };
+          return { kind: 'charged', move: cur.i };
+        }
+        const scored = affordable.map((x) => ({ ...x, score: casualMoveScore(me, x.m, opp) })).sort((a, b) => b.score - a.score);
+        return { kind: 'charged', move: rand() < 0.82 ? scored[0]!.i : scored[1]!.i };
+      }
+      return { kind: 'fast' };
+    },
+    shield: (view, side, _move, energyBefore) => {
+      const t = view.tr[side];
+      const oppTr = view.tr[(1 - side) as 0 | 1];
+      const me = t.team[t.active]!;
+      const opp = oppTr.team[oppTr.active]!;
+      if (t.shields <= 0 || hasIntactDisguise(me)) return false;
+      const hpPct = me.hp / Math.max(1, me.hpMax);
+      if (hpPct < 0.16) return rand() < 0.12;
+      const oppThreat = opp.f.types.some((tp) => effectiveness(tp, me.f.types) > 1.2);
+      if (t.shields >= 2) return hpPct > 0.25 && rand() < (oppThreat ? 0.85 : 0.72);
+      return hpPct > 0.24 && rand() < (oppThreat || energyBefore >= 55 ? 0.62 : 0.32);
+    },
+    forced: (view, side) => {
+      const t = view.tr[side];
+      const oppTr = view.tr[(1 - side) as 0 | 1];
+      const opp = oppTr.team[oppTr.active]!;
+      const alive = t.team.map((m, i) => ({ m, i })).filter((x) => x.i !== t.active && x.m.hp > 0);
+      if (!alive.length) return 0;
+      if (alive.length === 1) return alive[0]!.i;
+      if (rand() < 0.82) {
+        return alive.sort((a, b) => casualTypeScore(b.m, opp) - casualTypeScore(a.m, opp))[0]!.i;
+      }
+      return alive.sort((a, b) => b.m.hp / Math.max(1, b.m.hpMax) - a.m.hp / Math.max(1, a.m.hpMax))[0]!.i;
+    },
+  };
+}
+
+/**
+ * Calibrated Play-vs-AI decider for each difficulty tier:
+ * - `rival`: dedicated casual decider (no MCTS, no catches, baitable shields)
+ * - `veteran`: Rust WASM MCTS (128 iters, narrow switches) with restrained mid-turn catches & slight human looseness
+ * - `legend`: full-strength untouched Rust WASM MCTS (1024 iters, wide switches)
+ */
+export function tieredWasmDecider(bot: PvpBot | null, tier: BotTier, opts: WasmDeciderOptions = {}): TeamDecider | undefined {
+  const seed = opts.seed ?? 1;
+  if (tier === 'rival') return casualDecider(seed);
+  if (!bot) return undefined;
+  if (tier === 'legend') return wasmDecider(bot, { ...opts, iters: opts.iters ?? 1024, wide: opts.wide ?? true });
+
+  const inner = wasmDecider(bot, { ...opts, iters: opts.iters ?? 128, wide: false });
+  const rand = tierRng(seed ^ 0x7e7e);
+  return {
+    turn: (view, side) => {
+      const t = view.tr[side];
+      const oppTr = view.tr[(1 - side) as 0 | 1];
+      const me = t.team[t.active]!;
+      const opp = oppTr.team[oppTr.active]!;
+      const c = inner.turn(view, side);
+      if (c.kind === 'switch') {
+        const macro =
+          view.turn <= 1 ||
+          oppTr.justSwitchedIn <= 2 ||
+          me.atkStage <= -2 ||
+          me.defStage <= -2 ||
+          view.afterCharged ||
+          casualTypeScore(me, opp) < -0.35;
+        if (!macro && rand() < 0.85) return { kind: 'fast' };
+        return c;
+      }
+      if (c.kind === 'fast' && me.busy === 0 && opp.hp / Math.max(1, opp.hpMax) > 0.12) {
+        const affordable = me.f.charged.map((m, i) => ({ m, i })).filter((x) => x.m.energy <= me.energy);
+        if (affordable.length > 0 && rand() < 0.25) {
+          affordable.sort((a, b) => casualMoveScore(me, b.m, opp) - casualMoveScore(me, a.m, opp));
+          return { kind: 'charged', move: affordable[0]!.i };
+        }
+      }
+      return c;
+    },
+    shield: (view, side, move, energyBefore, ctx) => {
+      const t = view.tr[side];
+      const me = t.team[t.active]!;
+      if (hasIntactDisguise(me)) return false;
+      const base = inner.shield(view, side, move, energyBefore, ctx);
+      const hpPct = me.hp / Math.max(1, me.hpMax);
+      if (!base && t.shields >= 1 && hpPct > 0.35 && energyBefore >= 45 && rand() < 0.2) return true;
+      if (base && t.shields === 1 && hpPct < 0.32 && rand() < 0.15) return false;
+      return base;
+    },
+    forced: (view, side) => inner.forced(view, side),
   };
 }
 

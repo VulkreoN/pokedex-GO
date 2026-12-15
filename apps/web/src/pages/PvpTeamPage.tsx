@@ -291,7 +291,11 @@ export function PvpTeamPage() {
               {formatCupLabel('mega', lang)}
             </Chip>
           )}
-          <div className="ml-auto flex items-center rounded-full border border-line bg-paper-2 p-0.5 text-xs font-bold">
+          <div
+            className="ml-auto flex items-center rounded-full border border-line bg-paper-2 p-0.5 text-xs font-bold"
+            role="group"
+            aria-label={lang === 'fr' ? 'Format d’équipe' : 'Team format'}
+          >
             <button
               type="button"
               aria-pressed={!isShow6}
@@ -385,7 +389,7 @@ export function PvpTeamPage() {
                             next[i] = { ...slot, shadow: !sh, moves: undefined };
                             setSlots(next);
                           }}
-                          className={`inline-flex min-h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition ${
+                          className={`inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition ${
                             sh ? 'bg-shadow-ink/15 text-shadow-ink' : 'bg-paper-2 text-ink-3 hover:text-ink'
                           }`}
                         >
@@ -396,7 +400,7 @@ export function PvpTeamPage() {
                       <button
                         type="button"
                         onClick={() => setEditing(i)}
-                        className={`inline-flex min-h-7 items-center rounded-lg bg-paper-2 px-2 text-[11px] font-bold ${slot.moves?.length || slot.iv || slot.mega ? 'bg-info-soft text-info-ink' : 'text-ink-2 hover:text-ink'}`}
+                        className={`inline-flex min-h-8 items-center rounded-lg px-2 text-[11px] font-bold transition ${slot.moves?.length || slot.iv || slot.mega ? 'bg-info-soft text-info-ink' : 'bg-paper-2 text-ink-2 hover:text-ink'}`}
                         title={t.battle_slot_edit}
                         aria-label={t.battle_slot_edit}
                       >
@@ -404,7 +408,7 @@ export function PvpTeamPage() {
                       </button>
                       {isSafeSwap && (
                         <span className="rounded bg-info-soft px-1 text-[9px] font-bold text-info-ink" title={t.team_safeswap_hint}>
-                          Pivot
+                          {lang === 'fr' ? 'Pivot' : 'Swap'}
                         </span>
                       )}
                       {isCore && (

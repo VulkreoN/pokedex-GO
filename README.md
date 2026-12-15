@@ -2,7 +2,7 @@
 
 Application web installable (**PWA**) pour suivre ses collections **Pokémon GO**, planifier sa semaine d’événements, s’entraîner et préparer ses équipes **PvP** (avec arène temps réel et IA Rust/WebAssembly) et échanger entre amis — auto-hébergeable facilement avec Docker ou Kubernetes, **sans aucun service payant**.
 
-> **Version actuelle : `1.11.8`** ([`VERSION`](VERSION)) · [Guide Utilisateur](docs/USER_GUIDE.md) · [Documentation Développeur](docs/DEVELOPER.md) · [Déploiement VPS](deploy/README.md) · [Déploiement Kubernetes](deploy/k8s/README.md)
+> **Version actuelle : `1.12.0`** ([`VERSION`](VERSION)) · [Guide Utilisateur](docs/USER_GUIDE.md) · [Documentation Développeur](docs/DEVELOPER.md) · [Déploiement VPS](deploy/README.md) · [Déploiement Kubernetes](deploy/k8s/README.md)
 
 ---
 
@@ -17,7 +17,7 @@ Application web installable (**PWA**) pour suivre ses collections **Pokémon GO*
   - **Fil d’événements priorisé** (ponctuels, grands rendez-vous *GO Fest / GO Tour / Terres Sauvages* avec habitats rotatifs et Encens, événements à thème & *GO Pass*, récurrents) et **affiches d’événements** automatiques traduites en français, exportables en **Image PNG**, **PDF** et **Calendrier iCal (`.ics`)**.
   - **Hub « Pour moi »** : toutes tes chasses actives réunies (raids, pops sauvages, Combats Max, Team GO Rocket, études, œufs) avec alertes pré-évolutions optionnelles et alertes Météno intelligentes.
   - **Raids & Contres** (PC 100 %, nombre de joueurs conseillé, filtres *Shiny possible* et *Sans CT Élite*), **Combats Max**, **Team GO Rocket** (recherche par phrase d’accroche), **Études de terrain**, **Œufs**, **Codes promo** et **Outils** (*Contres, Évolutions spéciales, Coûts, Copain, Capsules / Hyper Training* et **carte interactive 🦋 Prismillon** par cellules S2).
-- **PvP, Arène & IA** *(en aperçu administrateurs avant réouverture publique)* :
+- **PvP, Arène & IA** :
   - **Navigation unifiée** (*Combattre · Équipes · Classement · Outils*), calculateur de rangs d’IV (Super / Hyper / Master + **Édition Méga** & niv. 52 Super-Méga) et coûts exacts Poussières / Bonbons / XL.
   - **Arène 1:1 façon Pokémon GO** : plein écran PC/mobile, **18 mini-jeux d’attaques chargées**, jauge de cadence des immédiates, transformations visuelles en combat, projectiles par type et journal de combat tour par tour, en **Simulation IA** ou **Jouer vs IA** (*Rival / Vétéran / Légende*) propulsée par un **moteur Rust compilé en WebAssembly** (SO-ISMCTS + réseaux *policy / value* aux règles GBL 2026).
   - **Créateur d’équipes** : équipes de 3 (GBL) ou 6 (**Show 6 / Pick 3** BO3/BO5) sauvegardées avec builds complets (IV, niveau, attaques, Obscur, Méga), note face à la méta, suggestions de coéquipiers et import/export PvPoke.

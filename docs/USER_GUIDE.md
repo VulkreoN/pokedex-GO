@@ -2,7 +2,7 @@
 
 Bienvenue sur **MyDexPoGo**, l’application pensée pour suivre tes collections **Pokémon GO**, préparer tes sessions de jeu, t’entraîner en PvP et échanger facilement avec tes amis.
 
-Ce guide passe en revue chaque écran et astuce pour tirer le meilleur de l’appli (version **1.11.8**).
+Ce guide passe en revue chaque écran et astuce pour tirer le meilleur de l’appli (version **1.12.0**).
 
 ---
 
@@ -128,8 +128,6 @@ Un bandeau repliable **Codes promo actifs** regroupe les codes valides avec lien
 ---
 
 ## 5. Onglet PvP
-
-> *Note : la refonte PvP est actuellement en **aperçu administrateurs** avant sa réouverture publique à tous les dresseurs.*
 
 L’onglet **PvP** s’articule autour d’une navigation unifiée en 4 sections (**Combattre · Équipes · Classement · Outils**) couvrant les ligues **Super, Hyper, Master** et leurs **Éditions Méga** (y compris niveau 52 Super-Méga) :
 

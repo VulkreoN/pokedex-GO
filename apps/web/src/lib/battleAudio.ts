@@ -22,7 +22,9 @@ export type BattleSfx =
   | 'win'
   | 'lose'
   | 'draw'
-  | 'ready';
+  | 'ready'
+  | 'countdown'
+  | 'go';
 
 let ctx: AudioContext | null = null;
 let lastFastAt = 0;
@@ -185,6 +187,13 @@ function render(a: AudioContext, kind: BattleSfx, retro: boolean) {
       break;
     case 'ready':
       tone(a, t, 880, 1174, 0.05, retro ? 0.035 : 0.045, s);
+      break;
+    case 'countdown':
+      tone(a, t, 587.33, 587.33, 0.075, retro ? 0.045 : 0.06, s);
+      break;
+    case 'go':
+      tone(a, t, 783.99, 1046.5, 0.14, retro ? 0.06 : 0.085, w);
+      tone(a, t + 0.04, 1046.5, 1318.5, 0.16, retro ? 0.045 : 0.065, s);
       break;
   }
 }

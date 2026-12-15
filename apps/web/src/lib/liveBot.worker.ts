@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 import {
   createLiveBattle,
-  wasmDecider,
+  tieredWasmDecider,
+  type BotTier,
   type BuffMode,
   type Fighter,
   type LiveBattleController,
@@ -26,6 +27,8 @@ export type LiveBotRequest =
       shields: [number, number];
       buffMode: BuffMode;
       seed: number;
+      /** Difficulty tier (rival = easy casual, veteran = solid Rust AI, legend = max Rust AI). */
+      difficulty?: BotTier;
       /** Lower default iterations on 1v1/3v3 live play keep every turn well under 40 ms while still playing strongly. */
       iters?: number;
       hidden?: WasmDeciderOptions['hidden'];
@@ -47,23 +50,24 @@ self.onmessage = async (event: MessageEvent<LiveBotRequest>) => {
   const req = event.data;
   try {
     if (req.kind === 'init') {
+      const tier: BotTier = req.difficulty ?? 'legend';
       let bot: PvpBot | null = null;
-      try {
-        const raw = await loadPvpBot();
-        bot = { ...raw, loadTeams: (ta, tb) => raw.loadTeams(pad3(ta), pad3(tb)) };
-        bot.loadTeams(req.hidden?.assumed?.[1] ?? req.teamA, req.teamB);
-      } catch {
-        bot = null;
+      if (tier !== 'rival') {
+        try {
+          const raw = await loadPvpBot();
+          bot = { ...raw, loadTeams: (ta, tb) => raw.loadTeams(pad3(ta), pad3(tb)) };
+          bot.loadTeams(req.hidden?.assumed?.[1] ?? req.teamA, req.teamB);
+        } catch {
+          bot = null;
+        }
       }
       usingWasm = bot !== null;
-      const aiDecider = bot
-        ? wasmDecider(bot, {
-            iters: req.iters ?? Math.min(SITE_BOT_ITERS, 1024),
-            buffMode: req.buffMode,
-            seed: req.seed,
-            ...(req.hidden ? { hidden: req.hidden } : {}),
-          })
-        : undefined;
+      const aiDecider = tieredWasmDecider(bot, tier, {
+        ...(req.iters !== undefined && req.iters > 0 ? { iters: req.iters } : tier === 'legend' ? { iters: Math.min(SITE_BOT_ITERS, 1024) } : {}),
+        buffMode: req.buffMode,
+        seed: req.seed,
+        ...(req.hidden ? { hidden: req.hidden } : {}),
+      });
       ctrl = createLiveBattle(req.teamA, req.teamB, {
         shields: req.shields,
         buffMode: req.buffMode,

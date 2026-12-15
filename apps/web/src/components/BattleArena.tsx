@@ -238,10 +238,34 @@ export function BattleArena({
   const fsRootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
-  const BOT_TIERS: readonly { id: BotDifficulty; label: string; sub: string }[] = [
-    { id: 'rival', label: 'Rival', sub: lang === 'fr' ? 'Accessible' : 'Casual' },
-    { id: 'veteran', label: lang === 'fr' ? 'Vétéran' : 'Veteran', sub: lang === 'fr' ? 'Solide' : 'Solid' },
-    { id: 'legend', label: lang === 'fr' ? 'Légende' : 'Legend', sub: lang === 'fr' ? 'Niveau max' : 'Max level' },
+  const BOT_TIERS: readonly { id: BotDifficulty; label: string; sub: string; desc: string }[] = [
+    {
+      id: 'rival',
+      label: 'Rival',
+      sub: lang === 'fr' ? 'Facile' : 'Easy',
+      desc:
+        lang === 'fr'
+          ? 'Joue simple : pas de catch, boucliers prévisibles — idéal pour s’échauffer.'
+          : 'Plays straightforward: no catches, predictable shields — great warm-up.',
+    },
+    {
+      id: 'veteran',
+      label: lang === 'fr' ? 'Vétéran' : 'Veteran',
+      sub: lang === 'fr' ? 'Solide' : 'Solid',
+      desc:
+        lang === 'fr'
+          ? 'IA Rust équilibrée : bons boucliers et switchs, très peu de catchs.'
+          : 'Balanced Rust AI: smart shields & swaps, very rare catches.',
+    },
+    {
+      id: 'legend',
+      label: lang === 'fr' ? 'Légende' : 'Legend',
+      sub: lang === 'fr' ? 'Niveau max' : 'Max level',
+      desc:
+        lang === 'fr'
+          ? 'IA Rust complète (1024 simus/tour) : farm, baits et catchs à chaque tour.'
+          : 'Full Rust AI (1024 sims/turn): farming, baits, and every-turn catches.',
+    },
   ];
   const tierLabelOf = (id: BotDifficulty) => BOT_TIERS.find((x) => x.id === id)?.label ?? (lang === 'fr' ? 'Légende' : 'Legend');
   const botTierLabel = tierLabelOf(botDifficulty);
@@ -356,6 +380,7 @@ export function BattleArena({
           shields: sh,
           buffMode,
           seed: Math.floor(Math.random() * 1e9),
+          difficulty: diff,
           iters: BOT_DIFFICULTY_ITERS[diff],
           ...(hasHidden
             ? {
@@ -384,9 +409,10 @@ export function BattleArena({
     [rosterA, rosterB, shields, buffMode, aiGuessPool, openMovesets, botDifficulty],
   );
 
-  // 3 - 2 - 1 - GO! authentic Pokémon GO launch cadence
+  // 3 - 2 - 1 - GO! authentic Pokémon GO launch cadence (with crisp audio ticks)
   useEffect(() => {
     if (mode !== 'play' || !countdown) return;
+    playBattleSfx(countdown === 'GO!' ? 'go' : 'countdown', sfxOn);
     const seq: ('3' | '2' | '1' | 'GO!')[] = ['3', '2', '1', 'GO!'];
     const idxNow = seq.indexOf(countdown);
     const delay = countdown === 'GO!' ? 480 : 620;
@@ -400,7 +426,7 @@ export function BattleArena({
       }
     }, delay);
     return () => window.clearTimeout(id);
-  }, [mode, countdown, liveRunId]);
+  }, [mode, countdown, liveRunId, sfxOn]);
 
   useEffect(() => {
     if (prevSigRef.current !== battleSig) {
@@ -957,10 +983,17 @@ export function BattleArena({
   const onKeyAction = useCallback(
     (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.code === 'Escape' && fullscreen) {
-        e.preventDefault();
-        exitFullscreen();
-        return;
+      if (e.code === 'Escape') {
+        if (settingsOpen) {
+          e.preventDefault();
+          setSettingsOpen(false);
+          return;
+        }
+        if (fullscreen) {
+          e.preventDefault();
+          exitFullscreen();
+          return;
+        }
       }
       if (e.code === 'KeyF' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
@@ -1034,6 +1067,7 @@ export function BattleArena({
     },
     [
       fullscreen,
+      settingsOpen,
       exitFullscreen,
       enterFullscreen,
       mode,
@@ -1161,7 +1195,7 @@ export function BattleArena({
       if (a.absorbed) {
         pushFloat(tgt, lang === 'fr' ? `DÉGUISEMENT · ${mvName}` : `DISGUISE · ${mvName}`, 'shield', `abs-${k}`, false, true);
       } else if (a.shielded) {
-        pushFloat(tgt, lang === 'fr' ? `🛡️ BLOQUÉE · ${mvName}` : `🛡️ BLOCKED · ${mvName}`, 'shield', `sh-${k}`, false, true);
+        pushFloat(tgt, lang === 'fr' ? 'BLOQUÉE !' : 'BLOCKED!', 'shield', `sh-${k}`, false, true);
         if (hasDisguise(frame.forms[tgt])) pushFloat(tgt, lang === 'fr' ? 'DÉGUISEMENT GARDÉ' : 'DISGUISE KEPT', 'shield', `dk-${k}`, false, true);
       } else {
         if (a.effTag === 'super') pushFloat(tgt, lang === 'fr' ? 'SUPER EFFICACE !' : 'SUPER EFFECTIVE!', 'super', `cse-${k}`, false, true);
@@ -1223,7 +1257,7 @@ export function BattleArena({
         fullscreen ? 'min-h-0 flex-1 px-3 pb-4 pt-3' : 'min-h-[372px] px-2.5 pb-3 pt-2.5 sm:min-h-[430px] sm:px-4 sm:pb-3.5 sm:pt-3'
       }`}
     >
-      {/* Official Pokémon GO Stadium Layers: Sky Clouds, Master Stars, Parkscene Treeline/Meadow, Emerald Court & Perspective Lines */}
+      {/* Official Pokémon GO Stadium Layers: Sky Clouds, Master Stars, Floodlight Beams, Park Treeline & 3D Perspective GBL Pitch */}
       <div
         className="pogo-sky-clouds"
         style={{ backgroundImage: `url(${POGO_CLOUDS_URL})` }}
@@ -1236,89 +1270,92 @@ export function BattleArena({
           aria-hidden="true"
         />
       )}
+      <div className="pogo-stadium-beams" aria-hidden="true" />
       <div
         className="pogo-park-horizon"
         style={{ backgroundImage: `url(${POGO_PARKSCENE_BG_URL})` }}
         aria-hidden="true"
       />
       <div className="pogo-turf-floor" aria-hidden="true" />
-      <svg
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        viewBox="0 0 420 680"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        {/* 1:1 Pokémon GO Perspective Court Markings (back touchline, angled sidelines, center circle & corner L-brackets) */}
-        <path d="M-20 356 L440 318" stroke="white" strokeOpacity="0.28" strokeWidth="2.4" />
-        <path d="M-20 368 L440 330" stroke="white" strokeOpacity="0.14" strokeWidth="1.4" />
-        <path d="M44 332 L374 302 L442 542 L-22 612 Z" fill="none" stroke="white" strokeOpacity="0.34" strokeWidth="2.6" />
-        {/* Corner L-bracket accents matching real GBL arena */}
-        <path d="M62 346 L84 344 M62 346 L54 370" stroke="white" strokeOpacity="0.52" strokeWidth="3" strokeLinecap="round" />
-        <path d="M356 318 L334 320 M356 318 L364 342" stroke="white" strokeOpacity="0.52" strokeWidth="3" strokeLinecap="round" />
-        <path d="M22 574 L58 568 M22 574 L34 544" stroke="white" strokeOpacity="0.48" strokeWidth="3.2" strokeLinecap="round" />
-        <path d="M398 518 L362 524 M398 518 L386 488" stroke="white" strokeOpacity="0.48" strokeWidth="3.2" strokeLinecap="round" />
-        {/* Center Poké Ball pitch ring */}
-        <ellipse cx="212" cy="436" rx="98" ry="28" fill="none" stroke="white" strokeOpacity="0.26" strokeWidth="2.4" />
-        <ellipse cx="212" cy="436" rx="28" ry="8" fill="none" stroke="white" strokeOpacity="0.22" strokeWidth="2" />
-      </svg>
+      <div className="pogo-pitch-scene" aria-hidden="true">
+        <div className="pogo-pitch-plane">
+          <svg className="h-full w-full" viewBox="0 0 600 600" preserveAspectRatio="xMidYMid meet">
+            {/* Outer court touchlines & glowing corner L-brackets */}
+            <rect x="64" y="56" width="472" height="440" rx="8" fill="none" stroke="white" strokeOpacity="0.34" strokeWidth="4" />
+            <path d="M84 82 L126 82 M84 82 L84 124" stroke="white" strokeOpacity="0.62" strokeWidth="5" strokeLinecap="round" />
+            <path d="M516 82 L474 82 M516 82 L516 124" stroke="white" strokeOpacity="0.62" strokeWidth="5" strokeLinecap="round" />
+            <path d="M84 470 L126 470 M84 470 L84 428" stroke="white" strokeOpacity="0.56" strokeWidth="5" strokeLinecap="round" />
+            <path d="M516 470 L474 470 M516 470 L516 428" stroke="white" strokeOpacity="0.56" strokeWidth="5" strokeLinecap="round" />
+            {/* Halfway line split around the center Poké Ball circle */}
+            <line x1="64" y1="276" x2="184" y2="276" stroke="white" strokeOpacity="0.32" strokeWidth="4" />
+            <line x1="416" y1="276" x2="536" y2="276" stroke="white" strokeOpacity="0.32" strokeWidth="4" />
+            {/* True circular Poké Ball center arena emblem */}
+            <circle cx="300" cy="276" r="116" fill="none" stroke="white" strokeOpacity="0.34" strokeWidth="4.5" />
+            <line x1="184" y1="276" x2="262" y2="276" stroke="white" strokeOpacity="0.36" strokeWidth="4.5" />
+            <line x1="338" y1="276" x2="416" y2="276" stroke="white" strokeOpacity="0.36" strokeWidth="4.5" />
+            <circle cx="300" cy="276" r="38" fill="none" stroke="white" strokeOpacity="0.42" strokeWidth="4.5" />
+            <circle cx="300" cy="276" r="14" fill="white" fillOpacity="0.22" stroke="white" strokeOpacity="0.45" strokeWidth="3" />
+          </svg>
+        </div>
+      </div>
+
+      {/* Charged Move dramatic spotlight vignette surge */}
+      {chargedAct && chargedAct.kind === 'charged' && frame.turn > 0 && (
+        <div
+          key={`cspot-${frame.turn}-${chargedAct.side}`}
+          className="pogo-charged-backdrop"
+          style={{ ['--move-color' as string]: TYPE_COLORS[chargedAct.moveType] ?? '#38bdf8' }}
+          aria-hidden="true"
+        />
+      )}
 
       {/* Tap concentric white ripples */}
       {ripples.map((r) => (
         <span key={r.id} className="pogo-tap-ripple z-20" style={{ left: r.x, top: r.y }} aria-hidden="true" />
       ))}
 
-      {/* TOP HUD — 1:1 Pokémon GO Frosted Cards + Type Medallions + Flee + Clock */}
+      {/* TOP HUD — 1:1 Pokémon GO GBL Header (Type Medallions above, 2-row Frosted Cards Name+PC / Poké Balls+Shields, Center Clock) */}
       <div className="relative z-20" onPointerDown={(e) => e.stopPropagation()}>
-        {/* Top micro-row: type medallions above left & right cards, clock on right, quick actions center */}
+        {/* Top micro-row: bordered type medallions directly above left & right cards, clock + fullscreen center */}
         <div className="mb-1 flex items-center justify-between gap-2 px-0.5">
           <div className="flex items-center gap-1">
             {metaA.fighter.types.map((ty) => (
-              <PvpTypeIcon key={ty} type={ty} size={fullscreen ? 20 : 17} />
+              <PvpTypeIcon key={ty} type={ty} size={fullscreen ? 18 : 16} />
             ))}
-            {metaA.shadow && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-purple-700/85 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wide text-white ring-1 ring-purple-200/60">
-                <ShadowIcon size={12} />
-                {lang === 'fr' ? 'Obscur' : 'Shadow'}
-              </span>
-            )}
+            {metaA.shadow && <ShadowIcon size={15} />}
           </div>
 
           <div className="flex items-center gap-1.5">
             <div
               className={`tnum inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold shadow-xs ring-1 ${
-                clockUrgent ? 'bg-rose-600/85 text-white ring-rose-200/70' : 'bg-slate-950/50 text-white ring-white/20'
+                clockUrgent ? 'bg-rose-600/90 text-white ring-rose-200/75' : 'bg-slate-950/55 text-white ring-white/25'
               }`}
               title={`T${frame.turn} · ${(clockTicks / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s`}
             >
-              <ClockRing pctLeft={clockPctLeft} urgent={clockUrgent} size={14} />
+              <ClockRing pctLeft={clockPctLeft} urgent={clockUrgent} size={13} />
               <span>{formatClock(clockTicks)}</span>
             </div>
             <button
               type="button"
               onClick={() => (fullscreen ? exitFullscreen() : enterFullscreen())}
-              className="pvp-press inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/50 text-white ring-1 ring-white/25 hover:bg-slate-950/75"
-              title={fullscreen ? (lang === 'fr' ? 'Quitter plein écran (Échap)' : 'Exit fullscreen (Esc)') : (lang === 'fr' ? 'Plein écran (F)' : 'Fullscreen (F)')}
+              className="pvp-press inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/55 text-white ring-1 ring-white/25 hover:bg-slate-950/80"
+              title={fullscreen ? (lang === 'fr' ? 'Réduire (Échap)' : 'Minimize (Esc)') : (lang === 'fr' ? 'Plein écran (F)' : 'Fullscreen (F)')}
               aria-label={fullscreen ? (lang === 'fr' ? 'Quitter plein écran' : 'Exit fullscreen') : (lang === 'fr' ? 'Plein écran' : 'Fullscreen')}
             >
-              <FullscreenIcon exit={fullscreen} size={14} />
+              <FullscreenIcon exit={fullscreen} size={13} />
             </button>
           </div>
 
           <div className="flex items-center gap-1">
-            {metaB.shadow && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-purple-700/85 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wide text-white ring-1 ring-purple-200/60">
-                <ShadowIcon size={12} />
-                {lang === 'fr' ? 'Obscur' : 'Shadow'}
-              </span>
-            )}
+            {metaB.shadow && <ShadowIcon size={15} />}
             {metaB.fighter.types.map((ty) => (
-              <PvpTypeIcon key={ty} type={ty} size={fullscreen ? 20 : 17} />
+              <PvpTypeIcon key={ty} type={ty} size={fullscreen ? 18 : 16} />
             ))}
           </div>
         </div>
 
-        {/* Frosted Left & Right Pokémon GO Trainer Cards */}
-        <div className="grid grid-cols-2 items-start gap-2 sm:gap-4">
+        {/* Pure 2-row Frosted Pokémon GO Trainer Cards (Name + PC / Poké Balls + Shields) */}
+        <div className="grid grid-cols-2 items-start gap-2.5 sm:gap-5">
           <PogoTrainerCard
             align="left"
             name={metaA.shortName ?? metaA.name}
@@ -1339,21 +1376,21 @@ export function BattleArena({
           />
         </div>
 
-        {/* Sub-HUD row: Top-left Flee button + Buff/Form badges + Top-right Coach Enemy Energy + Settings gear */}
+        {/* Sub-HUD row: Top-left Flee button + Buff/Form badges + Top-right Bot level / Settings + Coach Enemy Energy */}
         <div className="mt-1.5 flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {(inLiveMatch || fullscreen) && (
               <button
                 type="button"
                 onClick={() => {
-                  if (fullscreen) exitFullscreen();
-                  else openPlayLobby();
+                  if (inLiveMatch) openPlayLobby();
+                  else exitFullscreen();
                 }}
-                title={fullscreen ? (lang === 'fr' ? 'Quitter le plein écran' : 'Exit fullscreen') : (lang === 'fr' ? 'Quitter le combat' : 'Leave battle')}
-                aria-label={fullscreen ? (lang === 'fr' ? 'Quitter le plein écran' : 'Exit fullscreen') : (lang === 'fr' ? 'Quitter le combat' : 'Leave battle')}
+                title={inLiveMatch ? (lang === 'fr' ? 'Quitter le combat' : 'Leave battle') : (lang === 'fr' ? 'Quitter le plein écran' : 'Exit fullscreen')}
+                aria-label={inLiveMatch ? (lang === 'fr' ? 'Quitter le combat' : 'Leave battle') : (lang === 'fr' ? 'Quitter le plein écran' : 'Exit fullscreen')}
                 className="pvp-press inline-flex h-8 w-8 items-center justify-center rounded-full"
               >
-                <FleeIcon size={32} />
+                <FleeIcon size={30} />
               </button>
             )}
             <StatusChips atkStage={frame.atkStage[0]} defStage={frame.defStage[0]} form={formState(frame.forms[0], lang)} />
@@ -1364,14 +1401,16 @@ export function BattleArena({
               <StatusChips atkStage={frame.atkStage[1]} defStage={frame.defStage[1]} form={formState(frame.forms[1], lang)} />
               {inLiveMatch && (
                 <div className="relative flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen((v) => !v)}
-                    className="pvp-press inline-flex h-8 items-center gap-1 rounded-full bg-slate-950/55 px-2.5 text-[10px] font-extrabold text-white/95 ring-1 ring-white/25 hover:bg-slate-950/75"
-                    title={lang === 'fr' ? 'Changer le niveau du bot ou les réglages' : 'Change bot level or battle settings'}
-                  >
-                    <span>Bot · {botTierLabel}</span>
-                  </button>
+                  {fullscreen && (
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen((v) => !v)}
+                      className="pvp-press inline-flex h-8 items-center gap-1 rounded-full bg-slate-950/55 px-2.5 text-[10px] font-extrabold text-white/95 ring-1 ring-white/25 hover:bg-slate-950/75"
+                      title={lang === 'fr' ? 'Changer le niveau du bot ou les réglages' : 'Change bot level or battle settings'}
+                    >
+                      <span>Bot · {botTierLabel}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setSettingsOpen((v) => !v)}
@@ -1384,7 +1423,11 @@ export function BattleArena({
                     <GearIcon size={15} />
                   </button>
                   {settingsOpen && (
-                    <div className="absolute right-0 top-10 z-40 w-60 rounded-2xl border border-white/15 bg-slate-950/92 p-3 text-xs text-white shadow-2xl backdrop-blur-md">
+                    <div
+                      className={`absolute right-0 top-10 z-40 w-60 overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-slate-950/94 p-2.5 text-xs text-white shadow-2xl backdrop-blur-md ${
+                        fullscreen ? 'max-h-[70dvh]' : 'max-h-[275px] sm:max-h-[320px]'
+                      }`}
+                    >
                       <p className="mb-2 text-[11px] font-extrabold text-white/75">
                         {lang === 'fr' ? 'Réglages du combat' : 'Battle settings'}
                       </p>
@@ -1471,7 +1514,7 @@ export function BattleArena({
                           </div>
                         </div>
                       )}
-                      {liveUsingWasm && (
+                      {(liveUsingWasm || botDifficulty === 'rival') && (
                         <p className="mt-2 border-t border-white/10 pt-1.5 text-[10px] text-emerald-300/90">
                           {lang === 'fr'
                             ? `IA ${botDifficulty === 'legend' ? 'Légende' : botDifficulty === 'veteran' ? 'Vétéran' : 'Rival'} active (Worker dédié)`
@@ -1515,21 +1558,21 @@ export function BattleArena({
           </div>
         </div>
 
-        {/* Authentic Pokémon GO Event Text Banner ("Vas-y, Lokhlass !", "Une attaque arrive !", "… a utilisé …") */}
+        {/* Authentic Pokémon GO Event Text Banner ("Vas-y, Giratina !", "Une attaque arrive !", "… a utilisé …") */}
         {eventBanner && (
-          <div className="pointer-events-none mt-1 flex justify-center">
+          <div className="pointer-events-none mt-0.5 flex justify-center">
             <span
               key={`ev-${frame.turn}-${eventBanner}`}
-              className={`pvp-callout inline-flex items-center gap-1.5 rounded-full text-center font-extrabold tracking-tight text-white shadow-md backdrop-blur-[3px] ${
+              className={`pvp-callout inline-flex items-center gap-1.5 text-center font-black tracking-tight text-white ${
                 chargedBannerMeta
-                  ? 'bg-slate-950/75 px-3.5 py-1 text-xs ring-1 ring-white/30 sm:text-sm'
-                  : 'bg-slate-950/45 px-3 py-0.5 text-xs sm:text-sm'
+                  ? 'rounded-full bg-slate-950/76 px-3.5 py-1 text-xs shadow-md ring-1 ring-white/30 backdrop-blur-[3px] sm:text-sm'
+                  : 'px-2 py-0.5 text-sm drop-shadow-[0_2px_6px_rgba(0,0,0,0.92)] sm:text-base'
               }`}
             >
               {chargedBannerMeta && <PvpTypeIcon type={chargedBannerMeta.type} size={16} />}
               <span>{eventBanner}</span>
               {chargedBannerMeta?.shielded && (
-                <span className="rounded-full bg-pink-500/85 px-1.5 py-px text-[10px] font-black uppercase text-white">
+                <span className="rounded-full bg-pink-500/90 px-1.5 py-px text-[10px] font-black uppercase text-white">
                   {lang === 'fr' ? 'Bouclier' : 'Shielded'}
                 </span>
               )}
@@ -1539,7 +1582,7 @@ export function BattleArena({
       </div>
 
       {/* CENTER STAGE — Perspective 3D Battle Field (Opponent Mid-Right on Turf, Player Fore-Left) + Right Bench Switch Stack */}
-      <div className={`relative z-10 my-auto flex w-full flex-1 items-center ${fullscreen ? 'min-h-[300px]' : 'min-h-[192px] sm:min-h-[224px]'}`}>
+      <div className={`pvp-battlefield relative z-10 my-auto flex w-full flex-1 items-center ${fullscreen ? 'min-h-[300px]' : 'min-h-[208px] sm:min-h-[246px]'}`}>
         {/* Directional Attack Projectiles Layer (Fast Moves, Sneaks, Charged Surges & Cramorant Gulp Missile) */}
         <div className="pointer-events-none absolute inset-0 z-15 overflow-hidden" aria-hidden="true">
           {chargedAct && chargedAct.kind === 'charged' && (
@@ -1561,16 +1604,16 @@ export function BattleArena({
           )}
         </div>
 
-        {/* Opponent (Midground Right, grounded on the turf!) */}
+        {/* Opponent (Midground Right, grounded on the 3D turf, with 1:1 Pokémon GO floating HP bar right above!) */}
         <div
           className={`absolute flex flex-col items-center ${
-            fullscreen ? 'right-[12%] top-[24%] sm:right-[15%] sm:top-[26%]' : 'right-[11%] top-[14%] sm:right-[16%] sm:top-[16%]'
+            fullscreen ? 'right-[12%] top-[23%] sm:right-[14%] sm:top-[24%]' : 'right-[11%] top-[18%] sm:right-[16%] sm:top-[16%]'
           }`}
         >
-          {/* Floating HP bar right above opponent Pokémon (exact Pokémon GO layout) */}
-          <div className="relative mb-1 flex flex-col items-center">
+          {/* Floating rectangular Pokémon GO HP bar + combat callouts right above opponent */}
+          <div className="relative mb-1.5 flex flex-col items-center">
             <FloatingLayer tags={floats.filter((f) => f.side === 1)} />
-            <div className={`pogo-hp-shell relative overflow-hidden rounded-full ${fullscreen ? 'h-2.5 w-28' : 'h-2 w-24 sm:h-2.5 sm:w-28'}`}>
+            <div className={`pogo-hp-shell relative overflow-hidden rounded-[2px] ${fullscreen ? 'h-2.5 w-28 sm:w-32' : 'h-2 w-24 sm:h-2.5 sm:w-28'}`}>
               <div className="pvp-hp-trail absolute left-0 top-0 h-full bg-white/85" style={{ width: `${hpPctB}%` }} />
               <div className="pvp-hp-actual absolute left-0 top-0 h-full" style={{ width: `${hpPctB}%`, backgroundColor: hpColor(hpPctB) }} />
             </div>
@@ -1581,29 +1624,45 @@ export function BattleArena({
                 type={activeMovesB.fast.type}
                 hitTurn={fastActB ? frame.turn : null}
                 delayed={fastDelayed}
-                widthClass={fullscreen ? 'w-28' : 'w-24 sm:w-28'}
+                widthClass={fullscreen ? 'w-28 sm:w-32' : 'w-24 sm:w-28'}
               />
             )}
             {(mode === 'auto' || coachMode) && (
-              <span className="tnum mt-0.5 text-[10px] font-extrabold text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+              <span className="tnum mt-0.5 text-[10px] font-extrabold text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                 {frame.hp[1]}/{frame.hpMax[1]}
               </span>
             )}
           </div>
 
           <div className="relative flex items-center justify-center">
-            {/* Attached soft radial ground shadow directly under opponent's feet */}
+            {/* 2-layer grounded contact + ambient shadow on the pitch */}
             <div
-              className={`pointer-events-none absolute -bottom-1.5 ${
-                fullscreen ? 'h-5 w-24 sm:w-28' : 'h-3.5 w-16 sm:w-22'
+              className={`pointer-events-none absolute -bottom-2 ${
+                fullscreen ? 'h-6 w-28 sm:w-32' : 'h-4 w-20 sm:w-26'
               }`}
-              style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.46) 0%, rgba(0,0,0,0.18) 54%, transparent 74%)' }}
+              style={{
+                background:
+                  'radial-gradient(ellipse at center, rgba(0,0,0,0.58) 0%, rgba(0,0,0,0.28) 44%, transparent 74%)',
+              }}
               aria-hidden="true"
             />
+            {frame.busy[1] > 0 && frame.hp[1] > 0 && (
+              <div
+                className={`pointer-events-none absolute -bottom-2.5 ${fullscreen ? 'h-7 w-32' : 'h-5 w-24 sm:w-28'}`}
+                style={{
+                  borderRadius: '50%',
+                  background: `radial-gradient(ellipse at center, color-mix(in srgb, ${TYPE_COLORS[activeMovesB.fast.type] ?? '#ffffff'} 42%, transparent) 0%, transparent 70%)`,
+                }}
+                aria-hidden="true"
+              />
+            )}
             {metaB.shadow && frame.hp[1] > 0 && (
               <div
-                className={`pvp-shadow-aura pointer-events-none absolute rounded-full ${fullscreen ? 'h-28 w-28' : 'h-20 w-20 sm:h-24 sm:w-24'}`}
-                style={{ background: 'radial-gradient(circle, rgb(168 85 247 / 0.56) 0%, rgb(126 34 206 / 0.24) 55%, transparent 74%)' }}
+                className={`pvp-shadow-aura pointer-events-none absolute rounded-full ${fullscreen ? 'h-32 w-32' : 'h-22 w-22 sm:h-28 sm:w-28'}`}
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 44%, rgb(168 85 247 / 0.68) 0%, rgb(107 33 168 / 0.36) 52%, transparent 74%)',
+                }}
                 aria-hidden="true"
               />
             )}
@@ -1617,14 +1676,14 @@ export function BattleArena({
                   <Sprite
                     idx={idx}
                     variant={variantB}
-                    size={128}
+                    size={144}
                     fluid
-                    className={`drop-shadow-[0_10px_16px_rgba(0,0,0,0.5)] ${
-                      fullscreen ? 'h-28 w-28 sm:h-36 sm:w-36' : 'h-20 w-20 sm:h-28 sm:w-28'
+                    className={`drop-shadow-[0_10px_18px_rgba(0,0,0,0.52)] ${
+                      fullscreen ? 'h-32 w-32 sm:h-40 sm:w-40' : 'h-22 w-22 sm:h-30 sm:w-30'
                     }`}
                   />
                 ) : (
-                  <div className="h-20 w-20 rounded-full bg-white/15" />
+                  <div className="h-22 w-22 rounded-full bg-white/15" />
                 )}
               </div>
             </div>
@@ -1637,15 +1696,16 @@ export function BattleArena({
           </div>
         </div>
 
-        {/* Player (Foreground Bottom-Left, larger for authentic depth, grounded on turf) */}
+        {/* Player (Foreground Bottom-Left, over-the-shoulder scale, with 1:1 Pokémon GO floating HP bar right above!) */}
         <div
           className={`absolute flex flex-col items-center ${
-            fullscreen ? 'bottom-[7%] left-[8%] sm:bottom-[8%] sm:left-[11%]' : 'bottom-[3%] left-[8%] sm:bottom-[4%] sm:left-[14%]'
+            fullscreen ? 'bottom-[5%] left-[7%] sm:bottom-[6%] sm:left-[9%]' : 'bottom-[2%] left-[8%] sm:bottom-[3%] sm:left-[14%]'
           }`}
         >
+          {/* Floating rectangular Pokémon GO HP bar + combat callouts right above player */}
           <div className="relative mb-1 flex flex-col items-center">
             <FloatingLayer tags={floats.filter((f) => f.side === 0)} />
-            <div className={`pogo-hp-shell relative overflow-hidden rounded-full ${fullscreen ? 'h-3 w-32' : 'h-2.5 w-24 sm:h-3 sm:w-32'}`}>
+            <div className={`pogo-hp-shell relative overflow-hidden rounded-[2px] ${fullscreen ? 'h-2.5 w-32 sm:w-36' : 'h-2.5 w-24 sm:h-2.5 sm:w-32'}`}>
               <div className="pvp-hp-trail absolute left-0 top-0 h-full bg-white/85" style={{ width: `${hpPctA}%` }} />
               <div className="pvp-hp-actual absolute left-0 top-0 h-full" style={{ width: `${hpPctA}%`, backgroundColor: hpColor(hpPctA) }} />
             </div>
@@ -1656,27 +1716,43 @@ export function BattleArena({
                 type={activeMovesA.fast.type}
                 hitTurn={fastActA ? frame.turn : null}
                 delayed={fastDelayed}
-                widthClass={fullscreen ? 'w-32' : 'w-24 sm:w-32'}
+                widthClass={fullscreen ? 'w-32 sm:w-36' : 'w-24 sm:w-32'}
               />
             )}
-            <span className="tnum mt-0.5 text-[10px] font-extrabold text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+            <span className="tnum mt-0.5 text-[10px] font-extrabold text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
               {frame.hp[0]}/{frame.hpMax[0]}
             </span>
           </div>
 
           <div className="relative flex items-center justify-center">
-            {/* Attached soft radial ground shadow directly under player's feet */}
+            {/* 2-layer grounded contact + ambient shadow directly under player's feet */}
             <div
-              className={`pointer-events-none absolute -bottom-1.5 ${
-                fullscreen ? 'h-6 w-28 sm:w-32' : 'h-4 w-20 sm:w-26'
+              className={`pointer-events-none absolute -bottom-2 ${
+                fullscreen ? 'h-7 w-32 sm:w-36' : 'h-5 w-24 sm:w-30'
               }`}
-              style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.2) 54%, transparent 74%)' }}
+              style={{
+                background:
+                  'radial-gradient(ellipse at center, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 44%, transparent 74%)',
+              }}
               aria-hidden="true"
             />
+            {frame.busy[0] > 0 && frame.hp[0] > 0 && (
+              <div
+                className={`pointer-events-none absolute -bottom-2.5 ${fullscreen ? 'h-8 w-36' : 'h-6 w-28 sm:w-32'}`}
+                style={{
+                  borderRadius: '50%',
+                  background: `radial-gradient(ellipse at center, color-mix(in srgb, ${TYPE_COLORS[activeMovesA.fast.type] ?? '#ffffff'} 45%, transparent) 0%, transparent 70%)`,
+                }}
+                aria-hidden="true"
+              />
+            )}
             {metaA.shadow && frame.hp[0] > 0 && (
               <div
-                className={`pvp-shadow-aura pointer-events-none absolute rounded-full ${fullscreen ? 'h-36 w-36' : 'h-24 w-24 sm:h-32 sm:w-32'}`}
-                style={{ background: 'radial-gradient(circle, rgb(168 85 247 / 0.56) 0%, rgb(126 34 206 / 0.24) 55%, transparent 74%)' }}
+                className={`pvp-shadow-aura pointer-events-none absolute rounded-full ${fullscreen ? 'h-40 w-40' : 'h-26 w-26 sm:h-34 sm:w-34'}`}
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 44%, rgb(168 85 247 / 0.68) 0%, rgb(107 33 168 / 0.36) 52%, transparent 74%)',
+                }}
                 aria-hidden="true"
               />
             )}
@@ -1691,14 +1767,14 @@ export function BattleArena({
                     <Sprite
                       idx={idx}
                       variant={variantA}
-                      size={160}
+                      size={176}
                       fluid
-                      className={`drop-shadow-[0_12px_18px_rgba(0,0,0,0.52)] ${
-                        fullscreen ? 'h-36 w-36 sm:h-44 sm:w-44' : 'h-24 w-24 sm:h-32 sm:w-32'
+                      className={`drop-shadow-[0_14px_20px_rgba(0,0,0,0.55)] ${
+                        fullscreen ? 'h-38 w-38 sm:h-46 sm:w-46' : 'h-26 w-26 sm:h-34 sm:w-34'
                       }`}
                     />
                   ) : (
-                    <div className="h-24 w-24 rounded-full bg-white/15" />
+                    <div className="h-26 w-26 rounded-full bg-white/15" />
                   )}
                 </div>
               </div>
@@ -1712,10 +1788,10 @@ export function BattleArena({
           </div>
         </div>
 
-        {/* RIGHT EDGE BENCH SWITCH STACK (1:1 Pokémon GO stacked bench tiles with radial 45s cooldown!) */}
+        {/* RIGHT EDGE BENCH SWITCH STACK (Authentic Pokémon GO stacked bench tiles with radial 45s cooldown!) */}
         {inLiveMatch && isTeam && (
           <div
-            className="absolute bottom-3 right-0 z-20 flex flex-col gap-2"
+            className="absolute bottom-3 right-1.5 z-20 flex flex-col gap-2"
             onPointerDown={(e) => e.stopPropagation()}
           >
             {benchSlots.map(({ rm, rIdx, snap }, bPos) => {
@@ -1733,22 +1809,30 @@ export function BattleArena({
                   disabled={locked}
                   onClick={() => queueSwitch(rIdx, rm.shortName ?? rm.name)}
                   aria-label={`${t.battle_switch_to} ${rm.name}`}
-                  className={`pvp-press pvp-hover-lift relative flex flex-col items-center overflow-hidden rounded-xl px-1.5 py-1.5 shadow-lg ring-1 backdrop-blur-[2px] ${
+                  className={`pvp-press pvp-hover-lift relative flex flex-col items-center overflow-hidden rounded-xl px-1.5 py-1.5 shadow-lg ring-1 backdrop-blur-[3px] ${
                     fullscreen ? 'w-[70px]' : 'w-[58px] sm:w-[66px]'
                   } ${
                     isQueued
                       ? 'bg-amber-400/30 ring-2 ring-amber-300'
                       : zeroTurnWindow && !locked
-                        ? 'bg-emerald-950/60 ring-2 ring-emerald-300'
+                        ? 'bg-emerald-950/65 ring-2 ring-emerald-300'
                         : locked
-                          ? 'bg-slate-950/55 ring-white/20'
-                          : 'bg-slate-950/50 ring-white/55 hover:bg-slate-900/70'
+                          ? 'bg-slate-950/58 ring-white/25'
+                          : 'bg-slate-950/52 ring-white/65 hover:bg-slate-900/75'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-0.5">
                     <kbd className="pvp-kbd items-center justify-center rounded bg-white/15 px-1 text-[8px] font-extrabold text-white/90">
                       {bPos === 0 ? 'Q' : 'E'}
                     </kbd>
+                    <span className="inline-flex items-center gap-0.5">
+                      {rm.shadow && <ShadowIcon size={10} />}
+                      <span
+                        className="h-2 w-2 rounded-full ring-1 ring-white/70"
+                        style={{ backgroundColor: TYPE_COLORS[rm.fighter.types[0] ?? 'normal'] ?? '#64748b' }}
+                        aria-hidden="true"
+                      />
+                    </span>
                     <span className="tnum ml-auto text-[9px] font-extrabold leading-none text-white drop-shadow">
                       {rm.fighter.cp ?? ''}
                     </span>
@@ -1762,7 +1846,7 @@ export function BattleArena({
                       className={fullscreen ? 'my-0.5 h-11 w-11' : 'my-0.5 h-9 w-9 sm:h-10 sm:w-10'}
                     />
                   )}
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/60 ring-1 ring-white/30">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/60 ring-1 ring-white/35">
                     <div className="h-full" style={{ width: `${hpPct}%`, backgroundColor: hpColor(hpPct) }} />
                   </div>
                   {/* Authentic Pokémon GO radial sweep cooldown overlay */}
@@ -1770,10 +1854,10 @@ export function BattleArena({
                     <div
                       className="pointer-events-none absolute inset-0 flex items-center justify-center"
                       style={{
-                        background: `conic-gradient(rgb(15 23 42 / 0.72) ${Math.round(cdFrac * 360)}deg, transparent 0deg)`,
+                        background: `conic-gradient(rgb(15 23 42 / 0.74) ${Math.round(cdFrac * 360)}deg, transparent 0deg)`,
                       }}
                     >
-                      <span className="tnum rounded-full bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-black text-white">
+                      <span className="tnum rounded-full bg-slate-950/80 px-1.5 py-0.5 text-[10px] font-black text-white">
                         {cdSec}s
                       </span>
                     </div>
@@ -1809,10 +1893,10 @@ export function BattleArena({
         {/* Play mode lobby: pick bot difficulty clearly before launching the interactive match */}
         {inPlayLobby && (
           <div
-            className="absolute inset-0 z-25 flex items-center justify-center bg-slate-950/48 p-3 backdrop-blur-[2px]"
+            className="absolute inset-0 z-25 flex items-center justify-center p-3"
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <div className="w-full max-w-[320px] rounded-2xl border border-white/15 bg-slate-950/85 p-4 text-center text-white shadow-2xl backdrop-blur-md">
+            <div className="w-full max-w-[320px] rounded-2xl border border-white/20 bg-slate-950/88 p-4 text-center text-white shadow-[0_20px_48px_rgba(0,0,0,0.65)] backdrop-blur-md">
               <p className="text-sm font-black tracking-tight">
                 {lang === 'fr' ? 'Jouer contre l’IA' : 'Play vs AI'}
               </p>
@@ -1843,7 +1927,10 @@ export function BattleArena({
                   </button>
                 ))}
               </div>
-              <div className="mt-3.5 flex flex-wrap justify-center gap-2">
+              <p className="mt-2 min-h-[28px] text-[10.5px] leading-snug text-white/75">
+                {BOT_TIERS.find((x) => x.id === botDifficulty)?.desc}
+              </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
                 {fullscreen ? (
                   <button
                     type="button"
@@ -1880,10 +1967,10 @@ export function BattleArena({
       </div>
 
       {/* BOTTOM HUD — Authentic Pokémon GO Centered Circular Charged Move Orbs + Live Effectiveness */}
-      <div className="relative z-20 mt-1 flex items-end justify-between gap-2">
+      <div className="relative z-20 mt-1 flex items-start justify-between gap-2">
         {/* In Auto mode (inline): show both sides' orbs cleanly; in Play / Fullscreen: center player orbs like the real game! */}
         <div
-          className={`flex flex-1 items-end gap-3 sm:gap-4 ${
+          className={`flex flex-1 items-start gap-3 sm:gap-4 ${
             mode === 'play' || fullscreen ? 'justify-center' : 'justify-start'
           }`}
         >
@@ -1920,7 +2007,7 @@ export function BattleArena({
 
         {/* Auto-mode opponent orbs on the right (inline view) */}
         {mode === 'auto' && showEnemyEnergy && !fullscreen && (
-          <div className="flex items-end gap-2">
+          <div className="flex items-start gap-2">
             {activeMovesB.charged.map((m) => {
               const lbl = moveLabel(1, slotB, m.id);
               const ready = frame.energy[1] >= m.energy;
@@ -2006,104 +2093,156 @@ export function BattleArena({
         />
       )}
 
-      {/* 1:1 POKÉMON GO PROTECT SHIELD PROMPT OVERLAY */}
+      {/* AUTHENTIC POKÉMON GO PROTECT SHIELD PROMPT OVERLAY */}
       {mode === 'play' && liveSnap?.pendingShield && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/55 p-4 text-center backdrop-blur-[2px]"
+          className="pogo-danger-vignette absolute inset-0 z-30 flex flex-col items-center justify-center p-4 text-center backdrop-blur-[2px]"
           role="alertdialog"
           aria-label={t.battle_shield_prompt}
         >
-          {shieldTimerOn && (
-            <div className="tnum mb-3 flex h-11 w-11 items-center justify-center rounded-full border-2 border-white/85 bg-slate-950/60 text-lg font-black text-white shadow-lg">
-              {shieldCountdown}
-            </div>
-          )}
-          <div className="w-full max-w-[270px] rounded-2xl border border-white/15 bg-slate-950/78 px-5 py-4 shadow-2xl backdrop-blur-md">
-            <p className="text-xs font-bold text-white/90 sm:text-sm">
-              {lang === 'fr' ? 'Utiliser un Bouclier Protecteur ?' : 'Use a Protect Shield?'}
+          <p className="text-sm font-black uppercase tracking-wide text-pink-100 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-base">
+            {lang === 'fr' ? 'Une attaque arrive !' : 'Attack incoming!'}
+          </p>
+          <p className="mt-0.5 text-xs font-bold text-white/90 drop-shadow">
+            {lang === 'fr' ? 'Utiliser un Bouclier Protecteur ?' : 'Use a Protect Shield?'}
+          </p>
+          {coachMode && (
+            <p className="tnum mt-2 rounded-full bg-amber-400/25 px-3 py-0.5 text-[11px] font-extrabold text-amber-200 ring-1 ring-amber-300/50 backdrop-blur-xs">
+              {moveLabel(1, slotB, liveSnap.pendingShield.moveId)} · {liveSnap.pendingShield.damage} {t.battle_damage}
+              {liveSnap.pendingShield.damage >= frame.hp[0] ? ' (K.O. !)' : ''}
             </p>
-            {coachMode && (
-              <p className="tnum mt-1.5 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-200">
-                {moveLabel(1, slotB, liveSnap.pendingShield.moveId)} · {liveSnap.pendingShield.damage} {t.battle_damage}
-                {liveSnap.pendingShield.damage >= frame.hp[0] ? ' (K.O. !)' : ''}
-              </p>
-            )}
-            <div className="mt-4 flex justify-center">
-              <button
-                type="button"
-                onClick={() => answerShield(true)}
-                className="pvp-press pvp-hover-lift relative flex h-24 w-24 items-center justify-center rounded-full bg-white/8 ring-2 ring-pink-300/75 hover:bg-white/14"
-                aria-label={`${t.battle_use_shield} (${frame.shields[0]})`}
+          )}
+          <div className="relative mt-5 flex items-center justify-center">
+            <span
+              className="pogo-shield-beacon pointer-events-none absolute h-28 w-28 rounded-full border-2 border-pink-300/75"
+              aria-hidden="true"
+            />
+            {shieldTimerOn && (
+              <svg
+                className="pointer-events-none absolute h-32 w-32 -rotate-90"
+                viewBox="0 0 120 120"
+                aria-hidden="true"
               >
-                <ShieldHexIcon active size={64} />
-                <span className="tnum absolute right-1.5 top-1.5 rounded-full bg-slate-950/85 px-1.5 py-0.5 text-xs font-black text-white ring-1 ring-white/40">
-                  ×{frame.shields[0]}
-                </span>
-                <kbd className="pvp-kbd absolute -bottom-2 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white ring-1 ring-white/30">
-                  S
-                </kbd>
-              </button>
-            </div>
+                <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="4.5" />
+                <circle
+                  cx="60"
+                  cy="60"
+                  r="54"
+                  fill="none"
+                  stroke="#f472b6"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 54}
+                  strokeDashoffset={2 * Math.PI * 54 * (1 - Math.max(0, shieldCountdown) / 4)}
+                  className="transition-[stroke-dashoffset] duration-300 ease-linear"
+                />
+              </svg>
+            )}
             <button
               type="button"
-              onClick={() => answerShield(false)}
-              className="pvp-press mt-4 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-white/12 px-4 text-xs font-extrabold uppercase tracking-wide text-white/95 ring-1 ring-white/25 hover:bg-white/22"
+              onClick={() => answerShield(true)}
+              className="pvp-press pvp-hover-lift relative flex h-28 w-28 items-center justify-center rounded-full bg-slate-950/60 shadow-[0_0_32px_rgba(236,72,153,0.55)] ring-2 ring-pink-300/90 hover:bg-slate-900/75"
+              aria-label={`${t.battle_use_shield} (${frame.shields[0]})`}
             >
-              <span>{lang === 'fr' ? 'Pas maintenant' : 'Not now'}</span>
-              <kbd className="pvp-kbd rounded bg-black/50 px-1 text-[10px] font-bold text-white/80">N</kbd>
+              <ShieldHexIcon active size={72} />
+              <span className="tnum absolute right-1 top-1 rounded-full bg-slate-950/90 px-1.5 py-0.5 text-xs font-black text-white ring-1 ring-white/45">
+                ×{frame.shields[0]}
+              </span>
+              {shieldTimerOn && (
+                <span className="tnum absolute left-1 top-1 rounded-full bg-pink-500 px-1.5 py-0.5 text-[11px] font-black text-white shadow">
+                  {shieldCountdown}s
+                </span>
+              )}
+              <kbd className="pvp-kbd absolute -bottom-2 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white ring-1 ring-white/35">
+                S
+              </kbd>
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => answerShield(false)}
+            className="pvp-press mt-6 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-slate-950/75 px-6 text-xs font-extrabold uppercase tracking-wide text-white ring-1 ring-white/35 backdrop-blur-xs hover:bg-slate-900/90"
+          >
+            <span>{lang === 'fr' ? 'Pas maintenant' : 'Not now'}</span>
+            <kbd className="pvp-kbd rounded bg-white/15 px-1 text-[10px] font-bold text-white/85">N</kbd>
+          </button>
         </div>
       )}
 
-      {/* FORCED SWITCH OVERLAY AFTER KO */}
+      {/* 1:1 POKÉMON GO FORCED SWITCH BOTTOM DRAWER ("Utiliser un nouveau Pokémon ?" + teal-bordered square cards) */}
       {mode === 'play' && liveSnap?.pendingSwitch && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/65 p-4 text-center backdrop-blur-[2px]"
+          className="absolute inset-0 z-30 flex flex-col items-center justify-end bg-slate-950/32"
         >
-          <p className="text-sm font-extrabold text-white sm:text-base">{t.battle_choose_next}</p>
-          <div className="mt-3 flex gap-3">
-            {rosterA.map((rm, rIdx) => {
-              const snap = frame.roster[0][rIdx];
-              if (!snap || snap.hp <= 0) return null;
-              return (
-                <button
-                  key={rIdx}
-                  type="button"
-                  onClick={() => queueSwitch(rIdx, rm.shortName ?? rm.name)}
-                  className="pvp-press pvp-hover-lift flex min-w-[110px] flex-col items-center rounded-2xl bg-slate-900/85 px-4 py-3 ring-1 ring-white/45 hover:bg-slate-800/90"
-                >
-                  {rm.variant && <Sprite idx={idx} variant={rm.variant} size={56} />}
-                  <span className="mt-1 text-xs font-extrabold text-white">{rm.shortName ?? rm.name}</span>
-                  <div className="mt-1 h-1.5 w-16 overflow-hidden rounded-full bg-black/60">
-                    <div
-                      className="h-full"
-                      style={{
-                        width: `${Math.round((100 * snap.hp) / Math.max(1, snap.hpMax))}%`,
-                        backgroundColor: hpColor((100 * snap.hp) / Math.max(1, snap.hpMax)),
-                      }}
-                    />
-                  </div>
-                  <span className="tnum mt-1 text-[10px] font-semibold text-white/80">
-                    {snap.hp}/{snap.hpMax} · {snap.energy} E
-                  </span>
-                </button>
-              );
-            })}
+          <div className="w-full max-w-[400px] rounded-t-2xl border-x border-t border-white/15 bg-[#1e2936]/95 px-4 pb-5 pt-3.5 text-center shadow-[0_-12px_36px_rgba(0,0,0,0.65)] backdrop-blur-md">
+            <p className="text-sm font-extrabold tracking-tight text-white sm:text-base">
+              {lang === 'fr' ? 'Utiliser un nouveau Pokémon ?' : t.battle_choose_next}
+            </p>
+            <div className="mt-3.5 flex flex-wrap justify-center gap-3.5">
+              {rosterA.map((rm, rIdx) => {
+                const snap = frame.roster[0][rIdx];
+                if (!snap || snap.hp <= 0) return null;
+                const liveVar = battleFormVariant(rm.variant, snap.form) ?? rm.variant;
+                const fmBadge = formState(snap.form, lang);
+                const hpPct = Math.round((100 * snap.hp) / Math.max(1, snap.hpMax));
+                return (
+                  <button
+                    key={rIdx}
+                    type="button"
+                    onClick={() => queueSwitch(rIdx, rm.shortName ?? rm.name)}
+                    className="pvp-press pvp-hover-lift relative flex w-[112px] flex-col items-center rounded-xl border-2 border-teal-300/65 bg-slate-900/85 px-2.5 pb-2 pt-1.5 shadow-lg hover:border-teal-200 hover:bg-slate-800/90"
+                  >
+                    <span className="tnum text-[11px] font-black leading-none text-white/95">
+                      {lang === 'fr' ? `PC ${rm.fighter.cp ?? ''}` : `CP ${rm.fighter.cp ?? ''}`}
+                    </span>
+                    <div className="relative my-1 flex items-center justify-center">
+                      {liveVar && <Sprite idx={idx} variant={liveVar} size={58} />}
+                      {rm.shadow && (
+                        <span className="absolute -bottom-0.5 -left-1">
+                          <ShadowIcon size={16} />
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-black/70 ring-1 ring-white/30">
+                      <div
+                        className="h-full"
+                        style={{
+                          width: `${hpPct}%`,
+                          backgroundColor: hpColor(hpPct),
+                        }}
+                      />
+                    </div>
+                    <span className="mt-1 w-full truncate text-[10px] font-bold text-white/90">
+                      {rm.shortName ?? rm.name}
+                    </span>
+                    {fmBadge ? (
+                      <span className={`mt-0.5 rounded-full px-1.5 py-px text-[8px] font-extrabold ring-1 ${FORM_TONE[fmBadge.tone]}`}>
+                        {fmBadge.label}
+                      </span>
+                    ) : (
+                      <span className="tnum text-[9px] font-semibold text-white/65">
+                        {snap.hp}/{snap.hpMax} · {snap.energy} E
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
 
-      {/* 1:1 POKÉMON GO END VERDICT OVERLAY ("GAGNÉ !" + mint-green pill CTA) */}
+      {/* AUTHENTIC POKÉMON GO END VERDICT OVERLAY ("GAGNÉ !" + sunburst + post-match summary + mint-green pill CTA) */}
       {isEnd && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-25 flex flex-col items-center justify-center bg-slate-950/48 p-4 text-center backdrop-blur-[2px]"
+          className="absolute inset-0 z-25 flex flex-col items-center justify-center overflow-hidden bg-slate-950/54 p-4 text-center backdrop-blur-[3px]"
         >
+          {activeWinner === 0 && <div className="pogo-win-rays" aria-hidden="true" />}
           <span
-            className={`text-3xl font-black tracking-tight drop-shadow-[0_4px_14px_rgba(0,0,0,0.85)] sm:text-4xl ${
+            className={`relative z-10 text-3xl font-black tracking-tight drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)] sm:text-4xl ${
               activeWinner === 0 ? 'text-emerald-300' : activeWinner === 1 ? 'text-rose-300' : 'text-amber-200'
             }`}
           >
@@ -2113,26 +2252,37 @@ export function BattleArena({
                 ? (lang === 'fr' ? 'PERDU' : 'GOOD EFFORT')
                 : (lang === 'fr' ? 'ÉGALITÉ' : 'DRAW')}
           </span>
-          <span className="tnum mt-1 rounded-full bg-slate-950/60 px-3 py-0.5 text-xs font-bold text-white/90">
-            {mode === 'play'
-              ? `vs ${lang === 'fr' ? 'IA' : 'AI'} · ${botTierLabel} · `
-              : !liveReplay
-                ? `${t.battle_rating} ${rating[0]} – ${rating[1]} · `
-                : liveReplay.difficulty
-                  ? `vs ${lang === 'fr' ? 'IA' : 'AI'} · ${tierLabelOf(liveReplay.difficulty)} · `
-                  : ''}
-            {(clockTicks / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s
-          </span>
+          <div className="tnum relative z-10 mt-1.5 flex flex-wrap items-center justify-center gap-2 rounded-full bg-slate-950/70 px-3 py-1 text-xs font-bold text-white/92 ring-1 ring-white/20">
+            <span>
+              {mode === 'play'
+                ? `vs ${lang === 'fr' ? 'IA' : 'AI'} · ${botTierLabel}`
+                : !liveReplay
+                  ? `${t.battle_rating} ${rating[0]} – ${rating[1]}`
+                  : liveReplay.difficulty
+                    ? `vs ${lang === 'fr' ? 'IA' : 'AI'} · ${tierLabelOf(liveReplay.difficulty)}`
+                    : ''}
+            </span>
+            <span className="opacity-45">·</span>
+            <span>{(clockTicks / 2).toLocaleString(lang, { minimumFractionDigits: 1 })} s</span>
+            {isTeam && (
+              <>
+                <span className="opacity-45">·</span>
+                <span className="inline-flex items-center gap-0.5" title={lang === 'fr' ? 'Pokémon restants' : 'Remaining Pokémon'}>
+                  {frame.roster[0].filter((m) => m.hp > 0).length}–{frame.roster[1].filter((m) => m.hp > 0).length}
+                </span>
+              </>
+            )}
+          </div>
           {mode === 'auto' && chargedThrown > 0 && frame.clock === undefined && (
-            <span className="tnum mt-0.5 text-[11px] text-white/70" title={t.battle_time_estimate_hint}>
+            <span className="tnum relative z-10 mt-0.5 text-[11px] text-white/75" title={t.battle_time_estimate_hint}>
               {t.battle_time_estimate(Math.round(frame.turn / 2 + chargedThrown * CHARGED_SEQUENCE_S), chargedThrown)}
             </span>
           )}
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <div className="relative z-10 mt-4 flex flex-wrap justify-center gap-2">
             <button
               type="button"
               onClick={handleReplay}
-              className="pvp-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 px-5 text-xs font-black uppercase tracking-wide text-slate-950 shadow-lg ring-1 ring-white/60 sm:text-sm"
+              className="pvp-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 px-5 text-xs font-black uppercase tracking-wide text-slate-950 shadow-lg ring-1 ring-white/65 sm:text-sm"
             >
               ↺ {mode === 'play' ? (lang === 'fr' ? 'Rejouer' : 'Rematch') : t.battle_replay}
             </button>
@@ -2170,7 +2320,7 @@ export function BattleArena({
             )}
           </div>
           {mode === 'play' && (
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/70 p-1 text-[11px] text-white ring-1 ring-white/20">
+            <div className="relative z-10 mt-3 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/75 p-1 text-[11px] text-white ring-1 ring-white/20">
               <span className="px-1.5 text-[10px] font-bold text-white/70">
                 {lang === 'fr' ? 'Rejouer vs' : 'Rematch vs'}
               </span>
@@ -2554,7 +2704,7 @@ export function BattleArena({
 
   return (
     <div
-      className="mt-3 overflow-hidden rounded-[20px] border border-line bg-card shadow-card"
+      className="mt-3 overflow-hidden rounded-[20px] border border-line bg-card shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-sky"
       tabIndex={0}
       onKeyDown={(e) => onKeyAction(e.nativeEvent)}
       aria-label={t.battle_arena_label}
@@ -2604,7 +2754,7 @@ export function BattleArena({
   );
 }
 
-/** 1:1 Pokémon GO frosted white trainer status pill (Name + CP on top; Poké Balls & Protect Shields below). */
+/** 1:1 Pokémon GO GBL frosted white trainer status card (Name + CP on top; Poké Balls & Protect Shields below). */
 function PogoTrainerCard({
   align,
   name,
@@ -2630,9 +2780,9 @@ function PogoTrainerCard({
       }`}
     >
       <div className={`flex items-baseline justify-between gap-1.5 ${right ? 'flex-row-reverse' : ''}`}>
-        <span className="truncate text-xs font-extrabold leading-tight sm:text-[13px]">{name}</span>
+        <span className="truncate text-xs font-black leading-tight sm:text-[13px]">{name}</span>
         {cp !== undefined && (
-          <span className="tnum shrink-0 text-[10px] font-bold opacity-80 sm:text-[11px]">
+          <span className="tnum shrink-0 text-[10px] font-extrabold opacity-80 sm:text-[11px]">
             {lang === 'fr' ? `PC ${cp}` : `CP ${cp}`}
           </span>
         )}
@@ -2679,7 +2829,7 @@ function ToggleRow({ label, checked, onChange }: { label: string; checked: boole
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition hover:bg-white/10"
+      className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-0.5 text-left transition hover:bg-white/10"
     >
       <span className="font-semibold text-white/90">{label}</span>
       <span
@@ -2741,30 +2891,49 @@ function EnergyOrb({
   shortcut?: string;
   onClick?: (ev: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
-  const [imgErr, setImgErr] = useState(false);
+  const orbSrc = pogoTypeIconUrl(move.type, false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const imgErr = failedSrc === orbSrc;
   const color = TYPE_COLORS[move.type] ?? '#475569';
   const fillPct = Math.max(0, Math.min(100, (100 * energy) / Math.max(1, move.energy)));
+  const overfarmPct = ready ? Math.max(0, Math.min(100, (100 * (energy - move.energy)) / Math.max(1, move.energy))) : 0;
   const size = compact ? 'h-11 w-11' : large ? 'h-[66px] w-[66px] sm:h-[74px] sm:w-[74px]' : 'h-14 w-14 sm:h-16 sm:w-16';
   const iconSize = compact ? 22 : large ? 34 : 28;
-  const orbSrc = pogoTypeIconUrl(move.type, false);
 
   const body = (
     <div className="flex flex-col items-center">
-      <div className="relative">
+      {/* 1:1 Pokémon GO: Move name sits cleanly ABOVE the circular Charged Move orb */}
+      <span
+        className={`mb-1 truncate text-center font-black uppercase tracking-tight text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.98)] ${
+          compact ? 'max-w-[66px] text-[9px]' : 'max-w-[98px] text-[10px] sm:max-w-[116px] sm:text-[11px]'
+        }`}
+      >
+        {label}
+      </span>
+      <div
+        className={`relative rounded-full ${overfarmPct > 0 ? 'p-[2.5px]' : ''}`}
+        style={
+          overfarmPct > 0
+            ? {
+                background: `conic-gradient(#fcd34d ${Math.round(overfarmPct * 3.6)}deg, rgba(255,255,255,0.22) 0deg)`,
+              }
+            : undefined
+        }
+      >
         <div
-          className={`relative flex items-center justify-center overflow-hidden rounded-full bg-slate-950/75 ring-2 ${
-            doubleReady ? 'ring-amber-300' : ready ? 'ring-white' : 'ring-white/40'
+          className={`relative flex items-center justify-center overflow-hidden rounded-full bg-slate-950/78 ring-2 ${
+            doubleReady ? 'ring-amber-300' : ready ? 'ring-white' : 'ring-white/45'
           } ${ready ? 'pvp-orb-ready' : ''} ${queued ? 'scale-95 ring-amber-300' : ''} ${size}`}
           style={{ ['--orb-glow' as string]: color }}
         >
           {!imgErr ? (
             <>
-              {/* 1:1 Pokémon GO Charged Move Orb: dimmed official type icon base + vibrant bottom-to-top liquid reveal */}
+              {/* Authentic Pokémon GO Charged Move Orb: dimmed official type icon base + vibrant bottom-to-top liquid reveal */}
               <img
                 src={orbSrc}
                 alt=""
                 draggable={false}
-                onError={() => setImgErr(true)}
+                onError={() => setFailedSrc(orbSrc)}
                 className="h-full w-full select-none object-cover opacity-85 grayscale brightness-[0.36]"
                 aria-hidden="true"
               />
@@ -2778,7 +2947,7 @@ function EnergyOrb({
               />
               {fillPct > 2 && fillPct < 98 && (
                 <span
-                  className="pointer-events-none absolute left-0 right-0 h-[2px] bg-white/75 shadow-[0_0_6px_rgba(255,255,255,0.9)]"
+                  className="pointer-events-none absolute left-0 right-0 h-[2px] bg-white/80 shadow-[0_0_6px_rgba(255,255,255,0.95)]"
                   style={{ bottom: `${fillPct}%` }}
                   aria-hidden="true"
                 />
@@ -2796,6 +2965,12 @@ function EnergyOrb({
               <PvpTypeIcon type={move.type} bare size={iconSize} className={`relative z-10 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)] ${ready ? 'opacity-100' : 'opacity-75'}`} />
             </>
           )}
+          {/* Spherical glass top highlight + shimmer sweep when charged */}
+          <span
+            className="pointer-events-none absolute inset-x-2 top-1 h-[34%] rounded-full bg-gradient-to-b from-white/35 to-transparent"
+            aria-hidden="true"
+          />
+          {ready && <span className="pogo-orb-sheen" aria-hidden="true" />}
           {showNumbers && !ready && (
             <span className="tnum absolute bottom-1 z-10 rounded-full bg-slate-950/80 px-1.5 text-[9px] font-extrabold leading-tight text-white">
               {fastLeft}
@@ -2814,17 +2989,10 @@ function EnergyOrb({
         )}
       </div>
 
-      {/* Move name in crisp Pokémon GO uppercase + live effectiveness line */}
-      <span
-        className={`mt-1 truncate text-center font-black uppercase tracking-tight text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] ${
-          compact ? 'max-w-[62px] text-[9px]' : 'max-w-[96px] text-[10px] sm:max-w-[112px] sm:text-[11px]'
-        }`}
-      >
-        {label}
-      </span>
+      {/* Live effectiveness line + optional energy numbers tucked neatly below the orb */}
       {!compact && effHint && (
         <span
-          className={`text-center text-[9px] font-extrabold uppercase leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+          className={`mt-1 text-center text-[9px] font-extrabold uppercase leading-tight drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] ${
             effHint === 'super' ? 'text-emerald-300' : 'text-rose-200/90'
           }`}
         >
@@ -2834,7 +3002,7 @@ function EnergyOrb({
         </span>
       )}
       {showNumbers && (
-        <span className="tnum text-[9px] font-semibold leading-tight text-white/75">
+        <span className="tnum mt-0.5 text-[9px] font-semibold leading-tight text-white/80">
           {Math.min(energy, move.energy)}/{move.energy}
         </span>
       )}
@@ -2858,33 +3026,41 @@ function EnergyOrb({
 
 function ShieldDome() {
   const [failed, setFailed] = useState(false);
-  if (!failed) {
-    return (
-      <img
-        src={POGO_SHIELD_URL}
-        alt=""
-        draggable={false}
-        onError={() => setFailed(true)}
-        className="pvp-shield-pop pointer-events-none absolute inset-0 m-auto h-32 w-32 select-none object-contain drop-shadow-[0_0_24px_rgba(236,72,153,0.9)] sm:h-40 sm:w-40"
-        aria-hidden="true"
-      />
-    );
-  }
   return (
-    <svg
-      viewBox="0 0 120 120"
-      className="pvp-shield-pop pointer-events-none absolute inset-0 m-auto h-32 w-32 sm:h-40 sm:w-40"
+    <div
+      className="pvp-shield-pop pointer-events-none absolute inset-0 m-auto flex h-36 w-36 items-center justify-center sm:h-44 sm:w-44"
       aria-hidden="true"
     >
-      <defs>
-        <radialGradient id="pvpShGrad" cx="40%" cy="35%" r="65%">
-          <stop offset="0%" stopColor="#fdf2f8" stopOpacity="0.86" />
-          <stop offset="52%" stopColor="#ec4899" stopOpacity="0.52" />
-          <stop offset="100%" stopColor="#7e22ce" stopOpacity="0.88" />
-        </radialGradient>
-      </defs>
-      <polygon points="60,8 106,34 106,86 60,112 14,86 14,34" fill="url(#pvpShGrad)" stroke="#ffffff" strokeWidth="2.4" />
-    </svg>
+      {/* Translucent holographic Pokémon GO hexagonal honeycomb barrier dome */}
+      <svg viewBox="0 0 140 140" className="absolute inset-0 h-full w-full">
+        <defs>
+          <radialGradient id="pogoDomeGrad" cx="42%" cy="34%" r="64%">
+            <stop offset="0%" stopColor="#fdf2f8" stopOpacity="0.68" />
+            <stop offset="48%" stopColor="#ec4899" stopOpacity="0.44" />
+            <stop offset="86%" stopColor="#9333ea" stopOpacity="0.62" />
+            <stop offset="100%" stopColor="#f472b6" stopOpacity="0.08" />
+          </radialGradient>
+        </defs>
+        <circle cx="70" cy="70" r="62" fill="url(#pogoDomeGrad)" stroke="#fbcfe8" strokeWidth="2.5" strokeOpacity="0.88" />
+        <polygon points="70,18 114,44 114,96 70,122 26,96 26,44" fill="none" stroke="#ffffff" strokeOpacity="0.62" strokeWidth="2" />
+        <polygon points="70,34 100,52 100,88 70,106 40,88 40,52" fill="none" stroke="#fbcfe8" strokeOpacity="0.52" strokeWidth="1.6" />
+        <line x1="70" y1="18" x2="70" y2="34" stroke="#ffffff" strokeOpacity="0.48" strokeWidth="1.5" />
+        <line x1="114" y1="44" x2="100" y2="52" stroke="#ffffff" strokeOpacity="0.48" strokeWidth="1.5" />
+        <line x1="114" y1="96" x2="100" y2="88" stroke="#ffffff" strokeOpacity="0.48" strokeWidth="1.5" />
+        <line x1="70" y1="122" x2="70" y2="106" stroke="#ffffff" strokeOpacity="0.48" strokeWidth="1.5" />
+        <line x1="26" y1="96" x2="40" y2="88" stroke="#ffffff" strokeOpacity="0.48" strokeWidth="1.5" />
+        <line x1="26" y1="44" x2="40" y2="52" stroke="#ffffff" strokeOpacity="0.48" strokeWidth="1.5" />
+      </svg>
+      {!failed && (
+        <img
+          src={POGO_SHIELD_URL}
+          alt=""
+          draggable={false}
+          onError={() => setFailed(true)}
+          className="relative z-10 h-20 w-20 select-none object-contain drop-shadow-[0_0_20px_rgba(236,72,153,0.95)] sm:h-24 sm:w-24"
+        />
+      )}
+    </div>
   );
 }
 
@@ -2968,12 +3144,15 @@ function SneakPulseVfx({ type }: { type: PokemonType }) {
 function SwitchFlashVfx() {
   return (
     <svg
-      viewBox="0 0 120 120"
-      className="pvp-switch-flash pointer-events-none absolute inset-0 m-auto h-28 w-28 sm:h-36 sm:w-36"
+      viewBox="0 0 140 140"
+      className="pvp-switch-flash pointer-events-none absolute inset-0 m-auto h-32 w-32 sm:h-40 sm:w-40"
       aria-hidden="true"
     >
-      <circle cx="60" cy="60" r="38" fill="#ffffff" fillOpacity="0.55" stroke="#fb7185" strokeWidth="4" />
-      <circle cx="60" cy="60" r="18" fill="#fef08a" fillOpacity="0.85" />
+      {/* Pokémon GO Poké Ball crimson-white vertical materialization beam & starburst */}
+      <rect x="61" y="6" width="18" height="128" rx="9" fill="#fb7185" fillOpacity="0.48" />
+      <rect x="66" y="10" width="8" height="120" rx="4" fill="#ffffff" fillOpacity="0.9" />
+      <circle cx="70" cy="72" r="40" fill="#ffffff" fillOpacity="0.45" stroke="#fb7185" strokeWidth="3.5" />
+      <circle cx="70" cy="72" r="18" fill="#ffffff" fillOpacity="0.95" />
     </svg>
   );
 }
@@ -3061,45 +3240,108 @@ function ChargedVfx({ type }: { type: PokemonType }) {
   return (
     <svg
       viewBox="0 0 140 140"
-      className="pvp-vfx-burst pointer-events-none absolute inset-0 m-auto h-32 w-32 sm:h-40 sm:w-40"
+      className="pvp-vfx-burst pointer-events-none absolute inset-0 m-auto h-36 w-36 sm:h-44 sm:w-44"
       aria-hidden="true"
     >
       <circle cx="70" cy="70" r="46" fill={color} fillOpacity="0.34" />
       {type === 'electric' ? (
         <>
-          <polyline points="78,12 54,62 74,62 56,126" fill="none" stroke="#fef08a" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="104,26 78,66 94,72 68,112" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="78,10 52,62 74,62 54,128" fill="none" stroke="#fef08a" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="106,24 78,66 96,72 68,116" fill="none" stroke="#ffffff" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="70" cy="70" r="54" fill="none" stroke="#fef08a" strokeOpacity="0.55" strokeWidth="2.2" strokeDasharray="8 8" />
         </>
-      ) : type === 'water' || type === 'ice' ? (
+      ) : type === 'water' ? (
         <>
-          <circle cx="70" cy="70" r="34" fill="none" stroke="#e0f2fe" strokeWidth="4" />
-          <circle cx="70" cy="70" r="54" fill="none" stroke={color} strokeWidth="3" strokeDasharray="12 8" />
-          {type === 'ice' && (
-            <path d="M70 16 L78 52 L116 42 L86 70 L116 98 L78 88 L70 124 L62 88 L24 98 L54 70 L24 42 L62 52 Z" fill="#e0f2fe" fillOpacity="0.6" />
-          )}
+          <circle cx="70" cy="70" r="32" fill="none" stroke="#e0f2fe" strokeWidth="4.5" />
+          <circle cx="70" cy="70" r="54" fill="none" stroke={color} strokeWidth="3.5" strokeDasharray="14 8" />
+          {[0, 72, 144, 216, 288].map((deg) => (
+            <path key={deg} d="M70 16 C75 26 76 32 70 36 C64 32 65 26 70 16 Z" fill="#e0f2fe" fillOpacity="0.85" transform={`rotate(${deg} 70 70)`} />
+          ))}
         </>
-      ) : type === 'fire' || type === 'dragon' ? (
+      ) : type === 'ice' ? (
         <>
-          <path d="M70 14 C96 42 114 68 96 104 C82 122 58 122 44 104 C26 68 44 42 70 14 Z" fill={color} fillOpacity="0.65" />
-          <circle cx="70" cy="74" r="22" fill="#fef08a" fillOpacity="0.82" />
+          <path d="M70 14 L78 52 L118 42 L86 70 L118 98 L78 88 L70 126 L62 88 L22 98 L54 70 L22 42 L62 52 Z" fill="#e0f2fe" fillOpacity="0.72" stroke="#ffffff" strokeWidth="1.6" />
+          <circle cx="70" cy="70" r="48" fill="none" stroke="#bae6fd" strokeWidth="2.6" strokeDasharray="10 6" />
+        </>
+      ) : type === 'fire' ? (
+        <>
+          <path d="M70 12 C98 42 116 68 96 106 C82 124 58 124 44 106 C24 68 42 42 70 12 Z" fill={color} fillOpacity="0.72" />
+          <path d="M70 36 C86 56 92 74 82 96 C75 106 65 106 58 96 C48 74 54 56 70 36 Z" fill="#fef08a" fillOpacity="0.88" />
+        </>
+      ) : type === 'dragon' ? (
+        <>
+          <path d="M26 98 C34 42 106 42 114 98" fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" />
+          <path d="M114 42 C106 98 34 98 26 42" fill="none" stroke="#e9d5ff" strokeWidth="5" strokeLinecap="round" />
+          <circle cx="70" cy="70" r="22" fill="#ffffff" fillOpacity="0.8" />
         </>
       ) : type === 'grass' || type === 'bug' ? (
         <>
           {[0, 60, 120, 180, 240, 300].map((deg) => (
-            <ellipse key={deg} cx="70" cy="28" rx="9" ry="18" fill={color} stroke="#ffffff" strokeWidth="1.2" transform={`rotate(${deg} 70 70)`} />
+            <ellipse key={deg} cx="70" cy="26" rx="9" ry="18" fill={color} stroke="#ffffff" strokeWidth="1.4" transform={`rotate(${deg} 70 70)`} />
           ))}
+          <circle cx="70" cy="70" r="18" fill="#ecfccb" fillOpacity="0.78" />
         </>
-      ) : type === 'psychic' || type === 'ghost' || type === 'fairy' ? (
+      ) : type === 'psychic' || type === 'ghost' ? (
         <>
-          <circle cx="70" cy="70" r="24" fill="none" stroke="#ffffff" strokeWidth="3.5" />
-          <circle cx="70" cy="70" r="42" fill="none" stroke={color} strokeWidth="3.5" />
-          <circle cx="70" cy="70" r="58" fill="none" stroke="#ffffff" strokeOpacity="0.55" strokeWidth="2" />
+          <circle cx="70" cy="70" r="22" fill="none" stroke="#ffffff" strokeWidth="3.8" />
+          <circle cx="70" cy="70" r="40" fill="none" stroke={color} strokeWidth="4" strokeDasharray={type === 'ghost' ? '14 8' : undefined} />
+          <circle cx="70" cy="70" r="58" fill="none" stroke="#ffffff" strokeOpacity="0.6" strokeWidth="2.2" />
+        </>
+      ) : type === 'fairy' ? (
+        <>
+          <path d="M70 14 L80 54 L122 70 L80 86 L70 126 L60 86 L18 70 L60 54 Z" fill="#fdf2f8" fillOpacity="0.88" stroke={color} strokeWidth="2.4" />
+          <circle cx="70" cy="70" r="46" fill="none" stroke="#fbcfe8" strokeWidth="2.4" strokeDasharray="6 8" />
+        </>
+      ) : type === 'ground' ? (
+        <>
+          <polyline points="14,88 42,66 64,82 88,54 126,84" fill="none" stroke="#fef3c7" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polygon points="36,104 54,54 70,104" fill={color} fillOpacity="0.82" stroke="#fef3c7" strokeWidth="1.8" />
+          <polygon points="74,104 94,48 112,104" fill={color} fillOpacity="0.82" stroke="#fef3c7" strokeWidth="1.8" />
+        </>
+      ) : type === 'rock' ? (
+        <>
+          <polygon points="70,16 104,38 96,74 52,82 34,48" fill={color} fillOpacity="0.82" stroke="#fef3c7" strokeWidth="2.2" />
+          <polygon points="32,76 62,64 78,108 42,118" fill={color} fillOpacity="0.72" stroke="#ffffff" strokeWidth="1.8" />
+          <polygon points="86,74 116,68 120,106 88,116" fill={color} fillOpacity="0.78" stroke="#ffffff" strokeWidth="1.8" />
+        </>
+      ) : type === 'steel' ? (
+        <>
+          <line x1="18" y1="22" x2="122" y2="118" stroke="#ffffff" strokeWidth="7" strokeLinecap="round" />
+          <line x1="122" y1="22" x2="18" y2="118" stroke="#cbd5e1" strokeWidth="7" strokeLinecap="round" />
+          <line x1="70" y1="12" x2="70" y2="128" stroke={color} strokeWidth="3.5" strokeLinecap="round" />
+          <circle cx="70" cy="70" r="18" fill="#ffffff" fillOpacity="0.88" />
+        </>
+      ) : type === 'fighting' ? (
+        <>
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+            <line key={deg} x1="70" y1="14" x2="70" y2="38" stroke="#fef08a" strokeWidth="4.5" strokeLinecap="round" transform={`rotate(${deg} 70 70)`} />
+          ))}
+          <circle cx="70" cy="70" r="30" fill={color} fillOpacity="0.76" stroke="#ffffff" strokeWidth="3.5" />
+        </>
+      ) : type === 'dark' ? (
+        <>
+          <path d="M88 22 A48 48 0 1 0 88 118 A34 34 0 1 1 88 22 Z" fill="#1e1b4b" fillOpacity="0.88" stroke="#c4b5fd" strokeWidth="2.6" />
+          <line x1="24" y1="30" x2="116" y2="110" stroke="#e9d5ff" strokeWidth="4.5" strokeLinecap="round" />
+        </>
+      ) : type === 'poison' ? (
+        <>
+          <circle cx="52" cy="56" r="18" fill={color} fillOpacity="0.82" stroke="#f5d0fe" strokeWidth="2" />
+          <circle cx="88" cy="60" r="14" fill={color} fillOpacity="0.82" stroke="#f5d0fe" strokeWidth="2" />
+          <circle cx="70" cy="88" r="20" fill={color} fillOpacity="0.78" stroke="#ffffff" strokeWidth="2.2" />
+          <circle cx="44" cy="92" r="8" fill="#f5d0fe" fillOpacity="0.85" />
+          <circle cx="100" cy="86" r="9" fill="#f5d0fe" fillOpacity="0.85" />
+        </>
+      ) : type === 'flying' ? (
+        <>
+          <path d="M22 46 Q70 20 118 46" fill="none" stroke="#ffffff" strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M18 72 Q70 46 122 72" fill="none" stroke={color} strokeWidth="5.5" strokeLinecap="round" />
+          <path d="M26 98 Q70 74 114 98" fill="none" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
         </>
       ) : (
         <>
-          <line x1="22" y1="22" x2="118" y2="118" stroke="#ffffff" strokeWidth="6" strokeLinecap="round" />
-          <line x1="118" y1="22" x2="22" y2="118" stroke={color} strokeWidth="6" strokeLinecap="round" />
-          <circle cx="70" cy="70" r="36" fill="none" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="2.5" />
+          <circle cx="70" cy="70" r="24" fill="#ffffff" fillOpacity="0.72" />
+          <circle cx="70" cy="70" r="42" fill="none" stroke="#ffffff" strokeWidth="4.5" />
+          <circle cx="70" cy="70" r="58" fill="none" stroke={color} strokeOpacity="0.8" strokeWidth="3" strokeDasharray="12 8" />
         </>
       )}
     </svg>
@@ -3120,11 +3362,11 @@ const FLOAT_TONE: Record<FloatingTag['tone'], string> = {
 function FloatingLayer({ tags }: { tags: FloatingTag[] }) {
   if (!tags.length) return null;
   return (
-    <div className="pointer-events-none absolute -top-9 left-1/2 z-20 h-10 w-52 -translate-x-1/2">
+    <div className="pointer-events-none absolute -top-7 left-1/2 z-25 h-10 w-56 -translate-x-1/2">
       {tags.slice(0, 4).map((tag) => (
         <span
           key={tag.id}
-          className={`${tag.delayed ? 'pvp-float-delayed' : tag.long ? 'pvp-float-long' : 'pvp-float-text'} tnum absolute left-1/2 whitespace-nowrap font-black tracking-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] ${FLOAT_TONE[tag.tone]}`}
+          className={`${tag.delayed ? 'pvp-float-delayed' : tag.long ? 'pvp-float-long' : 'pvp-float-text'} tnum absolute left-1/2 whitespace-nowrap font-black tracking-tight drop-shadow-[0_2px_5px_rgba(0,0,0,0.98)] ${FLOAT_TONE[tag.tone]}`}
           style={{ top: `${tag.offset * 14}px` }}
         >
           {tag.text}

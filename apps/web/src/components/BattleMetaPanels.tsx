@@ -263,13 +263,27 @@ export function MultiBattlePanel({
             <option value="worst">{t.battle_sort_worst}</option>
           </select>
         </div>
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t.team_popular_search}
-          className="mt-2 min-h-9 w-full rounded-xl border border-field bg-card px-3 text-sm placeholder:text-ink-3"
-        />
+        <div className="relative mt-2">
+          <input
+            type="search"
+            inputMode="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t.team_popular_search}
+            aria-label={t.team_popular_search}
+            className="min-h-10 w-full rounded-xl border border-field bg-card px-3 pr-9 text-[16px] placeholder:text-ink-3 sm:text-sm"
+          />
+          {q && (
+            <button
+              type="button"
+              onClick={() => setQ('')}
+              aria-label={t.search_clear}
+              className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-paper-2 hover:text-ink"
+            >
+              ✕
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Matchup grid */}

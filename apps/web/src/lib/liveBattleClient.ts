@@ -1,5 +1,7 @@
 import {
+  casualDecider,
   createLiveBattle,
+  type BotTier,
   type BuffMode,
   type Fighter,
   type LiveBattleController,
@@ -16,6 +18,7 @@ export interface LiveBattleClient {
     shields: [number, number];
     buffMode: BuffMode;
     seed: number;
+    difficulty?: BotTier;
     iters?: number;
     hidden?: WasmDeciderOptions['hidden'];
   }): Promise<{ snapshot: LiveBattleSnapshot; usingWasm: boolean }>;
@@ -83,6 +86,7 @@ type LiveBotPayload = LiveBotRequest extends infer R ? (R extends LiveBotRequest
         shields: params.shields,
         buffMode: params.buffMode,
         seed: params.seed,
+        ...(params.difficulty === 'rival' ? { aiDecider: casualDecider(params.seed) } : {}),
       });
       return { snapshot: fallback.snapshot(), usingWasm: false };
     },

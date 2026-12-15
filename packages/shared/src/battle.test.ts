@@ -22,7 +22,7 @@ import {
 } from './battle.js';
 import { solveMcts3v3 } from './battleMcts.js';
 import { encode3v3Features, predict3v3Value, swap3v3Features } from './battleNn.js';
-import { botDuel, instantiatePvpBot, scriptedDecider, wasmBattleState, wasmDecider } from './battleRust.js';
+import { botDuel, casualDecider, instantiatePvpBot, scriptedDecider, tieredWasmDecider, wasmBattleState, wasmDecider } from './battleRust.js';
 import { SHOW6_LINES, adaptShow6Mix, drawShow6Line, show6LineIndex, show6Row, show6SideB, show6WinChance, solveShow6Plan } from './battleShow6.js';
 import { PVP_META_3V3 } from './data/pvpMeta3v3.js';
 import { PVP_NN_WEIGHTS } from './data/pvpNnWeights.js';
@@ -909,6 +909,32 @@ describe('simulateTeam (3v3), createLiveBattle & team meta analysis', () => {
     });
     expect(resRand.alive.some((n) => n === 0)).toBe(true);
     bot.setBuffMode('guaranteed');
+  });
+
+  it('provides distinct Rival (casual), Veteran, and Legend AI tiers without crashing', async () => {
+    const fsName = 'node:fs';
+    const fs = (await import(fsName)) as { readFileSync(u: URL): Uint8Array<ArrayBuffer> };
+    const bot = await instantiatePvpBot(fs.readFileSync(new URL('./data/pvpBot.wasm', import.meta.url)));
+    bot.loadNet(JSON.stringify(PVP_VALUE_V2_WEIGHTS));
+    bot.loadPolicy(JSON.stringify(PVP_POLICY_WEIGHTS));
+    const teamA = [azumarill(2), medicham(2), skarmory(2)];
+    const teamB = [lanturn(2), skarmory(2), medicham(2)];
+    bot.loadTeams(teamA, teamB);
+    // Rival runs pure casual heuristic even with bot=null (no WASM required) and finishes cleanly in 1v1 and 3v3.
+    const rival3 = tieredWasmDecider(null, 'rival', { seed: 7 });
+    expect(rival3).toBeDefined();
+    const res3 = simulateTeam(teamA, teamB, { recordFrames: false, deciders: [rival3, casualDecider(19)] });
+    expect(res3.turns).toBeGreaterThan(0);
+    expect(res3.alive.some((n) => n === 0)).toBe(true);
+    const res1 = simulateTeam([azumarill(2)], [medicham(2)], { recordFrames: false, deciders: [casualDecider(5), casualDecider(9)] });
+    expect(res1.turns).toBeGreaterThan(0);
+    // Veteran & Legend wrap the Rust WASM bot cleanly.
+    const vet = tieredWasmDecider(bot, 'veteran', { iters: 64, seed: 11 });
+    const leg = tieredWasmDecider(bot, 'legend', { iters: 64, seed: 13 });
+    expect(vet).toBeDefined();
+    expect(leg).toBeDefined();
+    const resVL = simulateTeam(teamA, teamB, { recordFrames: false, deciders: [vet, leg] });
+    expect(resVL.alive.some((n) => n === 0)).toBe(true);
   });
 
   it('plays with hidden information: each side guesses the unseen Pokémon among a pool', async () => {

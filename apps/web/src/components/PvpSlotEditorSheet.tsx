@@ -426,9 +426,10 @@ export function PvpokeCsvSheet({
           </div>
         )}
         <div>
-          <label className="mb-1 block font-bold text-ink-2">{t.battle_csv_import}</label>
+          <label htmlFor="pvpoke-csv-input" className="mb-1 block font-bold text-ink-2">{t.battle_csv_import}</label>
           <p className="mb-1.5 text-[11px] text-ink-3">{t.battle_csv_hint}</p>
           <textarea
+            id="pvpoke-csv-input"
             rows={5}
             value={text}
             onChange={(e) => {
@@ -436,7 +437,7 @@ export function PvpokeCsvSheet({
               setErr(null);
             }}
             placeholder={'azumarill,BUBBLE,ICE_BEAM,PLAY_ROUGH\nmedicham,COUNTER,ICE_PUNCH,PSYCHIC\nskarmory,STEEL_WING,SKY_ATTACK,BRAVE_BIRD'}
-            className="tnum w-full rounded-xl border border-field bg-card p-2.5 text-[12px] text-ink placeholder:text-ink-3"
+            className="tnum w-full rounded-xl border border-field bg-card p-2.5 text-[16px] text-ink placeholder:text-ink-3 sm:text-[12px]"
           />
           {err && <p className="mt-1 font-semibold text-berry">{err}</p>}
         </div>
