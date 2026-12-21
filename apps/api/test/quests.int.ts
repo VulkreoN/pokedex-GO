@@ -35,3 +35,34 @@ describe('viridian quest progress', () => {
     expect((await a.put('/auth/me/quests/viridian', { stage: 2, leaves: ['nope'] })).status).toBe(400);
   });
 });
+
+describe('sinnoh quest progress', () => {
+  it('starts empty', async () => {
+    const r = await a.get('/auth/me/quests/sinnoh');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ stage: 0, mysteries: [] });
+  });
+
+  it('keeps the furthest act and adds up Act II lake gems from two devices', async () => {
+    const first = await a.put('/auth/me/quests/sinnoh', { stage: 2, mysteries: ['uxie', 'mesprit'] });
+    expect(first.body.stage).toBe(2);
+    expect(first.body.mysteries).toEqual(['uxie', 'mesprit']);
+    // An older device that is behind does not set it back.
+    expect((await a.put('/auth/me/quests/sinnoh', { stage: 1, mysteries: [] })).body).toEqual({
+      stage: 2,
+      mysteries: ['uxie', 'mesprit'],
+    });
+    // Another device awakens the 3rd Lake Guardian: promotes to Act III Distortion World (stage 3).
+    const second = await a.put('/auth/me/quests/sinnoh', { stage: 2, mysteries: ['azelf'] });
+    expect(second.body.stage).toBe(3);
+    expect(second.body.mysteries).toEqual(['uxie', 'mesprit', 'azelf']);
+    // Completing Distortion (4), Cynthia (5), and Spear Pillar Epilogue (6) advances cleanly.
+    expect((await a.put('/auth/me/quests/sinnoh', { stage: 6, mysteries: ['uxie', 'mesprit', 'azelf'] })).body.stage).toBe(6);
+    expect((await a.get('/auth/me/quests/sinnoh')).body.stage).toBe(6);
+  });
+
+  it('refuses bad data', async () => {
+    expect((await a.put('/auth/me/quests/sinnoh', { stage: 9, mysteries: [] })).status).toBe(400);
+    expect((await a.put('/auth/me/quests/sinnoh', { stage: 2, mysteries: ['nope'] })).status).toBe(400);
+  });
+});

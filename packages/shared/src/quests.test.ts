@@ -7,6 +7,21 @@ import {
   VIRIDIAN_DONE_STAGE,
   VIRIDIAN_LEAF_SPOTS,
   VIRIDIAN_LEAF_STAGE,
+  SINNOH_CYNTHIA_STAGE,
+  SINNOH_DIG_STAGE,
+  SINNOH_DISTORTION_STAGE,
+  SINNOH_DONE_STAGE,
+  SINNOH_MYSTERIES,
+  SINNOH_MYSTERIES_STAGE,
+  UNOVA_BATTLE_STAGE,
+  UNOVA_CLUES,
+  UNOVA_DONE_STAGE,
+  UNOVA_FERRIS_STAGE,
+  UNOVA_ROOM_STAGE,
+  mergeSinnohProgress,
+  mergeUnovaProgress,
+  parseSinnohProgress,
+  parseUnovaProgress,
   mergeJohtoProgress,
   mergeViridianProgress,
   parseJohtoProgress,
@@ -78,6 +93,95 @@ describe('johto progress', () => {
       beastStep: 0,
       bells: [],
       gsBall: false,
+    });
+  });
+});
+
+describe('sinnoh progress', () => {
+  it('promotes automatically from Act II (3 Lakes) to Act III (Distortion World) once all three Lake Guardians awaken', () => {
+    expect(parseSinnohProgress({ stage: SINNOH_MYSTERIES_STAGE, mysteries: ['uxie', 'mesprit'] })).toEqual({
+      stage: SINNOH_MYSTERIES_STAGE,
+      mysteries: ['uxie', 'mesprit'],
+    });
+    expect(parseSinnohProgress({ stage: SINNOH_MYSTERIES_STAGE, mysteries: ['uxie', 'mesprit', 'azelf'] })).toEqual({
+      stage: SINNOH_DISTORTION_STAGE,
+      mysteries: [...SINNOH_MYSTERIES],
+    });
+  });
+
+  it('merges Act II lake gems and monotonic acts across two devices', () => {
+    expect(
+      mergeSinnohProgress(
+        { stage: SINNOH_MYSTERIES_STAGE, mysteries: ['uxie'] },
+        { stage: SINNOH_MYSTERIES_STAGE, mysteries: ['azelf'] },
+      ),
+    ).toEqual({
+      stage: SINNOH_MYSTERIES_STAGE,
+      mysteries: ['uxie', 'azelf'],
+    });
+    expect(
+      mergeSinnohProgress(
+        { stage: SINNOH_MYSTERIES_STAGE, mysteries: ['uxie', 'mesprit'] },
+        { stage: SINNOH_MYSTERIES_STAGE, mysteries: ['azelf'] },
+      ),
+    ).toEqual({
+      stage: SINNOH_DISTORTION_STAGE,
+      mysteries: [...SINNOH_MYSTERIES],
+    });
+    expect(
+      mergeSinnohProgress(
+        { stage: SINNOH_DIG_STAGE, mysteries: [] },
+        { stage: SINNOH_CYNTHIA_STAGE, mysteries: [] },
+      ),
+    ).toEqual({
+      stage: SINNOH_CYNTHIA_STAGE,
+      mysteries: [...SINNOH_MYSTERIES],
+    });
+  });
+
+  it('sanitizes invalid data and clamps stages', () => {
+    expect(parseSinnohProgress(null)).toEqual({ stage: 0, mysteries: [] });
+    expect(parseSinnohProgress({ stage: 99, mysteries: ['nope'] })).toEqual({
+      stage: SINNOH_DONE_STAGE,
+      mysteries: [...SINNOH_MYSTERIES],
+    });
+    expect(parseSinnohProgress({ stage: SINNOH_DIG_STAGE, mysteries: ['uxie'] })).toEqual({
+      stage: SINNOH_DIG_STAGE,
+      mysteries: [],
+    });
+  });
+});
+
+describe('unova progress', () => {
+  it('merges Act II clues and preserves chosen dragon path monotonically', () => {
+    expect(
+      mergeUnovaProgress(
+        { stage: UNOVA_ROOM_STAGE, path: 'ideal', clues: ['train', 'basket'] },
+        { stage: UNOVA_ROOM_STAGE, path: 'truth', clues: ['toys'] },
+      ),
+    ).toEqual({
+      stage: UNOVA_ROOM_STAGE,
+      path: 'ideal',
+      clues: ['train', 'basket', 'toys'],
+    });
+    expect(
+      mergeUnovaProgress(
+        { stage: UNOVA_FERRIS_STAGE, path: null, clues: [] },
+        { stage: UNOVA_BATTLE_STAGE, path: 'ideal', clues: [] },
+      ),
+    ).toEqual({
+      stage: UNOVA_BATTLE_STAGE,
+      path: 'ideal',
+      clues: [...UNOVA_CLUES],
+    });
+  });
+
+  it('sanitizes invalid data and clamps stages', () => {
+    expect(parseUnovaProgress(null)).toEqual({ stage: 0, path: null, clues: [] });
+    expect(parseUnovaProgress({ stage: 99, path: 'other', clues: ['bad'] })).toEqual({
+      stage: UNOVA_DONE_STAGE,
+      path: 'truth',
+      clues: [...UNOVA_CLUES],
     });
   });
 });

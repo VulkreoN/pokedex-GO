@@ -16,7 +16,9 @@ import { playEggSound, stopEggSound } from '../lib/eggAudio.js';
 import { getTeam, isReleasedTeam, relockSecretTeams, setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { VIRIDIAN_DONE_STAGE, canEnterViridianMaze, getViridianQuest, onOpenViridianMaze, resetViridianLocal, syncViridianFromMedal, syncViridianWithAccount } from '../lib/viridianQuest.js';
 import { JOHTO_DONE_STAGE, getJohtoQuest, onOpenJohtoTrial, resetJohtoLocal, syncJohtoFromMedal, syncJohtoWithAccount, type JohtoTrialMode } from '../lib/johtoQuest.js';
-import { playSuzu } from '../lib/feedback.js';
+import { DPPT_SPRITE, ITEM_SPRITE, SINNOH_DONE_STAGE, getSinnohQuest, onOpenCynthiaBattle, onOpenSinnohDistortion, onOpenSinnohSpearPillar, onOpenSinnohUnderground, resetSinnohLocal, syncSinnohFromMedal, syncSinnohWithAccount, type SinnohCynthiaMode, type SinnohDigMode, type SinnohDistortionMode, type SinnohEpilogueMode } from '../lib/sinnohQuest.js';
+import { BW_SPRITE, UNOVA_DONE_STAGE, UNOVA_ITEM_SPRITE, getUnovaQuest, onOpenUnovaBattle, onOpenUnovaFarewell, onOpenUnovaFerrisWheel, onOpenUnovaNsRoom, resetUnovaLocal, syncUnovaFromMedal, syncUnovaWithAccount, type UnovaActMode } from '../lib/unovaQuest.js';
+import { playSinnohFlute, playSuzu, playUnovaChime } from '../lib/feedback.js';
 import { UnownText } from './UnownGlyphs.js';
 import { useToast } from './toast.js';
 import type { SecretMedalsData } from './Medals.js';
@@ -54,12 +56,22 @@ export type Effect =
   | 'cry_quiz'
   | 'deoxys'
   | 'caterpie'
-  | 'johto';
+  | 'johto'
+  | 'sinnoh'
+  | 'unova';
 
 const CryQuizSheet = lazyRoute(() => import('./CryQuizSheet.js').then((m) => ({ default: m.CryQuizSheet })));
 const BirthIslandSheet = lazyRoute(() => import('./BirthIslandSheet.js').then((m) => ({ default: m.BirthIslandSheet })));
 const ViridianMazeSheet = lazyRoute(() => import('./ViridianMazeSheet.js').then((m) => ({ default: m.ViridianMazeSheet })));
 const JohtoTrialSheet = lazyRoute(() => import('./JohtoTrialSheet.js').then((m) => ({ default: m.JohtoTrialSheet })));
+const SinnohUndergroundSheet = lazyRoute(() => import('./SinnohUndergroundSheet.js').then((m) => ({ default: m.SinnohUndergroundSheet })));
+const CynthiaBattleSheet = lazyRoute(() => import('./CynthiaBattleSheet.js').then((m) => ({ default: m.CynthiaBattleSheet })));
+const SinnohDistortionSheet = lazyRoute(() => import('./SinnohDistortionSheet.js').then((m) => ({ default: m.SinnohDistortionSheet })));
+const SinnohSpearPillarSheet = lazyRoute(() => import('./SinnohSpearPillarSheet.js').then((m) => ({ default: m.SinnohSpearPillarSheet })));
+const UnovaFerrisWheelSheet = lazyRoute(() => import('./UnovaFerrisWheelSheet.js').then((m) => ({ default: m.UnovaFerrisWheelSheet })));
+const UnovaNsRoomSheet = lazyRoute(() => import('./UnovaNsRoomSheet.js').then((m) => ({ default: m.UnovaNsRoomSheet })));
+const UnovaRotationBattleSheet = lazyRoute(() => import('./UnovaRotationBattleSheet.js').then((m) => ({ default: m.UnovaRotationBattleSheet })));
+const UnovaFarewellSheet = lazyRoute(() => import('./UnovaFarewellSheet.js').then((m) => ({ default: m.UnovaFarewellSheet })));
 
 const listeners = new Set<(e: Effect, detail?: string) => void>();
 /** Plays an effect over the whole app (optional `detail` selects a variant, e.g. an Eevee nickname). */
@@ -102,6 +114,8 @@ const EFFECT_OF: Partial<Record<SecretEggId, Effect>> = {
   deoxys: 'deoxys',
   caterpie: 'caterpie',
   johto: 'johto',
+  sinnoh: 'sinnoh',
+  unova: 'unova',
 };
 
 /** Returns the replayable visual effect associated with a medal id, if any. */
@@ -133,6 +147,8 @@ const EFFECT_MS: Partial<Record<Effect, number>> = {
   deoxys: 5400,
   caterpie: 6200,
   johto: 5600,
+  sinnoh: 5600,
+  unova: 5600,
 };
 
 /** Pokémon GO Eevee nickname trick -> target Eeveelution dex & type-tinted evolution aura. */
@@ -291,6 +307,10 @@ export function EasterEggs() {
     else if (getViridianQuest().stage >= VIRIDIAN_DONE_STAGE) void syncViridianWithAccount(true, admin);
     if (d.medals.some((m) => m.id === 'johto')) syncJohtoFromMedal();
     else if (getJohtoQuest().stage >= JOHTO_DONE_STAGE) void syncJohtoWithAccount(true, admin);
+    if (d.medals.some((m) => m.id === 'sinnoh')) syncSinnohFromMedal();
+    else if (getSinnohQuest().stage >= SINNOH_DONE_STAGE) void syncSinnohWithAccount(true, admin);
+    if (d.medals.some((m) => m.id === 'unova')) syncUnovaFromMedal();
+    else if (getUnovaQuest().stage >= UNOVA_DONE_STAGE) void syncUnovaWithAccount(true, admin);
     const fresh = (d.fresh ?? []).filter((id) => !celebrated.current.has(id));
     if (!fresh.length) return;
     fresh.forEach((id) => celebrated.current.add(id));
@@ -305,6 +325,34 @@ export function EasterEggs() {
   const [mazeOpen, setMazeOpen] = useState(false);
   const [johtoTrial, setJohtoTrial] = useState<JohtoTrialMode | null>(null);
   useEffect(() => onOpenJohtoTrial((mode) => setJohtoTrial(mode)), []);
+  const [sinnohDig, setSinnohDig] = useState<SinnohDigMode | null>(null);
+  useEffect(() => onOpenSinnohUnderground((mode) => setSinnohDig(mode)), []);
+  const [sinnohCynthia, setSinnohCynthia] = useState<SinnohCynthiaMode | null>(null);
+  useEffect(() => onOpenCynthiaBattle((mode) => setSinnohCynthia(mode)), []);
+  const [sinnohDistortion, setSinnohDistortion] = useState<SinnohDistortionMode | null>(null);
+  useEffect(() => onOpenSinnohDistortion((mode) => setSinnohDistortion(mode)), []);
+  const [sinnohSpearPillar, setSinnohSpearPillar] = useState<SinnohEpilogueMode | null>(null);
+  useEffect(() => onOpenSinnohSpearPillar((mode) => setSinnohSpearPillar(mode)), []);
+  const [unovaFerris, setUnovaFerris] = useState<UnovaActMode | null>(null);
+  useEffect(() => onOpenUnovaFerrisWheel((mode) => setUnovaFerris(mode)), []);
+  const [unovaRoom, setUnovaRoom] = useState<UnovaActMode | null>(null);
+  useEffect(() => onOpenUnovaNsRoom((mode) => setUnovaRoom(mode)), []);
+  const [unovaBattle, setUnovaBattle] = useState<UnovaActMode | null>(null);
+  useEffect(() => onOpenUnovaBattle((mode) => setUnovaBattle(mode)), []);
+  const [unovaFarewell, setUnovaFarewell] = useState<UnovaActMode | null>(null);
+  useEffect(() => onOpenUnovaFarewell((mode) => setUnovaFarewell(mode)), []);
+  useEffect(() => {
+    if (effect?.e !== 'unova') return;
+    const notes: [string, number][] = [['tao', 100], ['plasma', 400], ['swords', 700], ['mythicals', 1000]];
+    const ids = notes.map(([p, ms]) => window.setTimeout(() => playUnovaChime(p), ms));
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [effect]);
+  useEffect(() => {
+    if (effect?.e !== 'sinnoh') return;
+    const notes: [string, number][] = [['creation', 100], ['aura', 440], ['eclipse', 780], ['distortion', 1140]];
+    const ids = notes.map(([sc, ms]) => window.setTimeout(() => playSinnohFlute(sc), ms));
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [effect]);
   useEffect(() => {
     if (effect?.e !== 'johto') return;
     const notes: [string, number][] = [['raikou', 120], ['entei', 340], ['suicune', 560], ['hooh', 820], ['lugia', 1060]];
@@ -326,6 +374,8 @@ export function EasterEggs() {
         resetLocalEggs();
         resetViridianLocal();
         resetJohtoLocal();
+        resetSinnohLocal();
+        resetUnovaLocal();
         try {
           localStorage.setItem(seenKey, resetAt);
         } catch {}
@@ -333,6 +383,8 @@ export function EasterEggs() {
     }
     void syncViridianWithAccount(!!meId, me.data?.role === 'admin');
     void syncJohtoWithAccount(!!meId, me.data?.role === 'admin');
+    void syncSinnohWithAccount(!!meId, me.data?.role === 'admin');
+    void syncUnovaWithAccount(!!meId, me.data?.role === 'admin');
   }, [meId, me.data?.role, resetAt]);
   useEffect(() => onOpenViridianMaze(() => { if (canEnterViridianMaze()) setMazeOpen(true); }), []);
 
@@ -532,10 +584,50 @@ export function EasterEggs() {
     return idx && v ? imageUrl(idx, v) : sprite(fallbackDex);
   };
 
-  if (!effect && !slowpokeSnoozing && !cryQuizOpen && !birthIslandOpen && !mazeOpen && !johtoTrial) return null;
+  if (!effect && !slowpokeSnoozing && !cryQuizOpen && !birthIslandOpen && !mazeOpen && !johtoTrial && !sinnohDig && !sinnohCynthia && !sinnohDistortion && !sinnohSpearPillar && !unovaFerris && !unovaRoom && !unovaBattle && !unovaFarewell) return null;
 
   return (
     <>
+      {unovaFerris && (
+        <Suspense fallback={null}>
+          <UnovaFerrisWheelSheet open mode={unovaFerris} onClose={() => setUnovaFerris(null)} />
+        </Suspense>
+      )}
+      {unovaRoom && (
+        <Suspense fallback={null}>
+          <UnovaNsRoomSheet open mode={unovaRoom} onClose={() => setUnovaRoom(null)} />
+        </Suspense>
+      )}
+      {unovaBattle && (
+        <Suspense fallback={null}>
+          <UnovaRotationBattleSheet open mode={unovaBattle} onClose={() => setUnovaBattle(null)} />
+        </Suspense>
+      )}
+      {unovaFarewell && (
+        <Suspense fallback={null}>
+          <UnovaFarewellSheet open mode={unovaFarewell} onClose={() => setUnovaFarewell(null)} />
+        </Suspense>
+      )}
+      {sinnohDig && (
+        <Suspense fallback={null}>
+          <SinnohUndergroundSheet open initialMode={sinnohDig} onClose={() => setSinnohDig(null)} />
+        </Suspense>
+      )}
+      {sinnohCynthia && (
+        <Suspense fallback={null}>
+          <CynthiaBattleSheet open mode={sinnohCynthia} onClose={() => setSinnohCynthia(null)} />
+        </Suspense>
+      )}
+      {sinnohDistortion && (
+        <Suspense fallback={null}>
+          <SinnohDistortionSheet open mode={sinnohDistortion} onClose={() => setSinnohDistortion(null)} />
+        </Suspense>
+      )}
+      {sinnohSpearPillar && (
+        <Suspense fallback={null}>
+          <SinnohSpearPillarSheet open mode={sinnohSpearPillar} onClose={() => setSinnohSpearPillar(null)} />
+        </Suspense>
+      )}
       {johtoTrial && (
         <Suspense fallback={null}>
           <JohtoTrialSheet open mode={johtoTrial} onClose={() => setJohtoTrial(null)} />
@@ -1564,6 +1656,71 @@ export function EasterEggs() {
                   style={{ fontFamily: "'Hiragino Mincho ProN', 'Yu Mincho', Georgia, serif" }}
                 >
                   {t.team_names.hooh}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Sinnoh Legends unlock: Gen 4 Platinum Pantheon cutscene with official DPPt sprites & real Orbs */}
+          {effect.e === 'sinnoh' && (
+            <div className="pointer-events-none fixed inset-0 overflow-hidden bg-gradient-to-b from-[#070d1f]/96 via-[#161a3c]/95 to-[#1f0b26]/96">
+              <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full">
+                <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+                  <circle className="sn-cel-stroke" pathLength="1" cx="400" cy="215" r="154" stroke="#fbbf24" strokeWidth="2.8" />
+                  <circle className="sn-cel-stroke" pathLength="1" cx="400" cy="215" r="118" stroke="#60a5fa" strokeWidth="1.6" strokeDasharray="8 6" />
+                  <path className="sn-cel-stroke" pathLength="1" d="M400 38 L418 194 L574 215 L418 236 L400 392 L382 236 L226 215 L382 194 Z" stroke="#fbbf24" strokeWidth="2.2" />
+                </g>
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
+                <div className="mb-2 flex items-end justify-center gap-2 sm:gap-5">
+                  <img src={DPPT_SPRITE(483)} alt="" className="pk-pixel h-20 w-20 object-contain drop-shadow-[0_0_18px_rgba(96,165,250,0.8)] sm:h-28 sm:w-28" />
+                  <img src={DPPT_SPRITE(493)} alt="" className="pk-pixel h-28 w-28 object-contain drop-shadow-[0_0_28px_rgba(251,191,36,0.95)] sm:h-36 sm:w-36" />
+                  <img src={DPPT_SPRITE(484)} alt="" className="pk-pixel h-20 w-20 object-contain drop-shadow-[0_0_18px_rgba(232,121,249,0.8)] sm:h-28 sm:w-28" />
+                </div>
+                <div className="mb-3 flex items-center justify-center gap-2 sm:gap-4">
+                  {[487, 491, 488, 448, 445].map((d) => (
+                    <img key={d} src={DPPT_SPRITE(d)} alt="" className="pk-pixel h-14 w-14 object-contain opacity-95 drop-shadow-[0_0_12px_rgba(255,255,255,0.45)] sm:h-16 sm:w-16" />
+                  ))}
+                </div>
+                <div className="mb-3 flex items-center justify-center gap-2">
+                  {(['adamant-orb', 'lustrous-orb', 'griseous-orb', 'azure-flute'] as const).map((slug) => (
+                    <img key={slug} src={ITEM_SPRITE(slug)} alt="" className="pk-pixel h-7 w-7 object-contain drop-shadow-[0_0_10px_rgba(251,191,36,0.85)]" />
+                  ))}
+                </div>
+                <p className="rounded-lg border-2 border-amber-300 bg-slate-950/92 px-5 py-1.5 font-mono text-sm font-black tracking-widest text-amber-200 shadow-[0_0_24px_rgba(251,191,36,0.5)] sm:text-base">
+                  ✦ {t.team_names.sinnoh} ✦
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Unova Legends unlock: Black & White Tao Dragon & C-Gear hexagonal cutscene */}
+          {effect.e === 'unova' && (
+            <div className="pointer-events-none fixed inset-0 overflow-hidden bg-gradient-to-b from-[#040710]/96 via-[#0c1a2e]/95 to-[#120b18]/96">
+              <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full">
+                <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon className="sn-cel-stroke" pathLength="1" points="400,45 550,132 550,305 400,392 250,305 250,132" stroke="#22d3ee" strokeWidth="2.8" />
+                  <polygon className="sn-cel-stroke" pathLength="1" points="400,82 518,150 518,286 400,354 282,286 282,150" stroke="#fb923c" strokeWidth="1.8" strokeDasharray="8 6" />
+                </g>
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
+                <div className="mb-2 flex items-end justify-center gap-3 sm:gap-6">
+                  <img src={BW_SPRITE(643)} alt="" className="pk-pixel h-24 w-24 object-contain drop-shadow-[0_0_22px_rgba(251,146,60,0.85)] sm:h-32 sm:w-32" />
+                  <img src={BW_SPRITE(646)} alt="" className="pk-pixel h-20 w-20 object-contain drop-shadow-[0_0_20px_rgba(103,232,249,0.8)] sm:h-28 sm:w-28" />
+                  <img src={BW_SPRITE(644)} alt="" className="pk-pixel h-24 w-24 object-contain drop-shadow-[0_0_22px_rgba(56,189,248,0.85)] sm:h-32 sm:w-32" />
+                </div>
+                <div className="mb-3 flex items-center justify-center gap-2 sm:gap-4">
+                  {[571, 638, 647, 645, 494, 648, 649].map((d) => (
+                    <img key={d} src={BW_SPRITE(d)} alt="" className="pk-pixel h-12 w-12 object-contain opacity-95 sm:h-14 sm:w-14" />
+                  ))}
+                </div>
+                <div className="mb-3 flex items-center justify-center gap-2.5">
+                  {(['light-stone', 'dark-stone', 'dna-splicers'] as const).map((slug) => (
+                    <img key={slug} src={UNOVA_ITEM_SPRITE(slug)} alt="" className="pk-pixel h-7 w-7 object-contain" />
+                  ))}
+                </div>
+                <p className="rounded-lg border-2 border-cyan-300 bg-slate-950/92 px-5 py-1.5 font-mono text-sm font-black tracking-widest text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,0.5)] sm:text-base">
+                  ⬡ {t.team_names.unova} ⬡
                 </p>
               </div>
             </div>

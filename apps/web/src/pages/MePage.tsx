@@ -18,8 +18,10 @@ import { useFriends, useLists, useMyPostcards } from '../lib/lists.js';
 import { applyTheme, getTheme, useTheme, type Theme } from '../lib/theme.js';
 import { errorMessage, fmtCode } from '../lib/errors.js';
 import { useAdminStats, useDataStatus } from '../lib/admin.js';
-import { playDeoxysPulse, playSuzu, playThemePreview, setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
-import { DEOXYS_FORM_PREFS, JOHTO_GUARDIAN_META, JOHTO_GUARDIAN_PREFS, SECRET_TEAMS, TEAMS, isReleasedTeam, TEAM_META, setDeoxysFormPref, setJohtoGuardianPref, setTeam, useDeoxysFormPref, useJohtoGuardianPref, useTeam, useUnlockedTeams, type SecretTeam } from '../lib/team.js';
+import { playCgearBeep, playDeoxysPulse, playPoketchBeep, playSinnohFlute, playSuzu, playThemePreview, playUnovaChime, setFeedbackPref, useFeedbackPref } from '../lib/feedback.js';
+import { DEOXYS_FORM_PREFS, JOHTO_GUARDIAN_META, JOHTO_GUARDIAN_PREFS, SECRET_TEAMS, SINNOH_POLE_META, SINNOH_POLE_PREFS, TEAMS, UNOVA_POLE_META, UNOVA_POLE_PREFS, UNOVA_SEASON_PREFS, isReleasedTeam, rollRandomFavoriteTeam, setCgearVisible, setDeoxysFormPref, setJohtoGuardianPref, setPoketchVisible, setRandomTeamMode, setSinnohPolePref, setTeam, setUnovaPolePref, setUnovaSeasonPref, TEAM_META, toggleFavoriteTeam, useCgearVisible, useDeoxysFormPref, useFavoriteTeams, useJohtoGuardianPref, usePoketchVisible, useRandomTeamMode, useSinnohPolePref, useTeam, useUnlockedTeams, useUnovaPolePref, useUnovaSeasonPref, type SecretTeam } from '../lib/team.js';
+import { DPPT_SPRITE } from '../lib/sinnohQuest.js';
+import { BW_SPRITE } from '../lib/unovaQuest.js';
 import { emitEgg, isCryQuizUnlocked, markCryQuizUnlocked, noteThemeChange, onOpenCryQuiz, openCryQuiz } from '../lib/eggBus.js';
 import { START_PAGES, setStartPage, useStartPage, type StartPage } from '../lib/startPage.js';
 import { resetAllTours, useTourState } from '../lib/tour.js';
@@ -61,6 +63,13 @@ export function MePage() {
   const secretVisible: SecretTeam[] = SECRET_TEAMS.filter((tm) => isAdmin || (isReleasedTeam(tm) && (unlockedTeams.includes(tm) || tm === team)));
   const deoxysForm = useDeoxysFormPref();
   const johtoGuardian = useJohtoGuardianPref();
+  const sinnohPole = useSinnohPolePref();
+  const poketchVisible = usePoketchVisible();
+  const unovaPole = useUnovaPolePref();
+  const unovaSeason = useUnovaSeasonPref();
+  const cgearVisible = useCgearVisible();
+  const favTeams = useFavoriteTeams(isAdmin);
+  const randomMode = useRandomTeamMode();
   const startPage = useStartPage();
   const startPageLabels: Record<StartPage, string> = {
     '/dex': t.nav_dex,
@@ -192,39 +201,99 @@ export function MePage() {
                       <Chip key={th} active={theme === th} onClick={() => pick(th)}>{{ auto: t.theme_auto, light: t.theme_light, dark: t.theme_dark }[th]}</Chip>
                     ))}
                   </div>
-                  <h3 className="mb-2 mt-4 text-sm font-semibold text-ink-2">{t.team_colour}</h3>
+                  <div className="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-ink-2">{t.team_colour}</h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Chip
+                        active={randomMode}
+                        aria-pressed={randomMode}
+                        onClick={() => {
+                          const next = !randomMode;
+                          const picked = setRandomTeamMode(next, isAdmin);
+                          if (picked) {
+                            playThemePreview(picked);
+                            toast(t.team_random_picked(t.team_names[picked]));
+                          }
+                        }}
+                        className="min-h-8 px-2.5 text-xs"
+                      >
+                        <span aria-hidden="true">🎲</span>
+                        <span>{t.team_random_mode}</span>
+                        {favTeams.length > 0 && (
+                          <span className="tnum rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold dark:bg-white/15">
+                            ★ {favTeams.length}
+                          </span>
+                        )}
+                      </Chip>
+                      {(randomMode || favTeams.length >= 2) && (
+                        <Button
+                          tone="quiet"
+                          className="min-h-8 px-2.5 text-xs"
+                          onClick={() => {
+                            const picked = rollRandomFavoriteTeam(isAdmin);
+                            if (picked) {
+                              playThemePreview(picked);
+                              toast(t.team_random_picked(t.team_names[picked]));
+                            }
+                          }}
+                        >
+                          ↻ {t.team_random_reroll}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="mb-2 text-[11px] text-ink-3">{t.team_random_hint}</p>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4" role="group" aria-label={t.team_colour}>
                     {[...TEAMS, ...secretVisible].map((tm) => {
                       const p = TEAM_META[tm].preview;
                       const active = team === tm;
+                      const isFav = favTeams.includes(tm);
                       const isSecretTheme = unlockedTeams.includes(tm as SecretTeam) || (!isAdmin && tm === team && (SECRET_TEAMS as string[]).includes(tm));
                       const isPreview = isAdmin && (SECRET_TEAMS as string[]).includes(tm) && !unlockedTeams.includes(tm as SecretTeam);
                       return (
-                        <button
+                        <div
                           key={tm}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => {
-                            setTeam(tm);
-                            playThemePreview(tm);
-                          }}
-                          title={isPreview ? t.admin_theme_preview : undefined}
-                          className={`card flex flex-col overflow-hidden p-0 text-left transition active:scale-[0.98] ${active ? 'ring-2 ring-go' : isSecretTheme ? 'ring-1 ring-amber-400/60 hover:brightness-[0.98]' : isPreview ? 'opacity-80 ring-1 ring-ink-3/40 hover:opacity-100' : 'hover:brightness-[0.98]'}`}
+                          className={`card relative flex flex-col overflow-hidden p-0 transition ${active ? 'ring-2 ring-go' : isSecretTheme ? 'ring-1 ring-amber-400/60' : isPreview ? 'opacity-80 ring-1 ring-ink-3/40 hover:opacity-100' : ''}`}
                         >
-                          <div className="flex h-10 w-full flex-col justify-between p-1.5" style={{ background: dark ? p.darkPaper : p.paper }}>
-                            <div className="h-3 w-full rounded-sm" style={{ background: `linear-gradient(135deg, ${dark ? (p.darkTop ?? p.top) : p.top}, ${dark ? (p.darkBottom ?? p.bottom) : p.bottom})` }} />
-                            <div className="flex items-center gap-1">
-                              <span className="h-2.5 w-8 rounded-full" style={{ background: dark ? p.darkAccent : p.accent }} />
-                              <span className="h-2 w-4 rounded-full opacity-35" style={{ background: dark ? '#fff' : '#000' }} />
+                          <button
+                            type="button"
+                            aria-pressed={active && !randomMode}
+                            onClick={() => {
+                              setTeam(tm);
+                              playThemePreview(tm);
+                            }}
+                            title={isPreview ? t.admin_theme_preview : undefined}
+                            className="flex flex-1 cursor-pointer flex-col text-left transition hover:brightness-[0.98] active:scale-[0.98]"
+                          >
+                            <div className="flex h-10 w-full flex-col justify-between p-1.5 pr-8" style={{ background: dark ? p.darkPaper : p.paper }}>
+                              <div className="h-3 w-full rounded-sm" style={{ background: `linear-gradient(135deg, ${dark ? (p.darkTop ?? p.top) : p.top}, ${dark ? (p.darkBottom ?? p.bottom) : p.bottom})` }} />
+                              <div className="flex items-center gap-1">
+                                <span className="h-2.5 w-8 rounded-full" style={{ background: dark ? p.darkAccent : p.accent }} />
+                                <span className="h-2 w-4 rounded-full opacity-35" style={{ background: dark ? '#fff' : '#000' }} />
+                              </div>
                             </div>
-                          </div>
-                          <div className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold">
-                            {isSecretTheme && <span className="shrink-0 text-[11px]" aria-hidden="true">✨</span>}
-                            {isPreview && <span className="shrink-0 text-[11px]" aria-hidden="true">👁</span>}
-                            <span className="min-w-0 flex-1 truncate">{t.team_names[tm]}</span>
-                            {active && <span className="text-go-ink" aria-hidden="true">✓</span>}
-                          </div>
-                        </button>
+                            <div className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold">
+                              {isSecretTheme && <span className="shrink-0 text-[11px]" aria-hidden="true">✨</span>}
+                              {isPreview && <span className="shrink-0 text-[11px]" aria-hidden="true">👁</span>}
+                              <span className="min-w-0 flex-1 truncate">{t.team_names[tm]}</span>
+                              {active && <span className="text-go-ink" aria-hidden="true">{randomMode ? '🎲' : '✓'}</span>}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={isFav}
+                            aria-label={isFav ? t.team_fav_remove(t.team_names[tm]) : t.team_fav_add(t.team_names[tm])}
+                            title={isFav ? t.team_fav_remove(t.team_names[tm]) : t.team_fav_add(t.team_names[tm])}
+                            onClick={() => toggleFavoriteTeam(tm)}
+                            className={`absolute right-1 top-1 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-xs transition duration-150 active:scale-90 ${
+                              isFav
+                                ? 'bg-amber-400 text-stone-950 shadow-xs'
+                                : 'bg-black/20 text-white/80 hover:bg-black/35 hover:text-white'
+                            }`}
+                          >
+                            {isFav ? '★' : '☆'}
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -300,6 +369,142 @@ export function MePage() {
                             )}
                           </Chip>
                         ))}
+                      </div>
+                    </div>
+                  )}
+                  {team === 'sinnoh' && (
+                    <div className="card mt-3 space-y-2.5 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold">{t.sinnoh_pole_title}</p>
+                          <p className="text-[11px] text-ink-3">{t.sinnoh_pole_hint}</p>
+                        </div>
+                        <span className="rounded bg-paper-2 px-1.5 py-0.5 font-mono text-[10px] font-black text-ink-2">
+                          DPPt
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t.sinnoh_pole_title}>
+                        {SINNOH_POLE_PREFS.map((p) => (
+                          <Chip
+                            key={p}
+                            active={sinnohPole === p}
+                            onClick={() => {
+                              setSinnohPolePref(p);
+                              playPoketchBeep('tap');
+                              if (p !== 'auto') playSinnohFlute(p, 0.85);
+                            }}
+                            className="min-h-8 px-2.5 text-xs"
+                          >
+                            {p !== 'auto' ? (
+                              <img
+                                src={DPPT_SPRITE(dark ? SINNOH_POLE_META[p].dexDark : SINNOH_POLE_META[p].dexLight)}
+                                alt=""
+                                className="pk-pixel h-5 w-5 object-contain"
+                              />
+                            ) : (
+                              <span aria-hidden="true">✦</span>
+                            )}
+                            <span>{t.sinnoh_poles[p]}</span>
+                            {p !== 'auto' && sinnohPole === 'auto' && (
+                              <span className="text-[10px] opacity-65">{t.sinnoh_tabs[p]}</span>
+                            )}
+                          </Chip>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-line/70 pt-2">
+                        <span className="text-xs font-semibold text-ink-2">⌚ {t.sinnoh_poketch_toggle}</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={poketchVisible}
+                          onClick={() => {
+                            const next = !poketchVisible;
+                            setPoketchVisible(next);
+                            playPoketchBeep(next ? 'next' : 'prev');
+                          }}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                            poketchVisible ? 'border-go bg-go' : 'border-line bg-paper-2'
+                          }`}
+                        >
+                          <SwitchThumb on={poketchVisible} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {team === 'unova' && (
+                    <div className="card mt-3 space-y-2.5 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold">{t.unova_pole_title}</p>
+                          <p className="text-[11px] text-ink-3">{t.unova_pole_hint}</p>
+                        </div>
+                        <span className="rounded bg-paper-2 px-1.5 py-0.5 font-mono text-[10px] font-black text-ink-2">
+                          B&amp;W
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t.unova_pole_title}>
+                        {UNOVA_POLE_PREFS.map((p) => (
+                          <Chip
+                            key={p}
+                            active={unovaPole === p}
+                            onClick={() => {
+                              setUnovaPolePref(p);
+                              playCgearBeep('ok');
+                              if (p !== 'auto') playUnovaChime(p, 0.85);
+                            }}
+                            className="min-h-8 px-2.5 text-xs"
+                          >
+                            {p !== 'auto' ? (
+                              <img
+                                src={BW_SPRITE(dark ? UNOVA_POLE_META[p].dexDark : UNOVA_POLE_META[p].dexLight)}
+                                alt=""
+                                className="pk-pixel h-5 w-5 object-contain"
+                              />
+                            ) : (
+                              <span aria-hidden="true">⬡</span>
+                            )}
+                            <span>{t.unova_poles[p]}</span>
+                            {p !== 'auto' && unovaPole === 'auto' && (
+                              <span className="text-[10px] opacity-65">{t.unova_tabs[p]}</span>
+                            )}
+                          </Chip>
+                        ))}
+                      </div>
+                      <div className="space-y-1.5 border-t border-line/70 pt-2">
+                        <p className="text-[11px] font-bold text-ink-2">{t.unova_season_title}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {UNOVA_SEASON_PREFS.map((s) => (
+                            <Chip
+                              key={s}
+                              active={unovaSeason === s}
+                              onClick={() => {
+                                setUnovaSeasonPref(s);
+                                playCgearBeep('next');
+                              }}
+                              className="min-h-7 px-2 text-[11px]"
+                            >
+                              {t.unova_seasons[s]}
+                            </Chip>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-line/70 pt-2">
+                        <span className="text-xs font-semibold text-ink-2">⬡ {t.unova_cgear_toggle}</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={cgearVisible}
+                          onClick={() => {
+                            const next = !cgearVisible;
+                            setCgearVisible(next);
+                            playCgearBeep(next ? 'ok' : 'prev');
+                          }}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                            cgearVisible ? 'border-go bg-go' : 'border-line bg-paper-2'
+                          }`}
+                        >
+                          <SwitchThumb on={cgearVisible} />
+                        </button>
                       </div>
                     </div>
                   )}

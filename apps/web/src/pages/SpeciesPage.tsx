@@ -35,6 +35,8 @@ import { AlcremieMatrix, AlcremieMiniGuide } from '../components/AlcremieMatrix.
 import { VivillonDexExplorer, VivillonMiniGuide } from '../components/VivillonPostcards.js';
 import { JohtoEchoCard } from '../components/JohtoEchoCard.js';
 import { JohtoScrollCard, JohtoSpeciesStep, JohtoTabletTrigger, useJohtoCryHandler } from '../components/JohtoQuestScroll.js';
+import { SinnohEntrySpark, SinnohQuestCard, SinnohSpeciesStep } from '../components/SinnohQuestUi.js';
+import { UnovaEntrySpark, UnovaQuestCard, UnovaSpeciesStep } from '../components/UnovaQuestUi.js';
 import { UnownText } from '../components/UnownGlyphs.js';
 import { isCreamId, isSweetId } from '../lib/alcremie.js';
 import { useTeam } from '../lib/team.js';
@@ -429,6 +431,12 @@ export function SpeciesPage() {
         {(dex === 664 || dex === 665) && <VivillonMiniGuide />}
         <JohtoScrollCard dex={dex} />
         <JohtoSpeciesStep dex={dex} />
+        <SinnohEntrySpark dex={dex} />
+        <SinnohQuestCard dex={dex} compact />
+        <SinnohSpeciesStep dex={dex} />
+        <UnovaEntrySpark dex={dex} />
+        <UnovaQuestCard dex={dex} compact />
+        <UnovaSpeciesStep dex={dex} />
         <JohtoEchoCard dex={dex} idx={idx} shiny={effectiveShiny} targetListId={targetList?.id} />
 
         {multi && visibleGroups.length > 0 && (

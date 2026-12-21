@@ -12,6 +12,8 @@ import { Badge, Button, Chip, CopyButton, Empty, HoldButton, Odometer, Sheet, Sp
 import { api } from '../lib/api.js';
 import { useMe } from '../lib/auth.js';
 import { resetJohtoLocal, syncJohtoWithAccount } from '../lib/johtoQuest.js';
+import { resetSinnohLocal, syncSinnohWithAccount } from '../lib/sinnohQuest.js';
+import { resetUnovaLocal, syncUnovaWithAccount } from '../lib/unovaQuest.js';
 import { lockTeam } from '../lib/team.js';
 import { resetViridianLocal, syncViridianWithAccount } from '../lib/viridianQuest.js';
 import {
@@ -479,6 +481,14 @@ function UserSheet({ id, onClose, onOpen, onAudit }: { id: string | null; onClos
                           resetViridianLocal();
                           lockTeam('caterpie', false);
                           void syncViridianWithAccount(true, true);
+                        } else if (owned && m === 'sinnoh') {
+                          resetSinnohLocal();
+                          lockTeam('sinnoh', false);
+                          void syncSinnohWithAccount(true, true);
+                        } else if (owned && m === 'unova') {
+                          resetUnovaLocal();
+                          lockTeam('unova', false);
+                          void syncUnovaWithAccount(true, true);
                         }
                         qc.removeQueries({ queryKey: ['me', 'medals'] });
                         void qc.invalidateQueries({ queryKey: ['me'] });

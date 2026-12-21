@@ -18,8 +18,26 @@ import { LeagueIcon, PvpTops } from '../components/PvpTops.js';
 import { ManagerSheet } from '../components/ManagerSheet.js';
 import { useToast } from '../components/toast.js';
 import { useMe } from '../lib/auth.js';
-import { feedback, playSuzu } from '../lib/feedback.js';
+import { feedback, playSinnohFlute, playSuzu, playUnovaChime } from '../lib/feedback.js';
 import { JOHTO_SPARK_WORDS, startJohtoQuest } from '../lib/johtoQuest.js';
+import {
+  ITEM_SPRITE,
+  SINNOH_DIG_STAGE,
+  SINNOH_SPARK_WORDS,
+  isSinnohQuestAvailable,
+  openSinnohUnderground,
+  startSinnohQuest,
+  useSinnohQuest,
+} from '../lib/sinnohQuest.js';
+import {
+  UNOVA_FERRIS_STAGE,
+  UNOVA_ITEM_SPRITE,
+  UNOVA_SPARK_WORDS,
+  isUnovaQuestAvailable,
+  openUnovaFerrisWheel,
+  startUnovaQuest,
+  useUnovaQuest,
+} from '../lib/unovaQuest.js';
 import { localized, typeName, useLang, useT } from '../lib/i18n.js';
 import { useList, useMembership, useRemoveEntries, useUpsertEntries } from '../lib/lists.js';
 import { selection, useSelection } from '../lib/selection.js';
@@ -161,6 +179,52 @@ export function PokedexPage() {
           lang === 'fr'
             ? 'Un signal étrange crépite sur 13.5 kHz… là où dorment les lettres anciennes.'
             : 'A strange signal crackles on 13.5 kHz… where the ancient letters sleep.',
+          { duration: 5200 },
+        );
+      }
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [eggWord, isAdmin, lang, toast]);
+  const sinnohQuest = useSinnohQuest();
+  const lastSinnohSpark = useRef('');
+  useEffect(() => {
+    if (!SINNOH_SPARK_WORDS.has(eggWord)) {
+      lastSinnohSpark.current = '';
+      return;
+    }
+    if (lastSinnohSpark.current === eggWord) return;
+    const timer = window.setTimeout(() => {
+      lastSinnohSpark.current = eggWord;
+      if (startSinnohQuest(isAdmin) === 'started') {
+        feedback('milestone');
+        playSinnohFlute('creation');
+        toast(
+          lang === 'fr'
+            ? '⛏️ Explorakit déterré ! Les Chroniques de Sinnoh commencent (Acte I : Souterrains).'
+            : '⛏️ Explorer Kit unearthed! The Sinnoh Chronicles begin (Act I: Grand Underground).',
+          { duration: 5200 },
+        );
+      }
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [eggWord, isAdmin, lang, toast]);
+  const unovaQuest = useUnovaQuest();
+  const lastUnovaSpark = useRef('');
+  useEffect(() => {
+    if (!UNOVA_SPARK_WORDS.has(eggWord)) {
+      lastUnovaSpark.current = '';
+      return;
+    }
+    if (lastUnovaSpark.current === eggWord) return;
+    const timer = window.setTimeout(() => {
+      lastUnovaSpark.current = eggWord;
+      if (startUnovaQuest(isAdmin) === 'started') {
+        feedback('milestone');
+        playUnovaChime('tao');
+        toast(
+          lang === 'fr'
+            ? '🎡 Le cube de N résonne ! La quête « Vérité ou Idéal » commence (Acte I : Grande Roue).'
+            : '🎡 N’s cube hums! The "Truth or Ideal" quest begins (Act I: Nimbasa Ferris Wheel).',
           { duration: 5200 },
         );
       }
@@ -640,8 +704,130 @@ export function PokedexPage() {
                   <span className="block text-xs text-ink-3">{t.deoxys_island_sub}</span>
                 </span>
               </button>
+            ) : SINNOH_SPARK_WORDS.has(eggWord) && isSinnohQuestAvailable(isAdmin) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  startSinnohQuest(isAdmin);
+                  openSinnohUnderground();
+                }}
+                className="card mb-3 flex w-full cursor-pointer items-center gap-3 border-amber-500/40 p-3 text-left"
+              >
+                <span className="pk-lcd flex h-14 w-14 shrink-0 items-center justify-center rounded-xl shadow-inner" aria-hidden="true">
+                  <img src={ITEM_SPRITE('explorer-kit')} alt="" className="pk-pixel h-9 w-9 object-contain" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-extrabold">
+                    {lang === 'fr' ? 'Explorakit — Chroniques de Sinnoh' : 'Explorer Kit — Sinnoh Chronicles'}
+                  </span>
+                  <span className="block text-xs text-ink-3">
+                    {lang === 'fr'
+                      ? 'Ouvrir l’Explorakit pour lancer la quête secrète 4G et creuser les Souterrains'
+                      : 'Open the Explorer Kit to launch the Gen 4 secret quest & Grand Underground dig'}
+                  </span>
+                </span>
+              </button>
+            ) : UNOVA_SPARK_WORDS.has(eggWord) && isUnovaQuestAvailable(isAdmin) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  startUnovaQuest(isAdmin);
+                  openUnovaFerrisWheel();
+                }}
+                className="card mb-3 flex w-full cursor-pointer items-center gap-3 border-cyan-500/45 p-3 text-left"
+              >
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-emerald-400/50 bg-slate-950 shadow-inner" aria-hidden="true">
+                  <img src={UNOVA_ITEM_SPRITE('light-stone')} alt="" className="pk-pixel h-9 w-9 object-contain" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-extrabold">
+                    {lang === 'fr' ? 'Vérité ou Idéal — Chroniques d’Unys' : 'Truth or Ideal — Unova Chronicles'}
+                  </span>
+                  <span className="block text-xs text-ink-3">
+                    {lang === 'fr'
+                      ? 'Rejoins N à la Grande Roue de Méanville pour éveiller la légende 5G'
+                      : 'Meet N at the Nimbasa Ferris Wheel to awaken the Gen 5 legend'}
+                  </span>
+                </span>
+              </button>
             ) : (
               (exploded ? cards.length : rows.length) === 0 && <Empty>{t.nothing_here}</Empty>
+            )}
+            {gen === 5 && !UNOVA_SPARK_WORDS.has(eggWord) && isUnovaQuestAvailable(isAdmin) && unovaQuest.stage <= UNOVA_FERRIS_STAGE && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (startUnovaQuest(isAdmin) === 'started') {
+                    feedback('milestone');
+                    playUnovaChime('tao');
+                  }
+                  openUnovaFerrisWheel('quest');
+                }}
+                className="card mb-3 flex w-full cursor-pointer items-center justify-between gap-3 border-emerald-500/50 bg-gradient-to-r from-emerald-500/12 via-cyan-500/8 to-card p-3 text-left transition hover:border-cyan-400 active:scale-[0.99]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-400/50 bg-slate-950 text-lg text-emerald-300 shadow-inner" aria-hidden="true">
+                    ⬡
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-extrabold text-ink">
+                      {unovaQuest.stage === 0
+                        ? lang === 'fr'
+                          ? '⬡ Un cube vert résonne à travers Unys…'
+                          : '⬡ An emerald cube hums across Unova…'
+                        : lang === 'fr'
+                          ? '🎡 Vérité ou Idéal · Acte I : Grande Roue'
+                          : '🎡 Truth or Ideal · Act I: Ferris Wheel'}
+                    </span>
+                    <span className="block text-xs text-ink-3">
+                      {lang === 'fr'
+                        ? 'Quelqu’un qui entend la voix des Pokémon t’attend à Méanville'
+                        : 'Someone who hears the voices of Pokémon awaits you in Nimbasa'}
+                    </span>
+                  </span>
+                </div>
+                <span className="shrink-0 rounded-lg bg-go px-2.5 py-1 text-xs font-extrabold text-on-go">
+                  {lang === 'fr' ? 'Ouvrir →' : 'Open →'}
+                </span>
+              </button>
+            )}
+            {gen === 4 && !SINNOH_SPARK_WORDS.has(eggWord) && isSinnohQuestAvailable(isAdmin) && sinnohQuest.stage <= SINNOH_DIG_STAGE && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (startSinnohQuest(isAdmin) === 'started') {
+                    feedback('milestone');
+                    playSinnohFlute('creation');
+                  }
+                  openSinnohUnderground('quest');
+                }}
+                className="card mb-3 flex w-full cursor-pointer items-center justify-between gap-3 border-amber-500/50 bg-gradient-to-r from-amber-500/12 via-sky-500/8 to-card p-3 text-left transition hover:border-amber-400 active:scale-[0.99]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="pk-lcd flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-inner" aria-hidden="true">
+                    <img src={ITEM_SPRITE('explorer-kit')} alt="" className="pk-pixel h-7 w-7 object-contain" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-extrabold text-ink">
+                      {sinnohQuest.stage === 0
+                        ? lang === 'fr'
+                          ? '⛏️ Un vieil Explorakit vibre dans la roche de Sinnoh…'
+                          : '⛏️ A dusty Explorer Kit hums in Sinnoh’s bedrock…'
+                        : lang === 'fr'
+                          ? '⛏️ Chroniques de Sinnoh · Acte I : Souterrains'
+                          : '⛏️ Sinnoh Chronicles · Act I: Grand Underground'}
+                    </span>
+                    <span className="block text-xs text-ink-3">
+                      {lang === 'fr'
+                        ? 'Creuse les Souterrains pour réveiller une vieille légende 4G'
+                        : 'Excavate the Grand Underground to awaken an ancient Gen 4 legend'}
+                    </span>
+                  </span>
+                </div>
+                <span className="shrink-0 rounded-lg bg-go px-2.5 py-1 text-xs font-extrabold text-on-go">
+                  {lang === 'fr' ? 'Ouvrir →' : 'Open →'}
+                </span>
+              </button>
             )}
             {exploded && (
               <ul className="stagger grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">

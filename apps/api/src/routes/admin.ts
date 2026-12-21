@@ -333,7 +333,7 @@ export const adminRoutes = new Hono<AuthEnv>()
     const u = await db.transaction(async (tx) => {
       const [u] = await tx
         .update(schema.users)
-        .set(maxed ? { medalsMaxed: true } : { medalsMaxed: false, medalsResetAt: new Date(), quests: sql`${schema.users.quests} - 'viridian' - 'johto'` })
+        .set(maxed ? { medalsMaxed: true } : { medalsMaxed: false, medalsResetAt: new Date(), quests: sql`${schema.users.quests} - 'viridian' - 'johto' - 'sinnoh' - 'unova'` })
         .where(eq(schema.users.id, id))
         .returning({ username: schema.users.username });
       if (u && !maxed) {
@@ -368,7 +368,7 @@ export const adminRoutes = new Hono<AuthEnv>()
       await db.transaction(async (tx) => {
         await tx.delete(schema.userMedals).where(and(eq(schema.userMedals.userId, id), eq(schema.userMedals.medal, medal)));
         if (isSecretEggId(medal)) await tx.delete(schema.userMedalMarks).where(and(eq(schema.userMedalMarks.userId, id), eq(schema.userMedalMarks.kind, 'egg'), eq(schema.userMedalMarks.ref, medal)));
-        const questKey = medal === 'johto' ? 'johto' : medal === 'caterpie' ? 'viridian' : null;
+        const questKey = medal === 'johto' ? 'johto' : medal === 'caterpie' ? 'viridian' : medal === 'sinnoh' ? 'sinnoh' : medal === 'unova' ? 'unova' : null;
         if (questKey) {
           await tx
             .update(schema.users)

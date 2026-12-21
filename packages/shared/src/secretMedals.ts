@@ -9,7 +9,7 @@ import { tierFor } from './medals.js';
 import type { Dataset, MembershipEntry, Species, Variant } from './types.js';
 
 /** Easter eggs a player finds in the app (each one a one-of-a-kind medal). */
-export const SECRET_EGGS = ['missingno', 'arceus', 'mew_truck', 'magikarp', 'pokemon_day', 'prof_oak', 'gengar', 'team_rocket', 'magikarp_team', 'pokeball', 'kecleon', 'rotom', 'mirror', 'slowpoke', 'christmas', 'halloween', 'anniversary', 'shedinja_team', 'ditto', 'inkay', 'jigglypuff', 'eevee_names', 'electrode', 'bidoof', 'giratina', 'snorlax', 'gholdengo', 'jirachi', 'mimikyu', 'cry_quiz', 'deoxys', 'caterpie', 'johto'] as const;
+export const SECRET_EGGS = ['missingno', 'arceus', 'mew_truck', 'magikarp', 'pokemon_day', 'prof_oak', 'gengar', 'team_rocket', 'magikarp_team', 'pokeball', 'kecleon', 'rotom', 'mirror', 'slowpoke', 'christmas', 'halloween', 'anniversary', 'shedinja_team', 'ditto', 'inkay', 'jigglypuff', 'eevee_names', 'electrode', 'bidoof', 'giratina', 'snorlax', 'gholdengo', 'jirachi', 'mimikyu', 'cry_quiz', 'deoxys', 'caterpie', 'johto', 'sinnoh', 'unova'] as const;
 export type SecretEggId = (typeof SECRET_EGGS)[number];
 /** Counted by the server, from what the player did. */
 export const SECRET_COUNTED = ['polyglot', 'corrector', 'whistleblower', 'network', 'loyal', 'first_on_it', 'soulmate', 'retro', 'pioneer', 'night_owl', ...SECRET_EGGS] as const;
@@ -36,7 +36,7 @@ export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
   pioneer: [1, 1, 1, 1, 1], // among the first 50 accounts
   night_owl: [1, 1, 1, 1, 1], // a list updated between 1 and 5 a.m.
   missingno: [1, 1, 1, 1, 1], // MissingNo. found in the Pokédex search
-  arceus: [1, 1, 1, 1, 1], // Arceus searched three times: the golden theme
+  arceus: [1, 1, 1, 1, 1], // Arceus searched three times (a medal of its own)
   mew_truck: [1, 1, 1, 1, 1], // the truck in About pushed: Mew, and the Game Boy theme
   magikarp: [1, 1, 1, 1, 1], // the version number tapped seven times
   pokemon_day: [1, 1, 1, 1, 1], // the app opened on Pokémon Day (27 February)
@@ -59,7 +59,7 @@ export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
   eevee_names: [1, 1, 1, 1, 1], // one of the Eevee nickname tricks searched in the Pokédex
   electrode: [1, 1, 1, 1, 1], // Electrode / Voltorb tapped five times (Explosion!)
   bidoof: [1, 1, 1, 1, 1], // 0/0/0 Nundo or 15/15/15 Bidoof in the PvP IV ranker
-  giratina: [1, 1, 1, 1, 1], // "distorsion" searched or Giratina tapped five times (unlocks Giratina theme)
+  giratina: [1, 1, 1, 1, 1], // "distorsion" searched or Giratina tapped five times (a medal of its own)
   snorlax: [1, 1, 1, 1, 1], // "pokeflute" searched or Snorlax tapped five times
   gholdengo: [1, 1, 1, 1, 1], // 999 Gimmighoul Coins collected (4 hidden +200 coins + clicker on #999)!
   jirachi: [1, 1, 1, 1, 1], // "voeu" / "wish" searched or Jirachi opened at a mirror hour
@@ -68,10 +68,12 @@ export const SECRET_THRESHOLDS: Record<SecretCountedId, Five> = {
   deoxys: [1, 1, 1, 1, 1], // Birth Island triangle puzzle solved (unlocks the Deoxys 4-form Shiny/Normal theme)
   caterpie: [1, 1, 1, 1, 1], // Viridian Forest 9-step Game Boy treasure hunt & Fog-of-War maze solved (unlocks Caterpie theme)
   johto: [1, 1, 1, 1, 1], // Chronicles of the Brass Tower 5-act quest & Kimono bell trial (unlocks Johto Legends theme)
+  sinnoh: [1, 1, 1, 1, 1], // Mount Coronet field-journal quest, Spear Pillar astrolabe & Azure Flute melody (unlocks Sinnoh Legends theme)
+  unova: [1, 1, 1, 1, 1], // Truth or Ideal quest: Nimbasa Ferris Wheel, N's Room, 3v3 B&W Rotation Battle & N's Farewell (unlocks Unova Legends theme)
 };
 
 /** Secret themes and the egg that unlocks each. */
-export const SECRET_THEMES = { arceus: 'arceus', gameboy: 'mew_truck', rocket: 'team_rocket', giratina: 'giratina', missingno: 'missingno', deoxys: 'deoxys', caterpie: 'caterpie', hooh: 'johto' } as const satisfies Record<string, SecretEggId>;
+export const SECRET_THEMES = { gameboy: 'mew_truck', rocket: 'team_rocket', missingno: 'missingno', deoxys: 'deoxys', caterpie: 'caterpie', hooh: 'johto', sinnoh: 'sinnoh', unova: 'unova' } as const satisfies Record<string, SecretEggId>;
 
 export function isSecretEggId(id: string): id is SecretEggId {
   return (SECRET_EGGS as readonly string[]).includes(id);

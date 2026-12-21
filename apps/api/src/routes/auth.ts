@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { createSession, destroySession, hashPassword, liftEndedSuspension, publicUser, requireAuth, userFromRequest, verifyPassword, type AuthEnv } from '../auth.js';
 import { noteEgg, secretMedalsOf } from '../lib/secretMedals.js';
-import { JOHTO_BELLS, JOHTO_DONE_STAGE, SECRET_EGGS, VIRIDIAN_DONE_STAGE, VIRIDIAN_LEAF_SPOTS, mergeJohtoProgress, mergeViridianProgress, parseJohtoProgress, parseViridianProgress } from '@mydexpogo/shared';
+import { JOHTO_BELLS, JOHTO_DONE_STAGE, SECRET_EGGS, SINNOH_DONE_STAGE, SINNOH_MYSTERIES, UNOVA_CLUES, UNOVA_DONE_STAGE, UNOVA_PATHS, VIRIDIAN_DONE_STAGE, VIRIDIAN_LEAF_SPOTS, mergeJohtoProgress, mergeSinnohProgress, mergeUnovaProgress, mergeViridianProgress, parseJohtoProgress, parseSinnohProgress, parseUnovaProgress, parseViridianProgress } from '@mydexpogo/shared';
 import { db, schema } from '../db/index.js';
 import { hashToken, newFriendCode, newId, normalizeFriendCode } from '../lib/ids.js';
 import { rateLimit } from '../lib/ratelimit.js';
@@ -191,6 +191,71 @@ export const authRoutes = new Hono<AuthEnv>()
         const next = mergeJohtoProgress(parseJohtoProgress(raw), parseJohtoProgress(c.req.valid('json')));
         const stored = resetAt ? { ...next, resetAt } : next;
         await tx.update(schema.users).set({ quests: sql`${schema.users.quests} || ${JSON.stringify({ johto: stored })}::jsonb` }).where(eq(schema.users.id, me));
+        return stored;
+      });
+      return c.json(merged);
+    },
+  )
+  /** The 4-Act Sinnoh Chronicles quest (`sinnoh` theme): synced monotonically across devices. */
+  .get('/me/quests/sinnoh', requireAuth, async (c) => {
+    const [row] = await db.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, c.get('user').id)).limit(1);
+    const raw = row?.quests.sinnoh;
+    const resetAt = questResetAt(raw);
+    return c.json({ ...parseSinnohProgress(raw), ...(resetAt ? { resetAt } : {}) });
+  })
+  .put(
+    '/me/quests/sinnoh',
+    requireAuth,
+    rateLimit({ windowMs: 60_000, max: 30 }),
+    zValidator(
+      'json',
+      z.object({
+        stage: z.number().int().min(0).max(SINNOH_DONE_STAGE),
+        mysteries: z.array(z.enum(SINNOH_MYSTERIES)).max(SINNOH_MYSTERIES.length),
+      }),
+    ),
+    async (c) => {
+      const me = c.get('user').id;
+      const merged = await db.transaction(async (tx) => {
+        const [row] = await tx.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, me)).for('update').limit(1);
+        const raw = row?.quests.sinnoh;
+        const resetAt = questResetAt(raw);
+        const next = mergeSinnohProgress(parseSinnohProgress(raw), parseSinnohProgress(c.req.valid('json')));
+        const stored = resetAt ? { ...next, resetAt } : next;
+        await tx.update(schema.users).set({ quests: sql`${schema.users.quests} || ${JSON.stringify({ sinnoh: stored })}::jsonb` }).where(eq(schema.users.id, me));
+        return stored;
+      });
+      return c.json(merged);
+    },
+  )
+  /** The 4-Act Unova "Truth or Ideal" quest (`unova` theme): synced monotonically across devices. */
+  .get('/me/quests/unova', requireAuth, async (c) => {
+    const [row] = await db.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, c.get('user').id)).limit(1);
+    const raw = row?.quests.unova;
+    const resetAt = questResetAt(raw);
+    return c.json({ ...parseUnovaProgress(raw), ...(resetAt ? { resetAt } : {}) });
+  })
+  .put(
+    '/me/quests/unova',
+    requireAuth,
+    rateLimit({ windowMs: 60_000, max: 30 }),
+    zValidator(
+      'json',
+      z.object({
+        stage: z.number().int().min(0).max(UNOVA_DONE_STAGE),
+        path: z.enum(UNOVA_PATHS).nullable(),
+        clues: z.array(z.enum(UNOVA_CLUES)).max(UNOVA_CLUES.length),
+      }),
+    ),
+    async (c) => {
+      const me = c.get('user').id;
+      const merged = await db.transaction(async (tx) => {
+        const [row] = await tx.select({ quests: schema.users.quests }).from(schema.users).where(eq(schema.users.id, me)).for('update').limit(1);
+        const raw = row?.quests.unova;
+        const resetAt = questResetAt(raw);
+        const next = mergeUnovaProgress(parseUnovaProgress(raw), parseUnovaProgress(c.req.valid('json')));
+        const stored = resetAt ? { ...next, resetAt } : next;
+        await tx.update(schema.users).set({ quests: sql`${schema.users.quests} || ${JSON.stringify({ unova: stored })}::jsonb` }).where(eq(schema.users.id, me));
         return stored;
       });
       return c.json(merged);

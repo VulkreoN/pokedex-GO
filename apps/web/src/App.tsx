@@ -1,6 +1,8 @@
 import { CaterpieAmbience } from './components/CaterpieAmbience.js';
 import { HoloSheen } from './components/HoloSheen.js';
 import { EstampeAmbience } from './components/EstampeAmbience.js';
+import { SinnohAmbience } from './components/SinnohAmbience.js';
+import { UnovaAmbience } from './components/UnovaAmbience.js';
 import { MissingnoAmbience } from './components/MissingnoAmbience.js';
 import { DeoxysAmbience } from './components/DeoxysAmbience.js';
 import { ThemeAmbience } from './components/ThemeAmbience.js';
@@ -24,7 +26,7 @@ import { useRealtime } from './lib/social.js';
 import { reportError } from './lib/errorReport.js';
 import { PokedexPage } from './pages/PokedexPage.js';
 import { SpeciesPage } from './pages/SpeciesPage.js';
-import { applyTeam, syncDeoxysForm, syncJohtoGuardian } from './lib/team.js';
+import { applyTeam, ensureRandomTeamForSession, syncDeoxysForm, syncJohtoGuardian, syncSinnohPole, syncUnovaPole } from './lib/team.js';
 import { getStartPage } from './lib/startPage.js';
 import { useHouseFixes } from './lib/houseFixes.js';
 import { isChunkLoadError, isChunkReloading, lazyRoute, reloadFresh, reloadOnceForChunkError } from './lib/chunkReload.js';
@@ -157,6 +159,7 @@ export function App() {
   };
   useEffect(() => {
     applyTheme(getTheme());
+    ensureRandomTeamForSession();
     applyTeam();
     document.documentElement.lang = lang;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -215,6 +218,8 @@ export function App() {
             <CaterpieAmbience />
             <HoloSheen />
             <EstampeAmbience />
+            <SinnohAmbience />
+            <UnovaAmbience />
             <MissingnoAmbience />
             <DeoxysAmbience />
             <ThemeAmbience />
@@ -232,6 +237,8 @@ function PageFade({ children }: { children: ReactNode }) {
   useEffect(() => {
     syncDeoxysForm(pathname);
     syncJohtoGuardian(pathname);
+    syncSinnohPole(pathname);
+    syncUnovaPole(pathname);
   }, [pathname]);
   return <div key={pathname} className="page-enter">{children}</div>;
 }

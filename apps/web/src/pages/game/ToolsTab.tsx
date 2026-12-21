@@ -35,6 +35,7 @@ export function Tools() {
     ['caps', t.tool_caps],
     ['vivillon', `🦋 ${t.tool_vivillon}`],
   ];
+
   return (
     <>
       <div className="mb-3 flex flex-wrap gap-2">

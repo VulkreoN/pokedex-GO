@@ -18,6 +18,8 @@ import { api } from '../lib/api.js';
 import { Badge, Button, Progress, Sheet } from './ui.js';
 import { effectForMedal, playEffect } from './EasterEggs.js';
 import { openBirthIsland, openCryQuiz } from '../lib/eggBus.js';
+import { openCynthiaBattle, openSinnohUnderground } from '../lib/sinnohQuest.js';
+import { openUnovaBattle, openUnovaFerrisWheel } from '../lib/unovaQuest.js';
 import { useMe } from '../lib/auth.js';
 import { singleTagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { useLang, useT } from '../lib/i18n.js';
@@ -109,6 +111,8 @@ export const MEDAL_GLYPHS: Record<MedalId, string> = {
   deoxys: '🔺',
   caterpie: '🐛',
   johto: '🔔',
+  sinnoh: '🏔️',
+  unova: '⚡',
 };
 
 export interface SecretMedalsData {
@@ -356,6 +360,54 @@ export function MedalsCard({
                       >
                         🔺 {t.deoxys_puzzle_open_btn}
                       </Button>
+                    )}
+                    {selected.tier > 0 && selected.id === 'sinnoh' && (
+                      <>
+                        <Button
+                          tone="primary"
+                          className="min-h-8 shrink-0 px-3 text-xs"
+                          onClick={() => {
+                            setOpen(false);
+                            window.setTimeout(() => openSinnohUnderground('free'), 120);
+                          }}
+                        >
+                          ⛏️ {lang === 'fr' ? 'Souterrains' : 'Underground'}
+                        </Button>
+                        <Button
+                          tone="quiet"
+                          className="min-h-8 shrink-0 px-3 text-xs"
+                          onClick={() => {
+                            setOpen(false);
+                            window.setTimeout(() => openCynthiaBattle('rematch'), 120);
+                          }}
+                        >
+                          🎹 Cynthia
+                        </Button>
+                      </>
+                    )}
+                    {selected.tier > 0 && selected.id === 'unova' && (
+                      <>
+                        <Button
+                          tone="primary"
+                          className="min-h-8 shrink-0 px-3 text-xs"
+                          onClick={() => {
+                            setOpen(false);
+                            window.setTimeout(() => openUnovaBattle('replay'), 120);
+                          }}
+                        >
+                          ⚔️ {lang === 'fr' ? 'Combat 3v3' : '3v3 Battle'}
+                        </Button>
+                        <Button
+                          tone="quiet"
+                          className="min-h-8 shrink-0 px-3 text-xs"
+                          onClick={() => {
+                            setOpen(false);
+                            window.setTimeout(() => openUnovaFerrisWheel('replay'), 120);
+                          }}
+                        >
+                          🎡 {lang === 'fr' ? 'Grande Roue' : 'Ferris Wheel'}
+                        </Button>
+                      </>
                     )}
                     {selected.tier > 0 && effectForMedal(selected.id) && (
                       <Button

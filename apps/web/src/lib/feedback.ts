@@ -149,8 +149,10 @@ const isHungry = () => typeof document !== 'undefined' && document.documentEleme
 const isPrint = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'hooh';
 const isGlitch = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'missingno';
 const isCosmic = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'deoxys';
-const isArceus = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'arceus';
-const isGiratina = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'giratina';
+const isSinnoh = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'sinnoh';
+const activeSinnohPole = () => (typeof document !== 'undefined' && document.documentElement?.dataset?.sinnohPole) || 'creation';
+const isUnova = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'unova';
+const activeUnovaPole = () => (typeof document !== 'undefined' && document.documentElement?.dataset?.unovaPole) || 'tao';
 const isRocket = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'rocket';
 const isGameboy = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'gameboy';
 const isDarkMode = () => typeof document !== 'undefined' && !!document.documentElement?.classList?.contains('dark');
@@ -233,52 +235,83 @@ function cosmicSparks() {
   }
 }
 
-/** Arceus theme: serene ascending golden & emerald 4-point star flecks. */
-function arceusSparks() {
+/** Sinnoh Legends theme: Gen 4 crystal / distortion / eclipse / aura shards flying from the tap point. */
+function sinnohSparks() {
   if (!canBurstAtTap() || !lastTap) return;
   const { x, y } = lastTap;
-  const palette = isDarkMode()
-    ? ['#fde047', '#fefce8', '#34d399', '#facc15']
-    : ['#ca8a04', '#eab308', '#059669', '#fde047'];
+  const pole = activeSinnohPole();
+  const dark = isDarkMode();
+  const palette =
+    pole === 'distortion'
+      ? ['#f43f5e', '#fbbf24', '#a855f7', '#ffe4e6']
+      : pole === 'lakes'
+        ? dark
+          ? ['#38bdf8', '#fde047', '#f472b6', '#e0f2fe']
+          : ['#0284c7', '#f59e0b', '#ec4899', '#bae6fd']
+        : pole === 'eclipse'
+          ? dark
+            ? ['#e11d48', '#38bdf8', '#818cf8', '#f8fafc']
+            : ['#ec4899', '#2dd4bf', '#fbbf24', '#fdf2f8']
+          : pole === 'aura'
+            ? ['#38bdf8', '#0284c7', '#facc15', '#e0f2fe']
+            : ['#60a5fa', '#e879f9', '#fbbf24', '#f8fafc'];
   for (let i = 0; i < 7; i++) {
     const s = document.createElement('i');
-    s.className = 'arc-spark';
-    s.textContent = '✦';
-    s.setAttribute('aria-hidden', 'true');
-    s.style.left = `${x}px`;
-    s.style.top = `${y}px`;
-    s.style.color = palette[i % palette.length]!;
-    s.style.setProperty('--sz', `${8 + (i % 3) * 2.5}px`);
-    s.style.setProperty('--dx', `${(Math.random() - 0.5) * 58}px`);
-    s.style.setProperty('--dy', `${-22 - Math.random() * 34}px`);
-    document.body.appendChild(s);
-    window.setTimeout(() => s.remove(), 740);
-  }
-}
-
-/** Giratina theme: inverted crimson, obsidian & antique-gold rift shards. */
-function giratinaSparks() {
-  if (!canBurstAtTap() || !lastTap) return;
-  const { x, y } = lastTap;
-  const palette = isDarkMode()
-    ? ['#f43f5e', '#fbbf24', '#9333ea', '#e11d48']
-    : ['#be123c', '#b45309', '#6b21a8', '#1d0c24'];
-  for (let i = 0; i < 7; i++) {
-    const s = document.createElement('i');
-    const ang = (Math.PI * 2 * i) / 7 + (Math.random() - 0.5) * 0.4;
-    const dist = 24 + Math.random() * 24;
-    s.className = 'gir-spark';
+    const ang = (Math.PI * 2 * i) / 7 + (Math.random() - 0.5) * 0.45;
+    const dist = 22 + Math.random() * 24;
+    s.className = 'sn-spark';
     s.setAttribute('aria-hidden', 'true');
     s.style.left = `${x}px`;
     s.style.top = `${y}px`;
     s.style.width = `${5 + (i % 3) * 2}px`;
-    s.style.height = `${8 + (i % 2) * 3}px`;
+    s.style.height = `${5 + (i % 3) * 2}px`;
     s.style.background = palette[i % palette.length]!;
     s.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
-    s.style.setProperty('--dy', `${Math.sin(ang) * dist + 10}px`);
+    s.style.setProperty('--dy', `${Math.sin(ang) * dist - (pole === 'distortion' ? 14 : 6)}px`);
     s.style.setProperty('--rot', `${Math.round((ang * 180) / Math.PI)}deg`);
     document.body.appendChild(s);
-    window.setTimeout(() => s.remove(), 700);
+    window.setTimeout(() => s.remove(), 680);
+  }
+}
+
+/** Unova Legends theme: crisp B&W hexagonal sparks matching the active Gen 5 Pole. */
+function unovaSparks() {
+  if (!canBurstAtTap() || !lastTap) return;
+  const { x, y } = lastTap;
+  const pole = activeUnovaPole();
+  const dark = isDarkMode();
+  const palette =
+    pole === 'plasma'
+      ? dark
+        ? ['#38bdf8', '#f43f5e', '#94a3b8', '#e0f2fe']
+        : ['#10b981', '#eab308', '#0f172a', '#d1fae5']
+      : pole === 'swords'
+        ? ['#0ea5e9', '#10b981', '#fbbf24', '#e0f2fe']
+        : pole === 'forces'
+          ? ['#10b981', '#38bdf8', '#f59e0b', '#fef3c7']
+          : pole === 'mythicals'
+            ? dark
+              ? ['#e879f9', '#22d3ee', '#f43f5e', '#f5d0fe']
+              : ['#f59e0b', '#fb7185', '#34d399', '#fffbeb']
+            : dark
+              ? ['#22d3ee', '#818cf8', '#f8fafc', '#0284c7']
+              : ['#f97316', '#38bdf8', '#111827', '#fef3c7'];
+  for (let i = 0; i < 7; i++) {
+    const s = document.createElement('i');
+    const ang = (Math.PI * 2 * i) / 7 + (Math.random() - 0.5) * 0.4;
+    const dist = 22 + Math.random() * 24;
+    s.className = 'sn-spark';
+    s.setAttribute('aria-hidden', 'true');
+    s.style.left = `${x}px`;
+    s.style.top = `${y}px`;
+    s.style.width = `${5 + (i % 3) * 2}px`;
+    s.style.height = `${5 + (i % 3) * 2}px`;
+    s.style.background = palette[i % palette.length]!;
+    s.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+    s.style.setProperty('--dy', `${Math.sin(ang) * dist - 8}px`);
+    s.style.setProperty('--rot', `${Math.round((ang * 180) / Math.PI)}deg`);
+    document.body.appendChild(s);
+    window.setTimeout(() => s.remove(), 660);
   }
 }
 
@@ -340,8 +373,8 @@ export function feedback(kind: FeedbackKind) {
     if (isHungry()) crumbs();
     else if (isGlitch()) glitchPixels();
     else if (isCosmic()) cosmicSparks();
-    else if (isArceus()) arceusSparks();
-    else if (isGiratina()) giratinaSparks();
+    else if (isSinnoh()) sinnohSparks();
+    else if (isUnova()) unovaSparks();
     else if (isRocket()) rocketSparks();
     else if (isGameboy()) gameboySparks();
   }
@@ -621,17 +654,138 @@ export function playDeoxysPulse(form?: string, scale = 1) {
   });
 }
 
-/** Arceus theme: luminous Azure Flute / celestial harp shimmer (sine + fifth + octave). */
-function arceusVoice(a: AudioContext, at: number, freq: number, dur: number, volume: number) {
+/** Modal root & crystalline interval per Sinnoh Gen 4 pole (Creation, Distortion tritone, Eclipse sixth, Aura fifth). */
+const SINNOH_FLUTE_MODES: Record<string, { root: number; interval: number }> = {
+  creation: { root: 587.33, interval: 1.4983 },
+  distortion: { root: 440.0, interval: 1.4142 },
+  eclipse: { root: 493.88, interval: 1.5874 },
+  aura: { root: 523.25, interval: 1.3348 },
+  lakes: { root: 659.25, interval: 1.2599 },
+  coronet: { root: 587.33, interval: 1.4983 },
+  origin: { root: 440.0, interval: 1.4142 },
+};
+
+/** Crisp Nintendo DS Pokétch LCD piezo chirp (soft dual-step triangle pulse). */
+function poketchChirp(a: AudioContext, at: number, f1: number, f2: number, volume = 0.048) {
   [
-    { mult: 1, vol: volume, d: dur },
-    { mult: 2, vol: volume * 0.28, d: dur * 0.72 },
-    { mult: 1.5, vol: volume * 0.16, d: dur * 0.56 },
-  ].forEach(({ mult, vol, d }) => {
+    { f: f1, off: 0, d: 0.032 },
+    { f: f2, off: 0.034, d: 0.048 },
+  ].forEach(({ f, off, d }) => {
+    const osc = a.createOscillator();
+    const g = a.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, at + off);
+    g.gain.setValueAtTime(0.0001, at + off);
+    g.gain.exponentialRampToValueAtTime(volume, at + off + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + off + d);
+    osc.connect(g).connect(a.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        g.disconnect();
+      } catch {}
+    };
+    osc.start(at + off);
+    osc.stop(at + off + d + 0.015);
+  });
+}
+
+/** Public Pokémontre (Pokétch) button press beep (up/down app switch or screen tap). */
+export function playPoketchBeep(dir: 'next' | 'prev' | 'tap' = 'tap', scale = 1) {
+  runAudioCue((ctx, at) => {
+    if (dir === 'next') poketchChirp(ctx, at, 1046.5, 1396.91, 0.05 * scale);
+    else if (dir === 'prev') poketchChirp(ctx, at, 1174.66, 880.0, 0.048 * scale);
+    else poketchChirp(ctx, at, 1318.51, 1567.98, 0.042 * scale);
+  });
+}
+
+/** Percussive acoustic-style WebAudio piano key (layered triangle fundamental + bright hammer overtone + crisp decay). */
+function pianoKey(a: AudioContext, at: number, freq: number, dur: number, volume: number) {
+  [
+    { mult: 1, type: 'triangle' as OscillatorType, v: volume, d: dur },
+    { mult: 2, type: 'sine' as OscillatorType, v: volume * 0.34, d: dur * 0.58 },
+    { mult: 3, type: 'sine' as OscillatorType, v: volume * 0.14, d: dur * 0.3 },
+  ].forEach(({ mult, type, v, d }) => {
+    const osc = a.createOscillator();
+    const g = a.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq * mult, at);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(v, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(v * 0.28, at + Math.min(0.11, d * 0.45));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + d);
+    osc.connect(g).connect(a.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        g.disconnect();
+      } catch {}
+    };
+    osc.start(at);
+    osc.stop(at + d + 0.02);
+  });
+}
+
+/**
+ * Plays Champion Cynthia's unmistakable rapid tense piano encounter arpeggio!
+ * Returns a `stop` callback that cancels any scheduled follow-up phrases cleanly.
+ */
+export function playCynthiaPiano(opts?: { phrases?: number; tempoMs?: number }): () => void {
+  const phrases = opts?.phrases ?? 2;
+  const stepSec = (opts?.tempoMs ?? 108) / 1000;
+  let cancelled = false;
+  const timers: number[] = [];
+
+  const motif: readonly number[] = [
+    311.13, 369.99, 466.16, 493.88, 622.25, 493.88, 466.16, 369.99,
+    329.63, 392.0, 493.88, 523.25, 659.25, 523.25, 493.88, 392.0,
+  ];
+  const bassRoots = [155.56, 164.81, 146.83, 138.59];
+
+  const schedulePhrase = (idx: number) => {
+    if (cancelled) return;
+    runAudioCue((ctx, at) => {
+      if (cancelled) return;
+      const root = bassRoots[idx % bassRoots.length]!;
+      pianoKey(ctx, at, root, stepSec * 8.5, 0.085);
+      pianoKey(ctx, at + stepSec * 8, bassRoots[(idx + 1) % bassRoots.length]!, stepSec * 8.5, 0.085);
+      motif.forEach((f, i) => {
+        const accent = i % 4 === 0 ? 0.08 : 0.056;
+        pianoKey(ctx, at + i * stepSec, f, stepSec * 2.1, accent);
+      });
+      if (idx === phrases - 1) {
+        const endAt = at + motif.length * stepSec;
+        pianoKey(ctx, endAt, 155.56, 0.72, 0.095);
+        pianoKey(ctx, endAt, 311.13, 0.72, 0.075);
+        pianoKey(ctx, endAt, 466.16, 0.72, 0.07);
+        pianoKey(ctx, endAt, 622.25, 0.78, 0.08);
+      }
+    });
+  };
+
+  for (let p = 0; p < phrases; p++) {
+    const ms = Math.round(p * motif.length * stepSec * 1000);
+    if (ms === 0) schedulePhrase(p);
+    else timers.push(window.setTimeout(() => schedulePhrase(p), ms));
+  }
+
+  return () => {
+    cancelled = true;
+    timers.forEach((id) => window.clearTimeout(id));
+  };
+}
+
+/** Airy Azure Flute / Spear Pillar crystal harmonic breath (warm triangle body + delicate octave chime). */
+function sinnohFlute(a: AudioContext, at: number, freq: number, dur: number, volume: number) {
+  [
+    { mult: 1, wave: 'triangle' as OscillatorType, vol: volume, d: dur },
+    { mult: 2, wave: 'sine' as OscillatorType, vol: volume * 0.34, d: dur * 0.78 },
+  ].forEach(({ mult, wave, vol, d }) => {
     const osc = a.createOscillator();
     const gain = a.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq * mult, at);
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq * mult * 0.994, at);
+    osc.frequency.exponentialRampToValueAtTime(freq * mult, at + Math.min(0.03, d * 0.35));
     gain.gain.setValueAtTime(0.0001, at);
     gain.gain.exponentialRampToValueAtTime(vol, at + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + d);
@@ -647,35 +801,43 @@ function arceusVoice(a: AudioContext, at: number, freq: number, dur: number, vol
   });
 }
 
-/** Giratina theme: dark filtered Distortion World organ/bell voice (mirrors Arceus with brooding low harmonics). */
-function giratinaVoice(a: AudioContext, at: number, from: number, to: number, dur: number, volume: number, wave: OscillatorType = 'sawtooth') {
-  const osc = a.createOscillator();
-  const gain = a.createGain();
-  osc.type = wave;
-  osc.frequency.setValueAtTime(from, at);
-  osc.frequency.exponentialRampToValueAtTime(to, at + dur);
-  gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(volume, at + 0.014);
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  let filter: BiquadFilterNode | null = null;
-  if (typeof a.createBiquadFilter === 'function') {
-    filter = a.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1180, at);
-    filter.Q.value = 1.4;
-    osc.connect(filter).connect(gain).connect(a.destination);
-  } else {
-    osc.connect(gain).connect(a.destination);
-  }
-  osc.onended = () => {
-    try {
-      osc.disconnect();
-      filter?.disconnect();
-      gain.disconnect();
-    } catch {}
+/** Plays a crystalline Azure Flute / Spear Pillar motif tuned to the chosen Sinnoh pole. */
+export function playSinnohFlute(pole?: string, scale = 1) {
+  runAudioCue((ctx, at) => {
+    const mode = SINNOH_FLUTE_MODES[pole || activeSinnohPole()] ?? SINNOH_FLUTE_MODES.creation!;
+    sinnohFlute(ctx, at + 0.008, mode.root, 0.22, 0.068 * scale);
+    sinnohFlute(ctx, at + 0.082, mode.root * mode.interval, 0.34, 0.064 * scale);
+  });
+}
+
+/** Crisp Pokémon Black & White C-Gear hexagonal touch-panel beep. */
+export function playCgearBeep(dir: 'next' | 'prev' | 'ok' = 'next') {
+  runAudioCue((ctx, at) => {
+    if (dir === 'ok') {
+      poketchChirp(ctx, at, 987.77, 1479.98, 0.045);
+      poketchChirp(ctx, at + 0.04, 1479.98, 1975.53, 0.065);
+    } else if (dir === 'next') {
+      poketchChirp(ctx, at, 1174.66, 1567.98, 0.036);
+    } else {
+      poketchChirp(ctx, at, 1318.51, 987.77, 0.036);
+    }
+  });
+}
+
+/** Harmonic Gen 5 chime tuned per Unova Pole (Tao, Plasma, Swords, Forces, Mythicals). */
+export function playUnovaChime(pole?: string, scale = 1) {
+  const roots: Record<string, [number, number]> = {
+    tao: [587.33, 880.0],
+    plasma: [523.25, 783.99],
+    swords: [659.25, 987.77],
+    forces: [493.88, 739.99],
+    mythicals: [739.99, 1108.73],
   };
-  osc.start(at);
-  osc.stop(at + dur + 0.03);
+  const [f1, f2] = roots[pole || activeUnovaPole()] ?? roots.tao!;
+  runAudioCue((ctx, at) => {
+    sinnohFlute(ctx, at + 0.006, f1, 0.19, 0.06 * scale);
+    sinnohFlute(ctx, at + 0.07, f2, 0.28, 0.056 * scale);
+  });
 }
 
 /** Team GO Rocket theme: crisp stealth radar blip / spy-synth pulse. */
@@ -864,13 +1026,13 @@ export function playThemeCursor(team: string) {
     runAudioCue((ctx, at) => {
       dmgTone(ctx, at, 1174.66, 0.022, 0.024, 0.125, 2);
     });
-  } else if (team === 'arceus') {
+  } else if (team === 'sinnoh') {
     runAudioCue((ctx, at) => {
-      arceusVoice(ctx, at, 1174.66, 0.075, 0.026);
+      poketchChirp(ctx, at, 1174.66, 1479.98, 0.028);
     });
-  } else if (team === 'giratina') {
+  } else if (team === 'unova') {
     runAudioCue((ctx, at) => {
-      giratinaVoice(ctx, at, 207.65, 196.0, 0.068, 0.032, 'triangle');
+      poketchChirp(ctx, at, 1318.51, 1760.0, 0.024);
     });
   } else if (team === 'rocket') {
     runAudioCue((ctx, at) => {
@@ -900,15 +1062,16 @@ export function playThemeCursor(team: string) {
 export function playThemePreview(team: string) {
   if (team === 'gameboy') {
     runAudioCue((ctx, at) => playDmgBoot(ctx, at));
-  } else if (team === 'arceus') {
+  } else if (team === 'sinnoh') {
     runAudioCue((ctx, at) => {
-      [587.33, 739.99, 880, 1174.66].forEach((f, i) => arceusVoice(ctx, at + i * 0.075, f, 0.42, 0.068));
+      const mode = SINNOH_FLUTE_MODES[activeSinnohPole()] ?? SINNOH_FLUTE_MODES.creation!;
+      poketchChirp(ctx, at, 1046.5, 1396.91, 0.048);
+      [1, mode.interval, 1.5, 2].forEach((m, i) => sinnohFlute(ctx, at + 0.04 + i * 0.075, mode.root * m, 0.36, 0.064));
     });
-  } else if (team === 'giratina') {
+  } else if (team === 'unova') {
     runAudioCue((ctx, at) => {
-      giratinaVoice(ctx, at, 146.83, 142, 0.48, 0.068, 'sawtooth');
-      giratinaVoice(ctx, at + 0.09, 207.65, 201, 0.46, 0.06, 'triangle');
-      giratinaVoice(ctx, at + 0.19, 293.66, 285, 0.44, 0.048, 'sawtooth');
+      // Crisp B&W C-Gear harmonic triad
+      [659.25, 987.77, 1318.51, 1567.98].forEach((f, i) => poketchChirp(ctx, at + i * 0.055, f, f * 1.015, 0.095));
     });
   } else if (team === 'rocket') {
     runAudioCue((ctx, at) => {
@@ -999,44 +1162,38 @@ function play(a: AudioContext, kind: FeedbackKind) {
     }
     return;
   }
-  if (isArceus()) {
+  if (isSinnoh()) {
+    const mode = SINNOH_FLUTE_MODES[activeSinnohPole()] ?? SINNOH_FLUTE_MODES.creation!;
     if (kind === 'tick') {
-      arceusVoice(a, t, 587.33, 0.15, 0.085);
-      arceusVoice(a, t + 0.032, 880.0, 0.24, 0.072);
+      poketchChirp(a, t, 1046.5, 1396.91, 0.045);
+      sinnohFlute(a, t + 0.03, mode.root * mode.interval, 0.18, 0.052);
     } else if (kind === 'untick') {
-      arceusVoice(a, t, 739.99, 0.14, 0.068);
-      arceusVoice(a, t + 0.03, 587.33, 0.19, 0.06);
+      poketchChirp(a, t, 1174.66, 880.0, 0.04);
     } else if (kind === 'drop') {
-      arceusVoice(a, t, 293.66, 0.22, 0.09);
-      arceusVoice(a, t + 0.04, 220.0, 0.26, 0.078);
+      sinnohFlute(a, t + 0.008, mode.root * 0.5, 0.22, 0.075);
     } else if (kind === 'milestone') {
-      [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => arceusVoice(a, t + i * 0.07, f, 0.34, 0.072));
+      [1, mode.interval, 1.5, 2].forEach((m, i) => sinnohFlute(a, t + 0.01 + i * 0.072, mode.root * m, 0.3, 0.068));
     } else {
-      // Hall of Origin celestial Lydian/Major fanfare
-      [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1479.98].forEach((f, i) =>
-        arceusVoice(a, t + i * 0.075, f, i === 6 ? 0.65 : 0.36, i === 6 ? 0.085 : 0.066),
+      // Azure Flute & Sinnoh Hall of Fame fanfare
+      [1, 1.1892, mode.interval, 1.5, 1.7818, 2].forEach((m, i) =>
+        sinnohFlute(a, t + 0.015 + i * 0.082, mode.root * m, i === 5 ? 0.62 : 0.34, i === 5 ? 0.082 : 0.066),
       );
     }
     return;
   }
-  if (isGiratina()) {
-    // Distortion World: tritone ("Diabolus in Musica") dark counterpoint to Arceus!
+  if (isUnova()) {
+    const roots: Record<string, number> = { tao: 587.33, plasma: 523.25, swords: 659.25, forces: 493.88, mythicals: 739.99 };
+    const root = roots[activeUnovaPole()] ?? 587.33;
     if (kind === 'tick') {
-      giratinaVoice(a, t, 293.66, 286.0, 0.16, 0.078, 'sawtooth');
-      giratinaVoice(a, t + 0.028, 415.3, 405.0, 0.21, 0.062, 'triangle');
+      poketchChirp(a, t, root * 1.5, root * 2, 0.042);
     } else if (kind === 'untick') {
-      giratinaVoice(a, t, 415.3, 311.13, 0.16, 0.065, 'triangle');
+      poketchChirp(a, t, root * 1.5, root, 0.036);
     } else if (kind === 'drop') {
-      giratinaVoice(a, t, 146.83, 92.5, 0.26, 0.095, 'sawtooth');
+      poketchChirp(a, t, root, root * 0.75, 0.09);
     } else if (kind === 'milestone') {
-      [146.83, 207.65, 220.0, 293.66].forEach((f, i) => giratinaVoice(a, t + i * 0.085, f, f * 0.98, 0.34, 0.068, i % 2 === 0 ? 'sawtooth' : 'triangle'));
+      [1, 1.25, 1.5, 2].forEach((m, i) => poketchChirp(a, t + i * 0.055, root * m, root * m * 1.01, 0.11));
     } else {
-      // Shadow Force diminished-7th abyssal swell resolving on dark D octave
-      [146.83, 174.61, 207.65, 246.94, 293.66, 349.23, 415.3].forEach((f, i) =>
-        giratinaVoice(a, t + i * 0.078, f, f * 0.985, 0.36, 0.06, i % 2 === 0 ? 'sawtooth' : 'triangle'),
-      );
-      giratinaVoice(a, t + 0.56, 146.83, 143.0, 0.65, 0.085, 'sawtooth');
-      giratinaVoice(a, t + 0.56, 293.66, 287.0, 0.62, 0.068, 'triangle');
+      [1, 1.25, 1.5, 1.875, 2].forEach((m, i) => poketchChirp(a, t + i * 0.065, root * m, root * m * 1.02, i === 4 ? 0.24 : 0.11));
     }
     return;
   }
@@ -1568,90 +1725,417 @@ function deoxysCelebrate() {
   window.setTimeout(() => el.remove(), 3600);
 }
 
-/** Arceus theme: Hall of Origin Judgment — top-down sunburst, sacred 1000-Arms wheel & ascending orbs. */
-function arceusCelebrate() {
-  const el = document.createElement('div');
-  el.className = 'arc-cel';
-  el.setAttribute('aria-hidden', 'true');
-  const wheel =
-    `<svg class="arc-cel-svg" viewBox="0 0 260 260">` +
-    `<circle class="arc-cel-stroke" pathLength="1" cx="130" cy="130" r="108" fill="none" stroke="#fef08a" stroke-width="2.5" style="--delay:0.06s"/>` +
-    `<circle class="arc-cel-stroke" pathLength="1" cx="130" cy="130" r="88" fill="none" stroke="#eab308" stroke-width="3.5" style="--delay:0.12s"/>` +
-    `<path class="arc-cel-stroke" pathLength="1" d="M130 10 L142 104 L250 130 L142 156 L130 250 L118 156 L10 130 L118 104 Z" fill="rgb(254 249 195 / 0.14)" stroke="#fde047" stroke-width="3" style="--delay:0.18s"/>` +
-    `<polygon class="arc-cel-stroke" pathLength="1" points="130,36 138,46 130,56 122,46" fill="#10b981" stroke="#fefce8" stroke-width="1.5" style="--delay:0.32s"/>` +
-    `<polygon class="arc-cel-stroke" pathLength="1" points="130,204 138,214 130,224 122,214" fill="#10b981" stroke="#fefce8" stroke-width="1.5" style="--delay:0.34s"/>` +
-    `<polygon class="arc-cel-stroke" pathLength="1" points="36,130 46,122 56,130 46,138" fill="#10b981" stroke="#fefce8" stroke-width="1.5" style="--delay:0.36s"/>` +
-    `<polygon class="arc-cel-stroke" pathLength="1" points="204,130 214,122 224,130 214,138" fill="#10b981" stroke="#fefce8" stroke-width="1.5" style="--delay:0.38s"/>` +
-    `</svg>`;
-  const label = isFrench() ? '✦ Α · JUGEMENT · 100% ✦' : '✦ Α · JUDGMENT · 100% ✦';
-  el.innerHTML =
-    `<span class="arc-cel-wash"></span>` +
-    `<span class="arc-cel-rays"></span>` +
-    wheel +
-    `<span class="dx-cel-ring" style="top:40%;border-color:#fde047;--delay:0.22s"></span>` +
-    `<span class="dx-cel-ring" style="top:40%;border-color:#34d399;--delay:0.44s"></span>` +
-    `<img class="arc-cel-hero" src="/icons/team-arceus.png" alt="">` +
-    `<span class="arc-cel-banner">${label}</span>`;
+/** Official PokeAPI artwork helper shared by Sinnoh & Unova bespoke pole celebrations. */
+const POKE_ART = (id: number) =>
+  `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 
-  for (let i = 0; i < 16; i++) {
-    const o = document.createElement('span');
-    const sz = 10 + (i % 3) * 4;
-    const col = i % 4 === 0 ? '#34d399' : '#facc15';
-    o.className = 'arc-cel-orb';
-    o.style.cssText = `left:${8 + Math.random() * 84}%;width:${sz}px;height:${sz}px;background:radial-gradient(circle,#fefce8 0%,${col} 42%,transparent 76%);--dur:${1.8 + (i % 4) * 0.28}s;--delay:${0.14 + i * 0.07}s;--dx:${Math.round((Math.random() - 0.5) * 80)}px`;
-    el.appendChild(o);
+/** Helper to spawn radial bursting shards cleanly around viewport center (100% GPU transform/opacity). */
+function appendBurstShards(el: HTMLElement, count: number, cols: readonly string[], clip?: string, delayBase = 0.14) {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  for (let i = 0; i < count; i++) {
+    const sh = document.createElement('span');
+    const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.24;
+    const dist = Math.min(W, H) * (0.28 + Math.random() * 0.34);
+    const sz = 7 + (i % 3) * 4;
+    sh.className = 'sn-cel-shard';
+    sh.style.width = `${sz}px`;
+    sh.style.height = `${sz * 1.3}px`;
+    sh.style.background = cols[i % cols.length]!;
+    if (clip) sh.style.clipPath = clip;
+    sh.style.setProperty('--dx', `${Math.round(Math.cos(ang) * dist)}px`);
+    sh.style.setProperty('--dy', `${Math.round(Math.sin(ang) * dist)}px`);
+    sh.style.setProperty('--rot', `${Math.round((Math.random() - 0.5) * 420)}deg`);
+    sh.style.setProperty('--dur', `${1.25 + (i % 4) * 0.2}s`);
+    sh.style.setProperty('--delay', `${delayBase + (i % 4) * 0.04}s`);
+    el.appendChild(sh);
   }
-  const plateColors = ['#fde047', '#34d399', '#fef9c3', '#93c5fd', '#f9a8d4', '#fdba74', '#c4b5fd'];
-  for (let i = 0; i < 14; i++) {
-    const p = document.createElement('span');
-    p.className = 'arc-cel-plate';
-    p.style.cssText = `left:${6 + (i * 17) % 88}%;width:7px;height:7px;background:${plateColors[i % plateColors.length]};--dur:${1.9 + (i % 4) * 0.3}s;--delay:${0.08 + i * 0.08}s;--dx:${Math.round((Math.random() - 0.5) * 90)}px`;
-    el.appendChild(p);
-  }
-  document.body.appendChild(el);
-  window.setTimeout(() => el.remove(), 3500);
 }
 
-/** Giratina theme: Shadow Force — crimson abyssal rift, counter-rotating seal, shadow tendrils & ascending Origin surge. */
-function giratinaCelebrate() {
-  const el = document.createElement('div');
-  el.className = 'gir-cel';
-  el.setAttribute('aria-hidden', 'true');
-  const rift =
-    `<svg class="gir-cel-rift" viewBox="0 0 220 420" preserveAspectRatio="none">` +
-    `<polygon points="110,4 134,88 118,136 168,214 126,286 144,344 110,416 78,340 96,282 52,208 98,132 82,82" fill="#09020f" stroke="#e11d48" stroke-width="6"/>` +
-    `<polygon points="110,18 124,94 112,140 150,214 118,282 130,340 110,400 90,336 104,278 70,208 106,136 94,90" fill="rgb(88 28 135 / 0.32)" stroke="#fbbf24" stroke-width="2.2"/>` +
-    `</svg>`;
-  const seal =
-    `<svg class="arc-cel-svg" style="top:41%" viewBox="0 0 260 260">` +
-    `<circle class="gir-cel-stroke" pathLength="1" cx="130" cy="130" r="106" fill="none" stroke="#f43f5e" stroke-width="2.5" style="--delay:0.08s"/>` +
-    `<polygon class="gir-cel-stroke" pathLength="1" points="130,22 224,184 36,184" fill="none" stroke="#fbbf24" stroke-width="2.8" style="--delay:0.16s"/>` +
-    `<polygon class="gir-cel-stroke" pathLength="1" points="130,238 224,76 36,76" fill="rgb(136 19 55 / 0.16)" stroke="#e11d48" stroke-width="2.8" style="--delay:0.22s"/>` +
-    `</svg>`;
-  const tendrils = [-155, -130, -25, -5, 18, 152]
-    .map((ang, i) => `<span class="gir-cel-tendril" style="--ang:${ang}deg;--delay:${0.18 + i * 0.04}s"></span>`)
-    .join('');
-  const label = isFrench() ? '◈ Ω · REVENANT · 100% ◈' : '◈ Ω · SHADOW FORCE · 100% ◈';
-  el.innerHTML =
-    `<span class="gir-cel-wash"></span>` +
-    rift +
-    seal +
-    tendrils +
-    `<span class="dx-cel-ring" style="top:41%;border-color:#e11d48;--delay:0.24s"></span>` +
-    `<span class="dx-cel-ring" style="top:41%;border-color:#fbbf24;--delay:0.44s"></span>` +
-    `<img class="gir-cel-hero" src="/icons/team-giratina.png" alt="">` +
-    `<span class="gir-cel-banner">${label}</span>`;
-
-  const cols = ['#f43f5e', '#e11d48', '#fbbf24', '#a855f7'];
-  for (let i = 0; i < 18; i++) {
-    const e = document.createElement('span');
-    const sz = 6 + (i % 3) * 3;
-    e.className = 'arc-cel-orb';
-    e.style.cssText = `left:${6 + Math.random() * 88}%;width:${sz}px;height:${sz}px;border-radius:1px;background:${cols[i % cols.length]};--dur:${1.6 + (i % 4) * 0.3}s;--delay:${0.1 + i * 0.06}s;--dx:${Math.round((Math.random() - 0.5) * 110)}px`;
-    el.appendChild(e);
+/** Helper to spawn upward-drifting glowing motes/ribbons across the viewport. */
+function appendRisingMotes(el: HTMLElement, count: number, cols: readonly string[], shape: 'diamond' | 'orb' | 'feather' = 'diamond') {
+  for (let i = 0; i < count; i++) {
+    const m = document.createElement('span');
+    m.className = 'rkt-cel-orb';
+    const sz = 6 + (i % 3) * 3.5;
+    const col = cols[i % cols.length]!;
+    const br = shape === 'orb' ? '50%' : shape === 'feather' ? '50% 0 50% 0' : '2px';
+    const w = shape === 'feather' ? sz * 0.75 : sz;
+    const h = shape === 'feather' ? sz * 1.85 : sz;
+    m.style.cssText = `left:${6 + Math.random() * 88}%;width:${w}px;height:${h}px;border-radius:${br};background:${col};box-shadow:0 0 10px ${col};--dur:${1.6 + (i % 4) * 0.28}s;--delay:${0.1 + i * 0.05}s;--dx:${Math.round((Math.random() - 0.5) * 110)}px`;
+    el.appendChild(m);
   }
+}
+
+/**
+ * Sinnoh Legends theme: 5 radically unique Gen 4 Platinum 100% completion choreographies
+ * (plus distinct Light/Dark hero stagings for Eclipse & Aura!).
+ */
+function sinnohCelebrate() {
+  const pole = activeSinnohPole();
+  const dark = isDarkMode();
+  const fr = isFrench();
+  const el = document.createElement('div');
+  el.className = 'sn-cel';
+  el.setAttribute('aria-hidden', 'true');
+
+  if (pole === 'distortion') {
+    // ── POLE 2: MONDE DISTORSION — Jagged Antimatter Reality Rift + Giratina Crown & Solid Crimson Eyes + Anti-Gravity Shards! ──
+    const wash = `radial-gradient(circle at 50% 42%, rgb(136 19 55 / 0.55) 0%, rgb(12 4 14 / 0.94) 50%, rgb(2 2 4 / 0.98) 100%)`;
+    const svg =
+      `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+      `<path class="sn-cel-stroke" pathLength="1" d="M22 36 L142 104 L112 132 L230 148 L348 118 L314 166 L438 256" stroke="#f43f5e" stroke-width="11" stroke-opacity="0.34" style="--delay:0.02s"/>` +
+      `<path class="sn-cel-stroke" pathLength="1" d="M22 36 L142 104 L112 132 L230 148 L348 118 L314 166 L438 256" stroke="#fbbf24" stroke-width="3.2" style="--delay:0.04s"/>` +
+      `<path class="sn-cel-stroke" pathLength="1" d="M160 72 L182 32 L212 60 L230 22 L248 60 L278 32 L300 72 L272 86 L230 68 L188 86 Z" stroke="#f59e0b" stroke-width="2.6" fill="#f59e0b" fill-opacity="0.22" style="--delay:0.08s"/>` +
+      `<polygon class="sn-cel-stroke" pathLength="1" points="184,104 216,112 204,122 180,114" fill="#ef4444" stroke="#ef4444" stroke-width="1.5" style="--delay:0.14s"/>` +
+      `<polygon class="sn-cel-stroke" pathLength="1" points="276,104 244,112 256,122 280,114" fill="#ef4444" stroke="#ef4444" stroke-width="1.5" style="--delay:0.14s"/>` +
+      `</svg>`;
+    const label = fr ? '✦ MONDE DISTORSION · 100% ✦' : '✦ DISTORTION WORLD · 100% ✦';
+    el.innerHTML =
+      `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+      `<span class="sn-cel-flash" style="background:radial-gradient(circle at 50% 42%,rgb(244 63 94 / 0.55),transparent 65%)"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#f43f5e;--delay:0.14s"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#fbbf24;--delay:0.32s"></span>` +
+      svg +
+      `<img class="sn-cel-art" src="/icons/team-giratina.png" alt="" style="--cel-glow:rgb(244 63 94 / 0.92)">` +
+      `<span class="sn-cel-banner" style="border-color:#f43f5e;color:#ffe4e6;background:linear-gradient(135deg,#070308,#1f0713)">${label}</span>`;
+    appendBurstShards(el, 18, ['#f43f5e', '#fbbf24', '#7c3aed', '#1e1b2e'], 'polygon(50% 0%,100% 62%,42% 100%,0% 45%)');
+    appendRisingMotes(el, 14, ['#f43f5e', '#fbbf24', '#a855f7'], 'diamond');
+  } else if (pole === 'eclipse') {
+    if (dark) {
+      // ── POLE 3 DARK: DARKRAI NOUVELLE LUNE — Total Crimson-Cyan Eclipse Snap + Dark Void Vortex Rings! ──
+      const wash = `radial-gradient(circle at 50% 41%, rgb(159 18 57 / 0.52) 0%, rgb(9 8 24 / 0.95) 54%, rgb(2 3 9 / 0.98) 100%)`;
+      const svg =
+        `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round">` +
+        `<circle cx="230" cy="148" r="90" fill="#03050d" stroke="#f43f5e" stroke-width="4" class="sn-cel-stroke" pathLength="1" style="--delay:0.04s"/>` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M196 66 A92 92 0 0 1 320 132" stroke="#38bdf8" stroke-width="5.5" style="--delay:0.12s"/>` +
+        `<g class="sn-cel-spin" style="--dur:11s"><circle cx="230" cy="148" r="118" stroke="#c084fc" stroke-width="2" stroke-dasharray="22 14" stroke-opacity="0.85"/></g>` +
+        `<g class="sn-cel-spin-rev" style="--dur:8s"><circle cx="230" cy="148" r="138" stroke="#f43f5e" stroke-width="1.6" stroke-dasharray="14 18" stroke-opacity="0.72"/></g>` +
+        `</svg>`;
+      const label = fr ? '✦ ÎLE NOUVELLE LUNE · DARKRAI 100% ✦' : '✦ NEWMOON ISLAND · DARKRAI 100% ✦';
+      el.innerHTML =
+        `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#f43f5e;--delay:0.12s"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#38bdf8;--delay:0.28s"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#c084fc;--delay:0.44s"></span>` +
+        svg +
+        `<img class="sn-cel-art" src="${POKE_ART(491)}" alt="" style="--cel-glow:rgb(244 63 94 / 0.9)">` +
+        `<span class="sn-cel-banner" style="border-color:#f43f5e;color:#e0f2fe;background:linear-gradient(135deg,#070510,#2b091c)">${label}</span>`;
+      appendBurstShards(el, 16, ['#f43f5e', '#38bdf8', '#c084fc', '#0f172a'], 'circle(50% at 50% 50%)');
+      appendRisingMotes(el, 14, ['#f43f5e', '#38bdf8', '#c084fc'], 'orb');
+    } else {
+      // ── POLE 3 LIGHT: CRESSELIA PLEINE LUNE — Sweeping Rose-Jade Fullmoon Aurora Ribbons + Lunar Feathers! ──
+      const wash = `radial-gradient(circle at 50% 40%, rgb(244 114 182 / 0.48) 0%, rgb(20 83 102 / 0.88) 54%, rgb(15 16 38 / 0.94) 100%)`;
+      const svg =
+        `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round">` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M12 192 Q120 76 230 148 T448 92" stroke="#f472b6" stroke-width="10" stroke-opacity="0.45" style="--delay:0.04s"/>` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M12 212 Q125 98 230 164 T448 112" stroke="#2dd4bf" stroke-width="7" stroke-opacity="0.72" style="--delay:0.1s"/>` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M196 58 A92 92 0 1 0 196 238 A72 72 0 1 1 196 58 Z" stroke="#fde047" stroke-width="3" fill="#fde047" fill-opacity="0.18" style="--delay:0.12s"/>` +
+        `</svg>`;
+      const label = fr ? '✦ ÎLE PLEINE LUNE · CRESSELIA 100% ✦' : '✦ FULLMOON ISLAND · CRESSELIA 100% ✦';
+      el.innerHTML =
+        `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#f472b6;--delay:0.14s"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#2dd4bf;--delay:0.32s"></span>` +
+        svg +
+        `<img class="sn-cel-art" src="${POKE_ART(488)}" alt="" style="--cel-glow:rgb(244 114 182 / 0.9)">` +
+        `<span class="sn-cel-banner" style="border-color:#f472b6;color:#fdf2f8;background:linear-gradient(135deg,#1e1136,#0f3a47)">${label}</span>`;
+      appendRisingMotes(el, 22, ['#f472b6', '#2dd4bf', '#fde047', '#e9d5ff'], 'feather');
+    }
+  } else if (pole === 'aura') {
+    if (dark) {
+      // ── POLE 4 DARK: MAÎTRE CYNTHIA & CARCHACROK — Champion Spotlight Beams + Draco Meteor Slashes + Twin Heroes! ──
+      const wash = `radial-gradient(circle at 50% 42%, rgb(202 138 4 / 0.44) 0%, rgb(14 16 28 / 0.94) 56%, rgb(4 5 10 / 0.98) 100%)`;
+      const beamG = 'linear-gradient(180deg,transparent,rgb(250 204 21 / 0.8) 40%,#ffffff 50%,rgb(244 63 94 / 0.78) 65%,transparent)';
+      const svg =
+        `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round">` +
+        `<polygon class="sn-cel-stroke" pathLength="1" points="230,24 264,96 344,106 284,160 300,240 230,200 160,240 176,160 116,106 196,96" stroke="#facc15" stroke-width="2.6" fill="#facc15" fill-opacity="0.12" style="--delay:0.06s"/>` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M68 250 L392 48 M88 268 L412 66" stroke="#f43f5e" stroke-width="4" style="--delay:0.14s"/>` +
+        `</svg>`;
+      const label = fr ? '✦ MAÎTRE DE SINNOH · CYNTHIA 100% ✦' : '✦ SINNOH CHAMPION · CYNTHIA 100% ✦';
+      el.innerHTML =
+        `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+        `<span class="sn-cel-beam" style="--rot:-24deg;--bh:28px;--delay:0.08s;background:${beamG}"></span>` +
+        `<span class="sn-cel-beam" style="--rot:24deg;--bh:20px;--delay:0.22s;background:${beamG}"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#facc15;--delay:0.14s"></span>` +
+        svg +
+        `<img class="sn-cel-side" src="/icons/team-cynthia.png" alt="" style="left:calc(50% - 134px);--sx:-56px;--delay:0.14s;--cel-glow:rgb(250 204 21 / 0.85)">` +
+        `<img class="sn-cel-side" src="${POKE_ART(445)}" alt="" style="right:calc(50% - 144px);--sx:56px;--delay:0.22s;--cel-glow:rgb(56 189 248 / 0.85)">` +
+        `<span class="sn-cel-banner" style="border-color:#facc15;color:#fef9c3;background:linear-gradient(135deg,#09090b,#271f09)">${label}</span>`;
+      appendBurstShards(el, 18, ['#facc15', '#f43f5e', '#38bdf8', '#ffffff'], 'polygon(50% 0%,100% 50%,50% 100%,0% 50%)');
+      appendRisingMotes(el, 16, ['#facc15', '#fde047', '#f43f5e', '#38bdf8'], 'diamond');
+    } else {
+      // ── POLE 4 LIGHT: LUCARIO ÎLE DE FER — Charging Cobalt Aura Sphere + Concentric Wave Pulses! ──
+      const wash = `radial-gradient(circle at 50% 41%, rgb(14 165 233 / 0.56) 0%, rgb(15 36 68 / 0.92) 52%, rgb(7 13 28 / 0.96) 100%)`;
+      const beamA = 'linear-gradient(180deg,transparent,rgb(56 189 248 / 0.75) 35%,#e0f2fe 50%,rgb(2 132 199 / 0.75) 65%,transparent)';
+      const svg =
+        `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round">` +
+        `<circle cx="230" cy="148" r="78" fill="#38bdf8" fill-opacity="0.18" stroke="#38bdf8" stroke-width="3.4" class="sn-cel-stroke" pathLength="1" style="--delay:0.04s"/>` +
+        `<g class="sn-cel-spin" style="--dur:5s"><circle cx="230" cy="148" r="106" stroke="#38bdf8" stroke-width="2.4" stroke-dasharray="28 16"/></g>` +
+        `<g class="sn-cel-spin-rev" style="--dur:7s"><circle cx="230" cy="148" r="130" stroke="#facc15" stroke-width="1.8" stroke-dasharray="14 20"/></g>` +
+        `</svg>`;
+      const label = fr ? '✦ SPHÈRE AURA · LUCARIO 100% ✦' : '✦ AURA SPHERE · LUCARIO 100% ✦';
+      el.innerHTML =
+        `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+        `<span class="sn-cel-beam" style="--rot:0deg;--bh:24px;--delay:0.1s;background:${beamA}"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#38bdf8;--delay:0.12s"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#e0f2fe;--delay:0.28s"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#facc15;--delay:0.44s"></span>` +
+        svg +
+        `<img class="sn-cel-art" src="${POKE_ART(448)}" alt="" style="--cel-glow:rgb(56 189 248 / 0.95)">` +
+        `<span class="sn-cel-banner" style="border-color:#38bdf8;color:#e0f2fe;background:linear-gradient(135deg,#071a33,#0c4a6e)">${label}</span>`;
+      appendBurstShards(el, 18, ['#38bdf8', '#e0f2fe', '#facc15', '#0284c7'], 'circle(50% at 50% 50%)');
+    }
+  } else if (pole === 'lakes') {
+    // ── POLE 5: LES TROIS LACS — Tri-Guardian Amber/Ruby/Sapphire Red Chain Triangle + All 3 Lake Guardians! ──
+    const wash = `radial-gradient(circle at 50% 42%, rgb(56 189 248 / 0.42) 0%, rgb(24 22 64 / 0.92) 54%, rgb(6 12 28 / 0.96) 100%)`;
+    const svg =
+      `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+      `<polygon class="sn-cel-stroke" pathLength="1" points="230,36 356,222 104,222" stroke="#f43f5e" stroke-width="3.5" fill="#f43f5e" fill-opacity="0.08" style="--delay:0.04s"/>` +
+      `<polygon class="sn-cel-stroke" pathLength="1" points="230,66 326,204 134,204" stroke="#38bdf8" stroke-width="2" stroke-dasharray="8 6" style="--delay:0.12s"/>` +
+      `<circle cx="230" cy="36" r="11" fill="#fde047" stroke="#ffffff" stroke-width="2"/>` +
+      `<circle cx="104" cy="222" r="11" fill="#f472b6" stroke="#ffffff" stroke-width="2"/>` +
+      `<circle cx="356" cy="222" r="11" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>` +
+      `</svg>`;
+    const label = fr ? '✦ TRINITÉ DES LACS · CHAÎNE ROUGE 100% ✦' : '✦ LAKE GUARDIANS · RED CHAIN 100% ✦';
+    el.innerHTML =
+      `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#fde047;--delay:0.1s"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#f472b6;--delay:0.26s"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#38bdf8;--delay:0.42s"></span>` +
+      svg +
+      `<img class="sn-cel-side" src="${POKE_ART(480)}" alt="" style="left:calc(50% - 168px);--sx:-44px;--delay:0.16s;--cel-glow:rgb(253 224 71 / 0.9)">` +
+      `<img class="sn-cel-art" src="${POKE_ART(481)}" alt="" style="top:37%;--cel-glow:rgb(244 114 182 / 0.92)">` +
+      `<img class="sn-cel-side" src="${POKE_ART(482)}" alt="" style="right:calc(50% - 168px);--sx:44px;--delay:0.22s;--cel-glow:rgb(56 189 248 / 0.9)">` +
+      `<span class="sn-cel-banner" style="border-color:#f472b6;color:#f0f9ff;background:linear-gradient(135deg,#0c1e3a,#3b0d30)">${label}</span>`;
+    appendRisingMotes(el, 20, ['#fde047', '#f472b6', '#38bdf8', '#f43f5e'], 'orb');
+  } else {
+    // ── POLE 1: COLONNES LANCES & CRÉATION — Spinning Dialga Time-Gear + Palkia Space-Orbit + Arceus Judgment Halo! ──
+    const wash = `radial-gradient(circle at 50% 41%, rgb(251 191 36 / 0.42) 0%, rgb(20 26 70 / 0.92) 50%, rgb(5 8 20 / 0.96) 100%)`;
+    const svg =
+      `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+      `<g class="sn-cel-spin" style="--dur:14s"><circle cx="144" cy="148" r="78" stroke="#60a5fa" stroke-width="2.4" stroke-dasharray="14 8"/><circle cx="144" cy="148" r="56" stroke="#93c5fd" stroke-width="1.4" stroke-dasharray="6 6"/></g>` +
+      `<g class="sn-cel-spin-rev" style="--dur:12s"><circle cx="316" cy="148" r="78" stroke="#e879f9" stroke-width="2.4" stroke-dasharray="18 10"/><circle cx="316" cy="148" r="56" stroke="#f5d0fe" stroke-width="1.4" stroke-dasharray="6 6"/></g>` +
+      `<circle class="sn-cel-stroke" pathLength="1" cx="230" cy="148" r="92" stroke="#fbbf24" stroke-width="3.2" style="--delay:0.04s"/>` +
+      `<path class="sn-cel-stroke" pathLength="1" d="M230 34 L248 130 L344 148 L248 166 L230 262 L212 166 L116 148 L212 130 Z" stroke="#fbbf24" stroke-width="2.4" fill="#fbbf24" fill-opacity="0.14" style="--delay:0.1s"/>` +
+      `</svg>`;
+    const label = fr ? '✦ COLONNES LANCES · CRÉATION 100% ✦' : '✦ SPEAR PILLAR · CREATION 100% ✦';
+    el.innerHTML =
+      `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+      `<span class="sn-cel-flash" style="background:radial-gradient(circle at 50% 41%,rgb(253 224 71 / 0.52),transparent 65%)"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#fbbf24;--delay:0.12s"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#60a5fa;--delay:0.28s"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#e879f9;--delay:0.42s"></span>` +
+      svg +
+      `<img class="sn-cel-side" src="${POKE_ART(483)}" alt="" style="left:calc(50% - 178px);--sx:-52px;--delay:0.18s;--cel-glow:rgb(96 165 250 / 0.88)">` +
+      `<img class="sn-cel-art" src="/icons/team-arceus.png" alt="" style="--cel-glow:rgb(251 191 36 / 0.95)">` +
+      `<img class="sn-cel-side" src="${POKE_ART(484)}" alt="" style="right:calc(50% - 178px);--sx:52px;--delay:0.24s;--cel-glow:rgb(232 121 249 / 0.88)">` +
+      `<span class="sn-cel-banner">${label}</span>`;
+    appendRisingMotes(el, 22, ['#fbbf24', '#60a5fa', '#e879f9', '#ffffff'], 'diamond');
+  }
+
   document.body.appendChild(el);
-  window.setTimeout(() => el.remove(), 3500);
+  window.setTimeout(() => el.remove(), 3600);
+}
+
+/**
+ * Unova Legends theme: 5 radically unique Gen 5 B&W / B2W2 100% completion choreographies
+ * (plus distinct Light/Dark stagings for Tao, Plasma & Mythicals, with authentic Team Plasma colors!).
+ */
+function unovaCelebrate() {
+  const pole = activeUnovaPole();
+  const dark = isDarkMode();
+  const fr = isFrench();
+  const el = document.createElement('div');
+  el.className = 'sn-cel';
+  el.setAttribute('aria-hidden', 'true');
+
+  if (pole === 'plasma') {
+    if (dark) {
+      // ── POLE 2 DARK: FRÉGATE PLASMA (GHETIS) — Sweeping Cryo-Cannon Cyan Beam + Authentic Official Team Plasma Crest! ──
+      const wash = `radial-gradient(circle at 50% 42%, rgb(14 116 144 / 0.5) 0%, rgb(8 14 28 / 0.95) 54%, rgb(2 4 10 / 0.98) 100%)`;
+      const cryoBeam = 'linear-gradient(180deg,transparent,rgb(56 189 248 / 0.8) 35%,#e0f2fe 50%,rgb(2 132 199 / 0.85) 68%,transparent)';
+      const svg =
+        `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round">` +
+        `<polygon class="sn-cel-stroke" pathLength="1" points="230,28 336,88 336,208 230,268 124,208 124,88" stroke="#38bdf8" stroke-width="2.8" style="--delay:0.05s"/>` +
+        `<g class="sn-cel-spin" style="--dur:9s"><polygon points="230,52 314,100 314,196 230,244 146,196 146,100" stroke="#f43f5e" stroke-width="1.8" stroke-dasharray="14 10"/></g>` +
+        `</svg>`;
+      const label = fr ? '◆ FRÉGATE PLASMA · GHETIS 100% ◆' : '◆ PLASMA FRIGATE · GHETSIS 100% ◆';
+      el.innerHTML =
+        `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+        `<span class="sn-cel-beam" style="--rot:-12deg;--bh:34px;--delay:0.08s;background:${cryoBeam}"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#38bdf8;--delay:0.16s"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#f43f5e;--delay:0.32s"></span>` +
+        svg +
+        `<img class="sn-cel-crest-img pk-pixel" src="/icons/unova-plasma-crest.png" alt="" style="filter:drop-shadow(0 0 18px rgb(56 189 248 / 0.9))">` +
+        `<img class="sn-cel-art" src="/icons/team-ghetsis.png" alt="" style="top:46%;--cel-glow:rgb(56 189 248 / 0.85)">` +
+        `<span class="sn-cel-banner" style="border-color:#38bdf8;color:#e0f2fe;background:linear-gradient(135deg,#050811,#102542)">${label}</span>`;
+      appendBurstShards(el, 18, ['#38bdf8', '#e0f2fe', '#0284c7', '#f43f5e'], 'polygon(50% 0%,100% 50%,50% 100%,0% 50%)');
+    } else {
+      // ── POLE 2 LIGHT: PALAIS DE N — Gothic Emerald-Gold Stained-Glass Arch + Authentic Official Team Plasma Crest! ──
+      const wash = `radial-gradient(circle at 50% 42%, rgb(16 185 129 / 0.44) 0%, rgb(6 40 31 / 0.92) 54%, rgb(4 16 14 / 0.96) 100%)`;
+      const svg =
+        `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M124 276 V126 Q124 44 230 24 Q336 44 336 126 V276" stroke="#10b981" stroke-width="3.4" fill="#10b981" fill-opacity="0.1" style="--delay:0.04s"/>` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M150 276 V134 Q150 68 230 50 Q310 68 310 134 V276" stroke="#facc15" stroke-width="2.2" style="--delay:0.1s"/>` +
+        `<g class="sn-cel-spin" style="--dur:12s"><rect x="190" y="108" width="80" height="80" stroke="#facc15" stroke-width="2" stroke-dasharray="10 6"/></g>` +
+        `</svg>`;
+      const label = fr ? '◆ PALAIS DE N · HARMONIE 100% ◆' : '◆ N’S CASTLE · HARMONY 100% ◆';
+      el.innerHTML =
+        `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#10b981;--delay:0.14s"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#facc15;--delay:0.3s"></span>` +
+        svg +
+        `<img class="sn-cel-crest-img pk-pixel" src="/icons/unova-plasma-crest.png" alt="" style="filter:drop-shadow(0 0 18px rgb(56 189 248 / 0.85))">` +
+        `<img class="sn-cel-art" src="/icons/team-n.png" alt="" style="top:46%;--cel-glow:rgb(16 185 129 / 0.88)">` +
+        `<span class="sn-cel-banner" style="border-color:#10b981;color:#ecfdf5;background:linear-gradient(135deg,#05261d,#0c4a37)">${label}</span>`;
+      appendRisingMotes(el, 20, ['#10b981', '#facc15', '#38bdf8', '#ffffff'], 'diamond');
+    }
+  } else if (pole === 'swords') {
+    // ── POLE 3: LES LAMES DE LA JUSTICE — Quadruple Sacred Sword Cross-Slash + Golden Seal! ──
+    const wash = `radial-gradient(circle at 50% 41%, rgb(13 148 136 / 0.48) 0%, rgb(7 24 38 / 0.93) 54%, rgb(4 10 20 / 0.97) 100%)`;
+    const slash = (c: string) => `linear-gradient(180deg,transparent,${c} 32%,#ffffff 50%,${c} 68%,transparent)`;
+    const svg =
+      `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round">` +
+      `<polygon class="sn-cel-stroke" pathLength="1" points="230,36 334,148 230,260 126,148" stroke="#fbbf24" stroke-width="2.8" fill="#fbbf24" fill-opacity="0.1" style="--delay:0.12s"/>` +
+      `<path class="sn-cel-stroke" pathLength="1" d="M64 252 L396 42" stroke="#38bdf8" stroke-width="5" style="--delay:0.04s"/>` +
+      `<path class="sn-cel-stroke" pathLength="1" d="M64 42 L396 252" stroke="#10b981" stroke-width="5" style="--delay:0.1s"/>` +
+      `</svg>`;
+    const label = fr ? '⚔ LAMES DE LA JUSTICE · 100% ⚔' : '⚔ SWORDS OF JUSTICE · 100% ⚔';
+    el.innerHTML =
+      `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+      `<span class="sn-cel-beam" style="--rot:-32deg;--bh:18px;--delay:0.05s;background:${slash('#38bdf8')}"></span>` +
+      `<span class="sn-cel-beam" style="--rot:32deg;--bh:18px;--delay:0.13s;background:${slash('#10b981')}"></span>` +
+      `<span class="sn-cel-beam" style="--rot:-10deg;--bh:14px;--delay:0.21s;background:${slash('#f59e0b')}"></span>` +
+      `<span class="sn-cel-beam" style="--rot:10deg;--bh:22px;--delay:0.29s;background:${slash('#67e8f9')}"></span>` +
+      `<span class="sn-cel-flash" style="--delay:0.26s;background:radial-gradient(circle at 50% 41%,rgb(255 255 255 / 0.5),transparent 62%)"></span>` +
+      svg +
+      `<img class="sn-cel-side" src="${POKE_ART(640)}" alt="" style="left:calc(50% - 172px);--sx:-48px;--delay:0.18s;--cel-glow:rgb(16 185 129 / 0.85)">` +
+      `<img class="sn-cel-art" src="${POKE_ART(dark ? 10024 : 638)}" alt="" style="--cel-glow:rgb(56 189 248 / 0.95)">` +
+      `<img class="sn-cel-side" src="${POKE_ART(639)}" alt="" style="right:calc(50% - 172px);--sx:48px;--delay:0.24s;--cel-glow:rgb(245 158 11 / 0.85)">` +
+      `<span class="sn-cel-banner" style="border-color:#38bdf8;color:#f0fdfa;background:linear-gradient(135deg,#072427,#0c3b5e)">${label}</span>`;
+    appendBurstShards(el, 20, ['#38bdf8', '#10b981', '#fbbf24', '#ffffff'], 'polygon(50% 0%,100% 50%,50% 100%,0% 50%)', 0.24);
+  } else if (pole === 'forces') {
+    // ── POLE 4: LES FORCES DE LA NATURE — Reveal Glass Prism Ignition + 3 Elemental Storm Ribbons! ──
+    const wash = `radial-gradient(circle at 50% 42%, rgb(16 185 129 / 0.44) 0%, rgb(10 28 48 / 0.93) 54%, rgb(5 10 22 / 0.97) 100%)`;
+    const svg =
+      `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+      `<path class="sn-cel-stroke" pathLength="1" d="M22 224 Q130 88 230 156 T438 78" stroke="#10b981" stroke-width="5.5" style="--delay:0.04s"/>` +
+      `<path class="sn-cel-stroke" pathLength="1" d="M22 92 Q130 222 230 144 T438 228" stroke="#38bdf8" stroke-width="5" style="--delay:0.1s"/>` +
+      `<polygon class="sn-cel-stroke" pathLength="1" points="230,28 290,148 230,268 170,148" stroke="#fde047" stroke-width="3.2" fill="#f59e0b" fill-opacity="0.22" style="--delay:0.08s"/>` +
+      `<path class="sn-cel-stroke" pathLength="1" d="M96 42 L134 104 L106 124 L148 192 M364 42 L326 104 L354 124 L312 192" stroke="#7dd3fc" stroke-width="3" style="--delay:0.16s"/>` +
+      `</svg>`;
+    const label = fr ? '🌪 FORCES DE LA NATURE · 100% 🌪' : '🌪 FORCES OF NATURE · 100% 🌪';
+    el.innerHTML =
+      `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#10b981;--delay:0.1s"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#38bdf8;--delay:0.24s"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:#f59e0b;--delay:0.38s"></span>` +
+      svg +
+      `<img class="sn-cel-side" src="${POKE_ART(dark ? 10019 : 641)}" alt="" style="left:calc(50% - 176px);--sx:-48px;--delay:0.18s;--cel-glow:rgb(16 185 129 / 0.88)">` +
+      `<img class="sn-cel-art" src="${POKE_ART(dark ? 10020 : 645)}" alt="" style="--cel-glow:rgb(245 158 11 / 0.92)">` +
+      `<img class="sn-cel-side" src="${POKE_ART(dark ? 10021 : 642)}" alt="" style="right:calc(50% - 176px);--sx:48px;--delay:0.22s;--cel-glow:rgb(56 189 248 / 0.88)">` +
+      `<span class="sn-cel-banner" style="border-color:#f59e0b;color:#fef3c7;background:linear-gradient(135deg,#08271d,#113254)">${label}</span>`;
+    appendRisingMotes(el, 22, ['#10b981', '#38bdf8', '#f59e0b', '#fde047'], 'feather');
+  } else if (pole === 'mythicals') {
+    if (dark) {
+      // ── POLE 5 DARK: GENESECT LABO P2 — Rotating Reticle + 4 Elemental Drive Lock-On + Techno Blast Orbital Laser! ──
+      const wash = `radial-gradient(circle at 50% 41%, rgb(168 85 247 / 0.5) 0%, rgb(18 8 34 / 0.95) 52%, rgb(5 3 12 / 0.98) 100%)`;
+      const beamT = 'linear-gradient(180deg,transparent,#f97316 18%,#e879f9 36%,#ffffff 50%,#22d3ee 66%,#3b82f6 82%,transparent)';
+      const svg =
+        `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round">` +
+        `<g class="sn-cel-spin" style="--dur:6s"><circle cx="230" cy="148" r="106" stroke="#e879f9" stroke-width="2.8" stroke-dasharray="28 14"/></g>` +
+        `<g class="sn-cel-spin-rev" style="--dur:4.5s"><circle cx="230" cy="148" r="72" stroke="#22d3ee" stroke-width="2.4" stroke-dasharray="18 12"/></g>` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M84 148 H162 M298 148 H376 M230 22 V82 M230 214 V274" stroke="#f43f5e" stroke-width="2.8" style="--delay:0.06s"/>` +
+        `<circle cx="230" cy="42" r="9" fill="#f97316" stroke="#fff" stroke-width="2"/>` +
+        `<circle cx="336" cy="148" r="9" fill="#38bdf8" stroke="#fff" stroke-width="2"/>` +
+        `<circle cx="230" cy="254" r="9" fill="#facc15" stroke="#fff" stroke-width="2"/>` +
+        `<circle cx="124" cy="148" r="9" fill="#3b82f6" stroke="#fff" stroke-width="2"/>` +
+        `</svg>`;
+      const label = fr ? '◎ TECHNO-BUSTER · GENESECT 100% ◎' : '◎ TECHNO BLAST · GENESECT 100% ◎';
+      el.innerHTML =
+        `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+        `<span class="sn-cel-beam" style="--rot:0deg;--bh:46px;--delay:0.22s;background:${beamT}"></span>` +
+        `<span class="sn-cel-flash" style="--delay:0.22s;background:radial-gradient(circle at 50% 41%,rgb(232 121 249 / 0.56),transparent 65%)"></span>` +
+        svg +
+        `<img class="sn-cel-art" src="${POKE_ART(649)}" alt="" style="--cel-glow:rgb(232 121 249 / 0.95)">` +
+        `<span class="sn-cel-banner" style="border-color:#e879f9;color:#fdf4ff;background:linear-gradient(135deg,#0d061c,#3b0d4f)">${label}</span>`;
+      appendBurstShards(el, 20, ['#f97316', '#38bdf8', '#facc15', '#3b82f6', '#e879f9'], 'polygon(50% 0%,100% 50%,50% 100%,0% 50%)', 0.22);
+    } else {
+      // ── POLE 5 LIGHT: VICTINI & MELOETTA — Blazing V-Create Giant Flame V + Floating Relic Song Musical Notes! ──
+      const wash = `radial-gradient(circle at 50% 41%, rgb(245 158 11 / 0.52) 0%, rgb(124 45 18 / 0.9) 52%, rgb(36 14 7 / 0.96) 100%)`;
+      const svg =
+        `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M116 42 L230 248 L344 42" stroke="#f97316" stroke-width="20" stroke-opacity="0.4" style="--delay:0.04s"/>` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M116 42 L230 248 L344 42" stroke="#fde047" stroke-width="8" style="--delay:0.08s"/>` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M24 198 Q134 128 230 178 T436 142" stroke="#34d399" stroke-width="3" style="--delay:0.14s"/>` +
+        `<path class="sn-cel-stroke" pathLength="1" d="M24 216 Q134 146 230 196 T436 160" stroke="#fb7185" stroke-width="2.6" style="--delay:0.18s"/>` +
+        `</svg>`;
+      const label = fr ? '★ V-CRÉATION · VICTINI & MELOETTA 100% ★' : '★ V-CREATE · VICTINI & MELOETTA 100% ★';
+      el.innerHTML =
+        `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+        `<span class="sn-cel-flash" style="--delay:0.1s;background:radial-gradient(circle at 50% 41%,rgb(253 224 71 / 0.52),transparent 62%)"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#fde047;--delay:0.14s"></span>` +
+        `<span class="sn-cel-ring" style="--ring-col:#fb7185;--delay:0.3s"></span>` +
+        svg +
+        `<img class="sn-cel-side" src="${POKE_ART(494)}" alt="" style="left:calc(50% - 146px);--sx:-48px;--delay:0.14s;--cel-glow:rgb(251 191 36 / 0.95)">` +
+        `<img class="sn-cel-side" src="${POKE_ART(648)}" alt="" style="right:calc(50% - 146px);--sx:48px;--delay:0.22s;--cel-glow:rgb(52 211 153 / 0.9)">` +
+        `<span class="sn-cel-banner" style="border-color:#fde047;color:#fffbeb;background:linear-gradient(135deg,#431407,#9a3412)">${label}</span>`;
+      const notes = ['♪', '♫', '★', '♪', '♫'];
+      const nCols = ['#fde047', '#34d399', '#fb7185', '#fb923c', '#ffffff'];
+      for (let i = 0; i < 16; i++) {
+        const n = document.createElement('span');
+        n.className = 'sn-cel-note';
+        n.textContent = notes[i % notes.length]!;
+        const col = nCols[i % nCols.length]!;
+        n.style.cssText = `left:${8 + Math.random() * 84}%;color:${col};text-shadow:0 0 12px ${col};--dur:${1.7 + (i % 4) * 0.25}s;--delay:${0.1 + i * 0.06}s;--dx:${Math.round((Math.random() - 0.5) * 110)}px`;
+        el.appendChild(n);
+      }
+    }
+  } else {
+    // ── POLE 1: TAO (KYUREM BLANC FEU GLACÉ LIGHT <-> KYUREM NOIR ÉCLAIR GELÉ DARK) — Giant Rotating Yin-Yang Seal + Split Elemental Overdrive! ──
+    const wash = dark
+      ? `linear-gradient(125deg, rgb(6 24 48 / 0.95) 0%, rgb(10 18 46 / 0.94) 50%, rgb(24 18 68 / 0.95) 100%)`
+      : `linear-gradient(125deg, rgb(12 52 92 / 0.92) 0%, rgb(20 28 52 / 0.92) 50%, rgb(124 45 18 / 0.92) 100%)`;
+    const c1 = dark ? '#22d3ee' : '#38bdf8';
+    const c2 = dark ? '#818cf8' : '#f97316';
+    const fillDark = dark ? '#030712' : '#0b203a';
+    const fillLight = dark ? '#e0f2fe' : '#fff7ed';
+    const eyeTop = dark ? '#22d3ee' : '#f97316';
+    const eyeBot = dark ? '#030712' : '#0284c7';
+    const svg =
+      `<svg class="sn-cel-svg" viewBox="0 0 460 310" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+      `<g class="sn-cel-spin" style="--dur:10s">` +
+      `<circle cx="230" cy="148" r="106" stroke="${c1}" stroke-width="2.4" stroke-dasharray="14 8" stroke-opacity="0.72"/>` +
+      `<circle cx="230" cy="148" r="88" fill="${fillDark}" stroke="${c2}" stroke-width="3.2"/>` +
+      `<path d="M230 60 A88 88 0 0 1 230 236 A44 44 0 0 1 230 148 A44 44 0 0 0 230 60 Z" fill="${fillLight}"/>` +
+      `<circle cx="230" cy="104" r="13" fill="${eyeTop}"/>` +
+      `<circle cx="230" cy="192" r="13" fill="${eyeBot}"/>` +
+      `</g>` +
+      (dark
+        ? `<path class="sn-cel-stroke" pathLength="1" d="M32 64 L118 112 L94 134 L172 184 M428 232 L342 184 L366 162 L288 112" stroke="#67e8f9" stroke-width="4.2" style="--delay:0.08s"/>`
+        : `<path class="sn-cel-stroke" pathLength="1" d="M36 226 Q116 144 176 92 M424 72 Q344 154 284 206" stroke="#fb923c" stroke-width="4.4" style="--delay:0.08s"/>`) +
+      `</svg>`;
+    const label = dark
+      ? fr
+        ? '☯ KYUREM NOIR · IDÉAL 100% ☯'
+        : '☯ BLACK KYUREM · IDEAL 100% ☯'
+      : fr
+        ? '☯ KYUREM BLANC · VÉRITÉ 100% ☯'
+        : '☯ WHITE KYUREM · TRUTH 100% ☯';
+    el.innerHTML =
+      `<span class="sn-cel-wash" style="background:${wash}"></span>` +
+      `<span class="sn-cel-flash" style="background:radial-gradient(circle at 50% 41%,${dark ? 'rgb(34 211 238 / 0.5)' : 'rgb(251 146 60 / 0.5)'},transparent 64%)"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:${c1};--delay:0.12s"></span>` +
+      `<span class="sn-cel-ring" style="--ring-col:${c2};--delay:0.28s"></span>` +
+      svg +
+      `<img class="sn-cel-art" src="${POKE_ART(dark ? 10022 : 10023)}" alt="" style="--cel-glow:${dark ? 'rgb(34 211 238 / 0.95)' : 'rgb(249 115 22 / 0.95)'}">` +
+      `<span class="sn-cel-banner" style="border-color:${c1};color:#f0f9ff;background:linear-gradient(135deg,${dark ? '#030816,#13204a' : '#0b223d,#5c2208'})">${label}</span>`;
+    appendBurstShards(el, 22, [c1, c2, '#ffffff', '#e0f2fe'], 'polygon(50% 0%,100% 50%,50% 100%,0% 50%)');
+  }
+
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 3600);
 }
 
 /** Team GO Rocket theme: PokéStop Takeover stamp slam + radar shockwaves + Shadow wisps. */
@@ -1680,7 +2164,7 @@ function rocketCelebrate() {
   }
   for (let i = 0; i < 10; i++) {
     const w = document.createElement('span');
-    w.className = 'arc-cel-orb';
+    w.className = 'rkt-cel-orb';
     w.style.cssText = `left:${8 + Math.random() * 84}%;width:${12 + (i % 3) * 4}px;height:${20 + (i % 3) * 6}px;background:radial-gradient(ellipse at 50% 60%,${i % 3 === 0 ? '#ef4444' : '#a855f7'} 0%,transparent 72%);--dur:${1.6 + (i % 4) * 0.28}s;--delay:${0.16 + i * 0.08}s;--dx:${Math.round((Math.random() - 0.5) * 70)}px`;
     el.appendChild(w);
   }
@@ -1750,12 +2234,12 @@ export function celebrate() {
     deoxysCelebrate();
     return;
   }
-  if (isArceus()) {
-    arceusCelebrate();
+  if (isSinnoh()) {
+    sinnohCelebrate();
     return;
   }
-  if (isGiratina()) {
-    giratinaCelebrate();
+  if (isUnova()) {
+    unovaCelebrate();
     return;
   }
   if (isRocket()) {

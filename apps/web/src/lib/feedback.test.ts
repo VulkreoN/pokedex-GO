@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { _resetFeedbackAudioForTest, feedback, playDeoxysPulse, playThemeCursor, playThemePreview, setFeedbackPref, unlockAudio } from './feedback.js';
+import { _resetFeedbackAudioForTest, feedback, playDeoxysPulse, playSinnohFlute, playThemeCursor, playThemePreview, setFeedbackPref, unlockAudio } from './feedback.js';
 
 class FakeAudioContext {
   static instances: FakeAudioContext[] = [];
@@ -175,22 +175,22 @@ describe('feedback audio lifecycle', () => {
     expect(ctx.oscFreqs[1]).toBeCloseTo(2080.5, 1);
   });
 
-  it('contrasts arceus major harp chimes against giratina tritone organ tones and rocket radar blips', async () => {
-    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'arceus' } } });
+  it('voices sinnoh Pokétch chirps + Azure Flute harmonics per pole and contrasts with rocket radar blips', async () => {
+    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'sinnoh', sinnohPole: 'creation' } } });
     feedback('tick');
     await Promise.resolve();
     const ctx = FakeAudioContext.instances[0]!;
-    expect(ctx.oscTypes.every((t) => t === 'sine')).toBe(true);
-    expect(ctx.oscFreqs[0]).toBeCloseTo(587.33, 1);
+    // Pokétch dual-step chirp (2 triangles) + crystalline flute harmonic (triangle + sine)
+    expect(ctx.oscTypes).toEqual(['triangle', 'triangle', 'triangle', 'sine']);
+    expect(ctx.oscFreqs[0]).toBeCloseTo(1046.5, 1);
 
     ctx.oscTypes = [];
     ctx.oscFreqs = [];
     ctx.currentTime += 0.2;
-    vi.stubGlobal('document', { visibilityState: 'visible', documentElement: { dataset: { team: 'giratina' } } });
-    feedback('tick');
-    expect(ctx.oscTypes).toEqual(['sawtooth', 'triangle']);
-    // D4 -> Ab4 tritone interval (ratio ≈ sqrt(2)).
-    expect(ctx.oscFreqs[1]! / ctx.oscFreqs[0]!).toBeCloseTo(Math.SQRT2, 2);
+    playSinnohFlute('distortion');
+    expect(ctx.oscTypes).toEqual(['triangle', 'sine', 'triangle', 'sine']);
+    // Distortion pole uses the tritone interval (ratio ≈ sqrt(2)).
+    expect(ctx.oscFreqs[2]! / ctx.oscFreqs[0]!).toBeCloseTo(Math.SQRT2, 2);
 
     ctx.oscTypes = [];
     ctx.oscFreqs = [];
@@ -200,11 +200,11 @@ describe('feedback audio lifecycle', () => {
     expect(ctx.oscTypes).toEqual(['triangle', 'sine']);
   });
 
-  it('plays signature previews and debounced cursor cues for all 8 secret themes', async () => {
+  it('plays signature previews and debounced cursor cues for all 7 secret themes', async () => {
     let now = 10_000;
     const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
     try {
-      const secrets = ['arceus', 'gameboy', 'giratina', 'rocket', 'missingno', 'deoxys', 'caterpie', 'hooh'] as const;
+      const secrets = ['sinnoh', 'gameboy', 'rocket', 'missingno', 'deoxys', 'caterpie', 'hooh'] as const;
       const ctx = unlockAudio() as unknown as FakeAudioContext;
       await Promise.resolve();
 

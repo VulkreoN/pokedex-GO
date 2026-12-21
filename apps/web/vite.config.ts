@@ -45,7 +45,7 @@ export default defineConfig({
       workbox: {
         // Keep SW precache lean (core shell + fonts only) so SW updates install fast and rarely abort on slow networks.
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-        globIgnores: ['**/jspdf*.js', '**/jsQR*.js', '**/AdminPage*.js', '**/ReviewPage*.js', '**/FixGuide*.js', '**/CryQuizSheet*.js', '**/BirthIslandSheet*.js', '**/ViridianMazeSheet*.js', '**/JohtoTrialSheet*.js', '**/VivillonMap*.js', '**/shareImage*.js', '**/qrcode*.js'],
+        globIgnores: ['**/jspdf*.js', '**/jsQR*.js', '**/AdminPage*.js', '**/ReviewPage*.js', '**/FixGuide*.js', '**/CryQuizSheet*.js', '**/BirthIslandSheet*.js', '**/ViridianMazeSheet*.js', '**/JohtoTrialSheet*.js', '**/SinnohUndergroundSheet*.js', '**/CynthiaBattleSheet*.js', '**/SinnohDistortionSheet*.js', '**/SinnohSpearPillarSheet*.js', '**/UnovaFerrisWheelSheet*.js', '**/UnovaNsRoomSheet*.js', '**/UnovaRotationBattleSheet*.js', '**/UnovaFarewellSheet*.js', '**/VivillonMap*.js', '**/shareImage*.js', '**/qrcode*.js'],
         navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/sounds\//, /^\/fonts\//],
         importScripts: ['push-sw.js'],
         runtimeCaching: [
@@ -57,7 +57,7 @@ export default defineConfig({
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/sounds/'),
             handler: 'CacheFirst',
-            options: { cacheName: 'egg-sounds', expiration: { maxEntries: 64, maxAgeSeconds: 90 * 86400 }, cacheableResponse: { statuses: [0, 200] } },
+            options: { cacheName: 'egg-sounds', expiration: { maxEntries: 128, maxAgeSeconds: 90 * 86400 }, cacheableResponse: { statuses: [0, 200] } },
           },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/fonts/'),
@@ -82,7 +82,7 @@ export default defineConfig({
             options: { cacheName: 'dataset', networkTimeoutSeconds: 4, expiration: { maxEntries: 4 } },
           },
           {
-            urlPattern: ({ url }) => url.hostname === 'raw.githubusercontent.com' || (url.hostname === 'trade.pokemongopro.com' && url.pathname.startsWith('/assets/')),
+            urlPattern: ({ url }) => url.hostname === 'raw.githubusercontent.com' || url.hostname === 'play.pokemonshowdown.com' || (url.hostname === 'trade.pokemongopro.com' && url.pathname.startsWith('/assets/')),
             handler: 'CacheFirst',
             options: { cacheName: 'sprites', expiration: { maxEntries: 3000, maxAgeSeconds: 60 * 86400 }, cacheableResponse: { statuses: [0, 200] } },
           },

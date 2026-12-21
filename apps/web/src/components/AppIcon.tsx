@@ -1,11 +1,13 @@
 import { useId } from 'react';
-import { teamIconPalette, useJohtoGuardianPref, useTeam } from '../lib/team.js';
+import { teamIconPalette, useJohtoGuardianPref, useSinnohPole, useTeam, useUnovaPolePref } from '../lib/team.js';
 import { useTheme } from '../lib/theme.js';
 
 /** Theme-reactive MyDexPoGo Poké Ball app icon (syncs live with team & secret themes). */
 export function AppIcon({ size = 56, className = '' }: { size?: number; className?: string }) {
   const team = useTeam();
   useJohtoGuardianPref();
+  useSinnohPole();
+  useUnovaPolePref();
   const { dark } = useTheme();
   const c = teamIconPalette(team, dark);
   const foil = `holo-${useId().replace(/:/g, '')}`;
@@ -75,6 +77,9 @@ export function AppIcon({ size = 56, className = '' }: { size?: number; classNam
         </>
       )}
       <path d="M96 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill={c.sparkle} />
+      {team === 'unova' && (
+        <polygon points="64,16 105,40 105,88 64,112 23,88 23,40" fill="none" stroke={c.sparkle} strokeWidth="2.4" opacity="0.88" />
+      )}
       {team === 'missingno' && (
         <>
           <rect x="16" y="42" width="22" height="5" fill={dark ? '#a855f7' : '#2dd4bf'} opacity="0.85" />
@@ -93,23 +98,13 @@ export function AppIcon({ size = 56, className = '' }: { size?: number; classNam
       {team === 'caterpie' && (
         <path d="M64 28V16M64 16l-7-7M64 16l7-7" stroke={dark ? '#f43f5e' : '#e11d48'} strokeWidth="5" strokeLinecap="round" fill="none" />
       )}
-      {team === 'arceus' && (
+      {team === 'sinnoh' && (
         <>
-          <circle cx="64" cy="64" r="44" fill="none" stroke="#facc15" strokeWidth="3.2" />
-          <path d="M64 12v12M64 104v12M12 64h12M104 64h12" stroke="#facc15" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="64" cy="20" r="3.2" fill="#10b981" />
-          <circle cx="64" cy="108" r="3.2" fill="#10b981" />
-          <circle cx="20" cy="64" r="3.2" fill="#10b981" />
-          <circle cx="108" cy="64" r="3.2" fill="#10b981" />
-          <circle cx="64" cy="64" r="5" fill="#10b981" />
-        </>
-      )}
-      {team === 'giratina' && (
-        <>
-          <path d="M36 39 L20 16 L47 29 Z M92 39 L108 16 L81 29 Z" fill="#fbbf24" stroke="#78350f" strokeWidth="1.5" />
-          <path d="M52 99 L64 114 L76 99" fill="none" stroke="#e11d48" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="64" cy="64" r="6.5" fill="#4c0519" />
-          <ellipse cx="64" cy="64" rx="2" ry="5" fill="#fbbf24" />
+          <circle cx="64" cy="64" r="42" fill="none" stroke={c.sparkle} strokeWidth="2.2" opacity="0.85" />
+          <path
+            d="M64 16 L68 30 L64 36 L60 30 Z M64 112 L68 98 L64 92 L60 98 Z M16 64 L30 60 L36 64 L30 68 Z M112 64 L98 60 L92 64 L98 68 Z"
+            fill={c.sparkle}
+          />
         </>
       )}
       {team === 'rocket' && (

@@ -22,6 +22,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-21-v1-12-1',
+    version: '1.12.1',
+    date: '2026-12-21',
+    banner: true,
+    fr: [
+      'Thèmes favoris & mode Aléatoire : marque tes thèmes préférés d’une étoile (★) dans Moi → Préférences et active le mode « 🎲 Aléatoire (favoris) » pour changer automatiquement de style à chaque ouverture de l’app, ou relancer un tirage en un clic.',
+      '…Et il paraît que la roche sonne creux sous la montagne, tandis qu’au loin une grande roue s’illumine entre vérité et idéal.',
+    ],
+    en: [
+      'Favorite themes & Random mode: star (★) your favorite themes in Me → Preferences and enable “🎲 Random (favorites)” to automatically wear one of them each time you open the app, or reroll on demand in one tap.',
+      '…And rumour has it the bedrock sounds hollow beneath the mountain, while in the distance a Ferris wheel lights up between truth and ideals.',
+    ],
+  },
+  {
     id: '2026-12-15-v1-12-0',
     version: '1.12.0',
     date: '2026-12-15',

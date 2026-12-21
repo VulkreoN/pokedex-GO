@@ -577,191 +577,891 @@ input, textarea { caret-color: var(--go); }
  * Secret themes — unlocked by easter eggs, designed to feel truly iconic & distinct!
  * ============================================================================ */
 
-/* 1. ARCEUS — Hall of Origin (Alpha / Light counterpart to Giratina):
- *    Celestial alabaster marble, royal gold & emerald wheel jewels (light) / astral vault & champagne gold (dark). */
-[data-team='arceus'] {
-  --paper: #fdfbf3; --paper-2: #f5ecd4; --card: #fffdf6; --line: #dfc370;
-  --ink: #271f0a; --ink-2: #5b491c; --ink-3: #766029;
-  --sky-top: #c7961c; --sky-bottom: #875c08;
-  --go: #a97606; --go-soft: #fef2c0; --go-ink: #6a4900; --sky: #059669;
-  --arc-gold: #eab308; --arc-ivory: #fef9c3; --arc-gem: #059669;
-  --shadow: 0 6px 24px -12px rgb(168 122 12 / 0.34), 0 1.5px 0 rgb(255 244 196 / 0.92) inset;
+/* 1. SINNOH LEGENDS — Full Nintendo DS / Pokémon Platinum Pantheon + Auto/4 Poles + Living Artworks + Pokémontre:
+ *    Auto-resonates across tabs & iconic Gen 4 species (or locked via Me / Pokétch):
+ *      - creation   (/dex, /me)      : Light = Dialga Spear Pillar dawn · Dark = Arceus Hall of Origin cosmos
+ *      - distortion (/game)          : Light = Giratina Altered Platinum ruins · Dark = Giratina Origin Distortion World
+ *      - eclipse    (/lists, /friends): Light = Cresselia Fullmoon aurora · Dark = Darkrai Newmoon nightmare eclipse
+ *      - aura       (/pvp)           : Light = Lucario Iron Island Aura · Dark = Cynthia & Garchomp Sinnoh League Hall
+ *    Craft: monumental layered scenic header dioramas, 350px breathing official Ken Sugimori artworks per pole/mode,
+ *    DS Platinum metallic beveled summary cards, animated HP/EXP dual-gauge progress bars, 4G Poké Ball Seal caught stamps,
+ *    sliding Nintendo DS Platinum top-left Zone Entry Plate, and custom-color Platinum Pokémontre LCD. */
+@keyframes sn-wm-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, -10px, 0) scale(1.02); }
 }
-.dark[data-team='arceus'] {
-  --paper: #0b0a14; --paper-2: #171424; --card: #131020; --line: #664f1a;
-  --ink: #fef9e7; --ink-2: #e3d2a3; --ink-3: #b39d69;
-  --sky-top: #3e2e0b; --sky-bottom: #181123;
-  --go: #d49b1a; --go-soft: #31250c; --go-ink: #fde07b; --sky: #34d399;
-  --arc-gold: #fde047; --arc-ivory: #fefce8; --arc-gem: #34d399;
-  --shadow: 0 8px 28px -12px rgb(234 179 8 / 0.28), 0 1px 0 rgb(253 224 71 / 0.28) inset;
+@keyframes sn-partner-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scaleX(-1); }
+  50% { transform: translate3d(0, -10px, 0) scaleX(-1.02) scaleY(1.02); }
 }
-[data-team='arceus'] body::after {
+@keyframes sn-wm-distort {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(-7px, -12px, 0) rotate(-1.8deg); }
+}
+@keyframes sn-rail-drift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes sn-card-sheen {
+  0% { transform: translate3d(-135%, 0, 0) skewX(-24deg); opacity: 0; }
+  35% { opacity: 0.72; }
+  100% { transform: translate3d(245%, 0, 0) skewX(-24deg); opacity: 0; }
+}
+
+/* ── Pole 1 (default): CRÉATION (Dialga Spear Pillar Light <-> Arceus Hall of Origin Dark) ── */
+[data-team='sinnoh'] {
+  --paper: #e4ecf9; --paper-2: #d2dff4; --card: #f6faff; --line: #8da6d4; --field: #516b9c;
+  --ink: #0b1326; --ink-2: #283b5c; --ink-3: #4c628a;
+  --sky-top: #091a45; --sky-bottom: #3b1870; --on-sky: #f8fafc;
+  --go: #1d4ed8; --go-soft: #dbeafe; --go-ink: #172e73; --sky: #86198f;
+  --sn-a: #2563eb; --sn-b: #c026d3; --sn-gold: #d97706; --sn-bevel: #6b88bd; --sn-gauge: #091124;
+  --sn-rail: linear-gradient(90deg, #2563eb 0%, #38bdf8 16%, #fbbf24 34%, #ffffff 50%, #e879f9 68%, #2563eb 86%, #38bdf8 100%);
+  --sn-caught-a: #e0ecff; --sn-caught-b: #f3e8ff; --sn-caught-rim: #d97706;
+  --radius-card: 10px;
+  --shadow: 0 3px 0 rgb(15 27 56 / 0.18), 0 12px 24px -14px rgb(29 78 216 / 0.34), inset 0 1px 0 rgb(255 255 255 / 0.95);
+}
+.dark[data-team='sinnoh'] {
+  --paper: #050a16; --paper-2: #0f1933; --card: #0c1428; --line: #2d4473; --field: #5a7bb8;
+  --ink: #f0f6ff; --ink-2: #bfd3f2; --ink-3: #7f99c4;
+  --sky-top: #04091a; --sky-bottom: #26104a; --on-sky: #f8fafc;
+  --go: #3b82f6; --go-soft: #172554; --go-ink: #bfdbfe; --sky: #e879f9;
+  --sn-a: #60a5fa; --sn-b: #e879f9; --sn-gold: #fbbf24; --sn-bevel: #3b5891; --sn-gauge: #030712;
+  --sn-rail: linear-gradient(90deg, #3b82f6 0%, #60a5fa 16%, #fde047 34%, #ffffff 50%, #e879f9 68%, #3b82f6 86%, #60a5fa 100%);
+  --sn-caught-a: #12224d; --sn-caught-b: #28144a; --sn-caught-rim: #fbbf24;
+  --shadow: 0 3px 0 rgb(0 0 0 / 0.85), 0 14px 28px -12px rgb(59 130 246 / 0.42), inset 0 1px 0 rgb(147 197 253 / 0.24);
+}
+
+/* ── Pole 2: DISTORSION (Giratina Altered Ruins Light <-> Giratina Origin Inverted Void Dark) ── */
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] {
+  --paper: #ede7f5; --paper-2: #dcd2ea; --card: #faf7fe; --line: #9e84b5; --field: #694e82;
+  --ink: #170d21; --ink-2: #412b54; --ink-3: #68507d;
+  --sky-top: #170924; --sky-bottom: #630f30; --on-sky: #fdf2f8;
+  --go: #be123c; --go-soft: #ffe4e6; --go-ink: #881337; --sky: #7c3aed;
+  --sn-a: #be123c; --sn-b: #7c3aed; --sn-gold: #d97706; --sn-bevel: #8a64a3; --sn-gauge: #13081c;
+  --sn-rail: linear-gradient(90deg, #be123c 0%, #fb7185 18%, #fbbf24 38%, #ffffff 50%, #a855f7 68%, #be123c 88%, #fb7185 100%);
+  --sn-caught-a: #ffe4ec; --sn-caught-b: #f3e8ff; --sn-caught-rim: #be123c;
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='distortion'] {
+  --paper: #020203; --paper-2: #0a080a; --card: #09070a; --line: #3b1c19; --field: #7a3425;
+  --ink: #fbf4f2; --ink-2: #ddc8c2; --ink-3: #a38882;
+  --sky-top: #020203; --sky-bottom: #190709; --on-sky: #fff4f2;
+  --go: #ef4444; --go-soft: #2e0a0d; --go-ink: #fecaca; --sky: #f59e0b;
+  --sn-a: #ef4444; --sn-b: #ea580c; --sn-gold: #f59e0b; --sn-bevel: #59261b; --sn-gauge: #020203;
+  --sn-rail: linear-gradient(90deg, #070304 0%, #b91c1c 22%, #f59e0b 45%, #fef08a 50%, #ef4444 58%, #991b1b 80%, #070304 100%);
+  --sn-caught-a: #1a0709; --sn-caught-b: #1c1005; --sn-caught-rim: #f59e0b;
+  --shadow: 0 3px 0 rgb(0 0 0 / 0.92), 0 12px 24px -12px rgb(239 68 68 / 0.34), inset 0 1px 0 rgb(245 158 11 / 0.22);
+}
+
+/* ── Pole 3: ÉCLIPSE (Cresselia Fullmoon Aurora Light <-> Darkrai Newmoon Nightmare Dark) ── */
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] {
+  --paper: #f5eaf8; --paper-2: #e7d5ee; --card: #fffafe; --line: #c492c2; --field: #8a5489;
+  --ink: #200e26; --ink-2: #4f2f59; --ink-3: #785485;
+  --sky-top: #2f1457; --sky-bottom: #9d174d; --on-sky: #fdf2f8;
+  --go: #db2777; --go-soft: #fce7f3; --go-ink: #831843; --sky: #0d9488;
+  --sn-a: #db2777; --sn-b: #14b8a6; --sn-gold: #eab308; --sn-bevel: #b577b5; --sn-gauge: #210e2e;
+  --sn-rail: linear-gradient(90deg, #db2777 0%, #f472b6 18%, #fde047 36%, #ffffff 50%, #2dd4bf 68%, #db2777 88%, #f472b6 100%);
+  --sn-caught-a: #fce7f3; --sn-caught-b: #ccfbf1; --sn-caught-rim: #db2777;
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='eclipse'] {
+  --paper: #050814; --paper-2: #0f152b; --card: #0b1024; --line: #313d6b; --field: #5e72b0;
+  --ink: #f0f6ff; --ink-2: #bdcde6; --ink-3: #8095bd;
+  --sky-top: #040714; --sky-bottom: #3d0922; --on-sky: #f0f9ff;
+  --go: #e11d48; --go-soft: #3b0c1c; --go-ink: #fecdd3; --sky: #38bdf8;
+  --sn-a: #e11d48; --sn-b: #38bdf8; --sn-gold: #c084fc; --sn-bevel: #40548c; --sn-gauge: #03050d;
+  --sn-rail: linear-gradient(90deg, #e11d48 0%, #fb7185 18%, #c084fc 36%, #ffffff 50%, #38bdf8 68%, #e11d48 88%, #fb7185 100%);
+  --sn-caught-a: #2e0a1d; --sn-caught-b: #0b2442; --sn-caught-rim: #38bdf8;
+  --shadow: 0 3px 0 rgb(0 0 0 / 0.88), 0 14px 30px -12px rgb(225 29 72 / 0.44), inset 0 1px 0 rgb(56 189 248 / 0.24);
+}
+
+/* ── Pole 4: AURA & LIGUE (Lucario Iron Island Light <-> Champion Cynthia & Garchomp Dark) ── */
+[data-team='sinnoh'][data-sinnoh-pole='aura'] {
+  --paper: #e3f0fb; --paper-2: #cde2f5; --card: #f6fbff; --line: #76a6d4; --field: #3b6f9e;
+  --ink: #0a1624; --ink-2: #253d59; --ink-3: #4b6787;
+  --sky-top: #081c38; --sky-bottom: #0369a1; --on-sky: #f0f9ff;
+  --go: #0284c7; --go-soft: #e0f2fe; --go-ink: #075985; --sky: #b45309;
+  --sn-a: #0284c7; --sn-b: #eab308; --sn-gold: #d97706; --sn-bevel: #4e86ba; --sn-gauge: #081526;
+  --sn-rail: linear-gradient(90deg, #0284c7 0%, #38bdf8 20%, #facc15 40%, #ffffff 50%, #38bdf8 68%, #0284c7 88%, #facc15 100%);
+  --sn-caught-a: #e0f2fe; --sn-caught-b: #fef3c7; --sn-caught-rim: #d97706;
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='aura'] {
+  --paper: #060911; --paper-2: #121829; --card: #0e1422; --line: #344769; --field: #5c7bab;
+  --ink: #f4f7fc; --ink-2: #c6d4e8; --ink-3: #8699b8;
+  --sky-top: #060a17; --sky-bottom: #193057; --on-sky: #f8fafc;
+  --go: #38bdf8; --go-soft: #0c2b47; --go-ink: #bae6fd; --sky: #facc15;
+  --sn-a: #38bdf8; --sn-b: #facc15; --sn-gold: #facc15; --sn-bevel: #456294; --sn-gauge: #04070e;
+  --sn-rail: linear-gradient(90deg, #facc15 0%, #38bdf8 22%, #fde047 40%, #ffffff 50%, #f59e0b 68%, #38bdf8 86%, #facc15 100%);
+  --sn-caught-a: #102440; --sn-caught-b: #2e2409; --sn-caught-rim: #facc15;
+  --shadow: 0 3px 0 rgb(0 0 0 / 0.88), 0 14px 30px -12px rgb(250 204 21 / 0.36), inset 0 1px 0 rgb(250 204 21 / 0.24);
+}
+
+/* ── Pole 5: LES 3 LACS (Lac Vérité & Courage Light <-> Grottes des 3 Lacs Dark — Créhelf · Créfollet · Créfadet) ── */
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] {
+  --paper: #e6f3fa; --paper-2: #d2e7f4; --card: #f6fbfe; --line: #7bb4d4; --field: #427b9e;
+  --ink: #082032; --ink-2: #244861; --ink-3: #49728f;
+  --sky-top: #082742; --sky-bottom: #0c5d87; --on-sky: #f0f9ff;
+  --go: #0284c7; --go-soft: #e0f2fe; --go-ink: #075985; --sky: #db2777;
+  --sn-a: #0284c7; --sn-b: #ec4899; --sn-gold: #eab308; --sn-bevel: #66b1d6; --sn-gauge: #071b2e;
+  --sn-rail: linear-gradient(90deg, #eab308 0%, #fde047 18%, #f472b6 36%, #ffffff 50%, #38bdf8 68%, #0284c7 86%, #eab308 100%);
+  --sn-caught-a: #e0f2fe; --sn-caught-b: #fce7f3; --sn-caught-rim: #0284c7;
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='lakes'] {
+  --paper: #040c18; --paper-2: #0c1c30; --card: #091628; --line: #275375; --field: #4a89b5;
+  --ink: #eef8ff; --ink-2: #b8ddf5; --ink-3: #78a9cc;
+  --sky-top: #040d1a; --sky-bottom: #0d3a59; --on-sky: #f0f9ff;
+  --go: #38bdf8; --go-soft: #0c2c44; --go-ink: #bae6fd; --sky: #f472b6;
+  --sn-a: #38bdf8; --sn-b: #f472b6; --sn-gold: #fde047; --sn-bevel: #39759e; --sn-gauge: #030912;
+  --sn-rail: linear-gradient(90deg, #fde047 0%, #f472b6 24%, #ffffff 50%, #38bdf8 74%, #fde047 100%);
+  --sn-caught-a: #0a253d; --sn-caught-b: #291433; --sn-caught-rim: #38bdf8;
+  --shadow: 0 3px 0 rgb(0 0 0 / 0.88), 0 14px 30px -12px rgb(56 189 248 / 0.4), inset 0 1px 0 rgb(186 230 253 / 0.28);
+}
+
+[data-team='sinnoh'] ::selection { background: color-mix(in srgb, var(--sn-a) 34%, transparent); color: var(--ink); }
+[data-team='sinnoh'] :focus-visible { outline-color: var(--sn-gold); }
+
+[data-team='sinnoh'] body {
+  background-color: var(--paper);
+  background-image: none;
+}
+
+/* ── 4 Bespoke Gen 4 Platinum Architectural Wallpapers on fixed GPU `body::after` ── */
+/* 1. Creation: Spear Pillar Sacred Arceus Octagram & Diamond/Pearl Crystal Lattice + Starlight */
+[data-team='sinnoh'] body::after {
   content: '';
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  contain: strict;
+  transform: translateZ(0);
   background-image:
-    radial-gradient(ellipse at 50% -6%, rgb(253 224 71 / 0.20), transparent 52%),
-    radial-gradient(circle at 84% 12%, rgb(16 185 129 / 0.07), transparent 36%),
-    radial-gradient(circle at 14% 90%, rgb(234 179 8 / 0.08), transparent 42%);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='84' viewBox='0 0 84 84'%3E%3Cg fill='none' stroke='%232563eb' stroke-opacity='0.075' stroke-width='0.95'%3E%3Cpath d='M42 4L80 42L42 80L4 42Z'/%3E%3Crect x='18' y='18' width='48' height='48'/%3E%3Ccircle cx='42' cy='42' r='16' stroke='%23d97706' stroke-opacity='0.08'/%3E%3Cpath d='M42 0v14M42 70v14M0 42h14M70 42h14' stroke-opacity='0.055'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(96% 52% at 50% 0%, color-mix(in srgb, var(--sn-a) 18%, transparent), transparent 64%),
+    radial-gradient(60% 44% at 92% 94%, color-mix(in srgb, var(--sn-b) 18%, transparent), transparent 72%),
+    radial-gradient(54% 40% at 8% 88%, color-mix(in srgb, var(--sn-gold) 15%, transparent), transparent 72%),
+    radial-gradient(circle at 22% 28%, rgb(37 99 235 / 0.28) 0 1.2px, transparent 2px),
+    radial-gradient(circle at 76% 62%, rgb(217 119 6 / 0.28) 0 1.1px, transparent 1.9px);
+  background-size: 84px 84px, 100% 100%, 100% 100%, 100% 100%, 190px 175px, 230px 210px;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, repeat, repeat;
 }
-.dark[data-team='arceus'] body::after {
+.dark[data-team='sinnoh'] body::after {
   background-image:
-    radial-gradient(ellipse at 50% -8%, rgb(250 204 21 / 0.18), transparent 54%),
-    radial-gradient(circle at 82% 16%, rgb(52 211 153 / 0.09), transparent 38%),
-    radial-gradient(circle at 14% 90%, rgb(234 179 8 / 0.07), transparent 42%);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='84' viewBox='0 0 84 84'%3E%3Cg fill='none' stroke='%2360a5fa' stroke-opacity='0.075' stroke-width='0.95'%3E%3Cpath d='M42 4L80 42L42 80L4 42Z'/%3E%3Crect x='18' y='18' width='48' height='48'/%3E%3Ccircle cx='42' cy='42' r='16' stroke='%23fbbf24' stroke-opacity='0.095'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(95% 48% at 50% 0%, color-mix(in srgb, var(--sn-a) 24%, transparent), transparent 64%),
+    radial-gradient(62% 44% at 90% 94%, color-mix(in srgb, var(--sn-b) 22%, transparent), transparent 72%),
+    radial-gradient(54% 42% at 8% 88%, color-mix(in srgb, var(--sn-gold) 16%, transparent), transparent 72%),
+    radial-gradient(circle at 22% 28%, rgb(253 224 71 / 0.36) 0 1.2px, transparent 2px),
+    radial-gradient(circle at 76% 62%, rgb(147 197 253 / 0.34) 0 1.1px, transparent 1.9px);
 }
-@keyframes arc-header-drift {
-  from { transform: translate3d(-180px, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-[data-team='arceus'] .sky-header {
-  overflow: clip;
+/* 2. Distortion: Shattered Obsidian Facets + Crimson/Gold Dimensional Rift Cracks */
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] body::after {
   background-image:
-    radial-gradient(ellipse at 50% -20%, rgb(254 249 195 / 0.32), transparent 62%),
-    linear-gradient(125deg, var(--sky-top) 0%, var(--sky-bottom) 66%, #573b04 100%);
-  box-shadow: 0 1px 0 rgb(254 249 195 / 0.78), 0 3px 0 rgb(16 185 129 / 0.26), 0 12px 28px -12px rgb(202 138 4 / 0.48);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='112' viewBox='0 0 112 112'%3E%3Cg fill='none' stroke='%23be123c' stroke-opacity='0.095' stroke-width='1'%3E%3Cpath d='M0 28L34 46L62 18L94 42L112 28M34 46L22 92L66 106L94 74L94 42M62 18L70 0M66 106L70 112M0 84L22 92M94 74L112 84'/%3E%3Cpath d='M34 46L66 64L94 42' stroke='%23d97706' stroke-opacity='0.09'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(96% 52% at 50% 0%, rgb(190 18 60 / 0.16), transparent 64%),
+    radial-gradient(64% 46% at 88% 92%, rgb(124 58 237 / 0.18), transparent 72%),
+    radial-gradient(56% 40% at 10% 84%, rgb(217 119 6 / 0.12), transparent 72%);
+  background-size: 112px 112px, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
 }
-.dark[data-team='arceus'] .sky-header {
+/* Dark Distortion: Pure pitch-black OLED abyss so Giratina's golden crest & glowing red eyes loom cleanly alone! */
+.dark[data-team='sinnoh'][data-sinnoh-pole='distortion'] body::after {
+  background-image: none;
+}
+/* 3. Eclipse: Cresselia Celestial Crescents (Light) <-> Darkrai Dark Void Concentric Eclipse (Dark) */
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] body::after {
   background-image:
-    radial-gradient(ellipse at 50% -24%, rgb(253 224 71 / 0.24), transparent 60%),
-    linear-gradient(130deg, #42300b 0%, #1d162c 58%, #0e0b18 100%);
-  box-shadow: 0 1px 0 rgb(253 224 71 / 0.55), 0 3px 0 rgb(52 211 153 / 0.2), 0 12px 30px -12px rgb(234 179 8 / 0.34);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23db2777' stroke-opacity='0.085' stroke-width='0.95'%3E%3Cpath d='M52 22a24 24 0 1 0 0 52a18 18 0 1 1 0-52Z'/%3E%3Ccircle cx='48' cy='48' r='36' stroke='%2314b8a6' stroke-opacity='0.075' stroke-dasharray='6 6'/%3E%3Cpath d='M16 14l2 4 4 2-4 2-2 4-2-4-4-2 4-2Z' fill='%23eab308' fill-opacity='0.14' stroke='none'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(96% 52% at 50% 0%, rgb(219 39 119 / 0.16), transparent 64%),
+    radial-gradient(60% 44% at 88% 90%, rgb(20 184 166 / 0.17), transparent 72%),
+    radial-gradient(50% 38% at 12% 85%, rgb(234 179 8 / 0.14), transparent 72%);
+  background-size: 96px 96px, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
 }
-[data-team='arceus'] .sky-header:not(.sticky) { position: relative; }
-[data-team='arceus'] .sky-header > * { position: relative; z-index: 1; }
-[data-team='arceus'] .sky-header::before {
-  content: '';
-  position: absolute;
-  inset: 0 -180px 0 0;
-  pointer-events: none;
-  opacity: 0.22;
-  background-repeat: repeat-x;
-  background-size: 180px 100%;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='72' viewBox='0 0 180 72'%3E%3Cg fill='none' stroke='%23fef9c3' stroke-width='1'%3E%3Ccircle cx='90' cy='36' r='26' stroke-opacity='0.55'/%3E%3Cpath d='M0 36 H180 M90 2 V70' stroke-opacity='0.28'/%3E%3Cpath d='M90 6 L96 30 L120 36 L96 42 L90 66 L84 42 L60 36 L84 30 Z' stroke-opacity='0.48'/%3E%3Ccircle cx='18' cy='18' r='2' fill='%23fef9c3' stroke='none' opacity='0.55'/%3E%3Ccircle cx='162' cy='54' r='2' fill='%236ee7b7' stroke='none' opacity='0.6'/%3E%3C/g%3E%3C/svg%3E");
-  will-change: transform;
-  animation: arc-header-drift 22s linear infinite;
+.dark[data-team='sinnoh'][data-sinnoh-pole='eclipse'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23e11d48' stroke-opacity='0.095' stroke-width='0.95'%3E%3Ccircle cx='48' cy='48' r='34'/%3E%3Ccircle cx='48' cy='48' r='22' stroke='%2338bdf8' stroke-opacity='0.085' stroke-dasharray='5 5'/%3E%3Cpath d='M48 6v10M48 80v10M6 48h10M80 48h10' stroke='%23c084fc' stroke-opacity='0.09'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(96% 52% at 50% 0%, rgb(225 29 72 / 0.24), transparent 62%),
+    radial-gradient(60% 44% at 88% 92%, rgb(56 189 248 / 0.2), transparent 72%),
+    radial-gradient(54% 40% at 10% 86%, rgb(192 132 252 / 0.16), transparent 72%);
 }
-[data-team='arceus'] h1,
-[data-team='arceus'] h2 {
-  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  letter-spacing: 0.018em;
+/* 4. Aura & League: Lucario Hexagonal Aura Honeycomb (Light) <-> Cynthia Hall Marble & Gold (Dark) */
+[data-team='sinnoh'][data-sinnoh-pole='aura'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='62' viewBox='0 0 72 62'%3E%3Cg fill='none' stroke='%230284c7' stroke-opacity='0.09' stroke-width='0.95'%3E%3Cpolygon points='36,2 68,17 68,45 36,60 4,45 4,17'/%3E%3Ccircle cx='36' cy='31' r='10' stroke='%23d97706' stroke-opacity='0.09'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(96% 52% at 50% 0%, rgb(2 132 199 / 0.18), transparent 64%),
+    radial-gradient(60% 44% at 90% 92%, rgb(234 179 8 / 0.16), transparent 72%),
+    radial-gradient(52% 40% at 8% 88%, rgb(56 189 248 / 0.15), transparent 72%);
+  background-size: 72px 62px, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
 }
-[data-team='arceus'] .sky-header h1 {
-  text-shadow: 0 1px 12px rgb(254 249 195 / 0.45);
+.dark[data-team='sinnoh'][data-sinnoh-pole='aura'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%23facc15' stroke-opacity='0.085' stroke-width='0.95'%3E%3Cpath d='M40 0L80 40L40 80L0 40Z'/%3E%3Cpath d='M40 16L64 40L40 64L16 40Z' stroke='%2338bdf8' stroke-opacity='0.08'/%3E%3Ccircle cx='40' cy='40' r='5' fill='%23facc15' fill-opacity='0.12' stroke='none'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(96% 52% at 50% 0%, rgb(56 189 248 / 0.22), transparent 64%),
+    radial-gradient(62% 46% at 88% 92%, rgb(250 204 21 / 0.2), transparent 72%),
+    radial-gradient(54% 40% at 10% 88%, rgb(56 189 248 / 0.14), transparent 72%);
 }
-[data-team='arceus'] .card {
-  box-shadow: var(--shadow);
-  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), border-color 180ms ease, box-shadow 200ms ease;
+/* 5. The 3 Lakes: Crystalline Mirror-Water Ripples & Tri-Spirit Psychic Lattice */
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%230284c7' stroke-opacity='0.08' stroke-width='0.95'%3E%3Ccircle cx='48' cy='48' r='34'/%3E%3Ccircle cx='48' cy='48' r='22' stroke='%23ec4899' stroke-opacity='0.065'/%3E%3Cpolygon points='48,20 72,62 24,62' stroke='%23eab308' stroke-opacity='0.085'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(96% 52% at 50% 0%, rgb(14 165 233 / 0.18), transparent 64%),
+    radial-gradient(60% 44% at 90% 90%, rgb(236 72 153 / 0.12), transparent 72%),
+    radial-gradient(54% 40% at 10% 88%, rgb(234 179 8 / 0.12), transparent 72%);
+  background-size: 96px 96px, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
 }
-@media (hover: hover) and (pointer: fine) {
-  [data-team='arceus'] a.card:hover,
-  [data-team='arceus'] button.card:hover {
-    transform: translate3d(0, -2px, 0);
-    border-color: color-mix(in srgb, var(--arc-gold) 78%, #fff);
-    box-shadow: 0 10px 26px -12px rgb(202 138 4 / 0.42), 0 0 0 1px rgb(253 224 71 / 0.32) inset;
-  }
+.dark[data-team='sinnoh'][data-sinnoh-pole='lakes'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%2338bdf8' stroke-opacity='0.085' stroke-width='0.95'%3E%3Ccircle cx='48' cy='48' r='34'/%3E%3Ccircle cx='48' cy='48' r='22' stroke='%23f472b6' stroke-opacity='0.075'/%3E%3Cpolygon points='48,20 72,62 24,62' stroke='%23fde047' stroke-opacity='0.09'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(96% 52% at 50% 0%, rgb(56 189 248 / 0.22), transparent 64%),
+    radial-gradient(60% 46% at 88% 92%, rgb(244 114 182 / 0.16), transparent 72%),
+    radial-gradient(54% 40% at 12% 86%, rgb(253 224 71 / 0.12), transparent 72%);
 }
-/* Caught stamp: circular gilded halo with Arceus's emerald wheel jewel & ✦ star. */
-[data-team='arceus'] .card[data-mon][data-caught] { position: relative; }
-[data-team='arceus'] .card[data-mon][data-caught]::after {
-  content: '✦';
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 2;
-  width: 17px;
-  height: 17px;
-  display: grid;
-  place-items: center;
-  font-size: 9.5px;
-  line-height: 1;
-  color: #fefce8;
-  background: radial-gradient(circle at 35% 30%, #6ee7b7 0%, #059669 52%, #064e3b 100%);
-  border: 1.5px solid var(--arc-gold);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgb(254 249 195 / 0.5), 0 2px 6px rgb(202 138 4 / 0.45);
-  pointer-events: none;
+
+/* ── Monumental Gen 4 DS / Platinum Header with Panoramic Pole Dioramas & Animated Prism Rail ── */
+[data-team='sinnoh'] .sky-header {
+  background:
+    repeating-linear-gradient(135deg, rgb(255 255 255 / 0.025) 0 2px, transparent 2px 7px),
+    linear-gradient(135deg, var(--sky-top) 0%, color-mix(in srgb, var(--sky-top) 40%, var(--sky-bottom)) 52%, var(--sky-bottom) 100%);
+  box-shadow:
+    0 14px 32px -12px rgb(4 10 28 / 0.78),
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.5);
 }
-[data-team='arceus'] a.card[data-mon][data-caught] .bg-go.rounded-full { opacity: 0; }
-[data-team='arceus'] button.bg-go,
-[data-team='arceus'] a.bg-go {
-  background-image: linear-gradient(135deg, #d49e16 0%, var(--go) 62%, #7c5203 100%);
-  box-shadow: 0 4px 16px -6px rgb(202 138 4 / 0.55), 0 1px 0 rgb(254 249 195 / 0.52) inset;
-}
-[data-team='arceus'] nav.fixed {
-  border-top: 1.5px solid color-mix(in srgb, var(--arc-gold) 72%, transparent);
-  box-shadow: 0 -2px 0 rgb(16 185 129 / 0.16), 0 -10px 26px -12px rgb(202 138 4 / 0.24);
-}
-[data-team='arceus'] nav.fixed .rubber-pill {
-  box-shadow: 0 0 0 1px rgb(234 179 8 / 0.42), 0 4px 14px -6px rgb(250 204 21 / 0.45);
-}
-[data-team='arceus'] nav.fixed a[aria-current='page'] svg {
-  filter: drop-shadow(0 0 7px rgb(250 204 21 / 0.65));
-}
-@keyframes arc-bar-gleam {
-  from { transform: translate3d(-100%, 0, 0); }
-  to { transform: translate3d(220%, 0, 0); }
-}
-@keyframes arc-star-breathe {
-  0%, 100% { transform: translate3d(-50%, -50%, 0) scale(0.92); opacity: 0.9; }
-  50% { transform: translate3d(-50%, -50%, 0) scale(1.16); opacity: 1; }
-}
-[data-team='arceus'] .track,
-[data-team='arceus'] [role='progressbar'] {
-  position: relative;
-  overflow: visible;
-}
-[data-team='arceus'] .track > *,
-[data-team='arceus'] [role='progressbar'] > * {
+[data-team='sinnoh'] .sky-header:not(.sticky) {
   position: relative;
   overflow: hidden;
-  background-color: transparent;
-  background-image: linear-gradient(90deg, #b47b07 0%, #eab308 58%, #fef08a 92%, #6ee7b7 100%);
+  border: 2px solid color-mix(in srgb, var(--sn-gold) 58%, var(--sn-bevel));
+  border-radius: 10px;
 }
-[data-team='arceus'] .track > *::before,
-[data-team='arceus'] [role='progressbar'] > *::before {
+[data-team='sinnoh'] header.sky-header {
+  overflow: hidden;
+  overflow-x: clip;
+}
+[data-team='sinnoh'] header.sky-header > *,
+[data-team='sinnoh'] .sky-header:not(.sticky) > * {
+  position: relative;
+  z-index: 1;
+}
+[data-team='sinnoh'] .sky-header h1 {
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 0.55), 0 0 20px color-mix(in srgb, var(--sn-gold) 32%, transparent);
+}
+[data-team='sinnoh'] .sky-header input,
+[data-team='sinnoh'] .sky-header select {
+  background: rgb(6 12 28 / 0.54);
+  color: #f8fafc;
+  border-color: color-mix(in srgb, var(--sn-gold) 44%, rgb(255 255 255 / 0.32));
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.42);
+}
+[data-team='sinnoh'] .sky-header .chip {
+  border-color: rgb(255 255 255 / 0.36);
+  background: rgb(6 12 28 / 0.42);
+  color: #f8fafc;
+}
+[data-team='sinnoh'] .sky-header .chip-active {
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+  color: #0b1326;
+  border-color: var(--sn-gold);
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--sn-gold) 72%, transparent);
+}
+
+/* Panoramic Spear Pillar Diorama — Light = Dialga Mt. Coronet Dawn · Dark = Arceus Hall of Origin Cosmos */
+[data-team='sinnoh'] header.sky-header::before {
   content: '';
   position: absolute;
   inset: 0;
-  width: 48%;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.52), transparent);
-  will-change: transform;
-  animation: arc-bar-gleam 2.8s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+  z-index: 0;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-position: right 6px bottom 0;
+  background-size: auto 104%;
+  opacity: 0.72;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3CradialGradient id='ssun' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23fef08a' stop-opacity='0.9'/%3E%3Cstop offset='44%25' stop-color='%2360a5fa' stop-opacity='0.42'/%3E%3Cstop offset='100%25' stop-color='%2360a5fa' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='314' cy='46' r='58' fill='url(%23ssun)'/%3E%3Cpath d='M0 118 L66 64 L126 92 L222 24 L306 76 L374 42 L460 94 V118 Z' fill='%23050a1c' fill-opacity='0.64'/%3E%3Cpath d='M222 24 L208 54 L224 46 L238 56 Z' fill='%23e0f2fe' fill-opacity='0.48'/%3E%3Cg fill='%23080e24' fill-opacity='0.9' stroke='%2393c5fd' stroke-opacity='0.6' stroke-width='1.1'%3E%3Crect x='172' y='48' width='14' height='70'/%3E%3Crect x='168' y='44' width='22' height='5'/%3E%3Crect x='204' y='66' width='13' height='52'/%3E%3Cpath d='M204 66 L217 59 V66 Z'/%3E%3Crect x='376' y='62' width='13' height='56'/%3E%3Crect x='404' y='44' width='15' height='74'/%3E%3Crect x='400' y='40' width='23' height='5'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fbbf24' stroke-width='2'%3E%3Ccircle cx='314' cy='46' r='34' stroke-opacity='0.95'/%3E%3Ccircle cx='314' cy='46' r='24' stroke='%23e879f9' stroke-dasharray='5 4' stroke-opacity='0.88'/%3E%3Cpath d='M314 6 L321 39 L354 46 L321 53 L314 86 L307 53 L274 46 L307 39 Z' fill='%23fef08a' fill-opacity='0.36'/%3E%3C/g%3E%3C/svg%3E");
 }
-[data-team='arceus'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
-  content: '✦';
+.dark[data-team='sinnoh'] header.sky-header::before {
+  opacity: 0.82;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3CradialGradient id='hhalo' cx='50%25' cy='46%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23fef08a' stop-opacity='0.88'/%3E%3Cstop offset='48%25' stop-color='%23c084fc' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%23000000' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='322' cy='50' r='64' fill='url(%23hhalo)'/%3E%3Cg fill='%23fde047' fill-opacity='0.24' stroke='%237dd3fc' stroke-opacity='0.65' stroke-width='1'%3E%3Crect x='282' y='108' width='80' height='6' rx='2'/%3E%3Crect x='290' y='98' width='64' height='5' rx='2'/%3E%3Crect x='298' y='88' width='48' height='4' rx='2'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fde047' stroke-width='2.1'%3E%3Ccircle cx='322' cy='46' r='36'/%3E%3Ccircle cx='322' cy='46' r='26' stroke='%2360a5fa' stroke-dasharray='6 4'/%3E%3Cpath d='M322 4 L330 38 L364 46 L330 54 L322 88 L314 54 L280 46 L314 38 Z' fill='%23fef08a' fill-opacity='0.44'/%3E%3C/g%3E%3Ccircle cx='322' cy='46' r='5' fill='%2310b981' stroke='%23ffffff' stroke-width='1.2'/%3E%3Cg fill='%23fef08a' fill-opacity='0.9'%3E%3Ccircle cx='182' cy='24' r='1.8'/%3E%3Ccircle cx='248' cy='16' r='2.1'/%3E%3Ccircle cx='424' cy='22' r='1.9'/%3E%3Ccircle cx='396' cy='76' r='1.6'/%3E%3C/g%3E%3C/svg%3E");
+}
+/* Distortion World Diorama — Light = Escher Islands · Dark = Pitch-black Giratina Golden Crown & Glowing Crimson Eyes */
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] header.sky-header::before {
+  opacity: 0.72;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3ClinearGradient id='dwf' x1='0' y1='1' x2='0' y2='0'%3E%3Cstop offset='0%25' stop-color='%23f43f5e' stop-opacity='0'/%3E%3Cstop offset='50%25' stop-color='%23f43f5e' stop-opacity='0.72'/%3E%3Cstop offset='100%25' stop-color='%23a855f7' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='158' y='0' width='14' height='118' fill='url(%23dwf)'/%3E%3Crect x='338' y='0' width='18' height='118' fill='url(%23dwf)'/%3E%3Cg fill='%23090414' fill-opacity='0.92' stroke='%23f43f5e' stroke-width='1.7'%3E%3Cpolygon points='84,84 142,66 178,84 120,102'/%3E%3Cpolygon points='84,84 120,102 120,115 84,98' fill='%232e0924'/%3E%3Cpolygon points='210,24 294,10 328,28 244,42'/%3E%3Cpolygon points='244,42 328,28 312,50 256,58' fill='%23400c2d'/%3E%3Cpolygon points='316,76 404,56 438,76 350,96'/%3E%3C/g%3E%3Cpath d='M198 10 L226 44 L208 64 L246 108 M374 8 L352 42 L372 60 L344 110' fill='none' stroke='%23fbbf24' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='distortion'] header.sky-header::before {
+  opacity: 0.88;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3CradialGradient id='gmask' cx='50%25' cy='46%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23f59e0b' stop-opacity='0.94'/%3E%3Cstop offset='55%25' stop-color='%2392400e' stop-opacity='0.74'/%3E%3Cstop offset='100%25' stop-color='%23000000' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg transform='translate(334 62)'%3E%3Cpath d='M-50 12 Q-68 -18 -84 -56 Q-56 -34 -42 -26 L-32 -52 Q-24 -22 -20 -12 L0 -12 L20 -12 Q24 -22 32 -52 L42 -26 Q56 -34 84 -56 Q68 -18 50 12 L20 24 L0 44 L-20 24 Z' fill='url(%23gmask)'/%3E%3Cpath d='M-7 -7 L-35 -17 L-29 7 L-7 17 Z M7 -7 L35 -17 L29 7 L7 17 Z' fill='%23020203'/%3E%3Cpath d='M-32 -8 Q-23 -4 -13 1 Q-22 6 -32 -8 Z' fill='%23ef4444'/%3E%3Cpath d='M32 -8 Q23 -4 13 1 Q22 6 32 -8 Z' fill='%23ef4444'/%3E%3Cpath d='M0 -20 Q10 -4 0 20 Q-10 -4 0 -20 Z' fill='%23f59e0b'/%3E%3C/g%3E%3C/svg%3E");
+}
+/* Eclipse Diorama — Light = Cresselia Fullmoon Rose/Jade Aurora · Dark = Darkrai Total Crimson Eclipse & Ice Dark Void */
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] header.sky-header::before {
+  opacity: 0.72;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3CradialGradient id='emoon' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23fef08a' stop-opacity='0.82'/%3E%3Cstop offset='55%25' stop-color='%23f472b6' stop-opacity='0.44'/%3E%3Cstop offset='100%25' stop-color='%23f472b6' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='336' cy='54' r='54' fill='url(%23emoon)'/%3E%3Cpath d='M346 14 A40 40 0 1 0 346 94 A28 28 0 1 1 346 14 Z' fill='%23fef08a' fill-opacity='0.78' stroke='%23f472b6' stroke-width='2'/%3E%3Cpath d='M80 86 Q168 20 256 66 T440 36' fill='none' stroke='%232dd4bf' stroke-width='3' stroke-opacity='0.86'/%3E%3Cpath d='M110 100 Q198 42 290 82 T454 54' fill='none' stroke='%23f472b6' stroke-width='2.2' stroke-opacity='0.76'/%3E%3C/svg%3E");
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='eclipse'] header.sky-header::before {
+  opacity: 0.86;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3CradialGradient id='dvoid' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23e11d48' stop-opacity='0.9'/%3E%3Cstop offset='46%25' stop-color='%23e11d48' stop-opacity='0.34'/%3E%3Cstop offset='78%25' stop-color='%2338bdf8' stop-opacity='0.2'/%3E%3Cstop offset='100%25' stop-color='%23000000' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='352' cy='58' r='62' fill='url(%23dvoid)'/%3E%3Ccircle cx='352' cy='58' r='44' fill='none' stroke='%23e11d48' stroke-opacity='0.6' stroke-width='1.8' stroke-dasharray='7 5'/%3E%3Ccircle cx='352' cy='58' r='31' fill='%2303050d' stroke='%23f43f5e' stroke-width='2.5'/%3E%3Cpath d='M368 34 A29 29 0 0 1 368 82' fill='none' stroke='%237dd3fc' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M174 88 Q240 42 308 62' fill='none' stroke='%23c084fc' stroke-opacity='0.5' stroke-width='2'/%3E%3C/svg%3E");
+}
+/* Aura & Sinnoh League Diorama — Light = Lucario Iron Island Aura Sphere · Dark = Champion Cynthia & Garchomp League Hall */
+[data-team='sinnoh'][data-sinnoh-pole='aura'] header.sky-header::before {
+  opacity: 0.76;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3CradialGradient id='aaura' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0.9'/%3E%3Cstop offset='54%25' stop-color='%230284c7' stop-opacity='0.36'/%3E%3Cstop offset='100%25' stop-color='%230284c7' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='308' cy='58' r='54' fill='url(%23aaura)'/%3E%3Ccircle cx='308' cy='58' r='38' fill='none' stroke='%2338bdf8' stroke-width='2' stroke-dasharray='9 4'/%3E%3Ccircle cx='308' cy='58' r='21' fill='%2338bdf8' fill-opacity='0.36' stroke='%23e0f2fe' stroke-width='1.8'/%3E%3Cpath d='M252 58 H364 M308 10 V106' stroke='%23facc15' stroke-width='1.6' stroke-opacity='0.9'/%3E%3Cg fill='%23071022' fill-opacity='0.78' stroke='%23facc15' stroke-opacity='0.7' stroke-width='1.4'%3E%3Cpath d='M132 118 L152 24 L172 118 Z M184 118 L200 44 L216 118 Z M386 118 L406 20 L426 118 Z'/%3E%3C/g%3E%3C/svg%3E");
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='aura'] header.sky-header::before {
+  opacity: 0.84;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3ClinearGradient id='cspot' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23facc15' stop-opacity='0.48'/%3E%3Cstop offset='100%25' stop-color='%23facc15' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='cbspot' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0.42'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='175,0 212,0 256,118 134,118' fill='url(%23cspot)'/%3E%3Cpolygon points='315,0 352,0 406,118 274,118' fill='url(%23cbspot)'/%3E%3Cg fill='%23071020' fill-opacity='0.88' stroke='%23facc15' stroke-opacity='0.5' stroke-width='1.2'%3E%3Crect x='144' y='34' width='14' height='84'/%3E%3Crect x='140' y='30' width='22' height='5'/%3E%3Crect x='404' y='34' width='14' height='84'/%3E%3Crect x='400' y='30' width='22' height='5'/%3E%3C/g%3E%3Ccircle cx='286' cy='58' r='34' fill='none' stroke='%23facc15' stroke-opacity='0.72' stroke-width='1.9'/%3E%3Ccircle cx='286' cy='58' r='24' fill='none' stroke='%2338bdf8' stroke-opacity='0.76' stroke-width='1.5' stroke-dasharray='5 4'/%3E%3Cpath d='M286 18 L293 49 L324 58 L293 67 L286 98 L279 67 L248 58 L279 49 Z' fill='%23facc15' fill-opacity='0.44' stroke='%23fde047' stroke-width='1.2'/%3E%3Cpath d='M188 94 Q286 38 386 72' fill='none' stroke='%23f43f5e' stroke-width='2.8' stroke-opacity='0.86' stroke-linecap='round'/%3E%3Cpath d='M196 102 Q290 50 382 82' fill='none' stroke='%2338bdf8' stroke-width='2.2' stroke-opacity='0.82' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+/* The 3 Lakes Diorama — Light = Mirror Lakefront & Cavern Island · Dark = Bioluminescent Lake Caverns Psychic Triangle */
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] header.sky-header::before {
+  opacity: 0.78;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3ClinearGradient id='saur' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23fde047' stop-opacity='0.48'/%3E%3Cstop offset='50%25' stop-color='%23f472b6' stop-opacity='0.48'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0.56'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M48 44 Q160 8 272 34 T454 18 v24 Q350 56 246 42 T48 64 Z' fill='url(%23saur)'/%3E%3Cpath d='M92 94 Q188 76 286 94 T460 90 V118 H92 Z' fill='%2305172a' fill-opacity='0.78'/%3E%3Cg fill='%23072038' stroke='%237dd3fc' stroke-opacity='0.58' stroke-width='1.2'%3E%3Cpath d='M256 96 Q284 48 310 52 Q336 48 364 96 Z'/%3E%3Cpath d='M298 96 Q310 68 322 96 Z' fill='%23020a14'/%3E%3C/g%3E%3Cpath d='M226 42 L310 24 L394 42 Z' fill='none' stroke='%23e0f2fe' stroke-opacity='0.42' stroke-width='1.5'/%3E%3Ccircle cx='226' cy='42' r='6' fill='%23fde047'/%3E%3Ccircle cx='310' cy='24' r='6' fill='%23f472b6'/%3E%3Ccircle cx='394' cy='42' r='6' fill='%2338bdf8'/%3E%3Cpath d='M160 104 Q235 98 310 104 T442 104' fill='none' stroke='%23bae6fd' stroke-opacity='0.55' stroke-width='1.6'/%3E%3C/svg%3E");
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='lakes'] header.sky-header::before {
+  opacity: 0.86;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3CradialGradient id='lcav' cx='50%25' cy='46%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0.52'/%3E%3Cstop offset='65%25' stop-color='%23f472b6' stop-opacity='0.22'/%3E%3Cstop offset='100%25' stop-color='%23000000' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='322' cy='54' r='64' fill='url(%23lcav)'/%3E%3Cpath d='M226 118 Q254 20 322 14 Q390 20 418 118' fill='none' stroke='%237dd3fc' stroke-opacity='0.55' stroke-width='2'/%3E%3Cpolygon points='322,26 372,82 272,82' fill='%2338bdf8' fill-opacity='0.1' stroke='%23fde047' stroke-opacity='0.72' stroke-width='1.8'/%3E%3Ccircle cx='322' cy='26' r='6.5' fill='%23fde047'/%3E%3Ccircle cx='272' cy='82' r='6.5' fill='%23f472b6'/%3E%3Ccircle cx='372' cy='82' r='6.5' fill='%2338bdf8'/%3E%3Cellipse cx='322' cy='104' rx='84' ry='8' fill='none' stroke='%237dd3fc' stroke-opacity='0.52' stroke-width='1.6'/%3E%3C/svg%3E");
+}
+/* Animated Shimmering Sinnoh Creation Prism Rail across header bottom (60fps GPU transform drift!) */
+[data-team='sinnoh'] header.sky-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  height: 4px;
+  z-index: 2;
+  pointer-events: none;
+  background-image: var(--sn-rail);
+  background-size: 50% 100%;
+  background-repeat: repeat-x;
+  box-shadow: 0 -1px 0 rgb(0 0 0 / 0.6);
+  will-change: transform;
+  animation: sn-rail-drift 10s linear infinite;
+}
+
+/* ── PER-POLE TYPOGRAPHY & TOTAL VISUAL METAMORPHOSIS (5 Distinct Gen 4 Platinum Artifacts!) ── */
+
+/* 1. CREATION: Carved Classical Monumental Serif + Octagonal Sacred Marble/Obsidian Tablets + Golden Arceus Wheel Seal */
+[data-team='sinnoh'] .sky-header h1,
+[data-team='sinnoh'] h1,
+[data-team='sinnoh'] h2 {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  letter-spacing: 0.03em;
+}
+[data-team='sinnoh'] .card {
+  border: 1.5px solid color-mix(in srgb, var(--sn-gold) 44%, var(--sn-bevel));
+  border-radius: 4px;
+  background-color: color-mix(in srgb, var(--card) 95%, transparent);
+  background-image:
+    var(--sn-rail),
+    linear-gradient(180deg, color-mix(in srgb, var(--sn-gold) 12%, transparent) 0%, transparent 32px),
+    /* Carved diamond corner reliefs (4 corners) */
+    linear-gradient(135deg, var(--sn-gold) 0 5px, transparent 5px),
+    linear-gradient(225deg, var(--sn-gold) 0 5px, transparent 5px),
+    linear-gradient(45deg, var(--sn-a) 0 5px, transparent 5px),
+    linear-gradient(315deg, var(--sn-b) 0 5px, transparent 5px);
+  background-repeat: no-repeat;
+  background-size:
+    100% 3px,
+    100% 32px,
+    10px 10px, 10px 10px, 10px 10px, 10px 10px;
+  background-position:
+    top left,
+    top left,
+    top 3px left 3px, top 3px right 3px, bottom 3px left 3px, bottom 3px right 3px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--sn-gold) 24%, transparent),
+    0 4px 12px -8px rgb(8 16 36 / 0.34);
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), border-color 160ms ease;
+}
+
+/* 2. DISTORTION: Sharp Angular Display + Asymmetrical Shattered Obsidian Shards + Anti-Gravity Hover Tilt */
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] .sky-header h1,
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] h1,
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] h2 {
+  font-family: var(--font-sans);
+  letter-spacing: 0.055em;
+  text-shadow: -2px 0 rgb(244 63 94 / 0.55), 2px 0 rgb(251 191 36 / 0.45), 0 3px 14px rgb(0 0 0 / 0.65);
+}
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] .card {
+  border-radius: 2px 15px 2px 15px;
+  border-color: color-mix(in srgb, var(--sn-a) 72%, var(--sn-bevel));
+  background-color: color-mix(in srgb, var(--card) 94%, transparent);
+  background-image:
+    var(--sn-rail),
+    /* Jagged diagonal obsidian rift accent in upper corner */
+    linear-gradient(135deg, color-mix(in srgb, var(--sn-a) 26%, transparent) 0 14px, transparent 14px 18px, color-mix(in srgb, var(--sn-gold) 45%, transparent) 18px 20px, transparent 20px),
+    linear-gradient(315deg, color-mix(in srgb, var(--sn-b) 24%, transparent) 0 14px, transparent 14px);
+  background-size: 100% 3px, 44px 44px, 36px 36px;
+  background-position: top left, top left, bottom right;
+  box-shadow:
+    3px 3px 0 color-mix(in srgb, var(--sn-a) 38%, rgb(0 0 0 / 0.62)),
+    -1px -1px 0 color-mix(in srgb, var(--sn-b) 32%, transparent);
+}
+/* Dark Distortion: smoked pitch-black obsidian so Giratina's glowing eyes & golden crest loom through the abyss */
+.dark[data-team='sinnoh'][data-sinnoh-pole='distortion'] .card {
+  border-color: rgb(180 83 9 / 0.52);
+  background-color: rgb(8 7 10 / 0.84);
+  box-shadow:
+    3px 3px 0 rgb(185 28 28 / 0.42),
+    -1px -1px 0 rgb(245 158 11 / 0.2);
+}
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] .chip {
+  border-radius: 2px 9px 2px 9px;
+}
+
+/* 3. ECLIPSE: Dreamy Lunar Editorial Serif + Arched Celestial Observatory Cards (zero backdrop-blur for 120fps) */
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] .sky-header h1,
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] h1,
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] h2 {
+  font-family: 'Iowan Old Style', Georgia, serif;
+  letter-spacing: 0.05em;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--sn-a) 48%, transparent), 0 2px 10px rgb(0 0 0 / 0.5);
+}
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] .card {
+  border-radius: 18px 18px 9px 9px;
+  border-color: color-mix(in srgb, var(--sn-a) 52%, var(--sn-b));
+  background-color: color-mix(in srgb, var(--card) 94%, transparent);
+  background-image:
+    radial-gradient(120% 55% at 50% 0%, color-mix(in srgb, var(--sn-a) 16%, transparent) 0%, transparent 72%),
+    radial-gradient(90% 45% at 50% 100%, color-mix(in srgb, var(--sn-b) 14%, transparent) 0%, transparent 75%);
+  background-size: 100% 100%, 100% 100%;
+  background-position: top center, bottom center;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.36),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--sn-b) 20%, transparent),
+    0 6px 16px -10px color-mix(in srgb, var(--sn-a) 40%, transparent);
+}
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] .chip {
+  border-radius: 999px;
+}
+
+/* 4. AURA & LIGUE: Crisp Sinnoh Hall of Fame Prestige Plaques (Lucario Iron Island Light <-> Cynthia & Garchomp Dark) */
+[data-team='sinnoh'][data-sinnoh-pole='aura'] .sky-header h1,
+[data-team='sinnoh'][data-sinnoh-pole='aura'] h1,
+[data-team='sinnoh'][data-sinnoh-pole='aura'] h2 {
+  font-family: var(--font-sans);
+  letter-spacing: 0.025em;
+}
+[data-team='sinnoh'][data-sinnoh-pole='aura'] .card {
+  border-radius: 7px;
+  border: 1.5px solid color-mix(in srgb, var(--sn-gold) 65%, var(--sn-a));
+  background-color: color-mix(in srgb, var(--card) 95%, transparent);
+  background-image:
+    linear-gradient(90deg, var(--sn-a) 0%, var(--sn-gold) 50%, var(--sn-a) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--sn-a) 11%, transparent) 0%, transparent 28px),
+    linear-gradient(90deg, var(--sn-gold), var(--sn-gold)),
+    linear-gradient(180deg, var(--sn-gold), var(--sn-gold)),
+    linear-gradient(90deg, var(--sn-a), var(--sn-a)),
+    linear-gradient(180deg, var(--sn-a), var(--sn-a));
+  background-size: 100% 3px, 100% 28px, 14px 2px, 2px 14px, 14px 2px, 2px 14px;
+  background-position: top left, top left, top 4px left 4px, top 4px left 4px, bottom 4px right 4px, bottom 4px right 4px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--sn-gold) 28%, transparent),
+    0 3px 0 color-mix(in srgb, var(--sn-a) 28%, rgb(0 0 0 / 0.25));
+}
+/* Dark Cynthia & Garchomp Hall: royal obsidian-cobalt sheen + Champion gold top bar & Garchomp crimson-gold lower accent */
+.dark[data-team='sinnoh'][data-sinnoh-pole='aura'] .card {
+  background-color: color-mix(in srgb, #0b101d 95%, transparent);
+  background-image:
+    linear-gradient(90deg, #facc15 0%, #38bdf8 50%, #facc15 100%),
+    linear-gradient(155deg, rgb(56 189 248 / 0.08) 0 42%, transparent 43%),
+    linear-gradient(90deg, transparent 10%, #f43f5e 38%, #facc15 50%, #38bdf8 62%, transparent 90%);
+  background-size: 100% 3px, 100% 100%, 100% 2.5px;
+  background-position: top left, center, bottom left;
+}
+
+/* 5. LES 3 LACS: Crystalline Mirror-Water Cards + Tri-Spirit Shimmer Rail (zero backdrop-blur for 120fps) */
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] .sky-header h1,
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] h1,
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] h2 {
+  font-family: var(--font-sans);
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 16px rgb(125 211 252 / 0.55), 0 2px 8px rgb(0 0 0 / 0.45);
+}
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] .card {
+  border-radius: 13px 3px 13px 3px;
+  border: 1.5px solid color-mix(in srgb, #bae6fd 72%, var(--sn-a));
+  background-color: color-mix(in srgb, var(--card) 94%, transparent);
+  background-image:
+    var(--sn-rail),
+    /* Crisp diagonal lake-crystal specular sheen */
+    linear-gradient(128deg, rgb(255 255 255 / 0.4) 0%, rgb(186 230 253 / 0.14) 36%, transparent 37%),
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--sn-a) 16%, transparent) 0%, transparent 44%),
+    radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--sn-b) 13%, transparent) 0%, transparent 44%);
+  background-size: 100% 3px, 100% 100%, 100% 100%, 100% 100%;
+  background-position: top left, center, top right, bottom left;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.8),
+    0 5px 14px -10px rgb(2 132 199 / 0.32);
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='lakes'] .card {
+  border-color: color-mix(in srgb, #7dd3fc 52%, var(--line));
+  background-color: color-mix(in srgb, var(--card) 94%, transparent);
+  background-image:
+    var(--sn-rail),
+    linear-gradient(128deg, rgb(186 230 253 / 0.13) 0%, rgb(56 189 248 / 0.05) 36%, transparent 37%),
+    radial-gradient(circle at 100% 0%, rgb(56 189 248 / 0.2) 0%, transparent 46%),
+    radial-gradient(circle at 0% 100%, rgb(244 114 182 / 0.13) 0%, transparent 46%);
+  box-shadow:
+    inset 0 1px 0 rgb(186 230 253 / 0.28),
+    0 6px 16px -10px rgb(0 0 0 / 0.82);
+}
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] .chip {
+  border-radius: 10px 3px 10px 3px;
+}
+
+/* ── Pokémon Grid Cards (`.card[data-mon]`): Backlit Per-Pole Crystal / Obsidian / Lunar / Prestige / Glacier Plates ── */
+[data-team='sinnoh'] .card[data-mon] {
+  position: relative;
+  overflow: hidden;
+  contain: layout style paint;
+}
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] .card[data-mon] {
+  border-radius: 20px 20px 8px 8px;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-team='sinnoh'] a.card:hover,
+  [data-team='sinnoh'] button.card:hover {
+    transform: translate3d(0, -3px, 0);
+    border-color: var(--sn-a);
+    box-shadow:
+      0 5px 0 color-mix(in srgb, var(--sn-a) 32%, transparent),
+      0 16px 28px -12px color-mix(in srgb, var(--sn-a) 54%, transparent),
+      inset 0 0 0 1px color-mix(in srgb, var(--sn-gold) 48%, transparent);
+  }
+  /* Distortion: anti-gravity levitation & subtle tilt! */
+  [data-team='sinnoh'][data-sinnoh-pole='distortion'] a.card:hover,
+  [data-team='sinnoh'][data-sinnoh-pole='distortion'] button.card:hover {
+    transform: translate3d(0, -5px, 0) rotate(-0.85deg);
+    border-color: #fbbf24;
+    box-shadow:
+      4px 6px 0 rgb(244 63 94 / 0.55),
+      0 0 26px -4px rgb(244 63 94 / 0.62);
+  }
+  /* Eclipse: pearlescent lunar / Dark Void corona glow! */
+  [data-team='sinnoh'][data-sinnoh-pole='eclipse'] a.card:hover,
+  [data-team='sinnoh'][data-sinnoh-pole='eclipse'] button.card:hover {
+    transform: translate3d(0, -4px, 0);
+    border-color: var(--sn-b);
+    box-shadow:
+      0 0 24px -4px color-mix(in srgb, var(--sn-a) 62%, transparent),
+      inset 0 0 16px -4px color-mix(in srgb, var(--sn-b) 42%, transparent);
+  }
+  /* Aura & League: expanding Aura pulse rim + Champion gold shine! */
+  [data-team='sinnoh'][data-sinnoh-pole='aura'] a.card:hover,
+  [data-team='sinnoh'][data-sinnoh-pole='aura'] button.card:hover {
+    transform: translate3d(0, -3px, 0) scale(1.012);
+    border-color: var(--sn-gold);
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--sn-a) 55%, transparent),
+      0 14px 28px -10px color-mix(in srgb, var(--sn-gold) 52%, transparent);
+  }
+  /* Lakes: crystalline mirror-water ripple bloom! */
+  [data-team='sinnoh'][data-sinnoh-pole='lakes'] a.card:hover,
+  [data-team='sinnoh'][data-sinnoh-pole='lakes'] button.card:hover {
+    transform: translate3d(0, -3.5px, 0);
+    border-color: #7dd3fc;
+    box-shadow:
+      0 0 18px -4px rgb(56 189 248 / 0.6),
+      inset 0 0 14px -4px rgb(224 242 254 / 0.45);
+  }
+  .dark[data-team='sinnoh'] a.card:hover,
+  .dark[data-team='sinnoh'] button.card:hover {
+    border-color: var(--sn-gold);
+  }
+  /* Lazy hover-only glint pseudo-element (zero idle pseudo-elements across 1,000 cards while scrolling!) */
+  [data-team='sinnoh'] .card[data-mon]:hover::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 22%, rgb(255 255 255 / 0.55) 48%, color-mix(in srgb, var(--sn-gold) 44%, transparent) 55%, transparent 76%);
+    animation: sn-card-sheen 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  [data-team='sinnoh'] .card[data-mon]:hover img {
+    transform: scale(1.08) translate3d(0, -2px, 0);
+  }
+}
+[data-team='sinnoh'] .card[data-mon] img {
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* ── CAUGHT Pokémon: Lean 3-Layer Legendary Seal Master Plates (GPU-light for 120fps scrolling!) ── */
+[data-team='sinnoh'] .card[data-mon][data-caught] {
+  border-color: var(--sn-caught-rim);
+  background-color: var(--sn-caught-a);
+  background-image:
+    var(--sn-rail),
+    linear-gradient(125deg, rgb(255 255 255 / 0.38) 0%, transparent 40%, color-mix(in srgb, var(--sn-a) 12%, transparent) 100%),
+    linear-gradient(148deg, var(--sn-caught-a) 0%, var(--card) 48%, var(--sn-caught-b) 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 3.5px, 100% 100%, 100% 100%;
+  background-position: top left, center, center;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--sn-caught-rim) 44%, rgb(255 255 255 / 0.72)),
+    0 3px 0 color-mix(in srgb, var(--sn-caught-rim) 36%, rgb(15 23 42 / 0.2));
+}
+.dark[data-team='sinnoh'] .card[data-mon][data-caught] {
+  border-color: var(--sn-caught-rim);
+  background-color: var(--sn-caught-a);
+  background-image:
+    var(--sn-rail),
+    linear-gradient(125deg, color-mix(in srgb, var(--sn-a) 22%, transparent) 0%, transparent 45%, color-mix(in srgb, var(--sn-gold) 14%, transparent) 100%),
+    linear-gradient(148deg, var(--sn-caught-a) 0%, var(--card) 52%, var(--sn-caught-b) 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 3.5px, 100% 100%, 100% 100%;
+  background-position: top left, center, center;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--sn-caught-rim) 42%, transparent),
+    0 3px 0 rgb(0 0 0 / 0.88);
+}
+/* Distortion Caught: glowing crimson/gold dimensional rift slash across the card! */
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] .card[data-mon][data-caught] {
+  background-image:
+    var(--sn-rail),
+    linear-gradient(132deg, transparent 45%, rgb(251 191 36 / 0.28) 49.4%, rgb(244 63 94 / 0.42) 50.2%, transparent 54%),
+    linear-gradient(148deg, var(--sn-caught-a) 0%, var(--card) 52%, var(--sn-caught-b) 100%);
+  background-size: 100% 3.5px, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* 5 Bespoke 26×26px Caught Seals pinned top-right (distinct silhouette per Pole + Light/Dark!) */
+/* 1. Creation: Golden Arceus 4-Point Creation Wheel */
+[data-team='sinnoh'] .card[data-mon][data-caught]::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='11.5' fill='%230b1326' stroke='%23fbbf24' stroke-width='2'/%3E%3Cpath d='M14 2 L16.8 11.2 L26 14 L16.8 16.8 L14 26 L11.2 16.8 L2 14 L11.2 11.2 Z' fill='%23fde047' stroke='%2392400e' stroke-width='0.9'/%3E%3Ccircle cx='14' cy='14' r='3.2' fill='%2310b981' stroke='%23ffffff' stroke-width='1'/%3E%3C/svg%3E");
+}
+/* 2. Distortion: Shattered Griseous Orb (Light) <-> Pitch-black Giratina Golden Crest & Crimson Eye (Dark) */
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpolygon points='14,1 26,10 21,26 7,26 2,10' fill='%2314071d' stroke='%23f43f5e' stroke-width='2'/%3E%3Ccircle cx='14' cy='14' r='6.5' fill='%234c1d95' stroke='%23fbbf24' stroke-width='1.5'/%3E%3Cpath d='M10 9 L14 14 L12 19 M18 10 L15 15' stroke='%23fb7185' stroke-width='1.8' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='distortion'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23020203' stroke='%23f59e0b' stroke-width='1.8'/%3E%3Cpath d='M6 7 L9 14 L14 23 L19 14 L22 7 L17 11 L14 7 L11 11 Z' fill='%23d97706' stroke='%23fbbf24' stroke-width='0.7'/%3E%3Cpath d='M8.6 12.2 L12.6 13.6 L10.2 14.8 Z' fill='%23ef4444'/%3E%3Cpath d='M19.4 12.2 L15.4 13.6 L17.8 14.8 Z' fill='%23ef4444'/%3E%3C/svg%3E");
+}
+/* 3. Eclipse: Cresselia Golden Crescent & Lunar Wing (Light) <-> Darkrai Total Crimson Eclipse (Dark) */
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%232e1042' stroke='%23f472b6' stroke-width='1.8'/%3E%3Cpath d='M16.5 5.5 A8.5 8.5 0 1 0 16.5 22.5 A6.4 6.4 0 1 1 16.5 5.5 Z' fill='%23fde047'/%3E%3Ccircle cx='18.5' cy='14' r='2.3' fill='%232dd4bf'/%3E%3C/svg%3E");
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='eclipse'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='11.5' fill='%23e11d48' stroke='%2338bdf8' stroke-width='1.8'/%3E%3Ccircle cx='14' cy='14' r='8.2' fill='%2303050d'/%3E%3Cpath d='M19 8 A8.2 8.2 0 0 1 19 20' fill='none' stroke='%237dd3fc' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+/* 4. Aura & League: Lucario Cobalt Aura Sphere Hex Seal (Light) <-> Cynthia Royal Champion Ribbon & Star (Dark) */
+[data-team='sinnoh'][data-sinnoh-pole='aura'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpolygon points='14,1 25,7.5 25,20.5 14,27 3,20.5 3,7.5' fill='%23081c38' stroke='%2338bdf8' stroke-width='2'/%3E%3Ccircle cx='14' cy='14' r='7.5' fill='%230284c7' stroke='%23fde047' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='14' r='3.6' fill='%23e0f2fe'/%3E%3C/svg%3E");
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='aura'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M9 17 L6 27 L12 24 L14 27 L16 24 L22 27 L19 17 Z' fill='%230284c7' stroke='%23facc15' stroke-width='1.1'/%3E%3Ccircle cx='14' cy='12' r='9.5' fill='%23091326' stroke='%23facc15' stroke-width='2'/%3E%3Cpath d='M14 5.5 L16 10 L21 10.5 L17.2 13.7 L18.4 18.5 L14 15.9 L9.6 18.5 L10.8 13.7 L7 10.5 L12 10 Z' fill='%23fde047'/%3E%3C/svg%3E");
+}
+/* 5. The 3 Lakes: Lake Trio Hexagonal Crest (Light) <-> Lake Caverns Tri-Spirit Psychic Seal (Dark) */
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpolygon points='14,1 26,8 26,20 14,27 2,20 2,8' fill='%23082032' stroke='%237dd3fc' stroke-width='1.8'/%3E%3Ccircle cx='14' cy='9.5' r='3.3' fill='%23fde047'/%3E%3Ccircle cx='9.5' cy='17.5' r='3.3' fill='%23f472b6'/%3E%3Ccircle cx='18.5' cy='17.5' r='3.3' fill='%2338bdf8'/%3E%3C/svg%3E");
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='lakes'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='11.8' fill='%23051526' stroke='%2338bdf8' stroke-width='1.8'/%3E%3Cpolygon points='14,6 21,19 7,19' fill='none' stroke='%23fde047' stroke-opacity='0.75' stroke-width='1.3'/%3E%3Ccircle cx='14' cy='6.5' r='3.1' fill='%23fde047'/%3E%3Ccircle cx='7.8' cy='18.5' r='3.1' fill='%23f472b6'/%3E%3Ccircle cx='20.2' cy='18.5' r='3.1' fill='%2338bdf8'/%3E%3C/svg%3E");
+}
+[data-team='sinnoh'] a.card[data-mon][data-caught] .bg-go.rounded-full { opacity: 0; }
+
+/* ── 5 Bespoke Per-Pole Progress Bars (Creation Diamond / Distortion Rift / Eclipse Moon / Aura DS HP / Snowpoint Ice) ── */
+[data-team='sinnoh'] .track,
+[data-team='sinnoh'] [role='progressbar'] {
+  position: relative;
+  overflow: visible;
+  background: var(--sn-gauge);
+  border: 2px solid color-mix(in srgb, var(--sn-bevel) 85%, #cbd5e1);
+  border-radius: 5px;
+  padding: 1.5px;
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.78), 0 1px 0 rgb(255 255 255 / 0.25);
+}
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] .track,
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] [role='progressbar'] {
+  border-radius: 999px;
+}
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] .track,
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] [role='progressbar'] {
+  border-radius: 2px 8px 2px 8px;
+}
+[data-team='sinnoh'] .track > *,
+[data-team='sinnoh'] [role='progressbar'] > * {
+  position: relative;
+  overflow: hidden;
+  background-color: transparent;
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.44) 0%, rgb(255 255 255 / 0.1) 44%, transparent 45%, rgb(0 0 0 / 0.24) 100%),
+    repeating-linear-gradient(90deg, transparent 0 9px, rgb(0 0 0 / 0.28) 9px 10.5px),
+    linear-gradient(90deg, var(--sn-a) 0%, var(--sn-b) 62%, var(--sn-gold) 100%);
+  border-radius: 3px;
+}
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] .track > *,
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] [role='progressbar'] > * {
+  border-radius: 999px;
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.42) 0%, transparent 52%),
+    linear-gradient(90deg, var(--sn-a) 0%, var(--sn-gold) 50%, var(--sn-b) 100%);
+}
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] .track > *,
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] [role='progressbar'] > * {
+  background-image:
+    repeating-linear-gradient(-55deg, transparent 0 8px, rgb(0 0 0 / 0.34) 8px 11px),
+    linear-gradient(90deg, #be123c 0%, #a855f7 56%, #fbbf24 100%);
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='distortion'] .track > *,
+.dark[data-team='sinnoh'][data-sinnoh-pole='distortion'] [role='progressbar'] > * {
+  background-image:
+    repeating-linear-gradient(-55deg, transparent 0 8px, rgb(0 0 0 / 0.42) 8px 11px),
+    linear-gradient(90deg, #7f1d1d 0%, #ef4444 48%, #f59e0b 84%, #fef08a 100%);
+}
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] .track > *,
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] [role='progressbar'] > * {
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.52) 0%, rgb(255 255 255 / 0.14) 48%, transparent 50%),
+    repeating-linear-gradient(60deg, transparent 0 11px, rgb(255 255 255 / 0.2) 11px 12.5px),
+    linear-gradient(90deg, #fde047 0%, #f472b6 50%, #38bdf8 100%);
+}
+[data-team='sinnoh'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '◆';
   position: absolute;
   left: var(--progress, 0%);
   top: 50%;
-  font-size: 12px;
+  transform: translate3d(-50%, -50%, 0);
+  font-size: 11px;
   line-height: 1;
-  color: #eab308;
-  text-shadow: 0 0 6px rgb(254 240 138 / 0.9), 0 0 1px #065f46;
+  color: #fef08a;
+  text-shadow: 0 0 8px var(--sn-gold), 0 0 2px #000;
   pointer-events: none;
-  animation: arc-star-breathe 2.2s ease-in-out infinite;
 }
-[data-team='arceus'] .sky-header [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
-  color: #fef9c3;
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '❖';
+  color: #fb7185;
 }
-[data-team='arceus'] [role='progressbar'][aria-valuenow='100']::after {
-  content: 'Α';
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '☾';
+  font-size: 12px;
+  color: #fde047;
+}
+[data-team='sinnoh'][data-sinnoh-pole='aura'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '✦';
+  color: #38bdf8;
+}
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '◈';
+  color: #e0f2fe;
+}
+[data-team='sinnoh'] [role='progressbar'][aria-valuenow='100']::after {
+  content: '★';
   position: absolute;
-  right: -2px;
+  right: -5px;
   top: 50%;
   transform: translate3d(0, -50%, 0);
-  width: 16px;
-  height: 16px;
+  width: 21px;
+  height: 21px;
   display: grid;
   place-items: center;
-  font: 800 9.5px/1 'Iowan Old Style', Georgia, serif;
-  color: #fefce8;
-  background: radial-gradient(circle at 35% 30%, #34d399 0%, #059669 56%, #064e3b 100%);
-  border: 1.5px solid #fde047;
+  font-size: 11.5px;
+  line-height: 1;
+  color: #1c1404;
+  background: linear-gradient(145deg, #fef08a 0%, #f59e0b 100%);
+  border: 2px solid #ffffff;
   border-radius: 50%;
-  box-shadow: 0 0 10px rgb(250 204 21 / 0.72);
+  box-shadow: 0 0 12px rgb(251 191 36 / 0.95), 0 2px 6px rgb(0 0 0 / 0.45);
   pointer-events: none;
+}
+
+/* ── Tactile Nintendo DS Platinum Touch Buttons, Chips, Fields, Dock & Summary Dialogs ── */
+[data-team='sinnoh'] .chip {
+  border-radius: 7px;
+  border-width: 1.5px;
+  box-shadow: 0 1.5px 0 rgb(15 23 42 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms ease, box-shadow 140ms ease;
+}
+[data-team='sinnoh'] .chip:active {
+  transform: translateY(1px) scale(0.97);
+}
+[data-team='sinnoh'] .chip-active {
+  border-color: var(--sn-gold);
+  box-shadow:
+    0 2px 0 color-mix(in srgb, var(--sn-gold) 44%, rgb(0 0 0 / 0.35)),
+    inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+[data-team='sinnoh'] button.bg-go,
+[data-team='sinnoh'] a.bg-go {
+  border-radius: 8px;
+  border: 1.5px solid color-mix(in srgb, var(--sn-gold) 60%, rgb(255 255 255 / 0.2));
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.28) 0%, transparent 48%, rgb(0 0 0 / 0.22) 100%),
+    linear-gradient(135deg, var(--go) 0%, color-mix(in srgb, var(--go) 72%, var(--sn-b)) 100%);
+  box-shadow:
+    0 2.5px 0 color-mix(in srgb, var(--go) 42%, #000),
+    0 8px 18px -10px color-mix(in srgb, var(--go) 75%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.4);
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), filter 140ms ease;
+}
+[data-team='sinnoh'] button.bg-go:active,
+[data-team='sinnoh'] a.bg-go:active {
+  transform: translateY(1.5px) scale(0.98);
+}
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] button.bg-go,
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] a.bg-go {
+  border-radius: 2px 12px 2px 12px;
+}
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] button.bg-go,
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] a.bg-go {
+  border-radius: 999px;
+}
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] button.bg-go,
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] a.bg-go {
+  border-radius: 12px 3px 12px 3px;
+}
+/* Nintendo DS Lite / Platinum Dual-Screen Metallic Bottom Dock with Animated Prism Rail & Power LED Tab */
+[data-team='sinnoh'] nav.fixed {
+  overflow-x: clip;
+  border-top-color: transparent;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--sn-a) 7%, var(--card)) 0%, var(--card) 38%, var(--paper-2) 100%);
+  box-shadow: 0 -12px 28px -12px rgb(4 10 28 / 0.62);
+}
+[data-team='sinnoh'] nav.fixed::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 200%;
+  height: 3px;
+  pointer-events: none;
+  background-image: var(--sn-rail);
+  background-size: 50% 100%;
+  background-repeat: repeat-x;
+  opacity: 0.95;
+  will-change: transform;
+  animation: sn-rail-drift 12s linear infinite;
+}
+[data-team='sinnoh'] nav.fixed .rubber-pill {
+  border-radius: 9px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sn-a) 22%, var(--card)) 0%, color-mix(in srgb, var(--sn-b) 14%, var(--card)) 100%);
+  box-shadow:
+    inset 0 2.5px 0 var(--sn-gold),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--sn-a) 72%, var(--sn-gold)),
+    0 6px 14px -8px color-mix(in srgb, var(--sn-a) 68%, transparent);
+}
+[data-team='sinnoh'] nav.fixed a[aria-current='page'] svg {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--sn-a) 85%, transparent));
+}
+[data-team='sinnoh'] dialog {
+  border: 2px solid color-mix(in srgb, var(--sn-gold) 45%, var(--sn-bevel));
+  background-image: var(--sn-rail);
+  background-repeat: no-repeat;
+  background-size: 100% 3px;
+  background-position: top left;
+  box-shadow:
+    0 22px 54px -12px rgb(4 8 22 / 0.8),
+    inset 0 0 0 1px color-mix(in srgb, var(--sn-gold) 28%, transparent);
 }
 
 /* 2. GAME BOY (DMG-01, 1989) — Authentic 4-shade dot-matrix LCD (Light) & backlit phosphor green (Dark),
@@ -993,191 +1693,6 @@ html:not(.dark)[data-team='gameboy'] a.bg-go {
 [data-team='gameboy'] img {
   image-rendering: pixelated;
   filter: contrast(1.08) saturate(0.84);
-}
-
-/* 3. GIRATINA — Distortion World (Omega / Abyssal mirror opposite of Arceus):
- *    Inverted gravity, bottom-up crimson antimatter rift, antique gold ribs & smoked obsidian void. */
-[data-team='giratina'] {
-  --paper: #f3ecf6; --paper-2: #e6d5ee; --card: #fcf8fe; --line: #ca9cc9;
-  --ink: #1d0c24; --ink-2: #51295c; --ink-3: #6c3f78;
-  --sky-top: #200624; --sky-bottom: #9f1239;
-  --go: #be123c; --go-soft: #fce1ea; --go-ink: #881337; --sky: #b45309;
-  --gir-rift: #be123c; --gir-void: #6b21a8; --gir-rib: #d97706;
-  --radius-card: 10px;
-  --shadow: 0 8px 26px -14px rgb(159 18 57 / 0.38), 0 -1.5px 0 rgb(190 18 60 / 0.28) inset;
-}
-.dark[data-team='giratina'] {
-  --paper: #06020b; --paper-2: #150a22; --card: #11071a; --line: #611437;
-  --ink: #faf2ff; --ink-2: #d8b8df; --ink-3: #a87fb5;
-  --sky-top: #17041c; --sky-bottom: #7f0d2f;
-  --go: #e11d48; --go-soft: #3a0d22; --go-ink: #fda4af; --sky: #fbbf24;
-  --gir-rift: #f43f5e; --gir-void: #9333ea; --gir-rib: #fbbf24;
-  --radius-card: 10px;
-  --shadow: 0 10px 30px -12px rgb(225 29 72 / 0.42), 0 -1px 0 rgb(244 63 94 / 0.34) inset;
-}
-[data-team='giratina'] body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image:
-    radial-gradient(ellipse at 50% 106%, rgb(225 29 72 / 0.18), transparent 52%),
-    radial-gradient(ellipse at 16% 12%, rgb(126 34 206 / 0.10), transparent 42%),
-    radial-gradient(ellipse at 86% 86%, rgb(245 158 11 / 0.10), transparent 40%);
-}
-.dark[data-team='giratina'] body::after {
-  background-image:
-    radial-gradient(ellipse at 50% 108%, rgb(225 29 72 / 0.24), transparent 54%),
-    radial-gradient(ellipse at 16% 12%, rgb(147 51 234 / 0.14), transparent 44%),
-    radial-gradient(ellipse at 86% 84%, rgb(251 191 36 / 0.09), transparent 40%);
-}
-@keyframes gir-header-drift {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-180px, 0, 0); }
-}
-[data-team='giratina'] .sky-header {
-  overflow: clip;
-  background-image:
-    radial-gradient(ellipse at 50% 120%, rgb(244 63 94 / 0.34), transparent 58%),
-    linear-gradient(125deg, #0d0315 0%, #3d092b 44%, #881337 82%, #92400e 100%);
-  box-shadow: 0 1.5px 0 rgb(251 191 36 / 0.72), 0 3.5px 0 rgb(225 29 72 / 0.42), 0 12px 30px -10px rgb(225 29 72 / 0.56);
-}
-[data-team='giratina'] .sky-header:not(.sticky) { position: relative; }
-[data-team='giratina'] .sky-header > * { position: relative; z-index: 1; }
-[data-team='giratina'] .sky-header::before {
-  content: '';
-  position: absolute;
-  inset: 0 -180px 0 0;
-  pointer-events: none;
-  opacity: 0.22;
-  background-repeat: repeat-x;
-  background-size: 180px 100%;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='72' viewBox='0 0 180 72'%3E%3Cg fill='none' stroke='%23fbbf24' stroke-width='1'%3E%3Cpath d='M0 54 L36 30 L52 44 L90 10 L128 44 L144 30 L180 54' stroke-opacity='0.48'/%3E%3Cpath d='M90 10 L108 36 L90 64 L72 36 Z' stroke='%23fda4af' stroke-opacity='0.52'/%3E%3Cpath d='M24 0 L34 20 L28 38 M156 72 L146 50 L152 34' stroke='%23fda4af' stroke-opacity='0.3'/%3E%3C/g%3E%3C/svg%3E");
-  will-change: transform;
-  animation: gir-header-drift 19s linear infinite;
-}
-[data-team='giratina'] h1,
-[data-team='giratina'] h2 {
-  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  letter-spacing: 0.012em;
-}
-[data-team='giratina'] .sky-header h1 {
-  text-shadow: 0 2px 12px rgb(225 29 72 / 0.55);
-}
-.dark[data-team='giratina'] h2 {
-  text-shadow: 0 1px 10px rgb(225 29 72 / 0.34);
-}
-[data-team='giratina'] .card {
-  box-shadow: var(--shadow);
-  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), border-color 180ms ease, box-shadow 200ms ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  [data-team='giratina'] a.card:hover,
-  [data-team='giratina'] button.card:hover {
-    transform: translate3d(0, -2px, 0) rotate(-0.35deg);
-    border-color: color-mix(in srgb, var(--gir-rift) 72%, var(--gir-rib));
-    box-shadow: 0 12px 28px -12px rgb(225 29 72 / 0.48), 0 0 0 1px rgb(251 191 36 / 0.28) inset;
-  }
-}
-/* Caught stamp: inverted gothic crest in obsidian-crimson with antique gold border & abyssal eye ◈ (mirrors Arceus's halo). */
-[data-team='giratina'] .card[data-mon][data-caught] { position: relative; }
-[data-team='giratina'] .card[data-mon][data-caught]::after {
-  content: '◈';
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 2;
-  width: 17px;
-  height: 18px;
-  display: grid;
-  place-items: center;
-  font-size: 9px;
-  line-height: 1;
-  color: #fde68a;
-  background: linear-gradient(180deg, #1b0524 0%, #881337 64%, #e11d48 100%);
-  border: 1.5px solid var(--gir-rib);
-  border-radius: 2px 2px 9px 9px;
-  box-shadow: 0 2px 7px rgb(225 29 72 / 0.55);
-  pointer-events: none;
-}
-[data-team='giratina'] a.card[data-mon][data-caught] .bg-go.rounded-full { opacity: 0; }
-[data-team='giratina'] button.bg-go,
-[data-team='giratina'] a.bg-go {
-  background-image: linear-gradient(135deg, #58103c 0%, var(--go) 62%, #92400e 100%);
-  box-shadow: 0 4px 18px -6px rgb(225 29 72 / 0.62), 0 -1px 0 rgb(251 191 36 / 0.42) inset;
-}
-[data-team='giratina'] nav.fixed {
-  border-top: 1.5px solid color-mix(in srgb, var(--gir-rift) 80%, transparent);
-  box-shadow: 0 -2.5px 0 rgb(251 191 36 / 0.25), 0 -10px 28px -10px rgb(225 29 72 / 0.35);
-}
-[data-team='giratina'] nav.fixed .rubber-pill {
-  box-shadow: 0 0 0 1px rgb(244 63 94 / 0.45), 0 4px 14px -6px rgb(147 51 234 / 0.55);
-}
-[data-team='giratina'] nav.fixed a[aria-current='page'] svg {
-  filter: drop-shadow(0 0 8px rgb(244 63 94 / 0.72));
-}
-@keyframes gir-bar-gleam {
-  from { transform: translate3d(220%, 0, 0); }
-  to { transform: translate3d(-100%, 0, 0); }
-}
-@keyframes gir-shard-pulse {
-  0%, 100% { transform: translate3d(-50%, -50%, 0) rotate(45deg) scale(0.9); opacity: 0.9; }
-  50% { transform: translate3d(-50%, -50%, 0) rotate(45deg) scale(1.18); opacity: 1; }
-}
-[data-team='giratina'] .track,
-[data-team='giratina'] [role='progressbar'] {
-  position: relative;
-  overflow: visible;
-}
-[data-team='giratina'] .track > *,
-[data-team='giratina'] [role='progressbar'] > * {
-  position: relative;
-  overflow: hidden;
-  background-color: transparent;
-  background-image: linear-gradient(90deg, #4c1d95 0%, #be123c 55%, #f43f5e 85%, #fbbf24 100%);
-}
-[data-team='giratina'] .track > *::before,
-[data-team='giratina'] [role='progressbar'] > *::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 48%;
-  background: linear-gradient(90deg, transparent, rgb(251 191 36 / 0.44), rgb(254 205 211 / 0.32), transparent);
-  will-change: transform;
-  animation: gir-bar-gleam 2.6s cubic-bezier(0.35, 0, 0.25, 1) infinite;
-}
-[data-team='giratina'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
-  content: '';
-  position: absolute;
-  left: var(--progress, 0%);
-  top: 50%;
-  width: 9px;
-  height: 9px;
-  border-radius: 1px;
-  background: linear-gradient(135deg, #fbbf24 0%, #e11d48 55%, #1c0524 100%);
-  border: 1px solid #fde68a;
-  box-shadow: 0 0 8px rgb(244 63 94 / 0.65);
-  pointer-events: none;
-  animation: gir-shard-pulse 2s ease-in-out infinite;
-}
-[data-team='giratina'] [role='progressbar'][aria-valuenow='100']::after {
-  content: 'Ω';
-  position: absolute;
-  right: -2px;
-  top: 50%;
-  transform: translate3d(0, -50%, 0);
-  width: 16px;
-  height: 17px;
-  display: grid;
-  place-items: center;
-  font: 800 9px/1 'Iowan Old Style', Georgia, serif;
-  color: #fde68a;
-  background: linear-gradient(180deg, #1b0524 0%, #881337 68%, #e11d48 100%);
-  border: 1.5px solid #fbbf24;
-  border-radius: 2px 2px 8px 8px;
-  box-shadow: 0 0 10px rgb(244 63 94 / 0.72);
-  pointer-events: none;
 }
 
 /* 4. MISSINGNO. — Dual-world glitch secret theme:
@@ -1820,29 +2335,67 @@ html:not(.dark)[data-team='gameboy'] a.bg-go {
   opacity: 0.055;
 }
 .dark[data-team='forest'] body::before { opacity: 0.085; }
-/* Arceus: tight-box celestial levitation (ascending counterpart to Giratina) */
-@keyframes arc-wm-float {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -10px, 0); }
-}
-[data-team='arceus'] body::before {
+/* Sinnoh Legends: MONUMENTAL breathing official Ken Sugimori Gen 4 artworks per Pole & Light/Dark (zero CSS blur filters for 120fps)! */
+[data-team='sinnoh'] body::before {
   top: auto;
   left: auto;
-  right: -12px;
-  bottom: 66px;
-  width: min(56vw, 305px);
-  height: min(56vw, 305px);
-  background-image: url('/icons/team-arceus.png');
-  background-position: right bottom;
+  right: -14px;
+  bottom: 64px;
+  width: min(66vw, 390px);
+  height: min(66vw, 390px);
+  background-image: url('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/483.png');
+  background-position: center bottom;
   background-size: contain;
-  opacity: 0.15;
-  filter: sepia(0.26) saturate(1.38) brightness(0.92) drop-shadow(0 -2px 0 rgb(250 204 21 / 0.42));
+  opacity: 0.27;
   will-change: transform;
-  animation: arc-wm-float 7.6s ease-in-out infinite;
+  contain: layout style;
+  animation: sn-wm-float 8.2s ease-in-out infinite;
 }
-.dark[data-team='arceus'] body::before {
-  opacity: 0.19;
-  filter: drop-shadow(0 0 14px rgb(253 224 71 / 0.34));
+.dark[data-team='sinnoh'] body::before {
+  background-image: url('/icons/team-arceus.png');
+  opacity: 0.35;
+}
+[data-team='sinnoh'][data-sinnoh-pole='distortion'] body::before {
+  background-image: url('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/487.png');
+  opacity: 0.28;
+  animation: sn-wm-distort 7.4s ease-in-out infinite;
+}
+/* Dark Distortion: hide corner Giratina PNG so the centered pitch-black Giratina Eyes & Golden Crest stand alone! */
+.dark[data-team='sinnoh'][data-sinnoh-pole='distortion'] body::before {
+  display: none;
+  background-image: none;
+}
+[data-team='sinnoh'][data-sinnoh-pole='eclipse'] body::before {
+  background-image: url('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/488.png');
+  opacity: 0.28;
+  animation: sn-wm-float 7.6s ease-in-out infinite;
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='eclipse'] body::before {
+  background-image: url('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/491.png');
+  opacity: 0.36;
+}
+[data-team='sinnoh'][data-sinnoh-pole='aura'] body::before {
+  background-image: url('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/448.png');
+  opacity: 0.28;
+  animation: sn-wm-float 6.8s ease-in-out infinite;
+}
+/* Dark Aura & League: Champion Cynthia standing bottom-right (facing inward toward Garchomp bottom-left!) */
+.dark[data-team='sinnoh'][data-sinnoh-pole='aura'] body::before {
+  right: 6px;
+  bottom: 58px;
+  width: min(44vw, 214px);
+  height: min(74vw, 404px);
+  background-image: url('/icons/team-cynthia.png');
+  opacity: 0.37;
+}
+[data-team='sinnoh'][data-sinnoh-pole='lakes'] body::before {
+  background-image: url('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/482.png');
+  opacity: 0.28;
+  animation: sn-wm-float 7.4s ease-in-out infinite;
+}
+.dark[data-team='sinnoh'][data-sinnoh-pole='lakes'] body::before {
+  background-image: url('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/480.png');
+  opacity: 0.35;
 }
 /* Game Boy: tight-box 8-bit pixel Poké Ball adapting cleanly to Dark phosphor LCD */
 @keyframes gb-wm-bob {
@@ -1867,33 +2420,6 @@ html:not(.dark)[data-team='gameboy'] a.bg-go {
 .dark[data-team='gameboy'] body::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%2365b849' d='M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2zM5 3v1H3v2H2v1h4V6h4v1h4V6h-1V4h-2V3zM6 9H2v1h1v2h2v1h6v-1h2v-2h1V9h-4v1H6zM7 7h2v2H7z'/%3E%3C/svg%3E");
   opacity: 0.11;
-}
-/* Giratina: tight-box Distortion World Origin watermark with inverted drift & rare spatial warp */
-@keyframes gir-wm-warp {
-  0%, 100% { transform: translate3d(0, 0, 0); clip-path: inset(0 0 0 0); }
-  44% { transform: translate3d(-6px, 8px, 0) rotate(-1.4deg); clip-path: inset(0 0 0 0); }
-  47% { transform: translate3d(4px, 6px, 0) skewX(-5deg); clip-path: inset(10% 0 22% 0); }
-  49% { transform: translate3d(-9px, 9px, 0) skewX(3deg); clip-path: inset(0 0 0 0); }
-  52% { transform: translate3d(-6px, 8px, 0) rotate(-1.4deg); clip-path: inset(0 0 0 0); }
-}
-[data-team='giratina'] body::before {
-  top: auto;
-  left: auto;
-  right: -14px;
-  bottom: 66px;
-  width: min(58vw, 316px);
-  height: min(58vw, 316px);
-  background-image: url('/icons/team-giratina.png');
-  background-position: right bottom;
-  background-size: contain;
-  opacity: 0.14;
-  filter: drop-shadow(-3px 0 0 rgb(190 18 60 / 0.28)) drop-shadow(2px 0 0 rgb(107 33 168 / 0.24));
-  will-change: transform;
-  animation: gir-wm-warp 8.2s ease-in-out infinite;
-}
-.dark[data-team='giratina'] body::before {
-  opacity: 0.21;
-  filter: brightness(1.14) drop-shadow(0 0 14px rgb(225 29 72 / 0.36));
 }
 /* MissingNo.: Light = official TOKIYA Standard Glitch; Dark = official TOKIYA Lavender Town Spectre! */
 @keyframes missingno-wm-glitch {
@@ -5123,8 +5649,8 @@ html:not(.dark) .dx-amb { opacity: 0.62; }
   animation: dx-cel-mote 2.2s ease-out var(--delay, 0.45s) forwards;
 }
 
-/* ── ARCEUS — Hall of Origin ambience, tap stars & Judgment 100% ──────────────── */
-.arc-amb, .gir-amb, .rkt-amb, .gb-amb {
+/* ── SINNOH LEGENDS — Bespoke Pole Atmospheres, DS Platinum Zone Plate, Pokétch LCD & Hall of Fame 100% ── */
+.sn-amb, .rkt-amb, .gb-amb {
   position: fixed;
   inset: 0;
   z-index: -1;
@@ -5132,72 +5658,314 @@ html:not(.dark) .dx-amb { opacity: 0.62; }
   overflow: hidden;
   contain: strict;
 }
-@keyframes arc-wheel-spin {
-  from { transform: translate3d(-50%, -50%, 0) rotate(0deg); }
-  to { transform: translate3d(-50%, -50%, 0) rotate(360deg); }
-}
-.arc-wheel {
-  position: absolute;
-  left: 50%;
-  top: 12%;
-  width: min(92vw, 440px);
-  height: min(92vw, 440px);
-  opacity: 0.075;
+/* Mirrored Bottom-Left Gen 4 Partner Legend Echo balancing the main bottom-right artwork (filter-free GPU texture) */
+.sn-partner-art {
+  position: fixed;
+  left: 6px;
+  bottom: 70px;
+  width: min(44vw, 268px);
+  height: min(44vw, 268px);
+  object-fit: contain;
+  transform: scaleX(-1);
+  opacity: 0.22;
+  pointer-events: none;
+  user-select: none;
   will-change: transform;
-  animation: arc-wheel-spin 68s linear infinite;
+  animation: sn-partner-float 9.6s ease-in-out -3.2s infinite;
 }
-.dark .arc-wheel { opacity: 0.11; }
-.arc-ray {
-  position: absolute;
-  top: -12%;
-  left: 50%;
-  width: min(26vw, 150px);
-  height: 78vh;
-  transform-origin: top center;
-  opacity: 0.085;
-  background: linear-gradient(180deg, rgb(253 224 71 / 0.85) 0%, rgb(254 249 195 / 0.25) 45%, transparent 100%);
-  transform: translate3d(-50%, 0, 0) rotate(var(--ang, 0deg));
+@media (min-width: 640px) {
+  .sn-partner-art { left: 26px; }
 }
-.dark .arc-ray { opacity: 0.095; }
-@keyframes arc-mote-rise {
-  0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.5); }
-  18% { opacity: 0.72; }
-  80% { opacity: 0.48; }
-  100% { opacity: 0; transform: translate3d(var(--dx, 0px), -74vh, 0) scale(1.05); }
+.dark .sn-partner-art {
+  opacity: 0.3;
 }
-.arc-mote {
-  position: absolute;
-  bottom: 4%;
-  border-radius: 50%;
+/* Dark Aura & League: imposing Garchomp flanking Champion Cynthia! */
+.dark .sn-amb--aura .sn-partner-art {
+  width: min(50vw, 312px);
+  height: min(50vw, 312px);
+  opacity: 0.34;
+}
+
+/* Authentic Nintendo DS Pokémon Platinum Top-Left Route / Zone Name Plate */
+.sn-zone-plate {
+  position: fixed;
+  left: 12px;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  z-index: 42;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 6px;
+  border: 2px solid color-mix(in srgb, var(--sn-gold, #fbbf24) 60%, #cbd5e1);
+  background: linear-gradient(180deg, #1b2847 0%, #0d152b 58%, #070b18 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.42),
+    inset 0 -2px 0 color-mix(in srgb, var(--sn-gold, #fbbf24) 75%, transparent),
+    0 12px 28px -8px rgb(0 0 0 / 0.72);
   opacity: 0;
-  will-change: transform, opacity;
-  animation: arc-mote-rise var(--dur, 14s) ease-out var(--delay, 0s) infinite;
+  transform: translate3d(-14px, -12px, 0);
+  transition: opacity 220ms cubic-bezier(0.23, 1, 0.32, 1), transform 260ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-@keyframes arc-twinkle {
-  0%, 100% { opacity: 0.12; transform: scale(0.75); }
-  50% { opacity: 0.68; transform: scale(1.2); }
+.sn-zone-plate[data-visible='true'] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
 }
-.arc-star {
+.sn-zone-sprite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 5px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  background: radial-gradient(circle, color-mix(in srgb, var(--sn-a, #3b82f6) 35%, #0f172a) 0%, #090e1c 85%);
+}
+.sn-zone-badge {
+  border-left: 1px solid rgb(255 255 255 / 0.22);
+  padding-left: 7px;
+  font: 900 9.5px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: #fde047;
+}
+@media (min-width: 640px) {
+  .sn-zone-plate { left: 20px; }
+}
+
+/* Authentic Platinum Pokémontre (Pokétch) LCD pixel grid & crisp sprite rendering */
+.pk-pixel {
+  image-rendering: pixelated;
+}
+.pk-lcd {
+  background-color: #95b86c;
+  color: #16240c;
+  background-image:
+    linear-gradient(rgb(0 0 0 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(0 0 0 / 0.06) 1px, transparent 1px);
+  background-size: 3px 3px;
+  box-shadow: inset 0 2px 6px rgb(15 28 8 / 0.38), inset 0 0 0 2px #4c6334;
+}
+.dark .pk-lcd {
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+}
+
+/* ── Authentic Pokémon Platinum (DPPt) Dual-Screen Nintendo DS Battle UI ── */
+.dpp-shell {
+  background: linear-gradient(180deg, #272c36 0%, #191d25 50%, #14171f 100%);
+  border: 2px solid #4b5568;
+  box-shadow:
+    0 18px 40px -12px rgb(0 0 0 / 0.72),
+    inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+.dpp-top-screen {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #0b0e14;
+  background:
+    radial-gradient(ellipse 80% 52% at 50% 0%, rgb(110 155 235 / 0.28) 0%, transparent 66%),
+    radial-gradient(ellipse 68% 44% at 76% 42%, rgb(250 204 21 / 0.14) 0%, transparent 64%),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 42px,
+      rgb(148 163 184 / 0.07) 42px 52px,
+      transparent 52px 94px
+    ),
+    linear-gradient(180deg, #16223d 0%, #24365c 44%, #2d436a 58%, #1c2842 59%, #141d32 100%);
+  box-shadow: inset 0 0 28px rgb(0 0 0 / 0.55);
+}
+.dpp-top-screen::before {
+  content: '';
   position: absolute;
-  font-size: var(--sz, 11px);
-  line-height: 1;
-  will-change: transform, opacity;
-  animation: arc-twinkle var(--dur, 5s) ease-in-out var(--delay, 0s) infinite;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px);
+  background-size: 100% 3px;
 }
-.arc-spark {
+.dpp-pad-foe {
+  background:
+    radial-gradient(ellipse 64% 58% at 50% 48%, rgb(191 219 254 / 0.42) 0%, rgb(96 130 182 / 0.34) 56%, rgb(30 41 59 / 0.72) 100%);
+  border: 2px solid rgb(186 214 252 / 0.6);
+  box-shadow:
+    inset 0 2px 6px rgb(255 255 255 / 0.28),
+    0 4px 12px rgb(0 0 0 / 0.55);
+}
+.dpp-pad-player {
+  background:
+    radial-gradient(ellipse 68% 60% at 50% 48%, rgb(165 212 255 / 0.38) 0%, rgb(75 112 164 / 0.36) 56%, rgb(20 30 48 / 0.8) 100%);
+  border: 2px solid rgb(147 197 253 / 0.52);
+  box-shadow:
+    inset 0 2px 6px rgb(255 255 255 / 0.24),
+    0 5px 14px rgb(0 0 0 / 0.6);
+}
+.dpp-hud {
+  position: relative;
+  background: linear-gradient(180deg, #434b5c 0%, #313744 38%, #252a35 100%);
+  border: 2px solid #0e1118;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    inset 0 -2px 0 rgb(0 0 0 / 0.45),
+    0 3px 10px rgb(0 0 0 / 0.52);
+}
+.dpp-hud-foe {
+  border-left: 0;
+  border-radius: 0 10px 4px 0;
+}
+.dpp-hud-player {
+  border-right: 0;
+  border-radius: 10px 0 0 4px;
+}
+.dpp-hp-well {
+  background: #141821;
+  border: 1.5px solid #6b768c;
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.85);
+}
+.dpp-hp-fill {
+  position: relative;
+}
+.dpp-hp-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 55% 0;
+  background: rgb(255 255 255 / 0.34);
+}
+.dpp-dialog {
+  background: linear-gradient(180deg, #323b4c 0%, #242b38 100%);
+  border-top: 2px solid #0b0e14;
+  box-shadow:
+    inset 0 2px 0 #cbd5e1,
+    inset 0 -2px 0 #94a3b8,
+    inset 2px 0 0 #cbd5e1,
+    inset -2px 0 0 #cbd5e1,
+    inset 0 0 0 4px #181e29;
+  text-shadow: 1px 1px 0 rgb(0 0 0 / 0.72);
+}
+@keyframes dpp-caret-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+.dpp-caret {
+  display: inline-block;
+  color: #f87171;
+  text-shadow: 0 1px 0 #7f1d1d;
+  animation: dpp-caret-bob 0.7s steps(2) infinite;
+}
+@keyframes dpp-sendout-pop {
+  0% { transform: scale(0.72) translateY(8px); opacity: 0.25; filter: brightness(2.2); }
+  60% { transform: scale(1.06) translateY(-2px); opacity: 1; filter: brightness(1.3); }
+  100% { transform: scale(1) translateY(0); opacity: 1; filter: brightness(1); }
+}
+.dpp-sendout {
+  animation: dpp-sendout-pop 340ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes dpp-vs-slide {
+  0% { transform: translateX(28px); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+.dpp-vs-slide {
+  animation: dpp-vs-slide 340ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+.dpp-hinge {
+  background: linear-gradient(180deg, #1b1f29 0%, #313847 45%, #161a23 100%);
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  border-bottom: 1px solid rgb(0 0 0 / 0.7);
+}
+.dpp-touch-screen {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #0b0e14;
+  background:
+    radial-gradient(circle at 50% 50%, rgb(71 85 105 / 0.26) 0%, transparent 62%),
+    repeating-linear-gradient(
+      0deg,
+      #222834 0 3px,
+      #1e242f 3px 6px
+    );
+  box-shadow: inset 0 2px 12px rgb(0 0 0 / 0.55);
+}
+.dpp-touch-btn {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #0d1118;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), filter 140ms ease;
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.34),
+    inset 0 -3px 0 rgb(0 0 0 / 0.34),
+    0 3px 0 rgb(0 0 0 / 0.45);
+  text-shadow: 0 1.5px 0 rgb(0 0 0 / 0.65);
+}
+.dpp-touch-btn:active:not(:disabled) {
+  transform: scale(0.97) translateY(1px);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dpp-touch-btn:hover:not(:disabled) {
+    filter: brightness(1.07);
+  }
+}
+.dpp-btn-fight {
+  background: linear-gradient(180deg, #ef4444 0%, #dc2626 52%, #b91c1c 100%);
+}
+.dpp-btn-bag {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 55%, #b45309 100%);
+}
+.dpp-btn-poke {
+  background: linear-gradient(180deg, #22c55e 0%, #16a34a 55%, #15803d 100%);
+}
+.dpp-btn-run {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%);
+}
+.dpp-btn-back {
+  background: linear-gradient(180deg, #475569 0%, #334155 55%, #1e293b 100%);
+}
+.dpp-move-btn {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #3b4252 0%, #2b313e 56%, #232833 100%);
+  border: 2px solid #0e1118;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), filter 140ms ease;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    inset 0 -2px 0 rgb(0 0 0 / 0.42),
+    0 2px 0 rgb(0 0 0 / 0.45);
+}
+.dpp-move-btn:active:not(:disabled) {
+  transform: scale(0.97) translateY(1px);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dpp-move-btn:hover:not(:disabled) {
+    filter: brightness(1.09);
+  }
+}
+.dpp-party-bg {
+  background:
+    repeating-linear-gradient(
+      -30deg,
+      #16303c 0 10px,
+      #132a35 10px 20px
+    );
+}
+@media (prefers-reduced-motion: reduce) {
+  .dpp-caret, .dpp-sendout, .dpp-vs-slide {
+    animation: none !important;
+  }
+}
+
+/* Tap crystal sparks & 100% Sinnoh Hall of Fame Creation Trio celebration */
+.sn-spark {
   position: fixed;
   z-index: 70;
   pointer-events: none;
-  font-size: var(--sz, 10px);
-  line-height: 1;
+  border-radius: 2px;
   will-change: transform, opacity;
-  animation: arc-spark-float 0.68s cubic-bezier(0.16, 0.84, 0.32, 1) forwards;
+  animation: sn-spark-fly 0.66s cubic-bezier(0.18, 0.88, 0.28, 1) forwards;
 }
-@keyframes arc-spark-float {
-  0% { opacity: 0.96; transform: translate3d(-50%, -50%, 0) scale(0.7); }
-  100% { opacity: 0; transform: translate3d(calc(-50% + var(--dx)), calc(-50% + var(--dy)), 0) scale(1.18); }
+@keyframes sn-spark-fly {
+  0% { opacity: 0.95; transform: translate3d(-50%, -50%, 0) rotate(var(--rot, 0deg)) scale(0.85); }
+  100% { opacity: 0; transform: translate3d(calc(-50% + var(--dx)), calc(-50% + var(--dy)), 0) rotate(calc(var(--rot, 0deg) + 120deg)) scale(0.3); }
 }
-.arc-cel {
+.sn-cel {
   position: fixed;
   inset: 0;
   z-index: 61;
@@ -5205,292 +5973,208 @@ html:not(.dark) .dx-amb { opacity: 0.62; }
   pointer-events: none;
   contain: strict;
 }
-@keyframes arc-cel-wash {
+@keyframes sn-cel-wash {
   0% { opacity: 0; }
-  16% { opacity: 0.62; }
-  74% { opacity: 0.24; }
+  16% { opacity: 0.94; }
+  76% { opacity: 0.78; }
   100% { opacity: 0; }
 }
-.arc-cel-wash {
+.sn-cel-wash {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 0%, rgb(254 249 195 / 0.82) 0%, rgb(250 204 21 / 0.34) 42%, transparent 76%);
-  animation: arc-cel-wash 3.2s ease-out forwards;
+  background: radial-gradient(circle at 50% 42%, rgb(22 36 88 / 0.94) 0%, rgb(15 23 42 / 0.9) 56%, rgb(5 8 18 / 0.94) 100%);
+  animation: sn-cel-wash 3.5s ease-out forwards;
 }
-@keyframes arc-cel-rays {
-  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) rotate(0deg) scale(0.7); }
-  22% { opacity: 0.42; }
-  75% { opacity: 0.28; }
-  100% { opacity: 0; transform: translate3d(-50%, -50%, 0) rotate(42deg) scale(1.18); }
-}
-.arc-cel-rays {
+.sn-cel-svg {
   position: absolute;
   left: 50%;
-  top: 40%;
-  width: 150vmax;
-  height: 150vmax;
-  background: repeating-conic-gradient(from 0deg, rgb(254 240 138 / 0.38) 0deg 10deg, transparent 10deg 45deg);
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: arc-cel-rays 3.1s ease-out forwards;
-}
-.arc-cel-svg {
-  position: absolute;
-  left: 50%;
-  top: 40%;
-  width: min(76vw, 350px);
-  height: min(76vw, 350px);
+  top: 41%;
+  width: min(92vw, 460px);
+  height: min(68vw, 310px);
   transform: translate3d(-50%, -50%, 0);
+  overflow: visible;
 }
-@keyframes arc-cel-draw {
-  0% { stroke-dashoffset: 1; opacity: 0; transform: rotate(-24deg) scale(0.75); }
-  24% { stroke-dashoffset: 0; opacity: 0.94; transform: rotate(0deg) scale(1); }
-  76% { stroke-dashoffset: 0; opacity: 0.8; transform: rotate(18deg) scale(1.03); }
-  100% { stroke-dashoffset: 0; opacity: 0; transform: rotate(32deg) scale(1.14); }
+@keyframes sn-cel-art {
+  0% { opacity: 0; transform: translate3d(-50%, -40%, 0) scale(0.75); }
+  20%, 78% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -58%, 0) scale(1.08); }
 }
-.arc-cel-stroke {
-  transform-box: fill-box;
-  transform-origin: center;
-  stroke-dasharray: 1 1;
-  stroke-dashoffset: 1;
-  opacity: 0;
-  animation: arc-cel-draw 2.9s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0.1s) forwards;
-}
-@keyframes arc-cel-hero {
-  0% { opacity: 0; transform: translate3d(-50%, -88%, 0) scale(0.68); }
-  22% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1.06); }
-  34%, 76% { opacity: 1; transform: translate3d(-50%, -52%, 0) scale(1); }
-  100% { opacity: 0; transform: translate3d(-50%, -70%, 0) scale(1.08); }
-}
-.arc-cel-hero {
+.sn-cel-art {
   position: absolute;
   left: 50%;
-  top: 40%;
-  width: min(46vw, 198px);
-  height: min(46vw, 198px);
+  top: 41%;
+  width: min(44vw, 184px);
+  height: min(44vw, 184px);
   object-fit: contain;
   opacity: 0;
-  filter: drop-shadow(0 0 18px rgb(253 224 71 / 0.85));
+  filter: drop-shadow(0 0 24px var(--cel-glow, rgb(251 191 36 / 0.85)));
   will-change: transform, opacity;
-  animation: arc-cel-hero 2.9s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards;
+  animation: sn-cel-art 3.25s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
 }
-@keyframes arc-cel-banner {
-  0% { opacity: 0; transform: translate3d(-50%, 10px, 0) scale(0.92); }
-  16%, 76% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
-  100% { opacity: 0; transform: translate3d(-50%, -8px, 0) scale(1.02); }
+@keyframes sn-cel-side-in {
+  0% { opacity: 0; transform: translate3d(var(--sx, -40px), -38%, 0) scale(0.68); }
+  22%, 78% { opacity: 0.96; transform: translate3d(0, -50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(calc(var(--sx, -40px) * -0.4), -58%, 0) scale(1.06); }
 }
-.arc-cel-banner {
+.sn-cel-side {
+  position: absolute;
+  top: 43%;
+  width: min(32vw, 134px);
+  height: min(32vw, 134px);
+  object-fit: contain;
+  opacity: 0;
+  filter: drop-shadow(0 0 18px var(--cel-glow, rgb(56 189 248 / 0.78)));
+  will-change: transform, opacity;
+  animation: sn-cel-side-in 3.15s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0.24s) forwards;
+}
+@keyframes sn-cel-crest-slam {
+  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(2.15) rotate(-6deg); }
+  18% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(0.95) rotate(1deg); }
+  28%, 78% { opacity: 0.96; transform: translate3d(-50%, -50%, 0) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate3d(-50%, -58%, 0) scale(1.08); }
+}
+.sn-cel-crest-img {
   position: absolute;
   left: 50%;
-  top: 62%;
-  padding: 6px 16px;
-  font: 700 12px/1.2 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  letter-spacing: 0.16em;
-  white-space: nowrap;
-  color: #3f2b02;
-  background: linear-gradient(135deg, #fffdf4 0%, #fef08a 100%);
-  border: 1.5px solid #ca8a04;
-  border-radius: 999px;
-  box-shadow: 0 6px 24px -6px rgb(202 138 4 / 0.65), 0 0 0 2px rgb(254 249 195 / 0.55);
+  top: 20%;
+  width: min(26vw, 108px);
+  height: min(26vw, 108px);
+  object-fit: contain;
   opacity: 0;
   will-change: transform, opacity;
-  animation: arc-cel-banner 2.55s cubic-bezier(0.22, 1, 0.36, 1) 0.36s forwards;
+  animation: sn-cel-crest-slam 3.1s cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0.08s) forwards;
 }
-@keyframes arc-cel-orb {
+@keyframes sn-cel-ring {
+  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(0.22); }
+  18% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(2.75); }
+}
+.sn-cel-ring {
+  position: absolute;
+  left: 50%;
+  top: 41%;
+  width: min(46vw, 220px);
+  height: min(46vw, 220px);
+  border-radius: 50%;
+  border: 3px solid var(--ring-col, #fbbf24);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: sn-cel-ring var(--dur, 1.85s) cubic-bezier(0.16, 0.84, 0.32, 1) var(--delay, 0.16s) forwards;
+}
+@keyframes sn-cel-beam {
+  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) rotate(var(--rot, 0deg)) scaleX(0.05) scaleY(2.2); }
+  16% { opacity: 1; transform: translate3d(-50%, -50%, 0) rotate(var(--rot, 0deg)) scaleX(1.08) scaleY(1); }
+  62% { opacity: 0.86; transform: translate3d(-50%, -50%, 0) rotate(var(--rot, 0deg)) scaleX(1.12) scaleY(0.7); }
+  100% { opacity: 0; transform: translate3d(-50%, -50%, 0) rotate(var(--rot, 0deg)) scaleX(1.2) scaleY(0.1); }
+}
+.sn-cel-beam {
+  position: absolute;
+  left: 50%;
+  top: 41%;
+  width: 145vw;
+  height: var(--bh, 34px);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: sn-cel-beam var(--dur, 1.45s) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0.14s) forwards;
+}
+@keyframes sn-cel-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.sn-cel-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sn-cel-spin var(--dur, 9s) linear infinite;
+}
+.sn-cel-spin-rev {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sn-cel-spin var(--dur, 9s) linear reverse infinite;
+}
+@keyframes sn-cel-shard {
+  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(0.35) rotate(0deg); }
+  16% { opacity: 0.98; }
+  100% { opacity: 0; transform: translate3d(calc(-50% + var(--dx)), calc(-50% + var(--dy)), 0) scale(0.95) rotate(var(--rot, 180deg)); }
+}
+.sn-cel-shard {
+  position: absolute;
+  left: 50%;
+  top: 41%;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: sn-cel-shard var(--dur, 1.55s) cubic-bezier(0.16, 0.84, 0.32, 1) var(--delay, 0.16s) forwards;
+}
+@keyframes sn-cel-flash {
+  0% { opacity: 0; }
+  14% { opacity: 0.56; }
+  36% { opacity: 0.08; }
+  100% { opacity: 0; }
+}
+.sn-cel-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  will-change: opacity;
+  animation: sn-cel-flash 1.15s ease-out var(--delay, 0.12s) forwards;
+}
+@keyframes sn-cel-note {
+  0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.6) rotate(-14deg); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--dx, 24px), -54vh, 0) scale(1.15) rotate(18deg); }
+}
+.sn-cel-note {
+  position: absolute;
+  bottom: 14%;
+  font: 900 22px/1 system-ui, sans-serif;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: sn-cel-note var(--dur, 2.2s) ease-out var(--delay, 0.12s) forwards;
+}
+@keyframes sn-cel-draw {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  12% { opacity: 1; }
+  62%, 78% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+.sn-cel-stroke {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: sn-cel-draw 3.1s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0.08s) forwards;
+}
+@keyframes sn-cel-banner-in {
+  0% { opacity: 0; transform: translate3d(-50%, 10px, 0) scale(0.95); }
+  16%, 78% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -8px, 0) scale(0.98); }
+}
+.sn-cel-banner {
+  position: absolute;
+  left: 50%;
+  top: 66%;
+  padding: 8px 18px;
+  font: 800 12.5px/1.2 system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: #fef3c7;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  border: 2px solid #fbbf24;
+  border-radius: 8px;
+  box-shadow: 0 10px 28px -8px rgb(0 0 0 / 0.8), 0 0 16px -4px rgb(251 191 36 / 0.45);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: sn-cel-banner-in 2.8s cubic-bezier(0.22, 1, 0.36, 1) 0.32s forwards;
+}
+@keyframes rkt-cel-orb {
   0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.45); }
   18% { opacity: 0.95; }
   100% { opacity: 0; transform: translate3d(var(--dx, 0px), -68vh, 0) scale(1.1); }
 }
-.arc-cel-orb {
+.rkt-cel-orb {
   position: absolute;
   bottom: 10%;
   border-radius: 50%;
   opacity: 0;
   will-change: transform, opacity;
-  animation: arc-cel-orb var(--dur, 2.2s) ease-out var(--delay, 0.18s) forwards;
-}
-@keyframes arc-cel-plate {
-  0% { opacity: 0; transform: translate3d(0, -16px, 0) rotate(45deg) scale(0.6); }
-  15% { opacity: 0.92; }
-  100% { opacity: 0; transform: translate3d(var(--dx, 0px), 84vh, 0) rotate(225deg) scale(0.9); }
-}
-.arc-cel-plate {
-  position: absolute;
-  top: -12px;
-  border-radius: 2px;
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: arc-cel-plate var(--dur, 2.4s) ease-in-out var(--delay, 0.15s) forwards;
-}
-
-/* ── GIRATINA — Distortion World ambience, tap rift shards & Shadow Force 100% ── */
-@keyframes gir-seal-spin {
-  from { transform: translate3d(-50%, 50%, 0) rotate(0deg); }
-  to { transform: translate3d(-50%, 50%, 0) rotate(-360deg); }
-}
-.gir-seal {
-  position: absolute;
-  left: 50%;
-  bottom: 8%;
-  width: min(92vw, 440px);
-  height: min(92vw, 440px);
-  opacity: 0.08;
-  will-change: transform;
-  animation: gir-seal-spin 64s linear infinite;
-}
-.dark .gir-seal { opacity: 0.12; }
-.gir-abyss {
-  position: absolute;
-  left: 50%;
-  bottom: -14%;
-  width: 120vw;
-  height: 44vh;
-  transform: translate3d(-50%, 0, 0);
-  background: radial-gradient(ellipse at 50% 100%, rgb(225 29 72 / 0.22) 0%, rgb(107 33 168 / 0.12) 48%, transparent 76%);
-}
-.dark .gir-abyss {
-  background: radial-gradient(ellipse at 50% 100%, rgb(225 29 72 / 0.30) 0%, rgb(126 34 206 / 0.16) 50%, transparent 76%);
-}
-@keyframes gir-shard-drift {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--r0, -14deg)); opacity: 0.12; }
-  50% { transform: translate3d(var(--dx, 8px), -18px, 0) rotate(var(--r1, 8deg)); opacity: 0.22; }
-}
-.gir-monolith {
-  position: absolute;
-  clip-path: polygon(50% 0%, 94% 38%, 68% 100%, 14% 82%, 4% 26%);
-  will-change: transform, opacity;
-  animation: gir-shard-drift var(--dur, 15s) ease-in-out var(--delay, 0s) infinite;
-}
-@keyframes gir-ember-rise {
-  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(45deg) scale(0.5); }
-  18% { opacity: 0.78; }
-  80% { opacity: 0.46; }
-  100% { opacity: 0; transform: translate3d(var(--dx, 0px), -68vh, 0) rotate(135deg) scale(0.95); }
-}
-.gir-ember {
-  position: absolute;
-  bottom: 2%;
-  border-radius: 1px;
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: gir-ember-rise var(--dur, 12s) ease-out var(--delay, 0s) infinite;
-}
-.gir-spark {
-  position: fixed;
-  z-index: 70;
-  pointer-events: none;
-  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
-  will-change: transform, opacity;
-  animation: gir-spark-tear 0.64s cubic-bezier(0.18, 0.88, 0.28, 1) forwards;
-}
-@keyframes gir-spark-tear {
-  0% { opacity: 0.96; transform: translate3d(-50%, -50%, 0) rotate(var(--rot, 0deg)) scale(0.85); }
-  100% { opacity: 0; transform: translate3d(calc(-50% + var(--dx)), calc(-50% + var(--dy)), 0) rotate(calc(var(--rot, 0deg) - 90deg)) scale(0.45); }
-}
-.gir-cel {
-  position: fixed;
-  inset: 0;
-  z-index: 61;
-  overflow: hidden;
-  pointer-events: none;
-  contain: strict;
-}
-@keyframes gir-cel-wash {
-  0% { opacity: 0; }
-  14% { opacity: 0.72; }
-  74% { opacity: 0.32; }
-  100% { opacity: 0; }
-}
-.gir-cel-wash {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse at 50% 52%, rgb(225 29 72 / 0.42) 0%, rgb(76 5 25 / 0.56) 44%, rgb(9 3 16 / 0.46) 100%);
-  animation: gir-cel-wash 3.25s ease-out forwards;
-}
-@keyframes gir-cel-rift {
-  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) scaleX(0.04) scaleY(0.2); }
-  18% { opacity: 1; transform: translate3d(-50%, -50%, 0) scaleX(1.12) scaleY(1); }
-  74% { opacity: 0.88; transform: translate3d(-50%, -50%, 0) scaleX(0.95) scaleY(1); }
-  100% { opacity: 0; transform: translate3d(-50%, -50%, 0) scaleX(0.04) scaleY(1.06); }
-}
-.gir-cel-rift {
-  position: absolute;
-  left: 50%;
-  top: 44%;
-  width: min(68vw, 310px);
-  height: min(82vh, 560px);
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: gir-cel-rift 2.8s cubic-bezier(0.16, 0.88, 0.28, 1) forwards;
-}
-@keyframes gir-cel-draw {
-  0% { stroke-dashoffset: 1; opacity: 0; transform: rotate(24deg) scale(0.72); }
-  22% { stroke-dashoffset: 0; opacity: 0.92; transform: rotate(0deg) scale(1); }
-  76% { stroke-dashoffset: 0; opacity: 0.78; transform: rotate(-20deg) scale(1.04); }
-  100% { stroke-dashoffset: 0; opacity: 0; transform: rotate(-36deg) scale(1.16); }
-}
-.gir-cel-stroke {
-  transform-box: fill-box;
-  transform-origin: center;
-  stroke-dasharray: 1 1;
-  stroke-dashoffset: 1;
-  opacity: 0;
-  animation: gir-cel-draw 2.85s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0.14s) forwards;
-}
-@keyframes gir-cel-hero {
-  0% { opacity: 0; transform: translate3d(-50%, 6%, 0) scale(0.55) skewX(-6deg); }
-  20% { opacity: 1; transform: translate3d(-50%, -52%, 0) scale(1.1) skewX(2deg); }
-  32%, 75% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1.02) skewX(0deg); }
-  100% { opacity: 0; transform: translate3d(-50%, -34%, 0) scale(0.84) skewX(6deg); }
-}
-.gir-cel-hero {
-  position: absolute;
-  left: 50%;
-  top: 41%;
-  width: min(48vw, 208px);
-  height: min(48vw, 208px);
-  object-fit: contain;
-  opacity: 0;
-  filter: drop-shadow(0 0 18px rgb(225 29 72 / 0.92));
-  will-change: transform, opacity;
-  animation: gir-cel-hero 2.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards;
-}
-.gir-cel-banner {
-  position: absolute;
-  left: 50%;
-  top: 63%;
-  padding: 6px 16px;
-  font: 700 12px/1.2 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  letter-spacing: 0.14em;
-  white-space: nowrap;
-  color: #fde68a;
-  background: linear-gradient(135deg, #13041c 0%, #500724 100%);
-  border: 1.5px solid #fbbf24;
-  border-radius: 3px;
-  box-shadow: 0 8px 26px -6px rgb(225 29 72 / 0.78), 0 0 0 1.5px rgb(225 29 72 / 0.55);
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: arc-cel-banner 2.55s cubic-bezier(0.22, 1, 0.36, 1) 0.38s forwards;
-}
-@keyframes gir-cel-tendril {
-  0% { opacity: 0; transform: translate3d(0, -50%, 0) rotate(var(--ang, 0deg)) scaleX(0.1); }
-  24% { opacity: 0.85; transform: translate3d(0, -50%, 0) rotate(var(--ang, 0deg)) scaleX(1.06); }
-  76% { opacity: 0.65; transform: translate3d(0, -50%, 0) rotate(calc(var(--ang, 0deg) + 6deg)) scaleX(1); }
-  100% { opacity: 0; transform: translate3d(0, -50%, 0) rotate(calc(var(--ang, 0deg) + 12deg)) scaleX(0.2); }
-}
-.gir-cel-tendril {
-  position: absolute;
-  left: 50%;
-  top: 41%;
-  width: min(44vw, 220px);
-  height: 10px;
-  transform-origin: 0% 50%;
-  border-radius: 0 999px 999px 0;
-  background: linear-gradient(90deg, rgb(24 10 32 / 0.92) 0%, rgb(46 16 54 / 0.82) 72%, #e11d48 100%);
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: gir-cel-tendril 2.3s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0.2s) forwards;
+  animation: rkt-cel-orb var(--dur, 2.2s) ease-out var(--delay, 0.18s) forwards;
 }
 
 /* ── TEAM GO ROCKET — HQ radar ambience, Shadow wisps, tap sparks & takeover 100% */
@@ -5798,15 +6482,1303 @@ html:not(.dark) .dx-amb { opacity: 0.62; }
   animation: mno-cel-fall var(--dur, 2.2s) steps(12) var(--delay, 0s) forwards;
 }
 
+/* ==========================================================================
+   LÉGENDES D'UNYS (`data-team="unova"`) — 5 Gen 5 B&W / B2W2 Poles + C-Gear
+   Zero backdrop-filter on `.card`, zero resting sprite drop-shadows (locked 120fps)
+   ========================================================================== */
+
+/* ── Pole 1 (default): VÉRITÉ & IDÉAL — Kyurem Blanc (Overdrive Feu-Glace Light) <-> Kyurem Noir (Overdrive Foudre-Glace Dark) ── */
+[data-team='unova'] {
+  --paper: #eef4fa; --paper-2: #dde8f3; --card: #ffffff; --line: #9ab5d1; --field: #3b5978;
+  --ink: #090e17; --ink-2: #223047; --ink-3: #4c6282;
+  --sky-top: #0c1728; --sky-bottom: #213854; --on-sky: #f8fafc;
+  --go: #ea580c; --go-soft: #ffedd5; --go-ink: #9a3412; --sky: #0284c7;
+  --un-a: #f97316; --un-b: #0ea5e9; --un-hi: #0f172a; --un-rail: linear-gradient(90deg, #e0f2fe 0%, #38bdf8 22%, #ffffff 48%, #fb923c 74%, #ea580c 100%);
+  --un-caught-a: #fff7ed; --un-caught-b: #e0f2fe; --un-caught-rim: #f97316;
+  --radius-card: 8px;
+  --shadow: 0 2px 0 rgb(10 18 32 / 0.14), 0 10px 20px -14px rgb(14 165 233 / 0.28);
+}
+.dark[data-team='unova'] {
+  --paper: #03060d; --paper-2: #081020; --card: #070d19; --line: #1d3c61; --field: #38bdf8;
+  --ink: #eef7ff; --ink-2: #bad8f5; --ink-3: #769ec7;
+  --sky-top: #02050c; --sky-bottom: #0a2548; --on-sky: #f0f9ff;
+  --go: #22d3ee; --go-soft: #083344; --go-ink: #a5f3fc; --sky: #60a5fa;
+  --un-a: #22d3ee; --un-b: #38bdf8; --un-hi: #f8fafc; --un-rail: linear-gradient(90deg, #02050c 0%, #38bdf8 24%, #e0f2fe 50%, #22d3ee 74%, #6366f1 100%);
+  --un-caught-a: #072238; --un-caught-b: #0e1938; --un-caught-rim: #22d3ee;
+  --shadow: 0 2px 0 rgb(0 0 0 / 0.88), 0 12px 24px -14px rgb(34 211 238 / 0.36);
+}
+
+/* ── Pole 2: PALAIS DE N & TEAM PLASMA (N & Zoroark Castle Light <-> Ghetsis & Hydreigon Neo-Plasma Frigate Dark) ── */
+[data-team='unova'][data-unova-pole='plasma'] {
+  --paper: #eef6f2; --paper-2: #dcebe3; --card: #fbfefd; --line: #84b39f; --field: #2d6a53;
+  --ink: #0a1b14; --ink-2: #244536; --ink-3: #4b7060;
+  --sky-top: #081f17; --sky-bottom: #14533c; --on-sky: #ecfdf5;
+  --go: #059669; --go-soft: #d1fae5; --go-ink: #065f46; --sky: #ca8a04;
+  --un-a: #059669; --un-b: #ca8a04; --un-hi: #0f172a; --un-rail: linear-gradient(90deg, #064e3b 0%, #10b981 26%, #fde047 50%, #f8fafc 74%, #064e3b 100%);
+  --un-caught-a: #ecfdf5; --un-caught-b: #fef9c3; --un-caught-rim: #059669;
+}
+.dark[data-team='unova'][data-unova-pole='plasma'] {
+  --paper: #050811; --paper-2: #0d1424; --card: #0a101d; --line: #233c59; --field: #38bdf8;
+  --ink: #f1f6fc; --ink-2: #bfcfe3; --ink-3: #7f97b5;
+  --sky-top: #04070f; --sky-bottom: #122945; --on-sky: #f0f9ff;
+  --go: #38bdf8; --go-soft: #0b2b45; --go-ink: #bae6fd; --sky: #f43f5e;
+  --un-a: #38bdf8; --un-b: #f43f5e; --un-hi: #e2e8f0; --un-rail: linear-gradient(90deg, #050811 0%, #38bdf8 28%, #f43f5e 52%, #e2e8f0 74%, #050811 100%);
+  --un-caught-a: #092138; --un-caught-b: #2b0d19; --un-caught-rim: #f43f5e;
+  --shadow: 0 2px 0 rgb(0 0 0 / 0.88), 0 12px 24px -14px rgb(56 189 248 / 0.34);
+}
+
+/* ── Pole 3: LES LAMES DE LA JUSTICE (Cobalion & Virizion Pledge Grove Light <-> Keldeo Resolute & Terrakion Cave Dark) ── */
+[data-team='unova'][data-unova-pole='swords'] {
+  --paper: #ebf6f5; --paper-2: #d6ece9; --card: #f9fefd; --line: #76b5ad; --field: #266c65;
+  --ink: #081e1f; --ink-2: #224748; --ink-3: #487070;
+  --sky-top: #072427; --sky-bottom: #0f5d5e; --on-sky: #f0fdfa;
+  --go: #0d9488; --go-soft: #ccfbf1; --go-ink: #115e59; --sky: #0284c7;
+  --un-a: #0d9488; --un-b: #0284c7; --un-hi: #d97706; --un-rail: linear-gradient(90deg, #0284c7 0%, #10b981 30%, #fbbf24 55%, #38bdf8 80%, #0284c7 100%);
+  --un-caught-a: #ccfbf1; --un-caught-b: #e0f2fe; --un-caught-rim: #0d9488;
+}
+.dark[data-team='unova'][data-unova-pole='swords'] {
+  --paper: #050e17; --paper-2: #0c1d2e; --card: #091624; --line: #214c6b; --field: #38bdf8;
+  --ink: #eef8ff; --ink-2: #badbf2; --ink-3: #78a7c7;
+  --sky-top: #040d17; --sky-bottom: #0e3d5c; --on-sky: #f0f9ff;
+  --go: #38bdf8; --go-soft: #0a2d47; --go-ink: #bae6fd; --sky: #fbbf24;
+  --un-a: #38bdf8; --un-b: #fbbf24; --un-hi: #34d399; --un-rail: linear-gradient(90deg, #0284c7 0%, #38bdf8 26%, #fbbf24 52%, #34d399 78%, #0284c7 100%);
+  --un-caught-a: #09253d; --un-caught-b: #29200b; --un-caught-rim: #38bdf8;
+  --shadow: 0 2px 0 rgb(0 0 0 / 0.88), 0 12px 24px -14px rgb(56 189 248 / 0.34);
+}
+
+/* ── Pole 4: LES FORCES DE LA NATURE (Incarnate Abundant Shrine Light <-> Therian Reveal Glass Storm Dark) ── */
+[data-team='unova'][data-unova-pole='forces'] {
+  --paper: #eef7f1; --paper-2: #dcece1; --card: #fafefb; --line: #82b595; --field: #2c6b47;
+  --ink: #0b1e13; --ink-2: #284734; --ink-3: #4f705c;
+  --sky-top: #0b261d; --sky-bottom: #1d5c46; --on-sky: #ecfdf5;
+  --go: #059669; --go-soft: #d1fae5; --go-ink: #065f46; --sky: #d97706;
+  --un-a: #059669; --un-b: #d97706; --un-hi: #0284c7; --un-rail: linear-gradient(90deg, #10b981 0%, #38bdf8 34%, #f59e0b 68%, #10b981 100%);
+  --un-caught-a: #d1fae5; --un-caught-b: #fef3c7; --un-caught-rim: #059669;
+}
+.dark[data-team='unova'][data-unova-pole='forces'] {
+  --paper: #050a14; --paper-2: #0d182b; --card: #091323; --line: #234366; --field: #38bdf8;
+  --ink: #eef7ff; --ink-2: #bdd6ed; --ink-3: #7c9fc2;
+  --sky-top: #040914; --sky-bottom: #123354; --on-sky: #f0f9ff;
+  --go: #38bdf8; --go-soft: #0c2b47; --go-ink: #bae6fd; --sky: #f59e0b;
+  --un-a: #38bdf8; --un-b: #f59e0b; --un-hi: #10b981; --un-rail: linear-gradient(90deg, #10b981 0%, #38bdf8 34%, #f59e0b 68%, #10b981 100%);
+  --un-caught-a: #09253b; --un-caught-b: #291c09; --un-caught-rim: #f59e0b;
+  --shadow: 0 2px 0 rgb(0 0 0 / 0.88), 0 12px 24px -14px rgb(56 189 248 / 0.34);
+}
+
+/* ── Pole 5: LES FABULEUX D'UNYS (Victini & Meloetta Liberty Garden Light <-> Genesect P2 Lab Cyber Void Dark) ── */
+[data-team='unova'][data-unova-pole='mythicals'] {
+  --paper: #fbf5eb; --paper-2: #f3e5cf; --card: #fffdf9; --line: #d4a66a; --field: #8a561e;
+  --ink: #241307; --ink-2: #523217; --ink-3: #825b37;
+  --sky-top: #381808; --sky-bottom: #9a3412; --on-sky: #fffbeb;
+  --go: #d97706; --go-soft: #fef3c7; --go-ink: #92400e; --sky: #e11d48;
+  --un-a: #d97706; --un-b: #e11d48; --un-hi: #10b981; --un-rail: linear-gradient(90deg, #f59e0b 0%, #fde047 26%, #fb7185 56%, #34d399 82%, #f59e0b 100%);
+  --un-caught-a: #fef3c7; --un-caught-b: #ffe4e6; --un-caught-rim: #d97706;
+}
+.dark[data-team='unova'][data-unova-pole='mythicals'] {
+  --paper: #06040d; --paper-2: #120c21; --card: #0d0818; --line: #492561; --field: #e879f9;
+  --ink: #faf3ff; --ink-2: #d8c2eb; --ink-3: #9e81b8;
+  --sky-top: #07040f; --sky-bottom: #3b0d4f; --on-sky: #fdf4ff;
+  --go: #e879f9; --go-soft: #360f47; --go-ink: #f5d0fe; --sky: #22d3ee;
+  --un-a: #e879f9; --un-b: #22d3ee; --un-hi: #f43f5e; --un-rail: linear-gradient(90deg, #f97316 0%, #e879f9 28%, #22d3ee 58%, #f43f5e 84%, #f97316 100%);
+  --un-caught-a: #290c38; --un-caught-b: #082736; --un-caught-rim: #e879f9;
+  --shadow: 0 2px 0 rgb(0 0 0 / 0.9), 0 12px 24px -14px rgb(232 121 249 / 0.36);
+}
+
+[data-team='unova'] ::selection { background: color-mix(in srgb, var(--un-a) 32%, transparent); color: var(--ink); }
+[data-team='unova'] :focus-visible { outline-color: var(--un-a); }
+[data-team='unova'] body { background-color: var(--paper); background-image: none; }
+
+/* ── 10 Bespoke Per-Pole Light/Dark Architectural Wallpapers on fixed GPU `body::after` ── */
+/* 1. TAO (Kyurem Blanc Light <-> Kyurem Noir Dark): Fractured Glacier Ice Facets + Asymmetric Fire/Volt Overdrive Glow */
+[data-team='unova'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  contain: strict;
+  transform: translateZ(0);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke-width='0.9'%3E%3Cpolygon points='48,4 90,28 74,88 18,74 8,32' stroke='%230ea5e9' stroke-opacity='0.095'/%3E%3Cpath d='M48 4L48 96M8 32L90 28M18 74L74 88' stroke='%23f97316' stroke-opacity='0.065'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(64% 58% at 10% 18%, rgb(14 165 233 / 0.19), transparent 64%),
+    radial-gradient(64% 58% at 92% 84%, rgb(249 115 22 / 0.2), transparent 66%),
+    linear-gradient(130deg, rgb(224 242 254 / 0.35) 0%, transparent 45%, rgb(255 237 213 / 0.3) 100%);
+  background-size: 96px 96px, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+}
+.dark[data-team='unova'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke-width='0.95'%3E%3Cpolygon points='48,4 90,28 74,88 18,74 8,32' stroke='%2322d3ee' stroke-opacity='0.095'/%3E%3Cpath d='M22 10L48 44L82 22M14 64L52 54L86 84' stroke='%236366f1' stroke-opacity='0.09'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(68% 54% at 12% 16%, rgb(34 211 238 / 0.22), transparent 64%),
+    radial-gradient(66% 52% at 90% 88%, rgb(99 102 241 / 0.24), transparent 68%),
+    radial-gradient(44% 34% at 50% 34%, rgb(56 189 248 / 0.12), transparent 66%);
+  background-size: 96px 96px, 100% 100%, 100% 100%, 100% 100%;
+}
+
+/* 2. PLASMA: Royal Gothic Stained-Glass Cathedral Marble (N Light) <-> Riveted Steel Frigate Tactical Grid (Ghetsis Dark) */
+[data-team='unova'][data-unova-pole='plasma'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='112' viewBox='0 0 88 112'%3E%3Cg fill='none' stroke-width='1'%3E%3Cpath d='M8 112V44Q44 4 80 44V112' stroke='%23059669' stroke-opacity='0.11'/%3E%3Cpolygon points='44,34 58,56 44,78 30,56' stroke='%23ca8a04' stroke-opacity='0.12'/%3E%3Cline x1='44' y1='6' x2='44' y2='112' stroke='%23059669' stroke-opacity='0.055'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(84% 52% at 50% 0%, rgb(16 185 129 / 0.2), transparent 62%),
+    radial-gradient(58% 48% at 88% 92%, rgb(202 138 4 / 0.18), transparent 70%),
+    linear-gradient(180deg, rgb(209 250 229 / 0.25) 0%, transparent 40%, rgb(254 249 195 / 0.22) 100%);
+  background-size: 88px 112px, 100% 100%, 100% 100%, 100% 100%;
+}
+.dark[data-team='unova'][data-unova-pole='plasma'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none'%3E%3Crect x='2' y='2' width='68' height='68' stroke='%2338bdf8' stroke-opacity='0.085' stroke-width='1'/%3E%3Cpath d='M2 16H16V2M56 2V16H70M2 56H16V70M56 70V56H70' stroke='%23f43f5e' stroke-opacity='0.11' stroke-width='1.1'/%3E%3Ccircle cx='36' cy='36' r='2' fill='%2338bdf8' fill-opacity='0.1'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(88% 48% at 18% 0%, rgb(56 189 248 / 0.24), transparent 62%),
+    radial-gradient(68% 50% at 86% 90%, rgb(244 63 94 / 0.22), transparent 68%),
+    repeating-linear-gradient(-45deg, rgb(244 63 94 / 0.025) 0 8px, transparent 8px 24px);
+  background-size: 72px 72px, 100% 100%, 100% 100%, 100% 100%;
+}
+
+/* 3. SWORDS OF JUSTICE: Sacred Sword Diagonal Slashes & Pledge Grove Glade (Light) <-> Mistralton Secret Sword Cavern (Dark) */
+[data-team='unova'][data-unova-pole='swords'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cline x1='8' y1='112' x2='112' y2='8' stroke='%230d9488' stroke-opacity='0.1' stroke-width='1.5'/%3E%3Cline x1='24' y1='8' x2='112' y2='96' stroke='%230284c7' stroke-opacity='0.08' stroke-width='1.2'/%3E%3Cpolygon points='60,44 76,60 60,76 44,60' stroke='%23d97706' stroke-opacity='0.11' stroke-width='1'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(132deg, rgb(13 148 136 / 0.16) 0%, transparent 42%, rgb(2 132 199 / 0.14) 76%, rgb(217 119 6 / 0.12) 100%),
+    radial-gradient(64% 50% at 88% 12%, rgb(56 189 248 / 0.16), transparent 64%);
+  background-size: 120px 120px, 100% 100%, 100% 100%;
+}
+.dark[data-team='unova'][data-unova-pole='swords'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cline x1='8' y1='112' x2='112' y2='8' stroke='%2338bdf8' stroke-opacity='0.12' stroke-width='1.6'/%3E%3Cline x1='24' y1='8' x2='112' y2='96' stroke='%2334d399' stroke-opacity='0.095' stroke-width='1.2'/%3E%3Cpolygon points='60,42 78,60 60,78 42,60' stroke='%23fbbf24' stroke-opacity='0.13' stroke-width='1.1'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(132deg, rgb(2 132 199 / 0.24) 0%, transparent 44%, rgb(251 191 36 / 0.15) 80%, rgb(16 185 129 / 0.16) 100%),
+    radial-gradient(66% 52% at 86% 18%, rgb(56 189 248 / 0.22), transparent 66%);
+  background-size: 120px 120px, 100% 100%, 100% 100%;
+}
+
+/* 4. FORCES OF NATURE: Traditional Japanese Seigaiha Wind-Cloud Shrine (Light) <-> Raijin Storm Drums & Reveal Glass (Dark) */
+[data-team='unova'][data-unova-pole='forces'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='48' viewBox='0 0 84 48'%3E%3Cg fill='none' stroke-width='1.1'%3E%3Cpath d='M0 48A21 21 0 0 1 42 48M42 48A21 21 0 0 1 84 48M21 24A21 21 0 0 1 63 24' stroke='%23059669' stroke-opacity='0.11'/%3E%3Cpath d='M8 48A13 13 0 0 1 34 48M50 48A13 13 0 0 1 76 48M29 24A13 13 0 0 1 55 24' stroke='%23d97706' stroke-opacity='0.095'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(76% 48% at 20% 8%, rgb(16 185 129 / 0.22), transparent 62%),
+    radial-gradient(68% 48% at 86% 88%, rgb(245 158 11 / 0.2), transparent 68%),
+    radial-gradient(50% 40% at 74% 18%, rgb(14 165 233 / 0.14), transparent 64%);
+  background-size: 84px 48px, 100% 100%, 100% 100%, 100% 100%;
+}
+.dark[data-team='unova'][data-unova-pole='forces'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='92' height='54' viewBox='0 0 92 54'%3E%3Cg fill='none' stroke-width='1.1'%3E%3Cpath d='M0 54A23 23 0 0 1 46 54M46 54A23 23 0 0 1 92 54M23 27A23 23 0 0 1 69 27' stroke='%2338bdf8' stroke-opacity='0.115'/%3E%3Ccircle cx='46' cy='27' r='7' stroke='%23f59e0b' stroke-opacity='0.11'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(78% 50% at 16% 10%, rgb(56 189 248 / 0.25), transparent 64%),
+    radial-gradient(70% 50% at 88% 86%, rgb(245 158 11 / 0.22), transparent 68%),
+    radial-gradient(54% 42% at 50% 48%, rgb(16 185 129 / 0.14), transparent 68%);
+  background-size: 92px 54px, 100% 100%, 100% 100%, 100% 100%;
+}
+
+/* 5. MYTHICALS: Sunlit V-Star Festival & Musical Staves (Victini/Meloetta Light) <-> P2 Lab Cyber Oscilloscope Matrix (Genesect Dark) */
+[data-team='unova'][data-unova-pole='mythicals'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='84' viewBox='0 0 112 84'%3E%3Cg fill='none'%3E%3Cpath d='M0 24Q28 14 56 24T112 24M0 32Q28 22 56 32T112 32M0 40Q28 30 56 40T112 40' stroke='%2310b981' stroke-opacity='0.1' stroke-width='0.95'/%3E%3Cpath d='M44 56L56 74L68 56' stroke='%23d97706' stroke-opacity='0.16' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='24' cy='22' r='3' fill='%23e11d48' fill-opacity='0.12'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(78% 50% at 50% 0%, rgb(245 158 11 / 0.24), transparent 62%),
+    radial-gradient(60% 46% at 88% 90%, rgb(225 29 72 / 0.18), transparent 70%),
+    radial-gradient(52% 42% at 10% 82%, rgb(16 185 129 / 0.15), transparent 68%);
+  background-size: 112px 84px, 100% 100%, 100% 100%, 100% 100%;
+}
+.dark[data-team='unova'][data-unova-pole='mythicals'] body::after {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none'%3E%3Cpath d='M0 32H64M32 0V64' stroke='%23e879f9' stroke-opacity='0.085' stroke-width='0.8'/%3E%3Crect x='26' y='26' width='12' height='12' stroke='%2322d3ee' stroke-opacity='0.12' stroke-width='0.9'/%3E%3C/g%3E%3C/svg%3E"),
+    repeating-linear-gradient(0deg, rgb(232 121 249 / 0.032) 0 1px, transparent 1px 4px),
+    radial-gradient(84% 52% at 50% 0%, rgb(232 121 249 / 0.26), transparent 62%),
+    radial-gradient(64% 48% at 92% 90%, rgb(34 211 238 / 0.22), transparent 70%);
+  background-size: 64px 64px, 100% 100%, 100% 100%, 100% 100%;
+}
+
+/* ── Main Bottom-Right Official Gen 5 Artworks on `body::before` (explicit top:auto; left:auto; so they stay bottom-right, zero filter!) ── */
+@keyframes un-wm-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -8px, 0); }
+}
+@keyframes un-partner-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scaleX(-1); }
+  50% { transform: translate3d(0, -8px, 0) scaleX(-1); }
+}
+[data-team='unova'] body::before {
+  content: '';
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: 4px;
+  bottom: 64px;
+  width: min(62vw, 386px);
+  height: min(62vw, 386px);
+  z-index: 0;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: contain;
+  opacity: 0.31;
+  will-change: transform;
+  contain: layout style;
+  animation: un-wm-float 8.5s ease-in-out infinite;
+  /* Pole 1 Light: White Kyurem (10023) — Overdrive Ice Burn! */
+  background-image: url("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/10023.png");
+}
+@media (min-width: 640px) {
+  [data-team='unova'] body::before {
+    right: 22px;
+    bottom: 68px;
+  }
+}
+.dark[data-team='unova'] body::before {
+  opacity: 0.39;
+  /* Pole 1 Dark: Black Kyurem (10022) — Overdrive Freeze Shock! */
+  background-image: url("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/10022.png");
+}
+[data-team='unova'][data-unova-pole='plasma'] body::before {
+  right: 10px;
+  bottom: 60px;
+  width: min(44vw, 224px);
+  height: min(72vw, 388px);
+  opacity: 0.34;
+  background-image: url("/icons/team-n.png");
+}
+.dark[data-team='unova'][data-unova-pole='plasma'] body::before {
+  right: 10px;
+  bottom: 60px;
+  width: min(44vw, 232px);
+  height: min(72vw, 396px);
+  opacity: 0.38;
+  background-image: url("/icons/team-ghetsis.png");
+}
+[data-team='unova'][data-unova-pole='swords'] body::before {
+  width: min(58vw, 348px);
+  height: min(58vw, 348px);
+  background-image: url("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/638.png");
+}
+.dark[data-team='unova'][data-unova-pole='swords'] body::before {
+  width: min(58vw, 348px);
+  height: min(58vw, 348px);
+  background-image: url("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/10024.png");
+}
+[data-team='unova'][data-unova-pole='forces'] body::before {
+  width: min(60vw, 360px);
+  height: min(60vw, 360px);
+  background-image: url("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/645.png");
+}
+.dark[data-team='unova'][data-unova-pole='forces'] body::before {
+  width: min(60vw, 360px);
+  height: min(60vw, 360px);
+  background-image: url("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/10020.png");
+}
+[data-team='unova'][data-unova-pole='mythicals'] body::before {
+  width: min(52vw, 310px);
+  height: min(52vw, 310px);
+  background-image: url("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/494.png");
+}
+.dark[data-team='unova'][data-unova-pole='mythicals'] body::before {
+  width: min(58vw, 354px);
+  height: min(58vw, 354px);
+  opacity: 0.36;
+  background-image: url("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/649.png");
+}
+
+/* ── Living Canvas Backdrop & Mirrored Bottom-Left Partner Artwork (STRICTLY behind all page cards via z-index: -1!) ── */
+.un-amb {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.un-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.un-partner-art {
+  position: fixed;
+  top: auto;
+  right: auto;
+  left: 6px;
+  bottom: 66px;
+  width: min(46vw, 278px);
+  height: min(46vw, 278px);
+  object-fit: contain;
+  object-position: center bottom;
+  opacity: 0.27;
+  transform: scaleX(-1);
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  animation: un-partner-float 9.2s ease-in-out -3.4s infinite;
+}
+@media (min-width: 640px) {
+  .un-partner-art {
+    left: 24px;
+    bottom: 68px;
+  }
+}
+.dark .un-partner-art { opacity: 0.34; }
+.un-amb--tao .un-partner-art { width: min(48vw, 294px); height: min(48vw, 294px); }
+.un-amb--plasma .un-partner-art { width: min(48vw, 296px); height: min(48vw, 296px); }
+
+/* ── Sleek High-Contrast B&W Architectural Header with Panoramic Pole Dioramas ── */
+[data-team='unova'] .sky-header {
+  background:
+    repeating-linear-gradient(120deg, rgb(255 255 255 / 0.03) 0 1px, transparent 1px 14px),
+    linear-gradient(135deg, var(--sky-top) 0%, color-mix(in srgb, var(--sky-top) 42%, var(--sky-bottom)) 54%, var(--sky-bottom) 100%);
+  box-shadow:
+    0 12px 28px -12px rgb(4 7 16 / 0.72),
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    inset 0 -1px 0 rgb(0 0 0 / 0.55);
+}
+[data-team='unova'] .sky-header:not(.sticky) {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid color-mix(in srgb, var(--un-a) 54%, var(--line));
+  border-radius: 8px;
+}
+[data-team='unova'] header.sky-header { overflow: hidden; overflow-x: clip; }
+[data-team='unova'] header.sky-header > *,
+[data-team='unova'] .sky-header:not(.sticky) > * { position: relative; z-index: 1; }
+[data-team='unova'] .sky-header h1 {
+  letter-spacing: 0.03em;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 0.55);
+}
+[data-team='unova'] .sky-header input,
+[data-team='unova'] .sky-header select {
+  background: rgb(6 10 20 / 0.56);
+  color: #f8fafc;
+  border-color: color-mix(in srgb, var(--un-a) 48%, rgb(255 255 255 / 0.28));
+}
+[data-team='unova'] .sky-header .chip {
+  border-color: rgb(255 255 255 / 0.34);
+  background: rgb(6 10 20 / 0.44);
+  color: #f8fafc;
+}
+[data-team='unova'] .sky-header .chip-active {
+  background: #ffffff;
+  color: #090c14;
+  border-color: var(--un-a);
+}
+
+/* Pole 1 Header Diorama: Iconic TAO (Yin-Yang) Emblem — White Kyurem Ice/Fire (Light) <-> Black Kyurem Obsidian/Volt (Dark) */
+[data-team='unova'] header.sky-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-position: right 8px bottom 0;
+  background-size: auto 104%;
+  opacity: 0.86;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3ClinearGradient id='taol' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23f97316'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='392' cy='59' r='44' fill='none' stroke='url(%23taol)' stroke-opacity='0.44' stroke-width='2' stroke-dasharray='8 5'/%3E%3Ccircle cx='392' cy='59' r='37' fill='%230b203a' stroke='url(%23taol)' stroke-width='2.6'/%3E%3Cpath d='M392 22 A37 37 0 0 1 392 96 A18.5 18.5 0 0 1 392 59 A18.5 18.5 0 0 0 392 22 Z' fill='%23fff7ed'/%3E%3Ccircle cx='392' cy='40.5' r='5.8' fill='%23f97316'/%3E%3Ccircle cx='392' cy='77.5' r='5.8' fill='%230284c7'/%3E%3C/svg%3E");
+}
+.dark[data-team='unova'] header.sky-header::before {
+  opacity: 0.92;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3ClinearGradient id='taod' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2322d3ee'/%3E%3Cstop offset='100%25' stop-color='%23818cf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='392' cy='59' r='44' fill='none' stroke='url(%23taod)' stroke-opacity='0.5' stroke-width='2' stroke-dasharray='8 5'/%3E%3Ccircle cx='392' cy='59' r='37' fill='%23030712' stroke='url(%23taod)' stroke-width='2.6'/%3E%3Cpath d='M392 22 A37 37 0 0 1 392 96 A18.5 18.5 0 0 1 392 59 A18.5 18.5 0 0 0 392 22 Z' fill='%23e0f2fe'/%3E%3Ccircle cx='392' cy='40.5' r='5.8' fill='%2322d3ee'/%3E%3Ccircle cx='392' cy='77.5' r='5.8' fill='%23030712' stroke='%23818cf8' stroke-width='1.5'/%3E%3C/svg%3E");
+}
+/* Pole 2 Header Diorama: Authentic Official Team Plasma Shield Crest PNG (TRUE White/Black + Sky-Cobalt Blue P/Z on BOTH N & Ghetsis) */
+[data-team='unova'][data-unova-pole='plasma'] header.sky-header::before {
+  opacity: 0.9;
+  background-position: right 16px center;
+  background-size: auto 84%;
+  background-image: url("/icons/unova-plasma-crest.png");
+}
+.dark[data-team='unova'][data-unova-pole='plasma'] header.sky-header::before {
+  opacity: 0.94;
+  background-position: right 16px center;
+  background-size: auto 84%;
+  background-image: url("/icons/unova-plasma-crest.png");
+}
+/* Pole 3 Header Diorama: Pledge Grove Sacred Swords (Light) <-> Mistralton Cave Keldeo Secret Sword (Dark) */
+[data-team='unova'][data-unova-pole='swords'] header.sky-header::before {
+  opacity: 0.78;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cg stroke-linecap='round' fill='none'%3E%3Cpath d='M256 98 L398 18' stroke='%2338bdf8' stroke-width='3.2'/%3E%3Cpath d='M276 18 L414 98' stroke='%2310b981' stroke-width='3.2'/%3E%3Ccircle cx='338' cy='58' r='28' stroke='%23fbbf24' stroke-width='1.8' stroke-dasharray='6 4'/%3E%3C/g%3E%3Ccircle cx='338' cy='24' r='4.8' fill='%2338bdf8'/%3E%3Ccircle cx='372' cy='58' r='4.8' fill='%2310b981'/%3E%3Ccircle cx='338' cy='92' r='4.8' fill='%23fbbf24'/%3E%3Ccircle cx='304' cy='58' r='4.8' fill='%2367e8f9'/%3E%3C/svg%3E");
+}
+.dark[data-team='unova'][data-unova-pole='swords'] header.sky-header::before {
+  opacity: 0.86;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cdefs%3E%3ClinearGradient id='ssw' x1='0' y1='1' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0'/%3E%3Cstop offset='50%25' stop-color='%2367e8f9' stop-opacity='0.95'/%3E%3Cstop offset='100%25' stop-color='%23fde047' stop-opacity='0.95'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M210 104 Q324 58 438 14' fill='none' stroke='url(%23ssw)' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M238 108 Q340 68 446 30' fill='none' stroke='%23fbbf24' stroke-opacity='0.75' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpolygon points='338,20 368,58 338,96 308,58' fill='%230284c7' fill-opacity='0.24' stroke='%2367e8f9' stroke-width='2'/%3E%3Ccircle cx='338' cy='58' r='6' fill='%23fde047'/%3E%3C/svg%3E");
+}
+/* Pole 4 Header Diorama: Abundant Shrine Torii & Wind Clouds (Light) <-> Reveal Glass Therian Storm (Dark) */
+[data-team='unova'][data-unova-pole='forces'] header.sky-header::before {
+  opacity: 0.78;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cg fill='%2306241a' stroke='%23f59e0b' stroke-width='1.5'%3E%3Crect x='294' y='34' width='11' height='84'/%3E%3Crect x='374' y='34' width='11' height='84'/%3E%3Crect x='278' y='28' width='122' height='9' rx='2' fill='%23d97706' fill-opacity='0.55'/%3E%3Crect x='286' y='44' width='106' height='6' fill='%23059669' fill-opacity='0.5'/%3E%3C/g%3E%3Cpath d='M160 88 Q230 44 300 76 T444 48' fill='none' stroke='%2310b981' stroke-width='2.6'/%3E%3Cpath d='M190 100 Q260 60 330 88 T456 64' fill='none' stroke='%2338bdf8' stroke-width='2.2'/%3E%3C/svg%3E");
+}
+.dark[data-team='unova'][data-unova-pole='forces'] header.sky-header::before {
+  opacity: 0.86;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cpath d='M168 88 Q242 36 318 76 T452 44' fill='none' stroke='%2310b981' stroke-width='2.6'/%3E%3Cpath d='M190 102 Q264 56 336 86 T458 64' fill='none' stroke='%2338bdf8' stroke-width='2.4'/%3E%3Cpath d='M336 14 L364 58 L336 102 L308 58 Z' fill='%23fbbf24' fill-opacity='0.34' stroke='%23fde047' stroke-width='2.1'/%3E%3Cpath d='M254 12 L274 44 L256 58 L280 96 M404 12 L386 46 L402 60 L382 98' fill='none' stroke='%237dd3fc' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+/* Pole 5 Header Diorama: Victini V-Create & Meloetta Stave (Light) <-> Genesect Techno Blast Reticle (Dark) */
+[data-team='unova'][data-unova-pole='mythicals'] header.sky-header::before {
+  opacity: 0.78;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cpath d='M282 22 L336 92 L390 22' fill='none' stroke='%23fde047' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M180 70 Q260 44 340 72 T454 58' fill='none' stroke='%2334d399' stroke-width='2'/%3E%3Cpath d='M180 82 Q260 56 340 84 T454 70' fill='none' stroke='%23fb7185' stroke-width='1.8'/%3E%3C/svg%3E");
+}
+.dark[data-team='unova'][data-unova-pole='mythicals'] header.sky-header::before {
+  opacity: 0.86;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 118'%3E%3Cg fill='none'%3E%3Ccircle cx='336' cy='58' r='36' stroke='%23e879f9' stroke-width='2.1' stroke-dasharray='16 8'/%3E%3Ccircle cx='336' cy='58' r='22' stroke='%2322d3ee' stroke-width='1.9'/%3E%3Cpath d='M282 58 H318 M354 58 H390 M336 12 V42 M336 74 V104' stroke='%23f43f5e' stroke-width='1.9'/%3E%3C/g%3E%3Ccircle cx='336' cy='22' r='4.8' fill='%23f97316'/%3E%3Ccircle cx='372' cy='58' r='4.8' fill='%2338bdf8'/%3E%3Ccircle cx='336' cy='94' r='4.8' fill='%23facc15'/%3E%3Ccircle cx='300' cy='58' r='4.8' fill='%233b82f6'/%3E%3C/svg%3E");
+}
+
+/* Animated GPU-composited B&W Energy Prism Rail across header bottom (pure transform = 120fps!) */
+@keyframes un-rail-drift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+[data-team='unova'] header.sky-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  height: 4px;
+  z-index: 2;
+  pointer-events: none;
+  background-image: var(--un-rail);
+  background-size: 50% 100%;
+  background-repeat: repeat-x;
+  box-shadow: 0 -1px 0 rgb(0 0 0 / 0.55);
+  will-change: transform;
+  animation: un-rail-drift 10s linear infinite;
+}
+
+/* ── 5 RADICALLY DISTINCT GEN 5 SUB-THEME ARCHITECTURES (ZERO backdrop-filter, ZERO resting sprite filter = 120fps!) ── */
+@keyframes un-card-sheen {
+  0% { opacity: 0; transform: translate3d(-135%, 0, 0) skewX(-24deg); }
+  24% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate3d(145%, 0, 0) skewX(-24deg); }
+}
+
+/* Base Unova card shell & GPU hover sheen */
+[data-team='unova'] .card {
+  background-color: var(--card);
+  background-repeat: no-repeat;
+  border: 1.5px solid var(--line);
+  border-radius: 14px 3px 14px 3px;
+  box-shadow: var(--shadow);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+[data-team='unova'] .card[data-mon] {
+  position: relative;
+  overflow: hidden;
+  contain: layout style paint;
+}
+[data-team='unova'] .card[data-mon] img {
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* ── POLE 1 (TAO): KYUREM BLANC (Cryo-Blaze Cut Crystal) <-> KYUREM NOIR (Overdrive Volt-Glacier Slab) ── */
+[data-team='unova'] .sky-header h1,
+[data-team='unova'] h1,
+[data-team='unova'] h2 {
+  letter-spacing: 0.04em;
+}
+[data-team='unova'] .card {
+  border-radius: 15px 3px 15px 3px;
+  border-left: 3px solid #0ea5e9;
+  border-right: 3px solid #f97316;
+  background-image:
+    var(--un-rail),
+    linear-gradient(128deg, rgb(224 242 254 / 0.55) 0%, transparent 38%, rgb(255 237 213 / 0.4) 100%);
+  background-size: 100% 3px, 100% 100%;
+  background-position: top left, center;
+}
+.dark[data-team='unova'] .card {
+  background-color: color-mix(in srgb, var(--card) 94%, #000000);
+  border-left: 3px solid #38bdf8;
+  border-right: 3px solid #6366f1;
+  background-image:
+    var(--un-rail),
+    linear-gradient(130deg, rgb(34 211 238 / 0.14) 0%, transparent 42%, rgb(99 102 241 / 0.14) 100%);
+  background-size: 100% 3px, 100% 100%;
+  background-position: top left, center;
+}
+
+/* ── POLE 2 (PLASMA): ROYAL GOTHIC CATHEDRAL ARCHES (N Light) <-> ARMORED FRIGATE HUD PANELS (Ghetsis Dark) ── */
+[data-team='unova'][data-unova-pole='plasma'] .sky-header h1,
+[data-team='unova'][data-unova-pole='plasma'] h1,
+[data-team='unova'][data-unova-pole='plasma'] h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 10px rgb(202 138 4 / 0.35);
+}
+[data-team='unova'][data-unova-pole='plasma'] .card {
+  border-radius: 18px 18px 4px 4px;
+  border: 1.5px solid #059669;
+  border-top: 3px solid #ca8a04;
+  background-image:
+    linear-gradient(90deg, #065f46 0%, #10b981 30%, #facc15 50%, #10b981 70%, #065f46 100%),
+    radial-gradient(90% 60% at 50% 0%, rgb(16 185 129 / 0.14) 0%, transparent 65%),
+    linear-gradient(180deg, rgb(254 249 195 / 0.25) 0%, transparent 40%);
+  background-size: 100% 3px, 100% 100%, 100% 100%;
+  background-position: top left, top center, center;
+  box-shadow:
+    inset 0 0 0 1px rgb(202 138 4 / 0.32),
+    0 8px 18px -12px rgb(6 78 59 / 0.38);
+}
+[data-team='unova'][data-unova-pole='plasma'] .chip {
+  border-radius: 12px 12px 3px 3px;
+}
+
+.dark[data-team='unova'][data-unova-pole='plasma'] .sky-header h1,
+.dark[data-team='unova'][data-unova-pole='plasma'] h1,
+.dark[data-team='unova'][data-unova-pole='plasma'] h2 {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 14px rgb(56 189 248 / 0.55), 0 0 6px rgb(244 63 94 / 0.45);
+}
+.dark[data-team='unova'][data-unova-pole='plasma'] .card {
+  border-radius: 3px;
+  border: 1.5px solid #26486b;
+  border-top: 3px solid #f43f5e;
+  border-bottom: 2px solid #38bdf8;
+  background-color: #080e1a;
+  background-image:
+    repeating-linear-gradient(-45deg, rgb(244 63 94 / 0.25) 0 6px, rgb(56 189 248 / 0.18) 6px 12px),
+    linear-gradient(160deg, rgb(56 189 248 / 0.1) 0%, transparent 45%, rgb(244 63 94 / 0.09) 100%);
+  background-size: 100% 3.5px, 100% 100%;
+  background-position: top left, center;
+  box-shadow:
+    inset 0 1px 0 rgb(56 189 248 / 0.22),
+    0 6px 18px -10px rgb(0 0 0 / 0.9);
+}
+.dark[data-team='unova'][data-unova-pole='plasma'] .chip {
+  border-radius: 2px;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* ── POLE 3 (SWORDS OF JUSTICE): FORGED MUSKETEER BLADE SHIELDS (Diagonal Bevel + 4-Sword Edge!) ── */
+[data-team='unova'][data-unova-pole='swords'] .sky-header h1,
+[data-team='unova'][data-unova-pole='swords'] h1,
+[data-team='unova'][data-unova-pole='swords'] h2 {
+  font-style: italic;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 10px rgb(13 148 136 / 0.35);
+}
+[data-team='unova'][data-unova-pole='swords'] .card {
+  border-radius: 2px 18px 2px 18px;
+  border: 1.5px solid color-mix(in srgb, var(--un-a) 55%, var(--line));
+  border-left: 4px solid var(--un-a);
+  background-image:
+    var(--un-rail),
+    linear-gradient(135deg, rgb(255 255 255 / 0.45) 0%, rgb(13 148 136 / 0.1) 34%, transparent 35%, transparent 66%, rgb(2 132 199 / 0.09) 67%, transparent 100%);
+  background-size: 100% 2.5px, 100% 100%;
+  background-position: top left, center;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.6),
+    -3px 4px 0 color-mix(in srgb, var(--un-a) 22%, transparent);
+}
+.dark[data-team='unova'][data-unova-pole='swords'] .card {
+  background-color: #071422;
+  border-left: 4px solid #38bdf8;
+  border-right: 1.5px solid #fbbf24;
+  background-image:
+    var(--un-rail),
+    linear-gradient(135deg, rgb(56 189 248 / 0.16) 0%, transparent 38%, transparent 64%, rgb(251 191 36 / 0.12) 65%, transparent 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(103 232 249 / 0.25),
+    -3px 4px 0 rgb(2 132 199 / 0.35);
+}
+[data-team='unova'][data-unova-pole='swords'] .chip {
+  border-radius: 2px 12px 2px 12px;
+}
+
+/* ── POLE 4 (FORCES OF NATURE): SHRINE WIND-SCROLL PLAQUES (Raijin/Fujin Curves & Gold Lacquer!) ── */
+[data-team='unova'][data-unova-pole='forces'] .sky-header h1,
+[data-team='unova'][data-unova-pole='forces'] h1,
+[data-team='unova'][data-unova-pole='forces'] h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 10px rgb(5 150 105 / 0.32);
+}
+[data-team='unova'][data-unova-pole='forces'] .card {
+  border-radius: 22px 6px 22px 6px;
+  border: 1.5px solid #10b981;
+  border-bottom: 3px solid #d97706;
+  background-image:
+    var(--un-rail),
+    radial-gradient(60% 55% at 0% 0%, rgb(16 185 129 / 0.16) 0%, transparent 62%),
+    radial-gradient(60% 55% at 100% 100%, rgb(245 158 11 / 0.18) 0%, transparent 62%);
+  background-size: 100% 3px, 100% 100%, 100% 100%;
+  background-position: top left, top left, bottom right;
+  box-shadow:
+    inset 0 0 0 1px rgb(245 158 11 / 0.26),
+    0 8px 18px -12px rgb(5 150 105 / 0.34);
+}
+.dark[data-team='unova'][data-unova-pole='forces'] .card {
+  background-color: #081222;
+  border-color: #38bdf8;
+  border-bottom: 3px solid #f59e0b;
+  background-image:
+    var(--un-rail),
+    radial-gradient(62% 55% at 0% 0%, rgb(56 189 248 / 0.18) 0%, transparent 64%),
+    radial-gradient(62% 55% at 100% 100%, rgb(245 158 11 / 0.18) 0%, transparent 64%);
+  box-shadow:
+    inset 0 0 0 1px rgb(56 189 248 / 0.22),
+    0 8px 20px -10px rgb(0 0 0 / 0.88);
+}
+[data-team='unova'][data-unova-pole='forces'] .chip {
+  border-radius: 14px 4px 14px 4px;
+}
+
+/* ── POLE 5 (MYTHICALS): LIBERTY GARDEN SOLAR FESTIVAL (Victini/Meloetta Light) <-> P2 LAB CYBER TERMINAL (Genesect Dark) ── */
+[data-team='unova'][data-unova-pole='mythicals'] .sky-header h1,
+[data-team='unova'][data-unova-pole='mythicals'] h1,
+[data-team='unova'][data-unova-pole='mythicals'] h2 {
+  letter-spacing: 0.03em;
+  text-shadow: 0 2px 12px rgb(245 158 11 / 0.42);
+}
+[data-team='unova'][data-unova-pole='mythicals'] .card {
+  border-radius: 20px;
+  border: 2px solid #f59e0b;
+  background-image:
+    var(--un-rail),
+    radial-gradient(70% 50% at 50% 0%, rgb(254 240 138 / 0.42) 0%, transparent 62%),
+    radial-gradient(50% 45% at 100% 100%, rgb(251 113 133 / 0.18) 0%, transparent 64%);
+  background-size: 100% 3.5px, 100% 100%, 100% 100%;
+  background-position: top left, top center, bottom right;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.85),
+    0 8px 20px -12px rgb(217 119 6 / 0.36);
+}
+[data-team='unova'][data-unova-pole='mythicals'] .chip {
+  border-radius: 999px;
+}
+
+.dark[data-team='unova'][data-unova-pole='mythicals'] .sky-header h1,
+.dark[data-team='unova'][data-unova-pole='mythicals'] h1,
+.dark[data-team='unova'][data-unova-pole='mythicals'] h2 {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  text-shadow: 0 0 14px rgb(232 121 249 / 0.72), 0 0 6px rgb(34 211 238 / 0.55);
+}
+.dark[data-team='unova'][data-unova-pole='mythicals'] .card {
+  border-radius: 2px;
+  border: 1.5px solid #9333ea;
+  border-top: 3px solid transparent;
+  background-color: #0a0614;
+  background-image:
+    /* 4 Genesect Elemental Drive LED blocks along the top edge (Burn/Chill/Shock/Douse!) */
+    linear-gradient(90deg, #f97316 0 24%, #0a0614 24% 25.5%, #38bdf8 25.5% 49.5%, #0a0614 49.5% 51%, #facc15 51% 74.5%, #0a0614 74.5% 76%, #3b82f6 76% 100%),
+    linear-gradient(155deg, rgb(232 121 249 / 0.13) 0%, transparent 48%, rgb(34 211 238 / 0.11) 100%);
+  background-size: 100% 3px, 100% 100%;
+  background-position: top left, center;
+  box-shadow:
+    inset 0 0 0 1px rgb(34 211 238 / 0.2),
+    0 6px 20px -10px rgb(232 121 249 / 0.42);
+}
+.dark[data-team='unova'][data-unova-pole='mythicals'] .chip {
+  border-radius: 2px;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* ── Bespoke Per-Pole Hover Physics (100% GPU transform/box-shadow, zero layout shift!) ── */
+@media (hover: hover) and (pointer: fine) {
+  [data-team='unova'] a.card:hover,
+  [data-team='unova'] button.card:hover {
+    transform: translate3d(0, -3.5px, 0);
+    border-color: var(--un-a);
+    box-shadow:
+      0 5px 0 color-mix(in srgb, var(--un-b) 35%, transparent),
+      0 14px 26px -12px color-mix(in srgb, var(--un-a) 58%, transparent);
+  }
+  [data-team='unova'][data-unova-pole='plasma'] a.card:hover,
+  [data-team='unova'][data-unova-pole='plasma'] button.card:hover {
+    transform: translate3d(0, -4px, 0);
+    border-color: #eab308;
+    box-shadow: 0 0 22px -6px rgb(16 185 129 / 0.55), inset 0 0 0 1px rgb(250 204 21 / 0.55);
+  }
+  .dark[data-team='unova'][data-unova-pole='plasma'] a.card:hover,
+  .dark[data-team='unova'][data-unova-pole='plasma'] button.card:hover {
+    transform: translate3d(0, -3px, 0);
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 1.5px #f43f5e, 0 0 24px -6px rgb(56 189 248 / 0.65);
+  }
+  [data-team='unova'][data-unova-pole='swords'] a.card:hover,
+  [data-team='unova'][data-unova-pole='swords'] button.card:hover {
+    transform: translate3d(3px, -4px, 0);
+    border-color: #38bdf8;
+    box-shadow: -5px 6px 0 color-mix(in srgb, var(--un-a) 48%, transparent), 0 14px 24px -10px rgb(56 189 248 / 0.5);
+  }
+  [data-team='unova'][data-unova-pole='forces'] a.card:hover,
+  [data-team='unova'][data-unova-pole='forces'] button.card:hover {
+    transform: translate3d(0, -5px, 0);
+    border-color: #f59e0b;
+    box-shadow: 0 14px 26px -10px rgb(16 185 129 / 0.52), 0 0 20px -6px rgb(245 158 11 / 0.45);
+  }
+  [data-team='unova'][data-unova-pole='mythicals'] a.card:hover,
+  [data-team='unova'][data-unova-pole='mythicals'] button.card:hover {
+    transform: translate3d(0, -4px, 0) scale(1.015);
+    border-color: #e11d48;
+    box-shadow: 0 12px 24px -10px rgb(245 158 11 / 0.55), inset 0 0 0 1px rgb(253 224 71 / 0.7);
+  }
+  .dark[data-team='unova'][data-unova-pole='mythicals'] a.card:hover,
+  .dark[data-team='unova'][data-unova-pole='mythicals'] button.card:hover {
+    transform: translate3d(0, -3px, 0);
+    border-color: #22d3ee;
+    box-shadow: 0 0 0 1.5px #e879f9, 0 0 26px -4px rgb(232 121 249 / 0.72);
+  }
+  /* Lazy hover-only glint pseudo-element (zero idle pseudo-elements across 1,000 cards while scrolling!) */
+  [data-team='unova'] .card[data-mon]:hover::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(112deg, transparent 22%, rgb(255 255 255 / 0.45) 48%, color-mix(in srgb, var(--un-a) 45%, transparent) 55%, transparent 76%);
+    animation: un-card-sheen 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  [data-team='unova'] .card[data-mon]:hover img {
+    transform: scale(1.08) translate3d(0, -2px, 0);
+  }
+}
+
+/* ── CAUGHT POKÉMON: Lean 3-Layer Master Seals Plates (GPU-light for 120fps scrolling!) ── */
+[data-team='unova'] .card[data-mon][data-caught] {
+  background-color: var(--un-caught-a);
+  background-image:
+    var(--un-rail),
+    linear-gradient(125deg, rgb(255 255 255 / 0.38) 0%, transparent 40%, color-mix(in srgb, var(--un-a) 13%, transparent) 100%),
+    linear-gradient(150deg, var(--un-caught-a) 0%, var(--card) 50%, var(--un-caught-b) 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 3.5px, 100% 100%, 100% 100%;
+  background-position: top left, center, center;
+  border-color: var(--un-caught-rim);
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--un-caught-rim) 44%, rgb(255 255 255 / 0.72)),
+    0 3px 0 color-mix(in srgb, var(--un-caught-rim) 34%, rgb(15 23 42 / 0.2));
+}
+.dark[data-team='unova'] .card[data-mon][data-caught] {
+  background-color: var(--un-caught-a);
+  background-image:
+    var(--un-rail),
+    linear-gradient(125deg, color-mix(in srgb, var(--un-a) 22%, transparent) 0%, transparent 45%, color-mix(in srgb, var(--un-b) 14%, transparent) 100%),
+    linear-gradient(150deg, var(--un-caught-a) 0%, var(--card) 52%, var(--un-caught-b) 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 3.5px, 100% 100%, 100% 100%;
+  background-position: top left, center, center;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--un-caught-rim) 46%, transparent),
+    0 3px 0 rgb(0 0 0 / 0.88);
+}
+[data-team='unova'] a.card[data-mon][data-caught] .bg-go.rounded-full { opacity: 0; }
+[data-team='unova'] .card[data-mon][data-caught]::after {
+  content: '';
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+  background-size: contain;
+  background-repeat: no-repeat;
+  /* 1. Tao Light: White Kyurem Fire-Ice Overdrive Crystal Seal */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpolygon points='14,1 26,8 26,20 14,27 2,20 2,8' fill='%230c1829' stroke='%23f97316' stroke-width='2'/%3E%3Cpath d='M14 4 L21 14 L14 24 L7 14 Z' fill='%2338bdf8' fill-opacity='0.35' stroke='%237dd3fc' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='10.5' r='3' fill='%23fb923c'/%3E%3Ccircle cx='14' cy='17.5' r='3' fill='%2338bdf8'/%3E%3C/svg%3E");
+}
+/* 1. Tao Dark: Black Kyurem Electric-Ice Overdrive Seal */
+.dark[data-team='unova'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpolygon points='14,1 26,8 26,20 14,27 2,20 2,8' fill='%23030712' stroke='%2322d3ee' stroke-width='2'/%3E%3Cpath d='M16 5 L9 15 H14 L12 23 L19 13 H14 Z' fill='%2367e8f9' stroke='%23818cf8' stroke-width='0.9'/%3E%3C/svg%3E");
+}
+/* 2. Plasma Light: King N's Golden Crown & Emerald Cube */
+[data-team='unova'][data-unova-pole='plasma'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%2306281e' stroke='%23eab308' stroke-width='2'/%3E%3Cpath d='M6 19 L8 10 L14 14 L20 10 L22 19 Z' fill='%23facc15' stroke='%23ffffff' stroke-width='0.8'/%3E%3Ccircle cx='14' cy='9' r='2.5' fill='%2310b981'/%3E%3C/svg%3E");
+}
+/* 2. Plasma Dark: Neo-Plasma Frigate Shield & Ghetsis Crimson Eye */
+.dark[data-team='unova'][data-unova-pole='plasma'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpolygon points='14,1 25,6 23,20 14,27 5,20 3,6' fill='%23050a14' stroke='%2338bdf8' stroke-width='2'/%3E%3Cpath d='M8 11 H20 L18 18 H10 Z' fill='%23f43f5e'/%3E%3Ccircle cx='14' cy='14.5' r='2.5' fill='%23ffffff'/%3E%3C/svg%3E");
+}
+/* 3. Swords Light: Crossed Sacred Swords & 4 Musketeer Gems · Dark: Keldeo Resolute Secret Sword Crest */
+[data-team='unova'][data-unova-pole='swords'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23071d26' stroke='%2338bdf8' stroke-width='2'/%3E%3Cpath d='M7 21 L21 7 M7 7 L21 21' stroke='%23e0f2fe' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='6.5' r='2.3' fill='%2338bdf8'/%3E%3Ccircle cx='21.5' cy='14' r='2.3' fill='%2310b981'/%3E%3Ccircle cx='14' cy='21.5' r='2.3' fill='%23fbbf24'/%3E%3Ccircle cx='6.5' cy='14' r='2.3' fill='%2367e8f9'/%3E%3C/svg%3E");
+}
+.dark[data-team='unova'][data-unova-pole='swords'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpolygon points='14,1 26,14 14,27 2,14' fill='%23051728' stroke='%23fbbf24' stroke-width='2'/%3E%3Cpath d='M6 21 L22 6' stroke='%2367e8f9' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M10 21 L22 10' stroke='%23fde047' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+/* 4. Forces Light: Abundant Shrine Crest · Dark: Reveal Glass Therian Storm Seal */
+[data-team='unova'][data-unova-pole='forces'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%230a201b' stroke='%23f59e0b' stroke-width='2'/%3E%3Cpolygon points='14,4 20,14 14,24 8,14' fill='%2338bdf8' fill-opacity='0.3' stroke='%23fde047' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='8.5' r='2.5' fill='%2310b981'/%3E%3Ccircle cx='9.5' cy='17.5' r='2.5' fill='%2338bdf8'/%3E%3Ccircle cx='18.5' cy='17.5' r='2.5' fill='%23f59e0b'/%3E%3C/svg%3E");
+}
+.dark[data-team='unova'][data-unova-pole='forces'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23051124' stroke='%2338bdf8' stroke-width='2'/%3E%3Cpath d='M15 4 L8 15 H14 L12 24 L20 13 H14 Z' fill='%23fde047' stroke='%2338bdf8' stroke-width='0.9'/%3E%3C/svg%3E");
+}
+/* 5. Mythicals Light: Victini Radiant V-Create Star & Meloetta Gem */
+[data-team='unova'][data-unova-pole='mythicals'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23451a03' stroke='%23fbbf24' stroke-width='2'/%3E%3Cpath d='M7 8 L14 21 L21 8' fill='none' stroke='%23fde047' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='14' cy='10' r='2.4' fill='%23fb7185'/%3E%3C/svg%3E");
+}
+/* 5. Mythicals Dark: Genesect Techno Blast Reticle & 4 Elemental Drives */
+.dark[data-team='unova'][data-unova-pole='mythicals'] .card[data-mon][data-caught]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='2' y='2' width='24' height='24' rx='3' fill='%230a0514' stroke='%23e879f9' stroke-width='2'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='%2322d3ee' stroke-width='1.6'/%3E%3Ccircle cx='14' cy='6.5' r='2.2' fill='%23f97316'/%3E%3Ccircle cx='21.5' cy='14' r='2.2' fill='%2338bdf8'/%3E%3Ccircle cx='14' cy='21.5' r='2.2' fill='%23facc15'/%3E%3Ccircle cx='6.5' cy='14' r='2.2' fill='%233b82f6'/%3E%3C/svg%3E");
+}
+
+/* ── Bespoke Gen 5 Segmented Progress Bars with Per-Pole Leading Cursor & 100% Star Medallion! ── */
+[data-team='unova'] .track,
+[data-team='unova'] [role='progressbar'] {
+  position: relative;
+  overflow: visible;
+  background: color-mix(in srgb, var(--ink) 12%, var(--paper-2));
+  border: 2px solid color-mix(in srgb, var(--un-a) 62%, var(--line));
+  border-radius: 6px;
+  padding: 1.5px;
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.55), 0 1px 0 rgb(255 255 255 / 0.2);
+}
+[data-team='unova'][data-unova-pole='mythicals'] .track,
+[data-team='unova'][data-unova-pole='mythicals'] [role='progressbar'] {
+  border-radius: 999px;
+}
+.dark[data-team='unova'][data-unova-pole='mythicals'] .track,
+.dark[data-team='unova'][data-unova-pole='mythicals'] [role='progressbar'],
+.dark[data-team='unova'][data-unova-pole='plasma'] .track,
+.dark[data-team='unova'][data-unova-pole='plasma'] [role='progressbar'] {
+  border-radius: 2px;
+}
+[data-team='unova'] .track > *,
+[data-team='unova'] [role='progressbar'] > * {
+  position: relative;
+  overflow: hidden;
+  background-color: transparent !important;
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.42) 0%, transparent 48%, rgb(0 0 0 / 0.24) 100%),
+    repeating-linear-gradient(90deg, transparent 0 9px, rgb(0 0 0 / 0.26) 9px 10.5px),
+    var(--un-rail) !important;
+  border-radius: 3px;
+}
+[data-team='unova'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '◈';
+  position: absolute;
+  left: var(--progress, 0%);
+  top: 50%;
+  transform: translate3d(-50%, -50%, 0);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--un-a);
+  text-shadow: 0 0 8px var(--un-a), 0 0 2px #000;
+  pointer-events: none;
+}
+[data-team='unova'][data-unova-pole='plasma'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '⬡';
+  color: #fde047;
+}
+.dark[data-team='unova'][data-unova-pole='plasma'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '⬡';
+  color: #f43f5e;
+}
+[data-team='unova'][data-unova-pole='swords'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '✦';
+  color: #38bdf8;
+}
+[data-team='unova'][data-unova-pole='forces'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '❖';
+  color: #f59e0b;
+}
+[data-team='unova'][data-unova-pole='mythicals'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '★';
+  color: #fde047;
+}
+.dark[data-team='unova'][data-unova-pole='mythicals'] [role='progressbar']:not([aria-valuenow='0']):not([aria-valuenow='100'])::after {
+  content: '◉';
+  color: #e879f9;
+}
+[data-team='unova'] [role='progressbar'][aria-valuenow='100']::after {
+  content: '★';
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  transform: translate3d(0, -50%, 0);
+  width: 21px;
+  height: 21px;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  line-height: 1;
+  color: #090e17;
+  background: linear-gradient(145deg, #ffffff 0%, var(--un-a) 100%);
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 12px var(--un-a), 0 2px 6px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+
+/* ── Tactile Gen 5 B&W Primary Buttons, Active Chips, Animated Bottom Dock & Dialogs ── */
+[data-team='unova'] .chip {
+  border-width: 1.5px;
+  box-shadow: 0 1.5px 0 rgb(15 23 42 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.3);
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms ease;
+}
+[data-team='unova'] .chip:active {
+  transform: translateY(1px) scale(0.97);
+}
+[data-team='unova'] .chip-active {
+  border-color: var(--un-a);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--un-a) 45%, rgb(0 0 0 / 0.35)), inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+[data-team='unova'] button.bg-go,
+[data-team='unova'] a.bg-go {
+  border-radius: 10px 3px 10px 3px;
+  border: 1.5px solid color-mix(in srgb, var(--un-b) 55%, rgb(255 255 255 / 0.25));
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.26) 0%, transparent 48%, rgb(0 0 0 / 0.22) 100%),
+    linear-gradient(135deg, var(--go) 0%, color-mix(in srgb, var(--go) 70%, var(--un-b)) 100%);
+  box-shadow:
+    0 2.5px 0 color-mix(in srgb, var(--go) 42%, #000),
+    0 8px 18px -10px color-mix(in srgb, var(--go) 75%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.38);
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), filter 140ms ease;
+}
+[data-team='unova'][data-unova-pole='mythicals'] button.bg-go,
+[data-team='unova'][data-unova-pole='mythicals'] a.bg-go {
+  border-radius: 999px;
+}
+.dark[data-team='unova'][data-unova-pole='plasma'] button.bg-go,
+.dark[data-team='unova'][data-unova-pole='plasma'] a.bg-go,
+.dark[data-team='unova'][data-unova-pole='mythicals'] button.bg-go,
+.dark[data-team='unova'][data-unova-pole='mythicals'] a.bg-go {
+  border-radius: 3px;
+}
+[data-team='unova'] button.bg-go:active,
+[data-team='unova'] a.bg-go:active {
+  transform: translateY(1.5px) scale(0.98);
+}
+
+[data-team='unova'] nav.fixed {
+  overflow-x: clip;
+  border-top-color: transparent;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--un-a) 8%, var(--card)) 0%, var(--card) 40%, var(--paper-2) 100%);
+  box-shadow: 0 -12px 28px -12px rgb(4 10 24 / 0.62);
+}
+[data-team='unova'] nav.fixed::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 200%;
+  height: 3px;
+  pointer-events: none;
+  background-image: var(--un-rail);
+  background-size: 50% 100%;
+  background-repeat: repeat-x;
+  opacity: 0.96;
+  will-change: transform;
+  animation: un-rail-drift 12s linear infinite;
+}
+[data-team='unova'] nav.fixed .rubber-pill {
+  border-radius: 9px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--un-a) 22%, var(--card)) 0%, color-mix(in srgb, var(--un-b) 14%, var(--card)) 100%);
+  box-shadow:
+    inset 0 2.5px 0 var(--un-a),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--un-a) 72%, var(--un-b)),
+    0 6px 14px -8px color-mix(in srgb, var(--un-a) 68%, transparent);
+}
+[data-team='unova'] nav.fixed a[aria-current='page'] {
+  color: var(--un-a);
+}
+[data-team='unova'] nav.fixed a[aria-current='page'] svg {
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--un-a) 82%, transparent));
+}
+[data-team='unova'] dialog {
+  border: 2px solid color-mix(in srgb, var(--un-a) 55%, var(--line));
+  background-image: var(--un-rail);
+  background-repeat: no-repeat;
+  background-size: 100% 3px;
+  background-position: top left;
+  box-shadow:
+    0 22px 54px -12px rgb(4 8 22 / 0.8),
+    inset 0 0 0 1px color-mix(in srgb, var(--un-a) 26%, transparent);
+}
+
+/* Iconic Pokémon Black & White Angled Zone + Season Entry Plate */
+@keyframes un-plate-slide {
+  0% { opacity: 0; transform: translate3d(-28px, 0, 0) skewX(-8deg); }
+  12% { opacity: 1; transform: translate3d(0, 0, 0) skewX(-8deg); }
+  84% { opacity: 1; transform: translate3d(0, 0, 0) skewX(-8deg); }
+  100% { opacity: 0; transform: translate3d(-16px, 0, 0) skewX(-8deg); }
+}
+.un-zone-plate {
+  position: fixed;
+  top: max(68px, env(safe-area-inset-top, 12px) + 56px);
+  left: 14px;
+  z-index: 48;
+  display: flex;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1.5px solid var(--un-a);
+  background: linear-gradient(135deg, #070a12 0%, #111827 100%);
+  color: #f8fafc;
+  box-shadow: 0 12px 26px -8px rgb(0 0 0 / 0.72);
+  pointer-events: none;
+  animation: un-plate-slide 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.un-zone-plate-bar {
+  width: 5px;
+  background: var(--un-rail);
+}
+.un-zone-plate-body {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 13px 6px 10px;
+  transform: skewX(8deg);
+}
+.un-zone-plate-title {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+.un-zone-plate-season {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--un-a);
+}
+.un-zone-plate-sub {
+  font-size: 10px;
+  color: #cbd5e1;
+  margin-top: 1px;
+}
+
+/* Authentic Nintendo DS C-Gear Octagonal Chamfered Frame & Hexagonal Honeycomb Buttons */
+.cgear-oct {
+  clip-path: polygon(20px 0, calc(100% - 20px) 0, 100% 20px, 100% calc(100% - 20px), calc(100% - 20px) 100%, 20px 100%, 0 calc(100% - 20px), 0 20px);
+}
+.cgear-oct-in {
+  clip-path: polygon(17px 0, calc(100% - 17px) 0, 100% 17px, 100% calc(100% - 17px), calc(100% - 17px) 100%, 17px 100%, 0 calc(100% - 17px), 0 17px);
+}
+.cgear-oct-screen {
+  clip-path: polygon(15px 0, calc(100% - 15px) 0, 100% 15px, 100% calc(100% - 15px), calc(100% - 15px) 100%, 15px 100%, 0 calc(100% - 15px), 0 15px);
+}
+.cgear-oct-sm {
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+}
+.cgear-hex {
+  clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+}
+.cgear-hex-pill {
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%);
+}
+.cgear-hex-mesh {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='38' viewBox='0 0 44 38'%3E%3Cpolygon points='11,1 33,1 43,19 33,37 11,37 1,19' fill='none' stroke='%2310b981' stroke-opacity='0.22' stroke-width='1.1'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 78% 45%, color-mix(in srgb, var(--cg-mesh, #10b981) 18%, transparent), transparent 65%);
+  background-size: 44px 38px, 100% 100%;
+}
+
+/* ── Authentic Nintendo DS Pokémon Black & White Dual-Screen Battle Console (`.bw-*`) ── */
+.bw-shell {
+  background: linear-gradient(180deg, #1b202b 0%, #0d1017 52%, #07090d 100%);
+  border: 2px solid #475569;
+  box-shadow:
+    0 22px 48px -12px rgb(0 0 0 / 0.85),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+.bw-top-screen {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #04060b;
+  background-color: #161820;
+  box-shadow: inset 0 0 22px rgb(0 0 0 / 0.55);
+}
+.bw-top-screen--ghetsis::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 90% 60% at 50% 10%, rgb(225 29 72 / 0.22) 0%, transparent 65%);
+}
+/* Pixel-accurate Pokémon Black & White floating sharp arrow-bar HUDs */
+.bw-hud-name {
+  text-shadow:
+    -1px -1px 0 #090b10,
+    1px -1px 0 #090b10,
+    -1px 1px 0 #090b10,
+    1px 1px 0 #090b10,
+    0 2px 3px rgb(0 0 0 / 0.85);
+}
+.bw-bar-foe {
+  position: relative;
+  background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 52%, #94a3b8 100%);
+  border-top: 2px solid #0f172a;
+  border-bottom: 2px solid #0f172a;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.55);
+}
+.bw-bar-player {
+  position: relative;
+  background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 52%, #94a3b8 100%);
+  border-top: 2px solid #0f172a;
+  border-bottom: 2px solid #0f172a;
+  clip-path: polygon(12px 0, 100% 0, 100% 100%, 0 100%);
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.55);
+}
+.bw-hp-track {
+  background: #141923;
+  border: 1px solid #090c12;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.9);
+}
+.bw-hp-num-plate {
+  background: linear-gradient(180deg, rgb(18 22 30 / 0.92) 0%, rgb(8 10 15 / 0.96) 100%);
+  border-top: 1px solid rgb(255 255 255 / 0.16);
+  border-bottom: 1.5px solid #020617;
+}
+.bw-dialog {
+  background: linear-gradient(180deg, rgb(16 18 24 / 0.86) 0%, rgb(10 12 18 / 0.94) 100%);
+  border-top: 2px solid #9f2535;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+@keyframes bw-caret-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+.bw-caret {
+  color: #38bdf8;
+  animation: bw-caret-bob 0.6s steps(2) infinite;
+}
+@keyframes bw-sendout-pop {
+  0% { transform: scale(0.45) translateY(12px); opacity: 0.12; filter: brightness(2.8); }
+  55% { transform: scale(1.09) translateY(-4px); opacity: 1; filter: brightness(1.35); }
+  100% { transform: scale(1) translateY(0); opacity: 1; filter: brightness(1); }
+}
+.bw-sendout {
+  animation: bw-sendout-pop 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes bw-mug-enter {
+  0% { transform: translateX(-70px); opacity: 0; }
+  75% { transform: translateX(4px); opacity: 1; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+.bw-mug-enter {
+  animation: bw-mug-enter 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes bw-crest-slam {
+  0% { transform: translateX(90px) scale(1.28); opacity: 0; }
+  68% { transform: translateX(-5px) scale(0.96); opacity: 1; }
+  100% { transform: translateX(0) scale(1); opacity: 1; }
+}
+.bw-crest-slam {
+  animation: bw-crest-slam 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes bw-band-open {
+  0% { transform: scaleY(0.06); opacity: 0.4; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+.bw-band-open {
+  animation: bw-band-open 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+/* ── Exact Nintendo DS Pokémon Black & White Giant Poké Ball Bottom Touch Screen ── */
+.bw-ds-topbar {
+  background: #0c0e13;
+  border-bottom: 1.5px solid #272d3a;
+  color: #cbd5e1;
+}
+.bw-touch-screen {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #04060b;
+  background: #141924;
+  box-shadow: inset 0 2px 12px rgb(0 0 0 / 0.65);
+}
+.bw-pokeball-deck {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 8%, #d6153a 0%, #ad0c2b 48%, #8e0822 100%);
+}
+.bw-pokeball-lower {
+  background: linear-gradient(180deg, #e7eaf6 0%, #d4daec 55%, #c5cde3 100%);
+}
+.bw-fight-pill {
+  position: relative;
+  background:
+    radial-gradient(circle at 2px 2px, rgb(255 255 255 / 0.06) 1px, transparent 1.2px) 0 0 / 6px 6px,
+    linear-gradient(180deg, #3c3638 0%, #2b2628 48%, #1d1a1c 100%);
+  border: 3px solid #090a0d;
+  box-shadow:
+    0 0 0 3px #4b464a,
+    0 0 0 5px #0b0c10,
+    inset 0 2px 0 rgb(255 255 255 / 0.2),
+    inset 0 -3px 6px rgb(0 0 0 / 0.65),
+    0 6px 14px rgb(0 0 0 / 0.45);
+  transition: transform 90ms ease, filter 90ms ease;
+}
+.bw-fight-pill:hover {
+  filter: brightness(1.12);
+}
+.bw-fight-pill:active {
+  transform: scale(0.97) translateY(1px);
+}
+.bw-fight-label {
+  color: #f43f5e;
+  text-shadow:
+    -1.5px -1.5px 0 #1b0509,
+    1.5px -1.5px 0 #1b0509,
+    -1.5px 1.5px 0 #1b0509,
+    1.5px 1.5px 0 #1b0509,
+    0 0 12px rgb(244 63 94 / 0.45);
+}
+.bw-oct-btn {
+  position: relative;
+  background:
+    radial-gradient(circle at 2px 2px, rgb(255 255 255 / 0.08) 1px, transparent 1.2px) 0 0 / 5px 5px,
+    linear-gradient(180deg, #474a52 0%, #2f3239 52%, #1f2228 100%);
+  clip-path: polygon(16% 0%, 84% 0%, 100% 34%, 100% 100%, 0% 100%, 0% 34%);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.22);
+  transition: transform 90ms ease, filter 90ms ease;
+}
+.bw-oct-wrap {
+  background: #ffffff;
+  padding: 3px 3px 0 3px;
+  clip-path: polygon(16% 0%, 84% 0%, 100% 34%, 100% 100%, 0% 100%, 0% 34%);
+  filter: drop-shadow(0 -1.5px 0 #1e293b) drop-shadow(0 2px 4px rgb(0 0 0 / 0.35));
+}
+.bw-oct-wrap:hover .bw-oct-btn {
+  filter: brightness(1.14);
+}
+.bw-oct-wrap:active {
+  transform: translateY(2px);
+}
+.bw-move-plate {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 2px 2px, rgb(255 255 255 / 0.05) 1px, transparent 1.2px) 0 0 / 6px 6px,
+    linear-gradient(180deg, #2d3340 0%, #1d222c 55%, #141821 100%);
+  border: 2px solid #94a3b8;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 3px 0 #05070c;
+  transition: transform 80ms ease, filter 80ms ease;
+}
+.bw-move-plate:hover {
+  filter: brightness(1.12);
+}
+.bw-move-plate:active {
+  transform: translateY(1.5px);
+}
+.bw-cancel-bar {
+  background: linear-gradient(180deg, #334155 0%, #1e293b 55%, #0f172a 100%);
+  border: 2px solid #94a3b8;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 2px 0 #020617;
+}
+@keyframes bw-screen-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 2px); }
+  45% { transform: translate(5px, -3px); }
+  70% { transform: translate(-3px, 2px); }
+}
+.bw-shake {
+  animation: bw-screen-shake 240ms linear;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mno-amb, .mno-px, .mno-cel,
   .dx-amb, .dx-morph-wave, .dx-spark, .dx-cel,
-  .arc-amb, .arc-spark, .arc-cel,
-  .gir-amb, .gir-spark, .gir-cel,
+  .sn-amb, .sn-spark, .sn-cel,
+  .un-amb,
   .rkt-amb, .rkt-spark, .rkt-cel,
   .gb-amb, .gb-spark, .gb-cel {
     display: none !important;
   }
+  [data-team='unova'] body::before,
+  [data-team='unova'] header.sky-header::after,
+  [data-team='unova'] nav.fixed::before,
+  [data-team='unova'] .card[data-mon]::before,
+  .un-partner-art { animation: none !important; }
+  .un-zone-plate { animation: none !important; transform: none !important; }
   [data-team='missingno'] #root::before,
   [data-team='missingno'] #root::after,
   [data-team='missingno'] body::before,
@@ -5819,16 +7791,13 @@ html:not(.dark) .dx-amb { opacity: 0.62; }
   [data-team='deoxys'] .track > *::before,
   [data-team='deoxys'] [role='progressbar'] > *::before,
   [data-team='deoxys'] [role='progressbar']::after,
-  [data-team='arceus'] body::before,
-  [data-team='arceus'] .sky-header::before,
-  [data-team='arceus'] .track > *::before,
-  [data-team='arceus'] [role='progressbar'] > *::before,
-  [data-team='arceus'] [role='progressbar']::after,
-  [data-team='giratina'] body::before,
-  [data-team='giratina'] .sky-header::before,
-  [data-team='giratina'] .track > *::before,
-  [data-team='giratina'] [role='progressbar'] > *::before,
-  [data-team='giratina'] [role='progressbar']::after,
+  [data-team='sinnoh'] body::before,
+  [data-team='sinnoh'] header.sky-header::before,
+  [data-team='sinnoh'] header.sky-header::after,
+  [data-team='sinnoh'] nav.fixed::before,
+  [data-team='sinnoh'] .card[data-mon]::before,
+  [data-team='sinnoh'] [role='progressbar'] > *::after,
+  [data-team='sinnoh'] [role='progressbar']::after,
   [data-team='rocket'] body::before,
   [data-team='rocket'] .sky-header::before,
   [data-team='rocket'] .track > *::before,
@@ -5839,5 +7808,6 @@ html:not(.dark) .dx-amb { opacity: 0.62; }
   [data-team='gameboy'] [role='progressbar']::after {
     animation: none !important;
   }
-  .dx-form-toast { transform: none !important; transition: opacity 0.2s ease; }
+  .dx-form-toast,
+  .sn-zone-plate { transform: none !important; transition: opacity 0.2s ease; }
 }
