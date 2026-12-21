@@ -469,29 +469,6 @@ export function IvMatrixPanel({
     });
   }, [built, opponents, spreads, pvp, cap, shields]);
 
-  if (!built) {
-    return (
-      <section className="card mt-3 p-6 text-center">
-        <p className="text-sm text-ink-2">{t.battle_iv_pick_hint}</p>
-        <button type="button" onClick={onPickFighter} className="mt-3 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-card">
-          + {t.battle_pick}
-        </button>
-      </section>
-    );
-  }
-
-  if (metaQ.isPending) return <Spinner />;
-  if (!computed.length) return <Empty>{t.pvp_unavailable}</Empty>;
-
-  const baseline = computed[0]!;
-  const oppIds = opponents.map((o, oi) => {
-    const ratings = computed.map((c) => c.sim.rows[oi]!.rating);
-    const hasFlip = ratings.some((r) => (r > 500) !== (ratings[0]! > 500));
-    const maxDiff = Math.max(...ratings) - Math.min(...ratings);
-    return { o, oi, ratings, hasFlip, maxDiff };
-  });
-  const shown = flipsOnly ? oppIds.filter((x) => x.hasFlip) : oppIds;
-
   const runDeepDive = () => {
     if (!built || !opponents.length) return;
     const byId = new Map(built.data.species.map((s) => [s.speciesId, s]));
@@ -521,11 +498,35 @@ export function IvMatrixPanel({
   };
 
   // Keep Deep Dive synced when the user switches shields, Best Buddy, or current IV while Deep Dive is open.
+  // Declared unconditionally before early returns to keep hook order stable (avoids React #310 on /pvp/battle).
   const ddRefreshSig = `${shields[0]}-${shields[1]}|${ddBuddy}|${built?.fighter.iv ? `${built.fighter.iv.atk}-${built.fighter.iv.def}-${built.fighter.iv.sta}` : ''}`;
   useEffect(() => {
     if (ddOpen) runDeepDive();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ddRefreshSig]);
+
+  if (!built) {
+    return (
+      <section className="card mt-3 p-6 text-center">
+        <p className="text-sm text-ink-2">{t.battle_iv_pick_hint}</p>
+        <button type="button" onClick={onPickFighter} className="mt-3 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-card">
+          + {t.battle_pick}
+        </button>
+      </section>
+    );
+  }
+
+  if (metaQ.isPending) return <Spinner />;
+  if (!computed.length) return <Empty>{t.pvp_unavailable}</Empty>;
+
+  const baseline = computed[0]!;
+  const oppIds = opponents.map((o, oi) => {
+    const ratings = computed.map((c) => c.sim.rows[oi]!.rating);
+    const hasFlip = ratings.some((r) => (r > 500) !== (ratings[0]! > 500));
+    const maxDiff = Math.max(...ratings) - Math.min(...ratings);
+    return { o, oi, ratings, hasFlip, maxDiff };
+  });
+  const shown = flipsOnly ? oppIds.filter((x) => x.hasFlip) : oppIds;
 
   const oppNameOf = (id: string) => {
     const e = bySpecies.get(id);

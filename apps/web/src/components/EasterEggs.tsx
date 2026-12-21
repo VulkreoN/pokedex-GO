@@ -13,7 +13,7 @@ import { localized, useLang, useT } from '../lib/i18n.js';
 import { useMembership } from '../lib/lists.js';
 import { markCryQuizUnlocked, markGholdengoDone, resetLocalEggs, onEgg, onOpenBirthIsland, onOpenCryQuiz } from '../lib/eggBus.js';
 import { playEggSound, stopEggSound } from '../lib/eggAudio.js';
-import { getTeam, isReleasedTeam, relockSecretTeams, setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
+import { getTeam, isReleasedTeam, lockTeam, relockSecretTeams, setTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { VIRIDIAN_DONE_STAGE, canEnterViridianMaze, getViridianQuest, onOpenViridianMaze, resetViridianLocal, syncViridianFromMedal, syncViridianWithAccount } from '../lib/viridianQuest.js';
 import { JOHTO_DONE_STAGE, getJohtoQuest, onOpenJohtoTrial, resetJohtoLocal, syncJohtoFromMedal, syncJohtoWithAccount, type JohtoTrialMode } from '../lib/johtoQuest.js';
 import { DPPT_SPRITE, ITEM_SPRITE, SINNOH_DONE_STAGE, getSinnohQuest, onOpenCynthiaBattle, onOpenSinnohDistortion, onOpenSinnohSpearPillar, onOpenSinnohUnderground, resetSinnohLocal, syncSinnohFromMedal, syncSinnohWithAccount, type SinnohCynthiaMode, type SinnohDigMode, type SinnohDistortionMode, type SinnohEpilogueMode } from '../lib/sinnohQuest.js';
@@ -296,11 +296,16 @@ export function EasterEggs() {
   useEffect(() => {
     const d = medals.data;
     if (!d) return;
-    // Themes won on another device come along.
+    // Themes follow the account's medals strictly (same rule for admins and players): medal owned = unlocked, otherwise locked.
     const admin = me.data?.role === 'admin';
     // A theme not released yet is never worn by a player (only admins try them).
     if (me.data && !admin && !isReleasedTeam(getTeam())) setTeam('none');
-    for (const [theme, egg] of Object.entries(SECRET_THEMES)) if (d.medals.some((m) => m.id === egg) && (admin || isReleasedTeam(theme as SecretTeam))) unlockTeam(theme as SecretTeam);
+    for (const [theme, egg] of Object.entries(SECRET_THEMES)) {
+      const secret = theme as SecretTeam;
+      const hasMedal = d.medals.some((m) => m.id === egg);
+      if (hasMedal && (admin || isReleasedTeam(secret))) unlockTeam(secret);
+      else if (!hasMedal && isReleasedTeam(secret)) lockTeam(secret, true);
+    }
     if (d.medals.some((m) => m.id === 'cry_quiz')) markCryQuizUnlocked();
     if (d.medals.some((m) => m.id === 'gholdengo')) markGholdengoDone();
     if (d.medals.some((m) => m.id === 'caterpie')) syncViridianFromMedal();

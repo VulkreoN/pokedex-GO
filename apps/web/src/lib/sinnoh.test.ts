@@ -3,6 +3,7 @@ import {
   POKETCH_COLORS,
   SINNOH_POLES,
   TEAM_META,
+  accessibleTeams,
   ensureRandomTeamForSession,
   favoriteTeams,
   getPoketchColor,
@@ -153,6 +154,16 @@ describe('Favorite themes & random-on-open mode', () => {
     expect(favoriteTeams(false)).toEqual(['mystic', 'valor', 'sinnoh']);
     expect(toggleFavoriteTeam('valor')).toBe(false);
     expect(favoriteTeams(false)).toEqual(['mystic', 'sinnoh']);
+  });
+
+  it('gives admins preview access only to unreleased test themes (holo), requiring medals for released secrets', () => {
+    expect(accessibleTeams(true)).toContain('holo');
+    expect(accessibleTeams(true)).not.toContain('sinnoh');
+    expect(accessibleTeams(true)).not.toContain('unova');
+    expect(accessibleTeams(false)).not.toContain('holo');
+    unlockTeam('sinnoh');
+    expect(accessibleTeams(true)).toContain('sinnoh');
+    expect(accessibleTeams(false)).toContain('sinnoh');
   });
 
   it('always picks a different favorite when 2+ favorites exist and exits random mode on manual pick', () => {

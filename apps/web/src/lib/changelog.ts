@@ -22,6 +22,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-v1-12-2',
+    version: '1.12.2',
+    date: '2026-12-22',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'PvP — Comparateur d’IVs : correction d’un plantage (erreur React #310) qui survenait au chargement ou au choix d’un Pokémon dans l’outil Comparateur d’IVs.',
+      ],
+      en: [
+        'PvP — IV Comparer: fixed a crash (React error #310) triggered when loading or selecting a Pokémon in the IV Comparer tool.',
+      ],
+    },
+  },
+  {
     id: '2026-12-21-v1-12-1',
     version: '1.12.1',
     date: '2026-12-21',

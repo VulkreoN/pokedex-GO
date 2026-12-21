@@ -1277,10 +1277,10 @@ const FAVS_KEY = 'favorite-teams';
 const RANDOM_KEY = 'team-random-favs';
 const ROLLED_KEY = 'team-random-rolled';
 
-/** Every theme this player can wear right now (admins also see the ones not released yet). */
+/** Every theme this player can wear right now (admins only preview unreleased test themes like `holo`; released secrets require their medal). */
 export function accessibleTeams(isAdmin = false): Team[] {
   const open = unlockedTeams();
-  return [...TEAMS, ...SECRET_TEAMS.filter((tm) => isAdmin || (isReleasedTeam(tm) && open.includes(tm)))];
+  return [...TEAMS, ...SECRET_TEAMS.filter((tm) => (isAdmin && !isReleasedTeam(tm)) || (isReleasedTeam(tm) && open.includes(tm)))];
 }
 
 /** The starred themes as saved, whatever the player can wear today. */

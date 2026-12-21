@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
-import { SECRET_MEDAL_IDS, type Role } from '@mydexpogo/shared';
+import { SECRET_MEDAL_IDS, SECRET_THEMES, type Role } from '@mydexpogo/shared';
 import { MEDAL_GLYPHS } from '../components/Medals.js';
 import { AdminFixes } from '../components/AdminFixes.js';
 import { AdminPvpTelemetry } from '../components/AdminPvpTelemetry.js';
@@ -14,7 +14,7 @@ import { useMe } from '../lib/auth.js';
 import { resetJohtoLocal, syncJohtoWithAccount } from '../lib/johtoQuest.js';
 import { resetSinnohLocal, syncSinnohWithAccount } from '../lib/sinnohQuest.js';
 import { resetUnovaLocal, syncUnovaWithAccount } from '../lib/unovaQuest.js';
-import { lockTeam } from '../lib/team.js';
+import { lockTeam, unlockTeam, type SecretTeam } from '../lib/team.js';
 import { resetViridianLocal, syncViridianWithAccount } from '../lib/viridianQuest.js';
 import {
   relativeTime,
@@ -450,7 +450,10 @@ function UserSheet({ id, onClose, onOpen, onAudit }: { id: string | null; onClos
               onChange={async (e) => {
                 const on = e.target.checked;
                 await act.mutateAsync({ path: `/admin/users/${u!.id}/medals`, body: { maxed: on } });
-                if (self) void qc.invalidateQueries({ queryKey: ['me'] });
+                if (self) {
+                  qc.removeQueries({ queryKey: ['me', 'medals'] });
+                  void qc.invalidateQueries({ queryKey: ['me'] });
+                }
                 toast(on ? t.admin_medals_maxed_on(u!.username) : t.admin_medals_maxed_off(u!.username));
               }}
             />
@@ -473,22 +476,24 @@ function UserSheet({ id, onClose, onOpen, onAudit }: { id: string | null; onClos
                     onClick={async () => {
                       await act.mutateAsync({ path: `/admin/users/${u!.id}/medals/${m}`, body: { won: !owned } });
                       if (self) {
-                        if (owned && m === 'johto') {
-                          resetJohtoLocal();
-                          lockTeam('hooh', false);
-                          void syncJohtoWithAccount(true, true);
-                        } else if (owned && m === 'caterpie') {
-                          resetViridianLocal();
-                          lockTeam('caterpie', false);
-                          void syncViridianWithAccount(true, true);
-                        } else if (owned && m === 'sinnoh') {
-                          resetSinnohLocal();
-                          lockTeam('sinnoh', false);
-                          void syncSinnohWithAccount(true, true);
-                        } else if (owned && m === 'unova') {
-                          resetUnovaLocal();
-                          lockTeam('unova', false);
-                          void syncUnovaWithAccount(true, true);
+                        const themeEntry = (Object.entries(SECRET_THEMES) as [SecretTeam, string][]).find(([, egg]) => egg === m);
+                        if (owned) {
+                          if (themeEntry) lockTeam(themeEntry[0], true);
+                          if (m === 'johto') {
+                            resetJohtoLocal();
+                            void syncJohtoWithAccount(true, true);
+                          } else if (m === 'caterpie') {
+                            resetViridianLocal();
+                            void syncViridianWithAccount(true, true);
+                          } else if (m === 'sinnoh') {
+                            resetSinnohLocal();
+                            void syncSinnohWithAccount(true, true);
+                          } else if (m === 'unova') {
+                            resetUnovaLocal();
+                            void syncUnovaWithAccount(true, true);
+                          }
+                        } else if (themeEntry) {
+                          unlockTeam(themeEntry[0]);
                         }
                         qc.removeQueries({ queryKey: ['me', 'medals'] });
                         void qc.invalidateQueries({ queryKey: ['me'] });

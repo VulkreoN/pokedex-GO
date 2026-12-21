@@ -60,7 +60,10 @@ export function MePage() {
   const team = useTeam();
   const unlockedTeams = useUnlockedTeams().filter((tm) => isAdmin || isReleasedTeam(tm));
   // Keep secret themes in a fixed order so clicking a preview or active theme never swaps tiles under the cursor.
-  const secretVisible: SecretTeam[] = SECRET_TEAMS.filter((tm) => isAdmin || (isReleasedTeam(tm) && (unlockedTeams.includes(tm) || tm === team)));
+  // Released secret themes require their medal for everyone (including admins); only unreleased test themes (holo) preview for admins.
+  const secretVisible: SecretTeam[] = SECRET_TEAMS.filter(
+    (tm) => (isAdmin && !isReleasedTeam(tm)) || (isReleasedTeam(tm) && (unlockedTeams.includes(tm) || tm === team)),
+  );
   const deoxysForm = useDeoxysFormPref();
   const johtoGuardian = useJohtoGuardianPref();
   const sinnohPole = useSinnohPolePref();
@@ -248,8 +251,8 @@ export function MePage() {
                       const p = TEAM_META[tm].preview;
                       const active = team === tm;
                       const isFav = favTeams.includes(tm);
-                      const isSecretTheme = unlockedTeams.includes(tm as SecretTeam) || (!isAdmin && tm === team && (SECRET_TEAMS as string[]).includes(tm));
-                      const isPreview = isAdmin && (SECRET_TEAMS as string[]).includes(tm) && !unlockedTeams.includes(tm as SecretTeam);
+                      const isPreview = isAdmin && !isReleasedTeam(tm);
+                      const isSecretTheme = !isPreview && (SECRET_TEAMS as string[]).includes(tm);
                       return (
                         <div
                           key={tm}
