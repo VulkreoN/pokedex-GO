@@ -202,14 +202,14 @@ export function CgearWidget() {
   const cycleTrack = (delta: number) => {
     const next = pool[(currentTrackIdx + delta + pool.length) % pool.length]!;
     setSelectedTrack(next.id);
-    playUnovaTrack(next.id);
+    playUnovaTrack(next.id, { force: true });
   };
 
   const playRandomTrack = () => {
     const candidates = pool.filter((t) => t.id !== currentTrackMeta.id);
     const pick = (candidates.length ? candidates : pool)[Math.floor(Math.random() * (candidates.length || pool.length))]!;
     setSelectedTrack(pick.id);
-    playUnovaTrack(pick.id);
+    playUnovaTrack(pick.id, { force: true });
   };
 
   const goView = (next: CgearView) => {
@@ -568,7 +568,7 @@ export function CgearWidget() {
                         type="button"
                         onClick={() => {
                           if (audio.playing && audio.id === currentTrackMeta.id) stopUnovaMusic();
-                          else playUnovaTrack(currentTrackMeta.id);
+                          else playUnovaTrack(currentTrackMeta.id, { force: true });
                         }}
                         aria-label={audio.playing ? 'Stop' : 'Play'}
                         className="flex h-6 w-7 cursor-pointer items-center justify-center rounded text-[10px] font-black text-slate-950"
@@ -632,7 +632,7 @@ export function CgearWidget() {
                         onClick={() => {
                           setSelectedTrack(tr.id);
                           if (isNow) stopUnovaMusic();
-                          else playUnovaTrack(tr.id);
+                          else playUnovaTrack(tr.id, { force: true });
                         }}
                         className="flex w-full cursor-pointer items-center justify-between gap-2 rounded border px-2 py-1 text-left transition"
                         style={

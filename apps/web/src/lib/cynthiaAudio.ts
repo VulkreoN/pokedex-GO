@@ -6,9 +6,7 @@
  * - Short crisp Nintendo DS Battle & Distortion World SFX (`playG4BattleSfx`) stay lightweight via Web Audio.
  */
 import { useSyncExternalStore } from 'react';
-import { ostSoundsAllowed, primeOstAudio, startOstTrack, stopOstTrack, type OstHandle } from './ostPlayer.js';
-
-export { primeOstAudio as primeSinnohAudio };
+import { ostSoundsAllowed, startOstTrack, stopOstTrack, type OstHandle } from './ostPlayer.js';
 
 export type SinnohTrackCategory = 'boss' | 'town' | 'route';
 
@@ -522,9 +520,9 @@ export function setSinnohPlaybackRate(rate: number) {
  */
 export function playSinnohTrack(
   id: SinnohTrackId,
-  opts?: { loop?: boolean; volume?: number; playbackRate?: number; keepIfSame?: boolean; onEnded?: () => void },
+  opts?: { loop?: boolean; volume?: number; playbackRate?: number; keepIfSame?: boolean; force?: boolean; onEnded?: () => void },
 ): () => void {
-  if (!soundsAllowed()) {
+  if (!opts?.force && !soundsAllowed()) {
     stopSinnohMusic();
     try {
       window.dispatchEvent(new CustomEvent('mydexpogo:stop-ost', { detail: 'sinnoh' }));
@@ -567,6 +565,7 @@ export function playSinnohTrack(
     loop: opts?.loop ?? (meta.loop ?? true),
     volume: opts?.volume ?? snapshot.volume,
     playbackRate: opts?.playbackRate,
+    force: opts?.force,
     onPlay: () => {
       if (seq === playbackSeq) setSnapshot({ id, playing: true });
     },
@@ -591,18 +590,18 @@ export function playSinnohTrack(
 }
 
 /** Plays the real Cynthia Piano encounter theme (`Champion Cynthia.mp3`). Never restarts if already playing. */
-export function startCynthiaEncounterMusic(opts?: { tempoScale?: number }): () => void {
-  return playSinnohTrack('cynthia-piano', { playbackRate: opts?.tempoScale, keepIfSame: true });
+export function startCynthiaEncounterMusic(opts?: { tempoScale?: number; force?: boolean }): () => void {
+  return playSinnohTrack('cynthia-piano', { playbackRate: opts?.tempoScale, keepIfSame: true, force: opts?.force });
 }
 
 /** Plays the real Champion Cynthia battle theme (`Battle! (Champion).mp3`). Never restarts if already playing. */
-export function startCynthiaBattleMusic(): () => void {
-  return playSinnohTrack('cynthia-battle', { keepIfSame: true });
+export function startCynthiaBattleMusic(opts?: { force?: boolean }): () => void {
+  return playSinnohTrack('cynthia-battle', { keepIfSame: true, force: opts?.force });
 }
 
 /** Plays the real Champion Victory theme (`Victory! (Champion).mp3`). Never restarts if already playing. */
-export function startCynthiaVictoryMusic(): () => void {
-  return playSinnohTrack('cynthia-victory', { loop: false, keepIfSame: true });
+export function startCynthiaVictoryMusic(opts?: { force?: boolean }): () => void {
+  return playSinnohTrack('cynthia-victory', { loop: false, keepIfSame: true, force: opts?.force });
 }
 
 /** Authentic Gen 4 DS Battle & Distortion World SFX (short impact/UI cues only — never music). */

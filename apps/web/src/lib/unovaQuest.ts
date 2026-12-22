@@ -31,8 +31,8 @@ import {
   type UnovaProgress,
 } from '@mydexpogo/shared';
 import { api } from './api.js';
-import { primeOstAudio } from './ostPlayer.js';
 import { isReleasedTeam, lockTeam } from './team.js';
+import { playUnovaTrack } from './unovaAudio.js';
 
 export {
   UNOVA_BATTLE_STAGE,
@@ -220,7 +220,7 @@ export function useUnovaQuest(): UnovaProgress {
 /* ── Mini-game & cinematic launchers ── */
 
 export function openUnovaFerrisWheel(mode?: UnovaActMode) {
-  primeOstAudio();
+  if (ferrisListeners.size > 0) playUnovaTrack('ferris-wheel', { keepIfSame: true });
   const resolved: UnovaActMode = mode ?? (getUnovaQuest().stage >= UNOVA_ROOM_STAGE ? 'replay' : 'quest');
   ferrisListeners.forEach((l) => l(resolved));
 }
@@ -231,7 +231,7 @@ export function onOpenUnovaFerrisWheel(l: (mode: UnovaActMode) => void): () => v
 }
 
 export function openUnovaNsRoom(mode?: UnovaActMode) {
-  primeOstAudio();
+  if (roomListeners.size > 0) playUnovaTrack('plasma-frigate', { keepIfSame: true });
   const resolved: UnovaActMode = mode ?? (getUnovaQuest().stage >= UNOVA_BATTLE_STAGE ? 'replay' : 'quest');
   roomListeners.forEach((l) => l(resolved));
 }
@@ -242,7 +242,7 @@ export function onOpenUnovaNsRoom(l: (mode: UnovaActMode) => void): () => void {
 }
 
 export function openUnovaBattle(mode?: UnovaActMode) {
-  primeOstAudio();
+  if (battleListeners.size > 0) playUnovaTrack('league-besieged', { keepIfSame: true });
   const resolved: UnovaActMode = mode ?? (getUnovaQuest().stage >= UNOVA_FAREWELL_STAGE ? 'replay' : 'quest');
   battleListeners.forEach((l) => l(resolved));
 }
@@ -253,7 +253,7 @@ export function onOpenUnovaBattle(l: (mode: UnovaActMode) => void): () => void {
 }
 
 export function openUnovaFarewell(mode?: UnovaActMode) {
-  primeOstAudio();
+  if (farewellListeners.size > 0) playUnovaTrack('farewell', { keepIfSame: true });
   const resolved: UnovaActMode = mode ?? (getUnovaQuest().stage >= UNOVA_DONE_STAGE ? 'replay' : 'quest');
   farewellListeners.forEach((l) => l(resolved));
 }

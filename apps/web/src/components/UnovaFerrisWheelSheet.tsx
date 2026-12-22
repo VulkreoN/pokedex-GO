@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { playPokemonCry } from '../lib/cry.js';
 import { feedback, playCgearBeep, playUnovaChime } from '../lib/feedback.js';
 import { useLang } from '../lib/i18n.js';
-import { playG5BattleSfx, playUnovaTrack, stopUnovaMusic } from '../lib/unovaAudio.js';
+import { playG5BattleSfx, playUnovaTrack } from '../lib/unovaAudio.js';
 import {
   BW_OFFICIAL_ART,
   UNOVA_ITEM_SPRITE,
@@ -63,6 +63,7 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
   const awakenStartRef = useRef(0);
   const pulseAtRef = useRef(0);
   const timersRef = useRef<number[]>([]);
+  const stopMusicRef = useRef<(() => void) | null>(null);
 
   phaseRef.current = phase;
   chosenRef.current = chosen;
@@ -109,9 +110,11 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
     awakenStartRef.current = 0;
     pulseAtRef.current = 0;
     const stop = playUnovaTrack('ferris-wheel', { keepIfSame: true });
+    stopMusicRef.current = stop;
     return () => {
       clearTimers();
-      stop();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
     };
   }, [open]);
 
@@ -479,7 +482,7 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
     awakenStartRef.current = performance.now();
     setPhase('awaken');
     playG5BattleSfx('awaken');
-    playUnovaTrack('dragon-awakes', { loop: false });
+    stopMusicRef.current = playUnovaTrack('dragon-awakes', { loop: false });
     completeUnovaFerris(chosen);
     feedback('milestone');
     playUnovaChime('tao');
@@ -509,7 +512,8 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
       open={open}
       onClose={() => {
         clearTimers();
-        stopUnovaMusic();
+        stopMusicRef.current?.();
+        stopMusicRef.current = null;
         onClose();
       }}
       title={fr ? '🎡 Acte I — La Grande Roue de Méanville' : '🎡 Act I — Nimbasa Ferris Wheel'}
@@ -697,7 +701,8 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
               tone="quiet"
               className="min-h-10 flex-1 text-xs"
               onClick={() => {
-                stopUnovaMusic();
+                stopMusicRef.current?.();
+                stopMusicRef.current = null;
                 onClose();
               }}
             >
@@ -707,7 +712,7 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
               tone="primary"
               className="min-h-10 flex-[1.6] text-sm font-extrabold"
               onClick={() => {
-                stopUnovaMusic();
+                playUnovaTrack('plasma-frigate', { keepIfSame: true });
                 onClose();
                 window.setTimeout(() => openUnovaNsRoom(mode), 100);
               }}

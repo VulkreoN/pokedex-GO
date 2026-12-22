@@ -18,7 +18,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { playPokemonCry } from '../lib/cry.js';
-import { playG4BattleSfx, playSinnohTrack, stopSinnohMusic } from '../lib/cynthiaAudio.js';
+import { playG4BattleSfx, playSinnohTrack } from '../lib/cynthiaAudio.js';
 import { feedback } from '../lib/feedback.js';
 import { useLang } from '../lib/i18n.js';
 import {
@@ -726,6 +726,7 @@ export function SinnohDistortionSheet({
   const warpFlashRef = useRef(0);
   const hintTimerRef = useRef<number | null>(null);
   const screamerTimersRef = useRef<number[]>([]);
+  const stopMusicRef = useRef<(() => void) | null>(null);
   const dragRef = useRef<{ active: boolean; x: number; y: number; moved: boolean }>({
     active: false,
     x: 0,
@@ -913,7 +914,8 @@ export function SinnohDistortionSheet({
       reset();
     } else {
       clearScreamerTimers();
-      stopSinnohMusic();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
     }
   }, [open, reset, clearScreamerTimers]);
 
@@ -921,23 +923,26 @@ export function SinnohDistortionSheet({
     return () => {
       if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current);
       clearScreamerTimers();
-      stopSinnohMusic();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
     };
   }, [clearScreamerTimers]);
 
   useEffect(() => {
     if (!open || stage !== 'explore') return;
     if (muted) {
-      stopSinnohMusic();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
       return;
     }
-    playSinnohTrack('distortion', { keepIfSame: true });
+    stopMusicRef.current = playSinnohTrack('distortion', { keepIfSame: true });
   }, [open, stage, muted]);
 
   const triggerGiratinaScreamer = useCallback(() => {
     clearScreamerTimers();
     pathQueueRef.current = [];
-    stopSinnohMusic();
+    stopMusicRef.current?.();
+    stopMusicRef.current = null;
     setStage('screamer');
     setScreamerPhase('shadow');
     playG4BattleSfx('resist');
@@ -945,7 +950,7 @@ export function SinnohDistortionSheet({
     const t1 = window.setTimeout(() => {
       setScreamerPhase('jump');
       playPokemonCry({ dex: 487, english: 'Giratina' });
-      if (!muted) playSinnohTrack('giratina-battle');
+      if (!muted) stopMusicRef.current = playSinnohTrack('giratina-battle');
       feedback('milestone');
     }, 1150);
 
@@ -2103,7 +2108,8 @@ export function SinnohDistortionSheet({
   };
 
   const finishDistortion = () => {
-    stopSinnohMusic();
+    stopMusicRef.current?.();
+    stopMusicRef.current = null;
     if (mode === 'quest') {
       completeDistortionWorld();
       feedback('success');
@@ -2136,7 +2142,19 @@ export function SinnohDistortionSheet({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setMuted((m) => !m)}
+                onClick={() => {
+                  const next = !muted;
+                  setMuted(next);
+                  if (next) {
+                    stopMusicRef.current?.();
+                    stopMusicRef.current = null;
+                  } else {
+                    stopMusicRef.current = playSinnohTrack(
+                      stage === 'explore' ? 'distortion' : 'giratina-battle',
+                      { keepIfSame: true, force: true },
+                    );
+                  }
+                }}
                 aria-label={muted ? (fr ? 'Activer la musique' : 'Unmute music') : fr ? 'Couper la musique' : 'Mute music'}
                 className="cursor-pointer rounded-lg border border-line bg-card px-2 py-1 font-mono text-[10px] font-black text-ink hover:bg-paper-2 active:scale-95"
               >

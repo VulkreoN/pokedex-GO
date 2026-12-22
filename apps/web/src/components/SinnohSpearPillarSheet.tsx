@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { playPokemonCry } from '../lib/cry.js';
-import { playSinnohTrack, stopSinnohMusic } from '../lib/cynthiaAudio.js';
+import { playSinnohTrack } from '../lib/cynthiaAudio.js';
 import { feedback } from '../lib/feedback.js';
 import { useLang } from '../lib/i18n.js';
 import {
@@ -52,6 +52,7 @@ export function SinnohSpearPillarSheet({
   phaseRef.current = phase;
   const timersRef = useRef<number[]>([]);
   const keepMusicRef = useRef(false);
+  const stopMusicRef = useRef<(() => void) | null>(null);
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) window.clearTimeout(id);
@@ -70,17 +71,19 @@ export function SinnohSpearPillarSheet({
   useEffect(() => {
     if (open) {
       resetScene();
-      playSinnohTrack('spear-pillar', { keepIfSame: true });
+      stopMusicRef.current = playSinnohTrack('spear-pillar', { keepIfSame: true });
     } else {
       clearTimers();
-      if (!keepMusicRef.current) stopSinnohMusic();
+      if (!keepMusicRef.current) stopMusicRef.current?.();
+      stopMusicRef.current = null;
     }
   }, [open, resetScene, clearTimers]);
 
   useEffect(() => {
     return () => {
       clearTimers();
-      if (!keepMusicRef.current) stopSinnohMusic();
+      if (!keepMusicRef.current) stopMusicRef.current?.();
+      stopMusicRef.current = null;
     };
   }, [clearTimers]);
 
@@ -91,7 +94,7 @@ export function SinnohSpearPillarSheet({
     setPhase('playing');
     setCaptionIdx(1);
     setArceusVisible(false);
-    playSinnohTrack('azure-flute', { loop: false });
+    stopMusicRef.current = playSinnohTrack('azure-flute', { loop: false });
     feedback('tick');
 
     const t1 = window.setTimeout(() => setCaptionIdx(2), 1850);

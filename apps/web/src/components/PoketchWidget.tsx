@@ -171,14 +171,14 @@ export function PoketchWidget() {
   const cycleTrack = (delta: number) => {
     const next = pool[(currentTrackIdx + delta + pool.length) % pool.length]!;
     setSelectedTrack(next.id);
-    playSinnohTrack(next.id);
+    playSinnohTrack(next.id, { force: true });
   };
 
   const playRandomTrack = () => {
     const candidates = pool.filter((t) => t.id !== currentTrackMeta.id);
     const pick = (candidates.length ? candidates : pool)[Math.floor(Math.random() * (candidates.length || pool.length))]!;
     setSelectedTrack(pick.id);
-    playSinnohTrack(pick.id);
+    playSinnohTrack(pick.id, { force: true });
   };
 
   if (!open) {
@@ -382,7 +382,7 @@ export function PoketchWidget() {
                         if (audio.playing && audio.id === currentTrackMeta.id) {
                           stopSinnohMusic();
                         } else {
-                          playSinnohTrack(currentTrackMeta.id);
+                          playSinnohTrack(currentTrackMeta.id, { force: true });
                         }
                       }}
                       aria-label={audio.playing ? 'Stop' : 'Play'}
@@ -457,7 +457,7 @@ export function PoketchWidget() {
                       type="button"
                       onClick={() => {
                         setSelectedTrack(tr.id);
-                        playSinnohTrack(tr.id);
+                        playSinnohTrack(tr.id, { force: true });
                       }}
                       className={`flex w-full cursor-pointer items-center justify-between gap-1 rounded border px-1.5 py-1 text-left text-[9.5px] font-bold transition ${
                         isActive

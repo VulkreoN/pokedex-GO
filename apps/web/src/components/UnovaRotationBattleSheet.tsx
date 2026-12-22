@@ -25,7 +25,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { playPokemonCry } from '../lib/cry.js';
 import { feedback, playCgearBeep, playUnovaChime } from '../lib/feedback.js';
 import { useLang } from '../lib/i18n.js';
-import { playG5BattleSfx, playUnovaTrack, stopUnovaMusic } from '../lib/unovaAudio.js';
+import { playG5BattleSfx, playUnovaTrack } from '../lib/unovaAudio.js';
 import {
   G5_TYPE_COLORS,
   G5_TYPE_NAME,
@@ -811,6 +811,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
   const [sendoutSide, setSendoutSide] = useState<'player' | 'enemy' | 'both' | null>(null);
   const timersRef = useRef<number[]>([]);
   const seqRef = useRef(0);
+  const stopMusicRef = useRef<(() => void) | null>(null);
 
   const previewRoster = useMemo(() => buildUnovaPlayerSquad(path, starter), [path, starter]);
   const nPreview = useMemo(() => buildNSquad(path), [path]);
@@ -858,18 +859,37 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
 
   useEffect(() => {
     if (desiredTrack === 'none') {
-      stopUnovaMusic();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
       return;
     }
-    playUnovaTrack(desiredTrack, { keepIfSame: true });
+    stopMusicRef.current = playUnovaTrack(desiredTrack, { keepIfSame: true });
   }, [desiredTrack]);
 
   useEffect(() => {
     return () => {
       clearTimers();
-      stopUnovaMusic();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
     };
   }, []);
+
+  const toggleMuted = () => {
+    const next = !muted;
+    setMuted(next);
+    if (next) {
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
+    } else {
+      const tr =
+        stage === 'intro'
+          ? 'league-besieged'
+          : stage === 'vs_n' || (stage === 'battle' && battle.phase === 'n')
+            ? 'final-battle-n'
+            : 'battle-ghetsis';
+      stopMusicRef.current = playUnovaTrack(tr, { keepIfSame: true, force: true });
+    }
+  };
 
   const launchBattleVsN = () => {
     clearTimers();
@@ -879,6 +899,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
     setTouchView('menu');
     setHistory([]);
     setStage('vs_n');
+    if (!muted) stopMusicRef.current = playUnovaTrack('final-battle-n', { keepIfSame: true });
     playG5BattleSfx('awaken');
     feedback('milestone');
 
@@ -906,6 +927,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
     syncDisplay(next);
     setTouchView('menu');
     setStage('vs_ghetsis');
+    if (!muted) stopMusicRef.current = playUnovaTrack('battle-ghetsis', { keepIfSame: true });
     playG5BattleSfx('awaken');
     feedback('milestone');
 
@@ -1048,7 +1070,8 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
       open={open}
       onClose={() => {
         clearTimers();
-        stopUnovaMusic();
+        stopMusicRef.current?.();
+        stopMusicRef.current = null;
         onClose();
       }}
       title={
@@ -1077,7 +1100,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
             </div>
             <button
               type="button"
-              onClick={() => setMuted((m) => !m)}
+              onClick={toggleMuted}
               className="shrink-0 cursor-pointer rounded border border-emerald-300/40 bg-emerald-400/15 px-2 py-0.5 text-[10px] font-black text-emerald-100 hover:bg-emerald-400/25"
             >
               {muted ? (fr ? '🔊 Son' : '🔊 Sound') : fr ? '🔇 Couper' : '🔇 Mute'}
@@ -1399,7 +1422,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setMuted((m) => !m)}
+                    onClick={toggleMuted}
                     className="cursor-pointer rounded border border-white/20 bg-white/5 px-1.5 py-[1px] text-[9px] font-black text-slate-200"
                   >
                     {muted ? '🔇' : '🔊'}
@@ -1717,7 +1740,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
                   <Button
                     tone="primary"
                     onClick={() => {
-                      stopUnovaMusic();
+                      playUnovaTrack('farewell', { keepIfSame: true });
                       onClose();
                       window.setTimeout(() => openUnovaFarewell(mode), 100);
                     }}

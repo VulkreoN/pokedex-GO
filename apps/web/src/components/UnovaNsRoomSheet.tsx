@@ -343,7 +343,7 @@ function CastleEruptionCutscene({
   useEffect(() => {
     startRef.current = performance.now();
     setReady(false);
-    playUnovaTrack('league-besieged', { keepIfSame: false });
+    playUnovaTrack('league-besieged', { keepIfSame: true });
     const t = window.setTimeout(() => setReady(true), 2900);
     return () => window.clearTimeout(t);
   }, []);
@@ -487,7 +487,7 @@ function CastleEruptionCutscene({
             tone="primary"
             className="min-h-10 flex-[1.7] text-sm font-extrabold"
             onClick={() => {
-              stopUnovaMusic();
+              playUnovaTrack('league-besieged', { keepIfSame: true });
               onClose();
               window.setTimeout(() => openUnovaBattle(mode), 100);
             }}
@@ -524,6 +524,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
   const lastStepAtRef = useRef(0);
   const startAtRef = useRef(performance.now());
   const unlockedRef = useRef(false);
+  const stopMusicRef = useRef<(() => void) | null>(null);
   const spritesRef = useRef<{
     hilbert?: HTMLImageElement;
     grunt?: HTMLImageElement;
@@ -587,6 +588,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
         : 'Infiltrate the Plasma Frigate! Hack all 4 Terminals [1–4] past the guards to unlock the DNA Splicers!',
     );
     const stop = playUnovaTrack('plasma-frigate', { keepIfSame: true });
+    stopMusicRef.current = stop;
     return () => {
       stop();
     };
@@ -652,6 +654,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
         pathQueueRef.current = [];
         playG5BattleSfx('awaken');
         playUnovaChime('plasma');
+        stopMusicRef.current = playUnovaTrack('league-besieged', { keepIfSame: true });
         feedback('milestone');
         if (mode === 'quest') completeUnovaRoom();
         setUnlocked(true);
@@ -1098,7 +1101,8 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
     <Sheet
       open={open}
       onClose={() => {
-        stopUnovaMusic();
+        stopMusicRef.current?.();
+        stopMusicRef.current = null;
         onClose();
       }}
       title={

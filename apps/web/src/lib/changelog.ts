@@ -22,6 +22,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-v1-12-4',
+    version: '1.12.4',
+    date: '2026-12-22',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'Audio (Opera / Chromium / Safari) : démarrage direct des musiques dès le clic d’ouverture (sans amorce muette ni rechargement parasite) avec reprise automatique en cas d’interruption ou de blocage autoplay.',
+      ],
+      en: [
+        'Audio (Opera / Chromium / Safari): direct music start right on click (removing muted priming and redundant reload calls) with automatic recovery on interrupted or blocked playback.',
+      ],
+    },
+  },
+  {
     id: '2026-12-22-v1-12-3',
     version: '1.12.3',
     date: '2026-12-22',

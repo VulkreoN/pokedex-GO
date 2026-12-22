@@ -19,7 +19,7 @@ import { playPokemonCry } from '../lib/cry.js';
 import { emitEgg } from '../lib/eggBus.js';
 import { feedback, playUnovaChime } from '../lib/feedback.js';
 import { useLang } from '../lib/i18n.js';
-import { playG5BattleSfx, playUnovaTrack, stopUnovaMusic } from '../lib/unovaAudio.js';
+import { playG5BattleSfx, playUnovaTrack } from '../lib/unovaAudio.js';
 import {
   BW_OFFICIAL_ART,
   completeUnovaQuest,
@@ -55,6 +55,7 @@ export function UnovaFarewellSheet({ open, mode, onClose }: Props) {
   phaseRef.current = phase;
   const timersRef = useRef<number[]>([]);
   const keepMusicRef = useRef(false);
+  const stopMusicRef = useRef<(() => void) | null>(null);
 
   const stars = useMemo(
     () =>
@@ -95,14 +96,16 @@ export function UnovaFarewellSheet({ open, mode, onClose }: Props) {
   useEffect(() => {
     if (!open) {
       clearTimers();
-      if (!keepMusicRef.current) stopUnovaMusic();
+      if (!keepMusicRef.current) stopMusicRef.current?.();
+      stopMusicRef.current = null;
       return;
     }
     resetScene();
-    playUnovaTrack('farewell', { keepIfSame: true });
+    stopMusicRef.current = playUnovaTrack('farewell', { keepIfSame: true });
     return () => {
       clearTimers();
-      if (!keepMusicRef.current) stopUnovaMusic();
+      if (!keepMusicRef.current) stopMusicRef.current?.();
+      stopMusicRef.current = null;
     };
   }, [open, resetScene, clearTimers]);
 
@@ -419,7 +422,8 @@ export function UnovaFarewellSheet({ open, mode, onClose }: Props) {
       open={open}
       onClose={() => {
         clearTimers();
-        stopUnovaMusic();
+        stopMusicRef.current?.();
+        stopMusicRef.current = null;
         onClose();
       }}
       title={fr ? '🐉 Épilogue — Les Adieux de N' : "🐉 Epilogue — N's Farewell"}

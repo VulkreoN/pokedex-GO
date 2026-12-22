@@ -37,7 +37,7 @@ import {
   type SinnohProgress,
 } from '@mydexpogo/shared';
 import { api } from './api.js';
-import { primeOstAudio } from './ostPlayer.js';
+import { playSinnohTrack, startCynthiaEncounterMusic } from './cynthiaAudio.js';
 import { isReleasedTeam, lockTeam } from './team.js';
 
 export {
@@ -221,7 +221,7 @@ export function useSinnohQuest(): SinnohProgress {
 /* ── Mini-game & cinematic launchers ── */
 
 export function openSinnohUnderground(mode?: SinnohDigMode) {
-  primeOstAudio();
+  if (digListeners.size > 0) playSinnohTrack('underground', { keepIfSame: true });
   const resolved: SinnohDigMode = mode ?? (getSinnohQuest().stage >= SINNOH_LAKES_STAGE ? 'free' : 'quest');
   digListeners.forEach((l) => l(resolved));
 }
@@ -232,7 +232,7 @@ export function onOpenSinnohUnderground(l: (mode: SinnohDigMode) => void): () =>
 }
 
 export function openSinnohDistortion(mode?: SinnohDistortionMode) {
-  primeOstAudio();
+  if (distortionListeners.size > 0) playSinnohTrack('distortion', { keepIfSame: true });
   const resolved: SinnohDistortionMode = mode ?? (getSinnohQuest().stage >= SINNOH_CYNTHIA_STAGE ? 'replay' : 'quest');
   distortionListeners.forEach((l) => l(resolved));
 }
@@ -243,7 +243,7 @@ export function onOpenSinnohDistortion(l: (mode: SinnohDistortionMode) => void):
 }
 
 export function openCynthiaBattle(mode?: SinnohCynthiaMode) {
-  primeOstAudio();
+  if (cynthiaListeners.size > 0) startCynthiaEncounterMusic();
   const resolved: SinnohCynthiaMode = mode ?? (getSinnohQuest().stage >= SINNOH_EPILOGUE_STAGE ? 'rematch' : 'quest');
   cynthiaListeners.forEach((l) => l(resolved));
 }
@@ -254,7 +254,7 @@ export function onOpenCynthiaBattle(l: (mode: SinnohCynthiaMode) => void): () =>
 }
 
 export function openSinnohSpearPillar(mode?: SinnohEpilogueMode) {
-  primeOstAudio();
+  if (spearPillarListeners.size > 0) playSinnohTrack('spear-pillar', { keepIfSame: true });
   const resolved: SinnohEpilogueMode = mode ?? (getSinnohQuest().stage >= SINNOH_DONE_STAGE ? 'replay' : 'quest');
   spearPillarListeners.forEach((l) => l(resolved));
 }

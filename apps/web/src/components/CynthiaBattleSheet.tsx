@@ -14,11 +14,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { playPokemonCry } from '../lib/cry.js';
 import {
   playG4BattleSfx,
+  playSinnohTrack,
   setSinnohPlaybackRate,
   startCynthiaBattleMusic,
   startCynthiaEncounterMusic,
   startCynthiaVictoryMusic,
-  stopSinnohMusic,
 } from '../lib/cynthiaAudio.js';
 import {
   CYNTHIA_TEAM_SPECS,
@@ -333,6 +333,7 @@ export function CynthiaBattleSheet({
 
   const vsTimerRef = useRef<number | null>(null);
   const stepTimerRef = useRef<number | null>(null);
+  const stopMusicRef = useRef<(() => void) | null>(null);
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const prevSnapRef = useRef<BattleFrameSnapshot>(displaySnap);
   const fleeCountRef = useRef(0);
@@ -370,15 +371,16 @@ export function CynthiaBattleSheet({
 
   useEffect(() => {
     if (desiredTrack === 'none') {
-      stopSinnohMusic();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
     } else if (desiredTrack === 'piano') {
-      startCynthiaEncounterMusic({
+      stopMusicRef.current = startCynthiaEncounterMusic({
         tempoScale: 1 + Math.min(0.24, fleeCountRef.current * 0.08),
       });
     } else if (desiredTrack === 'battle') {
-      startCynthiaBattleMusic();
+      stopMusicRef.current = startCynthiaBattleMusic();
     } else {
-      startCynthiaVictoryMusic();
+      stopMusicRef.current = startCynthiaVictoryMusic();
     }
   }, [desiredTrack]);
 
@@ -391,11 +393,30 @@ export function CynthiaBattleSheet({
 
   useEffect(() => {
     return () => {
-      stopSinnohMusic();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
       if (vsTimerRef.current) window.clearTimeout(vsTimerRef.current);
       if (stepTimerRef.current) window.clearTimeout(stepTimerRef.current);
     };
   }, []);
+
+  const toggleMuted = () => {
+    const next = !muted;
+    setMuted(next);
+    if (next) {
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
+    } else if (phase === 'jumpscare') {
+      stopMusicRef.current = startCynthiaEncounterMusic({
+        tempoScale: 1 + Math.min(0.24, fleeCountRef.current * 0.08),
+        force: true,
+      });
+    } else if (victoryCueFired) {
+      stopMusicRef.current = startCynthiaVictoryMusic({ force: true });
+    } else {
+      stopMusicRef.current = startCynthiaBattleMusic({ force: true });
+    }
+  };
 
   // Choreographed Showdown × Platinum Turn Playback Loop (respects ultra-slow 4G HP bar drain!)
   useEffect(() => {
@@ -483,6 +504,7 @@ export function CynthiaBattleSheet({
     setFleeBanner(null);
     setTouchView('menu');
     setPhase('vs');
+    if (!muted) stopMusicRef.current = startCynthiaBattleMusic();
     feedback('milestone');
     if (vsTimerRef.current) window.clearTimeout(vsTimerRef.current);
     vsTimerRef.current = window.setTimeout(() => {
@@ -615,7 +637,7 @@ export function CynthiaBattleSheet({
             </div>
             <button
               type="button"
-              onClick={() => setMuted((m) => !m)}
+              onClick={toggleMuted}
               className="shrink-0 cursor-pointer rounded border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-amber-100 hover:bg-amber-400/25 active:scale-95"
             >
               {muted ? (fr ? '🔊 Son' : '🔊 Sound') : fr ? '🔇 Couper' : '🔇 Mute'}
@@ -1061,7 +1083,7 @@ export function CynthiaBattleSheet({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMuted((m) => !m)}
+                  onClick={toggleMuted}
                   aria-label={muted ? (fr ? 'Activer le son' : 'Unmute') : fr ? 'Couper le son' : 'Mute'}
                   className="cursor-pointer rounded border border-amber-400/45 bg-amber-400/15 px-1.5 py-0.5 font-mono text-[9.5px] font-black text-amber-200 active:scale-95"
                 >
@@ -1115,6 +1137,7 @@ export function CynthiaBattleSheet({
                       <button
                         type="button"
                         onClick={() => {
+                          playSinnohTrack('spear-pillar', { keepIfSame: true });
                           onClose();
                           window.setTimeout(() => openSinnohSpearPillar('quest'), 120);
                         }}

@@ -372,9 +372,9 @@ export function SinnohUndergroundSheet({
       stopSinnohMusic();
       return;
     }
-    playSinnohTrack('underground', { keepIfSame: true });
+    const stop = playSinnohTrack('underground', { keepIfSame: true });
     return () => {
-      stopSinnohMusic();
+      stop();
     };
   }, [open, muted]);
 
@@ -561,7 +561,11 @@ export function SinnohUndergroundSheet({
           </div>
           <button
             type="button"
-            onClick={() => setMuted((m) => !m)}
+            onClick={() => {
+              const next = !muted;
+              setMuted(next);
+              if (!next) playSinnohTrack('underground', { keepIfSame: true, force: true });
+            }}
             aria-label={muted ? (fr ? 'Activer la musique des Souterrains' : 'Unmute Underground music') : fr ? 'Couper la musique' : 'Mute music'}
             className="cursor-pointer rounded-lg border border-line bg-card px-2 py-1 font-mono text-[10px] font-black text-ink hover:bg-paper-2 active:scale-95"
           >

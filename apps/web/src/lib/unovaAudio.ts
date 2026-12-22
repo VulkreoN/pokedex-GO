@@ -7,9 +7,7 @@
  * - Short crisp Nintendo DS Gen 5 Rotation Battle & C-Gear SFX (`playG5BattleSfx`) stay lightweight via Web Audio.
  */
 import { useSyncExternalStore } from 'react';
-import { ostSoundsAllowed, primeOstAudio, startOstTrack, stopOstTrack, type OstHandle } from './ostPlayer.js';
-
-export { primeOstAudio as primeUnovaAudio };
+import { ostSoundsAllowed, startOstTrack, stopOstTrack, type OstHandle } from './ostPlayer.js';
 
 export type UnovaTrackCategory = 'boss' | 'town' | 'route';
 
@@ -569,9 +567,9 @@ if (typeof window !== 'undefined') {
  */
 export function playUnovaTrack(
   id: UnovaTrackId,
-  opts?: { loop?: boolean; volume?: number; keepIfSame?: boolean; onEnded?: () => void },
+  opts?: { loop?: boolean; volume?: number; keepIfSame?: boolean; force?: boolean; onEnded?: () => void },
 ): () => void {
-  if (!soundsAllowed()) {
+  if (!opts?.force && !soundsAllowed()) {
     stopUnovaMusic();
     return () => {};
   }
@@ -611,6 +609,7 @@ export function playUnovaTrack(
     src: meta.file,
     loop: opts?.loop ?? (meta.loop ?? true),
     volume: opts?.volume ?? snapshot.volume,
+    force: opts?.force,
     onPlay: () => {
       if (seq === playbackSeq) setSnapshot({ id, playing: true });
     },

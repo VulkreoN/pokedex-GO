@@ -1,25 +1,23 @@
 /**
- * Shared gesture-resilient HTMLAudioElement engine for full-length OST MP3 playback
+ * Direct, gesture-safe HTMLAudioElement engine for full-length OST MP3 playback
  * (Sinnoh DPPt & Unova B&W/B2W2 quests and Jukeboxes).
  *
- * Why a single shared element + gesture priming + NotAllowedError retry:
- * - Quest sheets are lazy-loaded (`React.lazy`) and sometimes chained via `setTimeout`, so their
- *   `useEffect` runs AFTER the browser's synchronous user-activation gesture expires.
- * - On Safari/iOS and strict Chrome sessions, user-gesture unlock belongs to a specific
- *   `HTMLAudioElement` instance: priming this singleton synchronously inside the `open*()` click
- *   unlocks it for the subsequent async `useEffect` playback.
- * - If `play()` is still blocked with `NotAllowedError`, the track stays armed and automatically
- *   starts on the player's very next tap, click, or keypress instead of silently dying.
+ * Design principles (matching `cry.ts`, proven across Opera, Chrome, Arc, Safari & Firefox):
+ * - Always creates a clean `new Audio(src)` per track — zero `data:audio/wav` muted priming hacks
+ *   and zero redundant `el.load()` calls that trigger `AbortError` races on Chromium/Opera.
+ * - Callers launch the opening OST synchronously inside the user's `onClick` handler (before lazy
+ *   quest sheets even mount), and the sheet adopts the active track seamlessly via `keepIfSame`.
+ * - If a browser still rejects `play()` with `AbortError` or `NotAllowedError`, the engine retries
+ *   automatically (short micro-retry for `AbortError`, and real user-activation listeners
+ *   `click` / `touchend` / `keydown` — never `pointerdown` — for `NotAllowedError`).
  */
 
-const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-
-let sharedEl: HTMLAudioElement | null = null;
-let primed = false;
+let activeEl: HTMLAudioElement | null = null;
 let seq = 0;
 let activeOwner: string | null = null;
 let activeSrc: string | null = null;
 let clearRetryListeners: (() => void) | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function ostSoundsAllowed(): boolean {
   try {
@@ -29,58 +27,23 @@ export function ostSoundsAllowed(): boolean {
   }
 }
 
-function getSharedEl(): HTMLAudioElement | null {
-  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
-  if (!sharedEl) {
-    sharedEl = new Audio();
-    sharedEl.preload = 'auto';
-    // Prevent fullscreen takeover on iOS Safari.
-    sharedEl.setAttribute('playsinline', '');
-  }
-  return sharedEl;
-}
-
 function detachRetry() {
   clearRetryListeners?.();
   clearRetryListeners = null;
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
 }
 
-/**
- * Call synchronously inside a click/tap handler right before opening a lazy-loaded quest sheet
- * so Safari / iOS / Chrome unlock the shared `HTMLAudioElement` for the async `useEffect` play call.
- */
-export function primeOstAudio() {
-  if (primed || activeOwner !== null || !ostSoundsAllowed()) return;
-  const el = getSharedEl();
+function silenceEl(el: HTMLAudioElement | null) {
   if (!el) return;
-  const mySeq = seq;
+  el.onended = null;
+  el.onerror = null;
+  el.onplaying = null;
   try {
-    el.muted = true;
-    el.loop = false;
-    el.src = SILENT_WAV;
-    const p = el.play();
-    if (p && typeof p.then === 'function') {
-      p.then(() => {
-        primed = true;
-        if (seq === mySeq && activeOwner === null) {
-          try {
-            el.pause();
-            el.muted = false;
-          } catch {}
-        }
-      }).catch(() => {
-        if (seq === mySeq && activeOwner === null) {
-          el.muted = false;
-        }
-      });
-    } else {
-      primed = true;
-      el.pause();
-      el.muted = false;
-    }
-  } catch {
-    el.muted = false;
-  }
+    el.pause();
+  } catch {}
 }
 
 export interface OstPlayOptions {
@@ -89,7 +52,10 @@ export interface OstPlayOptions {
   loop: boolean;
   volume: number;
   playbackRate?: number;
+  /** Ignore global `fx-sounds === '0'` when the player explicitly clicks Play / Unmute. */
+  force?: boolean;
   onPlay?: () => void;
+  onBlocked?: () => void;
   onEnded?: () => void;
   onError?: () => void;
 }
@@ -103,18 +69,17 @@ export interface OstHandle {
   isEnded: () => boolean;
 }
 
-/** Starts (or arms with gesture-retry) a full-length OST track on the shared element. */
+/** Starts (or arms with gesture-retry) a full-length OST track on a clean `HTMLAudioElement`. */
 export function startOstTrack(opts: OstPlayOptions): OstHandle | null {
-  const el = getSharedEl();
-  if (!el) return null;
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
 
   detachRetry();
-  const token = ++seq;
-  activeOwner = opts.owner;
-  activeSrc = opts.src;
+  silenceEl(activeEl);
 
-  el.onended = null;
-  el.onerror = null;
+  const token = ++seq;
+  const el = new Audio(opts.src);
+  el.preload = 'auto';
+  el.setAttribute('playsinline', '');
   el.muted = false;
   el.loop = opts.loop;
   el.volume = Math.max(0, Math.min(1, opts.volume));
@@ -122,15 +87,19 @@ export function startOstTrack(opts: OstPlayOptions): OstHandle | null {
     try {
       el.playbackRate = Math.max(0.5, Math.min(2, opts.playbackRate));
     } catch {}
-  } else {
-    try {
-      el.playbackRate = 1;
-    } catch {}
   }
+
+  activeEl = el;
+  activeOwner = opts.owner;
+  activeSrc = opts.src;
+
+  let playInFlight = false;
+  let abortRetries = 0;
 
   el.onended = () => {
     if (token !== seq) return;
     if (!el.loop) {
+      activeEl = null;
       activeOwner = null;
       activeSrc = null;
       detachRetry();
@@ -140,69 +109,89 @@ export function startOstTrack(opts: OstPlayOptions): OstHandle | null {
 
   el.onerror = () => {
     if (token !== seq) return;
+    activeEl = null;
     activeOwner = null;
     activeSrc = null;
     detachRetry();
     opts.onError?.();
   };
 
-  el.src = opts.src;
-  try {
-    el.load();
-  } catch {}
-
   const armGestureRetry = () => {
     if (token !== seq || clearRetryListeners) return;
+    opts.onBlocked?.();
     const retry = () => {
-      detachRetry();
-      if (token !== seq || !ostSoundsAllowed()) return;
+      if (token !== seq) {
+        detachRetry();
+        return;
+      }
+      if (!opts.force && !ostSoundsAllowed()) {
+        detachRetry();
+        return;
+      }
+      // Keep listeners attached until play() actually resolves (detached inside attemptPlay on success).
       attemptPlay();
     };
-    const evs: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'click', 'touchend'];
+    // Use real media-unlocking gestures (NOT pointerdown, which Safari/iOS & strict Chromium ignore).
+    const evs: (keyof WindowEventMap)[] = ['click', 'touchend', 'keydown'];
     evs.forEach((ev) => window.addEventListener(ev, retry, { capture: true, passive: true }));
     clearRetryListeners = () => {
       evs.forEach((ev) => window.removeEventListener(ev, retry, { capture: true }));
     };
   };
 
-  const attemptPlay = () => {
+  const handleFailure = (err: unknown) => {
     if (token !== seq) return;
+    const name = err && typeof err === 'object' ? (err as { name?: string }).name : '';
+    if (name === 'NotAllowedError') {
+      armGestureRetry();
+      return;
+    }
+    if (name === 'AbortError') {
+      if (abortRetries < 1 && el.paused) {
+        abortRetries += 1;
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          if (token === seq && el.paused) attemptPlay();
+        }, 80);
+      } else {
+        armGestureRetry();
+      }
+      return;
+    }
+    activeEl = null;
+    activeOwner = null;
+    activeSrc = null;
+    detachRetry();
+    opts.onError?.();
+  };
+
+  const attemptPlay = () => {
+    if (token !== seq || playInFlight) return;
+    playInFlight = true;
     let p: Promise<void> | undefined;
     try {
       p = el.play();
     } catch (err) {
-      const name = err && typeof err === 'object' ? (err as { name?: string }).name : '';
-      if (name === 'NotAllowedError') {
-        armGestureRetry();
-      } else {
-        activeOwner = null;
-        activeSrc = null;
-        opts.onError?.();
-      }
+      playInFlight = false;
+      handleFailure(err);
       return;
     }
 
     if (p && typeof p.then === 'function') {
       p.then(() => {
-        if (token !== seq) return;
-        primed = true;
+        playInFlight = false;
+        if (token !== seq) {
+          silenceEl(el);
+          return;
+        }
         detachRetry();
         opts.onPlay?.();
       }).catch((err: unknown) => {
-        if (token !== seq) return;
-        const name = err && typeof err === 'object' ? (err as { name?: string }).name : '';
-        if (name === 'NotAllowedError') {
-          armGestureRetry();
-          return;
-        }
-        if (name === 'AbortError') return;
-        activeOwner = null;
-        activeSrc = null;
-        detachRetry();
-        opts.onError?.();
+        playInFlight = false;
+        handleFailure(err);
       });
     } else {
-      primed = true;
+      playInFlight = false;
       detachRetry();
       opts.onPlay?.();
     }
@@ -214,25 +203,25 @@ export function startOstTrack(opts: OstPlayOptions): OstHandle | null {
     token,
     stop: () => stopOstTrack(opts.owner, token),
     setVolume: (v: number) => {
-      if (token === seq && sharedEl) sharedEl.volume = Math.max(0, Math.min(1, v));
+      if (token === seq && activeEl === el) el.volume = Math.max(0, Math.min(1, v));
     },
     setPlaybackRate: (r: number) => {
-      if (token === seq && sharedEl && !sharedEl.ended) {
+      if (token === seq && activeEl === el && !el.ended) {
         try {
-          sharedEl.playbackRate = Math.max(0.5, Math.min(2, r));
+          el.playbackRate = Math.max(0.5, Math.min(2, r));
         } catch {}
       }
     },
     resumeIfPaused: () => {
-      if (token === seq && sharedEl && sharedEl.paused && !sharedEl.ended) {
+      if (token === seq && activeEl === el && el.paused && !el.ended && !playInFlight) {
         attemptPlay();
       }
     },
-    isEnded: () => token !== seq || !sharedEl || sharedEl.ended || activeSrc !== opts.src,
+    isEnded: () => token !== seq || activeEl !== el || el.ended || activeSrc !== opts.src,
   };
 }
 
-/** Stops the shared OST element if it belongs to `owner` (and optionally matches `token`). */
+/** Stops the active OST element if it belongs to `owner` (and optionally matches `token`). */
 export function stopOstTrack(owner?: string, token?: number) {
   if (token !== undefined && token !== seq) return;
   if (owner !== undefined && activeOwner !== owner) return;
@@ -240,18 +229,12 @@ export function stopOstTrack(owner?: string, token?: number) {
   activeOwner = null;
   activeSrc = null;
   detachRetry();
-  if (!sharedEl) return;
-  sharedEl.onended = null;
-  sharedEl.onerror = null;
-  try {
-    sharedEl.pause();
-  } catch {}
+  silenceEl(activeEl);
+  activeEl = null;
 }
 
 /** Test-only reset for unit tests. */
 export function _resetOstPlayerForTest() {
   stopOstTrack();
-  sharedEl = null;
-  primed = false;
   seq = 0;
 }

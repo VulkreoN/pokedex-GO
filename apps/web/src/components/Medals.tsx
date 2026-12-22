@@ -18,7 +18,9 @@ import { api } from '../lib/api.js';
 import { Badge, Button, Progress, Sheet } from './ui.js';
 import { effectForMedal, playEffect } from './EasterEggs.js';
 import { openBirthIsland, openCryQuiz } from '../lib/eggBus.js';
+import { playSinnohTrack, startCynthiaEncounterMusic } from '../lib/cynthiaAudio.js';
 import { openCynthiaBattle, openSinnohUnderground } from '../lib/sinnohQuest.js';
+import { playUnovaTrack } from '../lib/unovaAudio.js';
 import { openUnovaBattle, openUnovaFerrisWheel } from '../lib/unovaQuest.js';
 import { useMe } from '../lib/auth.js';
 import { singleTagLabel, useDataset, type DatasetIndex } from '../lib/dataset.js';
@@ -367,6 +369,7 @@ export function MedalsCard({
                           tone="primary"
                           className="min-h-8 shrink-0 px-3 text-xs"
                           onClick={() => {
+                            playSinnohTrack('underground', { keepIfSame: true });
                             setOpen(false);
                             window.setTimeout(() => openSinnohUnderground('free'), 120);
                           }}
@@ -377,6 +380,7 @@ export function MedalsCard({
                           tone="quiet"
                           className="min-h-8 shrink-0 px-3 text-xs"
                           onClick={() => {
+                            startCynthiaEncounterMusic();
                             setOpen(false);
                             window.setTimeout(() => openCynthiaBattle('rematch'), 120);
                           }}
@@ -391,6 +395,7 @@ export function MedalsCard({
                           tone="primary"
                           className="min-h-8 shrink-0 px-3 text-xs"
                           onClick={() => {
+                            playUnovaTrack('league-besieged', { keepIfSame: true });
                             setOpen(false);
                             window.setTimeout(() => openUnovaBattle('replay'), 120);
                           }}
@@ -401,6 +406,7 @@ export function MedalsCard({
                           tone="quiet"
                           className="min-h-8 shrink-0 px-3 text-xs"
                           onClick={() => {
+                            playUnovaTrack('ferris-wheel', { keepIfSame: true });
                             setOpen(false);
                             window.setTimeout(() => openUnovaFerrisWheel('replay'), 120);
                           }}
