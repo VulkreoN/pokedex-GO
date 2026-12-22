@@ -57,7 +57,7 @@ test('copy buttons say "Copied ✓"; species have their cry; the header takes th
   await expect(page.getByRole('button', { name: 'Écouter le cri de Plumeline (Style Buyô)', exact: true })).toBeVisible();
 
   await page.goto('/me?tab=prefs');
-  await page.getByRole('button', { name: 'Bravoure' }).click();
+  await page.getByRole('button', { name: 'Bravoure', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-team', 'valor');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-team', 'valor');
