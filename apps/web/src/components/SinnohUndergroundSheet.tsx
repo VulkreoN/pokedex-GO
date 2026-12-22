@@ -7,11 +7,11 @@
  *   in-game Pokémon sprites: Adamant Orb, Lustrous Orb, Griseous Orb & Odd Keystone.
  * - Free mode (`free`): Endless randomized walls featuring 20 authentic Gen 4 Underground treasures.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Chip, Sheet } from './ui.js';
 import { useLang } from '../lib/i18n.js';
 import { feedback, playSinnohFlute } from '../lib/feedback.js';
-import { playSinnohTrack, stopSinnohMusic } from '../lib/cynthiaAudio.js';
+import { playSinnohTrack } from '../lib/cynthiaAudio.js';
 import {
   ITEM_SPRITE,
   SINNOH_MYSTERIES_STAGE,
@@ -347,6 +347,7 @@ export function SinnohUndergroundSheet({
   const [hoverCell, setHoverCell] = useState<number | null>(null);
   const [actBanner, setActBanner] = useState(false);
   const [muted, setMuted] = useState(false);
+  const stopMusicRef = useRef<(() => void) | null>(null);
 
   const loadMode = useCallback((m: SinnohDigMode) => {
     setWall(buildWall(m));
@@ -357,7 +358,8 @@ export function SinnohUndergroundSheet({
 
   useEffect(() => {
     if (!open) {
-      stopSinnohMusic();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
       return;
     }
     setWall(buildWall(initialMode));
@@ -369,12 +371,15 @@ export function SinnohUndergroundSheet({
   useEffect(() => {
     if (!open) return;
     if (muted) {
-      stopSinnohMusic();
+      stopMusicRef.current?.();
+      stopMusicRef.current = null;
       return;
     }
     const stop = playSinnohTrack('underground', { keepIfSame: true });
+    stopMusicRef.current = stop;
     return () => {
       stop();
+      if (stopMusicRef.current === stop) stopMusicRef.current = null;
     };
   }, [open, muted]);
 

@@ -124,10 +124,6 @@ export function startOstTrack(opts: OstPlayOptions): OstHandle | null {
         detachRetry();
         return;
       }
-      if (!opts.force && !ostSoundsAllowed()) {
-        detachRetry();
-        return;
-      }
       // Keep listeners attached until play() actually resolves (detached inside attemptPlay on success).
       attemptPlay();
     };

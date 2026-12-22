@@ -29,6 +29,7 @@ import {
   executeUnovaTurn,
   g5Effectiveness,
   startGhetsisPhase,
+  startKyuremPhase,
 } from './unovaBattle.js';
 import { solveFrigateDeckMinSteps } from '../components/UnovaNsRoomSheet.js';
 
@@ -119,17 +120,26 @@ describe('Unova Truth or Ideal 4-act quest progression', () => {
   });
 });
 
-describe('Gen 5 1v1 N & Ghetsis Battle engine', () => {
-  it('supports 1v1 attacks, switching, bag items, and full heal between N and Ghetsis', () => {
+describe('Gen 5 1v1 N, Kyurem & Ghetsis Battle engine', () => {
+  it('runs canonical 6-mon N, fused Kyurem boss, and 6-mon B2W2 Ghetsis phases with full heals', () => {
     expect(g5Effectiveness('ice', ['dragon', 'ground'])).toBe(4);
     expect(g5Effectiveness('electric', ['ground'])).toBe(0);
+    expect(g5Effectiveness('psychic', ['poison', 'fighting'])).toBe(4);
+    expect(g5Effectiveness('poison', ['steel'])).toBe(0);
 
     const b0 = createUnovaBattle('truth', 'samurott', 0);
     expect(b0.player[0]!.id).toBe('reshiram');
     expect(b0.player[1]!.id).toBe('samurott');
-    expect(b0.enemy[0]!.id).toBe('zekrom');
-    expect(b0.player).toHaveLength(5);
-    expect(b0.enemy).toHaveLength(4);
+    expect(b0.enemy.map((m) => m.id)).toEqual([
+      'zekrom',
+      'carracosta',
+      'vanilluxe',
+      'archeops',
+      'zoroark',
+      'klinklang',
+    ]);
+    expect(b0.player).toHaveLength(6);
+    expect(b0.enemy).toHaveLength(6);
 
     // Index 3 = Excadrill (immune to Zekrom's Fusion Bolt & resists Stone Edge!)
     const switched = executeUnovaTurn(b0, { kind: 'switch', targetIdx: 3 }, () => 0.5);
@@ -141,11 +151,22 @@ describe('Gen 5 1v1 N & Ghetsis Battle engine', () => {
     expect(out.events.some((e) => e.kind === 'attack')).toBe(true);
 
     const damaged = { ...out.state, player: out.state.player.map((m) => ({ ...m, hp: 10 })) };
-    const phase2 = startGhetsisPhase(damaged);
-    expect(phase2.phase).toBe('ghetsis');
+    const phase2 = startKyuremPhase(damaged);
+    expect(phase2.phase).toBe('kyurem');
     expect(phase2.player.every((m) => m.hp === m.maxHp)).toBe(true);
-    expect(phase2.enemy.some((m) => m.id === 'kyurem-black')).toBe(true);
-    expect(phase2.enemy.some((m) => m.id === 'hydreigon')).toBe(true);
+    expect(phase2.enemy.map((m) => m.id)).toEqual(['kyurem-black']);
+
+    const phase3 = startGhetsisPhase({ ...phase2, player: phase2.player.map((m) => ({ ...m, hp: 12 })) });
+    expect(phase3.phase).toBe('ghetsis');
+    expect(phase3.player.every((m) => m.hp === m.maxHp)).toBe(true);
+    expect(phase3.enemy.map((m) => m.id)).toEqual([
+      'cofagrigus',
+      'eelektross',
+      'toxicroak',
+      'seismitoad',
+      'drapion',
+      'hydreigon',
+    ]);
   });
 
   it('proves the Act II Plasma Frigate stealth & warp-pad deck is mathematically solvable', () => {

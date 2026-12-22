@@ -522,13 +522,8 @@ export function playSinnohTrack(
   id: SinnohTrackId,
   opts?: { loop?: boolean; volume?: number; playbackRate?: number; keepIfSame?: boolean; force?: boolean; onEnded?: () => void },
 ): () => void {
-  if (!opts?.force && !soundsAllowed()) {
-    stopSinnohMusic();
-    try {
-      window.dispatchEvent(new CustomEvent('mydexpogo:stop-ost', { detail: 'sinnoh' }));
-    } catch {}
-    return () => {};
-  }
+  // Full-length OSTs (Jukebox & Quests) are explicit music with their own Mute/Stop controls —
+  // never silently killed by the short UI click-tick preference `fx-sounds` (same rule as `cry.ts`).
   if (typeof window === 'undefined' || typeof Audio === 'undefined') return () => {};
 
   if (opts?.keepIfSame && activeTrackId === id && activeHandle && !activeHandle.isEnded()) {

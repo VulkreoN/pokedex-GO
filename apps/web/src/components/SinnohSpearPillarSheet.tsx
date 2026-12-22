@@ -44,6 +44,7 @@ export function SinnohSpearPillarSheet({
   const [phase, setPhase] = useState<'ready' | 'playing' | 'revealed'>('ready');
   const [captionIdx, setCaptionIdx] = useState(0);
   const [arceusVisible, setArceusVisible] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [arceusSrc, setArceusSrc] = useState(() => DPPT_SPRITE(493));
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -65,6 +66,7 @@ export function SinnohSpearPillarSheet({
     setPhase('ready');
     setCaptionIdx(0);
     setArceusVisible(false);
+    setMuted(false);
     playStartRef.current = 0;
   }, [clearTimers]);
 
@@ -94,7 +96,7 @@ export function SinnohSpearPillarSheet({
     setPhase('playing');
     setCaptionIdx(1);
     setArceusVisible(false);
-    stopMusicRef.current = playSinnohTrack('azure-flute', { loop: false });
+    if (!muted) stopMusicRef.current = playSinnohTrack('azure-flute', { loop: false });
     feedback('tick');
 
     const t1 = window.setTimeout(() => setCaptionIdx(2), 1850);
@@ -443,6 +445,29 @@ export function SinnohSpearPillarSheet({
       <div className="space-y-3">
         <div className="relative overflow-hidden rounded-2xl border-2 border-amber-300/80 bg-[#05081a] shadow-[0_0_32px_rgba(251,191,36,0.28)]">
           <canvas ref={canvasRef} className="block h-[340px] w-full sm:h-[395px]" />
+
+          {/* Top OST Mute Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !muted;
+              setMuted(next);
+              if (next) {
+                stopMusicRef.current?.();
+                stopMusicRef.current = null;
+              } else {
+                stopMusicRef.current = playSinnohTrack(phase === 'ready' ? 'spear-pillar' : 'azure-flute', {
+                  loop: phase === 'ready',
+                  keepIfSame: true,
+                });
+              }
+            }}
+            aria-label={muted ? (fr ? 'Activer la musique' : 'Unmute music') : fr ? 'Couper la musique' : 'Mute music'}
+            className="absolute left-3 top-2.5 z-20 flex cursor-pointer items-center gap-1.5 rounded bg-black/65 px-2 py-0.5 font-mono text-[10px] font-black tracking-widest text-amber-200 hover:bg-black/85 active:scale-95"
+          >
+            <span>{muted ? '🔇' : '♪'}</span>
+            <span>{phase === 'ready' ? (fr ? 'Colonnes Lances' : 'Spear Pillar') : fr ? 'Flûte Azur' : 'Azure Flute'}</span>
+          </button>
 
           {/* Hovering Official Azure Flute Sprite on Spear Pillar before ascension */}
           {!arceusVisible && captionIdx <= 1 && (

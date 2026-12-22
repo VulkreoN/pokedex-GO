@@ -36,6 +36,7 @@ import {
   executeUnovaTurn,
   g5Effectiveness,
   startGhetsisPhase,
+  startKyuremPhase,
   type G5BattleEvent,
   type G5Mon,
   type G5PlayerAction,
@@ -66,9 +67,10 @@ type TouchView = 'menu' | 'moves' | 'party' | 'bag';
 
 const SHOWDOWN_ANI_FRONT = (slug: string) => `https://play.pokemonshowdown.com/sprites/gen5ani/${slug}.gif`;
 const SHOWDOWN_ANI_BACK = (slug: string) => `https://play.pokemonshowdown.com/sprites/gen5ani-back/${slug}.gif`;
-const N_G5_SPRITE = 'https://play.pokemonshowdown.com/sprites/trainers/n.png';
-const GHETSIS_G5_SPRITE = 'https://play.pokemonshowdown.com/sprites/trainers/ghetsis-gen5bw.png';
-const GHETSIS_B2W2_SPRITE = 'https://play.pokemonshowdown.com/sprites/trainers/ghetsis.png';
+const N_G5_SPRITE = '/icons/unova-sprite-n.png';
+const N_G5_SPRITE_FALLBACK = 'https://play.pokemonshowdown.com/sprites/trainers/n.png';
+const GHETSIS_B2W2_SPRITE = '/icons/unova-sprite-ghetsis-b2w2.png';
+const GHETSIS_B2W2_FALLBACK = 'https://play.pokemonshowdown.com/sprites/trainers/ghetsis.png';
 
 const FLEE_LINES_FR = [
   'N : « Tu ne peux pas fuir ta propre conviction ! »',
@@ -147,7 +149,7 @@ function Gen5MonSprite({
       ? back
         ? SHOWDOWN_ANI_BACK(mon.slug)
         : SHOWDOWN_ANI_FRONT(mon.slug)
-      : fallback === 1
+      : fallback === 1 && mon.artId === mon.dex
         ? BW_SPRITE(mon.dex)
         : BW_OFFICIAL_ART(mon.artId);
 
@@ -324,7 +326,7 @@ function BwVsCutIn({ boss }: { boss: 'n' | 'ghetsis' }) {
 
         {/* Subtle OST tag at top-right */}
         <span className="pointer-events-none absolute right-2.5 top-2 z-20 font-mono text-[9.5px] font-black tracking-widest text-slate-400">
-          {isN ? '♪ FINAL BATTLE! N' : '♪ BATTLE! GHETSIS'}
+          {isN ? '♪ FINAL BATTLE! N' : '♪ BATTLE! GHETSIS (B2W2)'}
         </span>
       </div>
     </div>
@@ -446,10 +448,12 @@ function BwKyuremFusionScene({
           {/* Foreground Ghetsis + DNA Splicers -> Fused Kyurem */}
           <div className="pointer-events-none absolute inset-x-0 top-2 bottom-14 flex items-center justify-around px-3">
             <img
-              src={GHETSIS_G5_SPRITE}
+              src={GHETSIS_B2W2_SPRITE}
               alt="Ghetis"
               onError={(e) => {
-                e.currentTarget.src = GHETSIS_B2W2_SPRITE;
+                if (e.currentTarget.src !== GHETSIS_B2W2_FALLBACK) {
+                  e.currentTarget.src = GHETSIS_B2W2_FALLBACK;
+                }
               }}
               className="pk-pixel h-28 w-28 object-contain drop-shadow-[0_0_16px_rgba(244,63,94,0.8)]"
             />
@@ -485,7 +489,10 @@ function BwKyuremFusionScene({
       </div>
 
       <Button tone="primary" className="w-full min-h-10 font-extrabold" onClick={onLaunch}>
-        ⚡ {fr ? 'Combattre Ghetis & Kyurem !' : 'Battle Ghetsis & Kyurem!'}
+        ⚡{' '}
+        {isWhiteKyurem
+          ? fr ? 'Combattre Kyurem Blanc !' : 'Battle White Kyurem!'
+          : fr ? 'Combattre Kyurem Noir !' : 'Battle Black Kyurem!'}
       </Button>
     </div>
   );
@@ -849,13 +856,15 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
   }, [open, path]);
 
   // Stable music state machine — NEVER restarts on switches or turns!
-  const desiredTrack: 'none' | 'league-besieged' | 'final-battle-n' | 'battle-ghetsis' = !open || muted
+  const desiredTrack: 'none' | 'league-besieged' | 'final-battle-n' | 'battle-kyurem-fusion' | 'battle-ghetsis-bw2' = !open || muted
     ? 'none'
     : stage === 'intro'
       ? 'league-besieged'
       : stage === 'vs_n' || (stage === 'battle' && battle.phase === 'n')
         ? 'final-battle-n'
-        : 'battle-ghetsis';
+        : stage === 'ghetsis_fusion' || (stage === 'battle' && battle.phase === 'kyurem')
+          ? 'battle-kyurem-fusion'
+          : 'battle-ghetsis-bw2';
 
   useEffect(() => {
     if (desiredTrack === 'none') {
@@ -886,7 +895,9 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
           ? 'league-besieged'
           : stage === 'vs_n' || (stage === 'battle' && battle.phase === 'n')
             ? 'final-battle-n'
-            : 'battle-ghetsis';
+            : stage === 'ghetsis_fusion' || (stage === 'battle' && battle.phase === 'kyurem')
+              ? 'battle-kyurem-fusion'
+              : 'battle-ghetsis-bw2';
       stopMusicRef.current = playUnovaTrack(tr, { keepIfSame: true, force: true });
     }
   };
@@ -920,14 +931,35 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
     timersRef.current.push(t);
   };
 
-  const launchGhetsisVs = () => {
+  const launchKyuremBoss = () => {
     clearTimers();
-    const next = startGhetsisPhase(battle);
+    const next = startKyuremPhase(battle);
+    setBattle(next);
+    syncDisplay(next);
+    setTouchView('menu');
+    setStage('battle');
+    setSendoutSide('both');
+    if (!muted) stopMusicRef.current = playUnovaTrack('battle-kyurem-fusion', { keepIfSame: true });
+    const p0 = next.player[0]!;
+    const e0 = next.enemy[0]!;
+    playPokemonCry({ dex: e0.dex, english: 'Kyurem' });
+    setLog(
+      fr
+        ? `${e0.fr} (N.${e0.level}) surgit de la fusion ! Que doit faire ${p0.fr} ?`
+        : `${e0.en} (Lv.${e0.level}) emerges from the fusion! What will ${p0.en} do?`,
+    );
+    const t2 = window.setTimeout(() => setSendoutSide(null), 480);
+    timersRef.current.push(t2);
+  };
+
+  const launchGhetsisVs = (baseState: UnovaBattleState = battle) => {
+    clearTimers();
+    const next = startGhetsisPhase(baseState);
     setBattle(next);
     syncDisplay(next);
     setTouchView('menu');
     setStage('vs_ghetsis');
-    if (!muted) stopMusicRef.current = playUnovaTrack('battle-ghetsis', { keepIfSame: true });
+    if (!muted) stopMusicRef.current = playUnovaTrack('battle-ghetsis-bw2', { keepIfSame: true });
     playG5BattleSfx('awaken');
     feedback('milestone');
 
@@ -1026,6 +1058,15 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
       } else if (outcome.state.status === 'n_defeated') {
         feedback('milestone');
         setStage('ghetsis_fusion');
+      } else if (outcome.state.status === 'kyurem_defeated') {
+        feedback('milestone');
+        setLog(
+          fr
+            ? 'Kyurem est libéré ! N soigne ton équipe ♥ — Ghetis entre dans une colère noire !'
+            : 'Kyurem breaks free! N heals your team ♥ — Ghetsis snaps in fury!',
+        );
+        const tG = window.setTimeout(() => launchGhetsisVs(outcome.state), 1150);
+        timersRef.current.push(tG);
       } else if (outcome.state.status === 'victory') {
         feedback('success');
         playUnovaChime('tao');
@@ -1061,6 +1102,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
   const bigHitShake =
     (enemyHit || playerHit) && Boolean(activeEv?.crit || (activeEv?.eff ?? 1) >= 2);
 
+  const isKyuremBoss = battle.phase === 'kyurem';
   const isGhetsis = battle.phase === 'ghetsis';
   const enemyAliveArr = battle.enemy.map((m, i) => (dispEnemyHp[i] ?? m.hp) > 0);
   const playerAliveArr = battle.player.map((m, i) => (dispPlayerHp[i] ?? m.hp) > 0);
@@ -1077,9 +1119,13 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
       title={
         stage === 'intro'
           ? fr ? 'Palais de N — Salle du Trône' : "N's Castle — Throne Room"
-          : isGhetsis || stage === 'ghetsis_fusion' || stage === 'vs_ghetsis'
-            ? fr ? 'Ghetis · Néo-Team Plasma (Noir & Blanc)' : 'Ghetsis · Neo-Team Plasma (Black & White)'
-            : fr ? 'Roi N · Palais de N (Noir & Blanc)' : "King N · N's Castle (Black & White)"
+          : stage === 'ghetsis_fusion' || (stage === 'battle' && isKyuremBoss)
+            ? path === 'ideal'
+              ? fr ? 'Kyurem Blanc · Pointeau ADN (Noir 2 & Blanc 2)' : 'White Kyurem · DNA Splicers (Black 2 & White 2)'
+              : fr ? 'Kyurem Noir · Pointeau ADN (Noir 2 & Blanc 2)' : 'Black Kyurem · DNA Splicers (Black 2 & White 2)'
+            : isGhetsis || stage === 'vs_ghetsis'
+              ? fr ? 'Ghetis · Néo-Team Plasma (Noir 2 & Blanc 2)' : 'Ghetsis · Neo-Team Plasma (Black 2 & White 2)'
+              : fr ? 'Roi N · Palais de N (Noir & Blanc)' : "King N · N's Castle (Black & White)"
       }
     >
       {/* ═════════════════════════════════════════════════════════════════════════
@@ -1116,19 +1162,24 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#04120e]/65 via-transparent to-[#050a0e]/95" />
 
             <div className="relative z-10 flex items-end justify-center gap-2 py-1">
-              <Gen5MonSprite mon={nPreview[1]!} className="h-20 w-20 drop-shadow-[0_0_12px_rgba(244,63,94,0.55)]" />
+              <Gen5MonSprite mon={nPreview[4]!} className="h-20 w-20 drop-shadow-[0_0_12px_rgba(244,63,94,0.55)]" />
               <img
                 src={N_G5_SPRITE}
                 alt="N"
+                onError={(e) => {
+                  if (e.currentTarget.src !== N_G5_SPRITE_FALLBACK) {
+                    e.currentTarget.src = N_G5_SPRITE_FALLBACK;
+                  }
+                }}
                 className="pk-pixel h-28 w-28 object-contain drop-shadow-[0_6px_18px_rgba(16,185,129,0.65)]"
                 draggable={false}
               />
               <Gen5MonSprite mon={nPreview[0]!} className="h-24 w-24 drop-shadow-[0_0_16px_rgba(56,189,248,0.65)]" />
             </div>
 
-            <div className="relative z-10 mt-1.5 flex items-center justify-center gap-2 rounded-lg border border-emerald-400/30 bg-black/60 px-2 py-1">
+            <div className="relative z-10 mt-1.5 flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-emerald-400/30 bg-black/60 px-2 py-1">
               <span className="font-mono text-[9px] font-black uppercase tracking-wider text-emerald-300">
-                {fr ? 'Équipe du Roi N' : 'King N’s Squad'}
+                {fr ? 'Équipe du Roi N (6)' : 'King N’s Squad (6)'}
               </span>
               {nPreview.map((m) => (
                 <img
@@ -1136,7 +1187,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
                   src={BW_SPRITE(m.dex)}
                   alt={fr ? m.fr : m.en}
                   title={`${fr ? m.fr : m.en} N.${m.level}`}
-                  className="pk-pixel h-8 w-8 object-contain"
+                  className="pk-pixel h-7 w-7 object-contain"
                   draggable={false}
                 />
               ))}
@@ -1186,7 +1237,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
               <p className="text-[11px] font-extrabold text-ink">
                 {fr ? '2. Choisis ton Lead :' : '2. Pick your Lead Pokémon:'}
               </p>
-              <div className="mt-1 grid grid-cols-5 gap-1.5">
+              <div className="mt-1 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                 {previewRoster.map((mon, idx) => {
                   const isLead = leadIdx === idx;
                   return (
@@ -1246,7 +1297,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
         <BwKyuremFusionScene
           isWhiteKyurem={path === 'ideal'}
           fr={fr}
-          onLaunch={launchGhetsisVs}
+          onLaunch={launchKyuremBoss}
         />
       )}
 
@@ -1259,7 +1310,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
             {/* ── TOP DS SCREEN (256×192 proportion · Real N's Castle Arena · Razor-Sharp Arrow HUDs) ── */}
             <div
               className={`bw-top-screen relative rounded-xl text-white transition-transform duration-200 ${
-                isGhetsis ? 'bw-top-screen--ghetsis' : ''
+                isGhetsis || isKyuremBoss ? 'bw-top-screen--ghetsis' : ''
               } ${bigHitShake ? 'bw-shake' : ''} ${
                 playerLunging ? 'scale-[1.03]' : enemyLunging ? 'scale-[1.025]' : ''
               }`}
@@ -1469,7 +1520,7 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
 
                   {/* TOP RED HEMISPHERE: Opponent Party Poké Ball Pips */}
                   <div className="relative z-10 pt-4">
-                    <BwDeckBallPips alive={enemyAliveArr} total={6} align="right" />
+                    <BwDeckBallPips alive={enemyAliveArr} total={isKyuremBoss ? 1 : 6} align="right" />
                   </div>
 
                   {/* CENTER GIANT POKÉ BALL BUTTON: `ATTAQUE !` / `FIGHT !` */}
@@ -1731,6 +1782,18 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
                 </div>
               )}
 
+              {/* KYUREM FREED -> TRANSITIONING TO GHETSIS */}
+              {!busy && battle.status === 'kyurem_defeated' && (
+                <div className="flex h-[180px] flex-col items-center justify-center gap-2.5 bg-[#101622] px-4 text-center">
+                  <p className="font-mono text-xs font-black tracking-wider text-rose-300 animate-pulse">
+                    ⚡ {fr ? 'KYUREM LIBÉRÉ ! GHETIS PASSE À L’ATTAQUE…' : 'KYUREM FREED! GHETSIS STEPS FORWARD…'}
+                  </p>
+                  <Button tone="primary" onClick={() => launchGhetsisVs(battle)}>
+                    ⚔️ {fr ? 'Affronter Ghetis' : 'Battle Ghetsis'}
+                  </Button>
+                </div>
+              )}
+
               {/* VICTORY */}
               {!busy && battle.status === 'victory' && (
                 <div className="flex h-[180px] flex-col items-center justify-center gap-3 bg-[#101622] px-4 text-center">
@@ -1762,7 +1825,9 @@ export function UnovaRotationBattleSheet({ open, mode, onClose }: Props) {
                       const fresh =
                         battle.phase === 'ghetsis'
                           ? startGhetsisPhase(createUnovaBattle(path, starter, leadIdx))
-                          : createUnovaBattle(path, starter, leadIdx);
+                          : battle.phase === 'kyurem'
+                            ? startKyuremPhase(createUnovaBattle(path, starter, leadIdx))
+                            : createUnovaBattle(path, starter, leadIdx);
                       setBattle(fresh);
                       syncDisplay(fresh);
                       setTouchView('menu');

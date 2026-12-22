@@ -3,9 +3,9 @@
  *
  * Authentic Pokémon Black 2 & White 2 + Black & White fusion set-piece (`plasma-frigate.mp3` -> `league-besieged.mp3`):
  * - Real 60fps Canvas top-down Neo-Team Plasma Frigate armored deck (13×9 grid) featuring:
- *     * Official Hilbert DS overworld sprite (`/icons/unova-ow-hilbert.png`) with smooth tile-to-tile movement
+ *     * Official B2W2 Nate (Mélis) DS overworld sprite (`/icons/unova-ow-nate.png`) with smooth tile-to-tile movement
  *       via click/tap (auto-BFS pathfinding!), Arrow/WASD/ZQSD keyboard, or tactile mobile D-Pad!
- *     * 2 Patrolling Team Plasma Grunts (`/icons/unova-ow-grunt.png`) sweeping live crimson laser vision beams
+ *     * 2 Patrolling B2W2 Neo-Team Plasma Grunts (`/icons/unova-ow-neoplasma-m.png` & `/icons/unova-ow-neoplasma-f.png`) sweeping live crimson laser vision beams
  *       (duck behind steel cover crates; getting spotted flashes `! ALERTE` and bounces you to the airlock
  *       WITHOUT losing hacked terminals!).
  *     * Iconic B2W2 Paired Teleport Warp-Pads (`A ↔ A` cyan, `B ↔ B` violet) leading into sealed cryo-chambers!
@@ -513,6 +513,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
   const [speech, setSpeech] = useState('');
   const [alertFlash, setAlertFlash] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
+  const [muted, setMuted] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playerTileRef = useRef<GridPt>(spawn);
@@ -526,8 +527,9 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
   const unlockedRef = useRef(false);
   const stopMusicRef = useRef<(() => void) | null>(null);
   const spritesRef = useRef<{
-    hilbert?: HTMLImageElement;
-    grunt?: HTMLImageElement;
+    nate?: HTMLImageElement;
+    gruntM?: HTMLImageElement;
+    gruntF?: HTMLImageElement;
     splicers?: HTMLImageElement;
   }>({});
 
@@ -546,18 +548,23 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
   playerTileRef.current = playerTile;
   unlockedRef.current = unlocked;
 
-  // Preload official DS sprites once
+  // Preload official B2W2 DS overworld sprites once
   useEffect(() => {
     if (!open) return;
-    if (!spritesRef.current.hilbert) {
+    if (!spritesRef.current.nate) {
       const img = new Image();
-      img.src = '/icons/unova-ow-hilbert.png';
-      spritesRef.current.hilbert = img;
+      img.src = '/icons/unova-ow-nate.png';
+      spritesRef.current.nate = img;
     }
-    if (!spritesRef.current.grunt) {
+    if (!spritesRef.current.gruntM) {
       const img = new Image();
-      img.src = '/icons/unova-ow-grunt.png';
-      spritesRef.current.grunt = img;
+      img.src = '/icons/unova-ow-neoplasma-m.png';
+      spritesRef.current.gruntM = img;
+    }
+    if (!spritesRef.current.gruntF) {
+      const img = new Image();
+      img.src = '/icons/unova-ow-neoplasma-f.png';
+      spritesRef.current.gruntF = img;
     }
     if (!spritesRef.current.splicers) {
       const img = new Image();
@@ -582,6 +589,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
     startAtRef.current = performance.now();
     setAlertFlash(false);
     setUnlocked(false);
+    setMuted(false);
     setSpeech(
       fr
         ? 'Infiltre la Frégate Plasma ! Pirate les 4 Terminaux [1–4] en évitant les gardes pour libérer le Pointeau ADN !'
@@ -821,8 +829,8 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
             window.setTimeout(() => setAlertFlash(false), 550);
             setSpeech(
               fr
-                ? '🚨 Repéré par un Sbire Plasma ! Retour au sas (tes Terminaux piratés restent acquis !)'
-                : '🚨 Spotted by a Plasma Grunt! Back to airlock (your hacked Terminals stay saved!)',
+                ? '🚨 Repéré par un Sbire Néo-Plasma ! Retour au sas (tes Terminaux piratés restent acquis !)'
+                : '🚨 Spotted by a Neo-Plasma Grunt! Back to airlock (your hacked Terminals stay saved!)',
             );
             break;
           }
@@ -1013,9 +1021,10 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
         }
       }
 
-      // ── 5. Patrolling Team Plasma Grunts + Live Crimson Laser Vision Cones! ──
-      const gruntImg = spritesRef.current.grunt;
-      for (const g of grunts) {
+      // ── 5. Patrolling B2W2 Neo-Team Plasma Grunts + Live Crimson Laser Vision Cones! ──
+      for (let gi = 0; gi < grunts.length; gi++) {
+        const g = grunts[gi]!;
+        const gruntImg = gi % 2 === 0 ? spritesRef.current.gruntM : spritesRef.current.gruntF;
         const gx = (g.x + 0.5) * tw;
         const gy = (g.y + 0.5) * th;
 
@@ -1033,7 +1042,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
         ctx.closePath();
         ctx.fill();
 
-        // Grunt shadow + official DS Overworld Sprite!
+        // Grunt shadow + official B2W2 DS Overworld Sprite!
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.beginPath();
         ctx.ellipse(gx, gy + th * 0.34, tw * 0.28, th * 0.14, 0, 0, Math.PI * 2);
@@ -1048,7 +1057,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
         }
       }
 
-      // ── 6. Playable Official Hilbert DS Overworld Sprite! ──
+      // ── 6. Playable Official B2W2 Nate (Mélis) DS Overworld Sprite! ──
       const hx = (visualPosRef.current.x + 0.5) * tw;
       const hy = (visualPosRef.current.y + 0.5) * th;
       const moving =
@@ -1060,7 +1069,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
       ctx.ellipse(hx, hy + th * 0.35, tw * 0.3, th * 0.15, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const hImg = spritesRef.current.hilbert;
+      const hImg = spritesRef.current.nate;
       if (hImg && hImg.complete && hImg.naturalWidth > 0) {
         const sz = Math.min(tw, th) * 1.12;
         const bob = moving ? Math.abs(Math.sin(t * 14)) * 3 : 0;
@@ -1117,9 +1126,24 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
         <div className="space-y-2.5">
           {/* Top Tactical Telemetry Header + 4 Terminal Status Badges */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/40 bg-slate-950 px-3 py-1.5 text-white">
-            <span className="font-mono text-[10px] font-black text-cyan-300">
-              ♪ {fr ? 'Frégate Néo-Plasma' : 'Plasma Frigate'}
-            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !muted;
+                setMuted(next);
+                if (next) {
+                  stopMusicRef.current?.();
+                  stopMusicRef.current = null;
+                } else {
+                  stopMusicRef.current = playUnovaTrack('plasma-frigate', { keepIfSame: true });
+                }
+              }}
+              aria-label={muted ? (fr ? 'Activer la musique' : 'Unmute music') : fr ? 'Couper la musique' : 'Mute music'}
+              className="flex cursor-pointer items-center gap-1 rounded border border-cyan-400/35 bg-cyan-400/10 px-2 py-0.5 font-mono text-[10px] font-black text-cyan-300 hover:bg-cyan-400/20 active:scale-95"
+            >
+              <span>{muted ? '🔇' : '♪'}</span>
+              <span>{fr ? 'Frégate Néo-Plasma' : 'Plasma Frigate'}</span>
+            </button>
             <div className="flex items-center gap-1.5">
               <span className="font-mono text-[9.5px] font-bold text-slate-400">
                 {fr ? 'VERROUS:' : 'LOCKS:'}

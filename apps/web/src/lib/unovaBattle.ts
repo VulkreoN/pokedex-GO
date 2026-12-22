@@ -1,12 +1,15 @@
 /**
  * Pure, deterministic Gen 5 Pokémon Black & White 1v1 Single Battle engine for Act III ("Palais de N")!
  *
- * Authentic Pokémon Black & White climax rules:
- * - Player picks their Gen 5 Starter (Serperior, Emboar, or Samurott) + Lead from an iconic 5-Pokémon Unova squad
+ * Authentic Pokémon Black & White + Black 2 & White 2 climax rules:
+ * - Player picks their Gen 5 Starter (Serperior, Emboar, or Samurott) + Lead from an iconic 6-Pokémon Unova squad
  *   headed by their awakened Dragon (Reshiram or Zekrom).
- * - Phase 1: King N (Opposite Tao Dragon, Zoroark, Archeops, Klinklang) in N's Throne Room.
- * - Between phases: N fully restores your team & bag -> Ghetsis storms in with DNA-Spliced Kyurem!
- * - Phase 2: Ghetsis (Cofagrigus, Bisharp, Black/White Kyurem, Hydreigon).
+ * - Phase 1: King N's full canonical 6-Pokémon BW1 Palais de N team
+ *   (Opposite Tao Dragon, Carracosta, Vanilluxe, Archeops, Zoroark, Klinklang).
+ * - Between phases: N fully restores your team & bag -> Ghetsis fuses Kyurem via DNA Splicers!
+ * - Phase 2: Boss White Kyurem / Black Kyurem (Lv. 55, B2W2).
+ * - Phase 3: Ghetsis's full canonical 6-Pokémon B2W2 Neo-Team Plasma team
+ *   (Cofagrigus, Eelektross, Toxicroak, Seismitoad, Drapion, Hydreigon).
  * - Every mon carries its verified Showdown Gen 5 animated sprite slug (`gen5ani/${slug}.gif` / `gen5ani-back/${slug}.gif`)
  *   and `moveType` on attack events for type-matched arena VFX!
  */
@@ -28,6 +31,7 @@ export type G5Type =
   | 'rock'
   | 'flying'
   | 'ground'
+  | 'poison'
   | 'normal';
 
 export type UnovaStarterChoice = 'serperior' | 'emboar' | 'samurott';
@@ -64,7 +68,7 @@ export interface G5Mon {
   moves: readonly [G5Move, G5Move, G5Move, G5Move];
 }
 
-export type UnovaBossPhase = 'n' | 'ghetsis';
+export type UnovaBossPhase = 'n' | 'kyurem' | 'ghetsis';
 
 export interface G5Bag {
   fullRestore: number;
@@ -82,7 +86,7 @@ export interface UnovaBattleState {
   bag: G5Bag;
   needsSwitch: boolean;
   turn: number;
-  status: 'ongoing' | 'n_defeated' | 'victory' | 'defeat';
+  status: 'ongoing' | 'n_defeated' | 'kyurem_defeated' | 'victory' | 'defeat';
 }
 
 export type G5PlayerAction =
@@ -130,6 +134,7 @@ export const G5_TYPE_COLORS: Record<G5Type, string> = {
   rock: '#a16207',
   flying: '#38bdf8',
   ground: '#b45309',
+  poison: '#9333ea',
   normal: '#71717a',
 };
 
@@ -149,6 +154,7 @@ export const G5_TYPE_NAME: Record<G5Type, { fr: string; en: string }> = {
   rock: { fr: 'Roche', en: 'Rock' },
   flying: { fr: 'Vol', en: 'Flying' },
   ground: { fr: 'Sol', en: 'Ground' },
+  poison: { fr: 'Poison', en: 'Poison' },
   normal: { fr: 'Normal', en: 'Normal' },
 };
 
@@ -158,16 +164,17 @@ const CHART: Partial<Record<G5Type, Partial<Record<G5Type, number>>>> = {
   dragon: { dragon: 2, steel: 0.5 },
   ice: { grass: 2, dragon: 2, flying: 2, ground: 2, fire: 0.5, water: 0.5, ice: 0.5, steel: 0.5 },
   water: { fire: 2, ground: 2, rock: 2, water: 0.5, grass: 0.5, dragon: 0.5 },
-  grass: { water: 2, ground: 2, rock: 2, fire: 0.5, grass: 0.5, flying: 0.5, bug: 0.5, dragon: 0.5, steel: 0.5 },
+  grass: { water: 2, ground: 2, rock: 2, fire: 0.5, grass: 0.5, poison: 0.5, flying: 0.5, bug: 0.5, dragon: 0.5, steel: 0.5 },
   ghost: { ghost: 2, psychic: 2, dark: 0.5, steel: 0.5, normal: 0 },
-  bug: { grass: 2, dark: 2, psychic: 2, fire: 0.5, fighting: 0.5, flying: 0.5, ghost: 0.5, steel: 0.5 },
+  bug: { grass: 2, dark: 2, psychic: 2, fire: 0.5, fighting: 0.5, poison: 0.5, flying: 0.5, ghost: 0.5, steel: 0.5 },
   dark: { ghost: 2, psychic: 2, fighting: 0.5, dark: 0.5, steel: 0.5 },
   steel: { ice: 2, rock: 2, fire: 0.5, water: 0.5, electric: 0.5, steel: 0.5 },
-  fighting: { normal: 2, ice: 2, rock: 2, dark: 2, steel: 2, flying: 0.5, psychic: 0.5, bug: 0.5, ghost: 0 },
-  psychic: { fighting: 2, psychic: 0.5, steel: 0.5, dark: 0 },
+  fighting: { normal: 2, ice: 2, rock: 2, dark: 2, steel: 2, poison: 0.5, flying: 0.5, psychic: 0.5, bug: 0.5, ghost: 0 },
+  psychic: { fighting: 2, poison: 2, psychic: 0.5, steel: 0.5, dark: 0 },
   rock: { fire: 2, ice: 2, flying: 2, bug: 2, fighting: 0.5, ground: 0.5, steel: 0.5 },
   flying: { grass: 2, fighting: 2, bug: 2, electric: 0.5, rock: 0.5, steel: 0.5 },
-  ground: { fire: 2, electric: 2, rock: 2, steel: 2, grass: 0.5, bug: 0.5, flying: 0 },
+  ground: { fire: 2, electric: 2, poison: 2, rock: 2, steel: 2, grass: 0.5, bug: 0.5, flying: 0 },
+  poison: { grass: 2, poison: 0.5, ground: 0.5, rock: 0.5, ghost: 0.5, steel: 0 },
   normal: { rock: 0.5, steel: 0.5, ghost: 0 },
 };
 
@@ -380,32 +387,79 @@ export function buildUnovaPlayerSquad(path: UnovaPath, starter: UnovaStarterChoi
       { id: 'stone-edge', fr: 'Lame de Roc', en: 'Stone Edge', type: 'rock', power: 95, category: 'phys' },
     ],
   };
-  return [dragon, starterMon, volcarona, excadrill, mienshao];
+  const reuniclus: G5Mon = {
+    id: 'reuniclus',
+    dex: 579,
+    slug: 'reuniclus',
+    artId: 579,
+    fr: 'Symbios',
+    en: 'Reuniclus',
+    level: 54,
+    types: ['psychic'],
+    maxHp: 212,
+    hp: 212,
+    atk: 78,
+    def: 104,
+    spa: 156,
+    spd: 114,
+    spe: 64,
+    moves: [
+      { id: 'psychic', fr: 'Psyko', en: 'Psychic', type: 'psychic', power: 90, category: 'spec' },
+      { id: 'focus-blast', fr: 'Exploforce', en: 'Focus Blast', type: 'fighting', power: 100, category: 'spec' },
+      { id: 'shadow-ball', fr: 'Ball’Ombre', en: 'Shadow Ball', type: 'ghost', power: 80, category: 'spec' },
+      { id: 'recover', fr: 'Soin', en: 'Recover', type: 'normal', power: 0, healFrac: 0.5, category: 'status' },
+    ],
+  };
+  return [dragon, starterMon, volcarona, excadrill, mienshao, reuniclus];
 }
 
+/** Full canonical 6-Pokémon King N squad from Pokémon Black & White (N's Castle Throne Room). */
 export function buildNSquad(path: UnovaPath): G5Mon[] {
   const oppDragon = path === 'ideal' ? makeReshiram(52, false) : makeZekrom(52, false);
-  const zoroark: G5Mon = {
-    id: 'zoroark',
-    dex: 571,
-    slug: 'zoroark',
-    artId: 571,
-    fr: 'Zoroark',
-    en: 'Zoroark',
-    level: 52,
-    types: ['dark'],
-    maxHp: 146,
-    hp: 146,
+  const carracosta: G5Mon = {
+    id: 'carracosta',
+    dex: 565,
+    slug: 'carracosta',
+    artId: 565,
+    fr: 'Mégapagos',
+    en: 'Carracosta',
+    level: 50,
+    types: ['water', 'rock'],
+    maxHp: 158,
+    hp: 158,
     atk: 122,
-    def: 82,
-    spa: 138,
-    spd: 84,
-    spe: 120,
+    def: 136,
+    spa: 94,
+    spd: 82,
+    spe: 52,
     moves: [
-      { id: 'night-daze', fr: 'Explonuit', en: 'Night Daze', type: 'dark', power: 85, category: 'spec' },
-      { id: 'flamethrower', fr: 'Lance-Flammes', en: 'Flamethrower', type: 'fire', power: 85, category: 'spec' },
-      { id: 'focus-blast', fr: 'Exploforce', en: 'Focus Blast', type: 'fighting', power: 95, category: 'spec' },
-      { id: 'shadow-claw', fr: 'Griffe Ombre', en: 'Shadow Claw', type: 'ghost', power: 75, category: 'phys' },
+      { id: 'stone-edge', fr: 'Lame de Roc', en: 'Stone Edge', type: 'rock', power: 95, category: 'phys' },
+      { id: 'waterfall', fr: 'Cascade', en: 'Waterfall', type: 'water', power: 80, category: 'phys' },
+      { id: 'aqua-jet', fr: 'Aqua-Jet', en: 'Aqua Jet', type: 'water', power: 55, category: 'phys' },
+      { id: 'crunch', fr: 'Mâchouille', en: 'Crunch', type: 'dark', power: 80, category: 'phys' },
+    ],
+  };
+  const vanilluxe: G5Mon = {
+    id: 'vanilluxe',
+    dex: 584,
+    slug: 'vanilluxe',
+    artId: 584,
+    fr: 'Sorbouboul',
+    en: 'Vanilluxe',
+    level: 50,
+    types: ['ice'],
+    maxHp: 152,
+    hp: 152,
+    atk: 98,
+    def: 96,
+    spa: 126,
+    spd: 106,
+    spe: 94,
+    moves: [
+      { id: 'blizzard', fr: 'Blizzard', en: 'Blizzard', type: 'ice', power: 105, category: 'spec' },
+      { id: 'frost-breath', fr: 'Souffle Glacé', en: 'Frost Breath', type: 'ice', power: 75, category: 'spec' },
+      { id: 'flash-cannon', fr: 'Luminocanon', en: 'Flash Cannon', type: 'steel', power: 80, category: 'spec' },
+      { id: 'ice-beam', fr: 'Laser Glace', en: 'Ice Beam', type: 'ice', power: 90, category: 'spec' },
     ],
   };
   const archeops: G5Mon = {
@@ -415,20 +469,43 @@ export function buildNSquad(path: UnovaPath): G5Mon[] {
     artId: 567,
     fr: 'Aéroptéryx',
     en: 'Archeops',
-    level: 52,
+    level: 50,
     types: ['rock', 'flying'],
-    maxHp: 158,
-    hp: 158,
-    atk: 142,
-    def: 84,
-    spa: 112,
-    spd: 84,
-    spe: 122,
+    maxHp: 152,
+    hp: 152,
+    atk: 138,
+    def: 80,
+    spa: 108,
+    spd: 80,
+    spe: 118,
     moves: [
       { id: 'acrobatics', fr: 'Acrobatie', en: 'Acrobatics', type: 'flying', power: 90, category: 'phys' },
       { id: 'stone-edge', fr: 'Lame de Roc', en: 'Stone Edge', type: 'rock', power: 95, category: 'phys' },
-      { id: 'crunch', fr: 'Mâchouille', en: 'Crunch', type: 'dark', power: 80, category: 'phys' },
       { id: 'dragon-claw', fr: 'Dracogriffe', en: 'Dragon Claw', type: 'dragon', power: 80, category: 'phys' },
+      { id: 'crunch', fr: 'Mâchouille', en: 'Crunch', type: 'dark', power: 80, category: 'phys' },
+    ],
+  };
+  const zoroark: G5Mon = {
+    id: 'zoroark',
+    dex: 571,
+    slug: 'zoroark',
+    artId: 571,
+    fr: 'Zoroark',
+    en: 'Zoroark',
+    level: 50,
+    types: ['dark'],
+    maxHp: 142,
+    hp: 142,
+    atk: 118,
+    def: 78,
+    spa: 132,
+    spd: 80,
+    spe: 116,
+    moves: [
+      { id: 'night-slash', fr: 'Tranche-Nuit', en: 'Night Slash', type: 'dark', power: 80, category: 'phys' },
+      { id: 'flamethrower', fr: 'Lance-Flammes', en: 'Flamethrower', type: 'fire', power: 85, category: 'spec' },
+      { id: 'focus-blast', fr: 'Exploforce', en: 'Focus Blast', type: 'fighting', power: 95, category: 'spec' },
+      { id: 'retaliate', fr: 'Vengeance', en: 'Retaliate', type: 'normal', power: 75, category: 'phys' },
     ],
   };
   const klinklang: G5Mon = {
@@ -438,73 +515,28 @@ export function buildNSquad(path: UnovaPath): G5Mon[] {
     artId: 601,
     fr: 'Cliticlic',
     en: 'Klinklang',
-    level: 52,
+    level: 50,
     types: ['steel'],
-    maxHp: 154,
-    hp: 154,
-    atk: 122,
-    def: 130,
-    spa: 88,
-    spd: 100,
-    spe: 104,
+    maxHp: 148,
+    hp: 148,
+    atk: 116,
+    def: 124,
+    spa: 86,
+    spd: 98,
+    spe: 102,
     moves: [
       { id: 'gear-grind', fr: 'Lancécrou', en: 'Gear Grind', type: 'steel', power: 90, category: 'phys' },
-      { id: 'discharge', fr: 'Coup d’Jus', en: 'Discharge', type: 'electric', power: 80, category: 'spec' },
       { id: 'flash-cannon', fr: 'Luminocanon', en: 'Flash Cannon', type: 'steel', power: 80, category: 'spec' },
-      { id: 'return', fr: 'Retour', en: 'Return', type: 'normal', power: 80, category: 'phys' },
+      { id: 'thunderbolt', fr: 'Tonnerre', en: 'Thunderbolt', type: 'electric', power: 90, category: 'spec' },
+      { id: 'hyper-beam', fr: 'Ultralaser', en: 'Hyper Beam', type: 'normal', power: 105, category: 'spec' },
     ],
   };
-  return [oppDragon, zoroark, archeops, klinklang];
+  return [oppDragon, carracosta, vanilluxe, archeops, zoroark, klinklang];
 }
 
-export function buildGhetsisSquad(path: UnovaPath): G5Mon[] {
+/** Canonical B2W2 DNA-Spliced White Kyurem / Black Kyurem Boss encounter (Lv. 55) right before Ghetsis! */
+export function buildKyuremBossSquad(path: UnovaPath): G5Mon[] {
   const isWhiteKyurem = path === 'ideal';
-  const cofagrigus: G5Mon = {
-    id: 'cofagrigus',
-    dex: 563,
-    slug: 'cofagrigus',
-    artId: 563,
-    fr: 'Tutankafer',
-    en: 'Cofagrigus',
-    level: 52,
-    types: ['ghost'],
-    maxHp: 158,
-    hp: 158,
-    atk: 72,
-    def: 146,
-    spa: 114,
-    spd: 118,
-    spe: 58,
-    moves: [
-      { id: 'shadow-ball', fr: 'Ball’Ombre', en: 'Shadow Ball', type: 'ghost', power: 80, category: 'spec' },
-      { id: 'psychic', fr: 'Psyko', en: 'Psychic', type: 'psychic', power: 85, category: 'spec' },
-      { id: 'will-o-wisp', fr: 'Feu Follet', en: 'Flame Hex', type: 'fire', power: 65, category: 'spec' },
-      { id: 'recover-hex', fr: 'Soin Spectral', en: 'Recover Hex', type: 'ghost', power: 0, healFrac: 0.35, category: 'status' },
-    ],
-  };
-  const bisharp: G5Mon = {
-    id: 'bisharp',
-    dex: 625,
-    slug: 'bisharp',
-    artId: 625,
-    fr: 'Scalproie',
-    en: 'Bisharp',
-    level: 53,
-    types: ['dark', 'steel'],
-    maxHp: 156,
-    hp: 156,
-    atk: 140,
-    def: 114,
-    spa: 78,
-    spd: 88,
-    spe: 96,
-    moves: [
-      { id: 'iron-head', fr: 'Tête de Fer', en: 'Iron Head', type: 'steel', power: 80, category: 'phys' },
-      { id: 'night-slash', fr: 'Tranche-Nuit', en: 'Night Slash', type: 'dark', power: 75, category: 'phys' },
-      { id: 'x-scissor', fr: 'Plaie-Croix', en: 'X-Scissor', type: 'bug', power: 80, category: 'phys' },
-      { id: 'stone-edge', fr: 'Lame de Roc', en: 'Stone Edge', type: 'rock', power: 90, category: 'phys' },
-    ],
-  };
   const kyurem: G5Mon = {
     id: isWhiteKyurem ? 'kyurem-white' : 'kyurem-black',
     dex: 646,
@@ -512,15 +544,15 @@ export function buildGhetsisSquad(path: UnovaPath): G5Mon[] {
     artId: isWhiteKyurem ? 10023 : 10022,
     fr: isWhiteKyurem ? 'Kyurem Blanc' : 'Kyurem Noir',
     en: isWhiteKyurem ? 'White Kyurem' : 'Black Kyurem',
-    level: 54,
+    level: 55,
     types: ['dragon', 'ice'],
-    maxHp: 214,
-    hp: 214,
-    atk: isWhiteKyurem ? 130 : 158,
-    def: 116,
-    spa: isWhiteKyurem ? 158 : 130,
-    spd: 116,
-    spe: 110,
+    maxHp: 248,
+    hp: 248,
+    atk: isWhiteKyurem ? 128 : 158,
+    def: 114,
+    spa: isWhiteKyurem ? 158 : 128,
+    spd: 114,
+    spe: 112,
     moves: [
       isWhiteKyurem
         ? { id: 'ice-burn', fr: 'Feu Glacé', en: 'Ice Burn', type: 'ice', power: 105, category: 'spec' }
@@ -532,6 +564,126 @@ export function buildGhetsisSquad(path: UnovaPath): G5Mon[] {
       { id: 'slash', fr: 'Tranche', en: 'Slash', type: 'normal', power: 70, category: 'phys' },
     ],
   };
+  return [kyurem];
+}
+
+/** Full canonical 6-Pokémon Ghetsis squad from Pokémon Black 2 & White 2 (Neo-Team Plasma). */
+export function buildGhetsisSquad(_path: UnovaPath): G5Mon[] {
+  const cofagrigus: G5Mon = {
+    id: 'cofagrigus',
+    dex: 563,
+    slug: 'cofagrigus',
+    artId: 563,
+    fr: 'Tutankafer',
+    en: 'Cofagrigus',
+    level: 50,
+    types: ['ghost'],
+    maxHp: 152,
+    hp: 152,
+    atk: 68,
+    def: 140,
+    spa: 110,
+    spd: 114,
+    spe: 54,
+    moves: [
+      { id: 'shadow-ball', fr: 'Ball’Ombre', en: 'Shadow Ball', type: 'ghost', power: 80, category: 'spec' },
+      { id: 'psychic', fr: 'Psyko', en: 'Psychic', type: 'psychic', power: 85, category: 'spec' },
+      { id: 'toxic-hex', fr: 'Toxik', en: 'Toxic Venom', type: 'poison', power: 65, category: 'spec' },
+      { id: 'recover-hex', fr: 'Soin Spectral', en: 'Recover Hex', type: 'ghost', power: 0, healFrac: 0.35, category: 'status' },
+    ],
+  };
+  const eelektross: G5Mon = {
+    id: 'eelektross',
+    dex: 604,
+    slug: 'eelektross',
+    artId: 604,
+    fr: 'Ohmassacre',
+    en: 'Eelektross',
+    level: 50,
+    types: ['electric'],
+    maxHp: 162,
+    hp: 162,
+    atk: 124,
+    def: 94,
+    spa: 122,
+    spd: 94,
+    spe: 68,
+    moves: [
+      { id: 'thunderbolt', fr: 'Tonnerre', en: 'Thunderbolt', type: 'electric', power: 90, category: 'spec' },
+      { id: 'flamethrower', fr: 'Lance-Flammes', en: 'Flamethrower', type: 'fire', power: 85, category: 'spec' },
+      { id: 'acrobatics', fr: 'Acrobatie', en: 'Acrobatics', type: 'flying', power: 75, category: 'phys' },
+      { id: 'crunch', fr: 'Mâchouille', en: 'Crunch', type: 'dark', power: 80, category: 'phys' },
+    ],
+  };
+  const toxicroak: G5Mon = {
+    id: 'toxicroak',
+    dex: 454,
+    slug: 'toxicroak',
+    artId: 454,
+    fr: 'Coatox',
+    en: 'Toxicroak',
+    level: 50,
+    types: ['poison', 'fighting'],
+    maxHp: 154,
+    hp: 154,
+    atk: 124,
+    def: 84,
+    spa: 102,
+    spd: 84,
+    spe: 100,
+    moves: [
+      { id: 'poison-jab', fr: 'Direct Toxik', en: 'Poison Jab', type: 'poison', power: 80, category: 'phys' },
+      { id: 'brick-break', fr: 'Casse-Brique', en: 'Brick Break', type: 'fighting', power: 75, category: 'phys' },
+      { id: 'sucker-punch', fr: 'Coup Bas', en: 'Sucker Punch', type: 'dark', power: 75, category: 'phys' },
+      { id: 'shadow-ball', fr: 'Ball’Ombre', en: 'Shadow Ball', type: 'ghost', power: 80, category: 'spec' },
+    ],
+  };
+  const seismitoad: G5Mon = {
+    id: 'seismitoad',
+    dex: 537,
+    slug: 'seismitoad',
+    artId: 537,
+    fr: 'Crapustule',
+    en: 'Seismitoad',
+    level: 50,
+    types: ['water', 'ground'],
+    maxHp: 174,
+    hp: 174,
+    atk: 112,
+    def: 92,
+    spa: 104,
+    spd: 92,
+    spe: 88,
+    moves: [
+      { id: 'muddy-water', fr: 'Ocroupi', en: 'Muddy Water', type: 'water', power: 85, category: 'spec' },
+      { id: 'earthquake', fr: 'Séisme', en: 'Earthquake', type: 'ground', power: 95, category: 'phys' },
+      { id: 'drain-punch', fr: 'Vampipoing', en: 'Drain Punch', type: 'fighting', power: 75, drainFrac: 0.5, category: 'phys' },
+      { id: 'sludge-wave', fr: 'Cradovague', en: 'Sludge Wave', type: 'poison', power: 90, category: 'spec' },
+    ],
+  };
+  const drapion: G5Mon = {
+    id: 'drapion',
+    dex: 452,
+    slug: 'drapion',
+    artId: 452,
+    fr: 'Drascore',
+    en: 'Drapion',
+    level: 50,
+    types: ['poison', 'dark'],
+    maxHp: 152,
+    hp: 152,
+    atk: 114,
+    def: 122,
+    spa: 78,
+    spd: 92,
+    spe: 108,
+    moves: [
+      { id: 'night-slash', fr: 'Tranche-Nuit', en: 'Night Slash', type: 'dark', power: 75, category: 'phys' },
+      { id: 'poison-fang', fr: 'Crochet Venin', en: 'Poison Fang', type: 'poison', power: 75, category: 'phys' },
+      { id: 'earthquake', fr: 'Séisme', en: 'Earthquake', type: 'ground', power: 95, category: 'phys' },
+      { id: 'x-scissor', fr: 'Plaie-Croix', en: 'X-Scissor', type: 'bug', power: 80, category: 'phys' },
+    ],
+  };
   const hydreigon: G5Mon = {
     id: 'hydreigon',
     dex: 635,
@@ -539,23 +691,23 @@ export function buildGhetsisSquad(path: UnovaPath): G5Mon[] {
     artId: 635,
     fr: 'Trioxhydre',
     en: 'Hydreigon',
-    level: 54,
+    level: 52,
     types: ['dark', 'dragon'],
-    maxHp: 190,
-    hp: 190,
-    atk: 120,
-    def: 108,
-    spa: 146,
-    spd: 108,
-    spe: 114,
+    maxHp: 184,
+    hp: 184,
+    atk: 128,
+    def: 106,
+    spa: 142,
+    spd: 106,
+    spe: 112,
     moves: [
-      { id: 'dragon-pulse', fr: 'Dracochoc', en: 'Dragon Pulse', type: 'dragon', power: 85, category: 'spec' },
-      { id: 'dark-pulse', fr: 'Vibrobscur', en: 'Dark Pulse', type: 'dark', power: 80, category: 'spec' },
-      { id: 'earth-power', fr: 'Telluriforce', en: 'Earth Power', type: 'ground', power: 85, category: 'spec' },
+      { id: 'dragon-rush', fr: 'Dracocharge', en: 'Dragon Rush', type: 'dragon', power: 95, category: 'phys' },
+      { id: 'crunch', fr: 'Mâchouille', en: 'Crunch', type: 'dark', power: 80, category: 'phys' },
+      { id: 'rock-slide', fr: 'Éboulement', en: 'Rock Slide', type: 'rock', power: 75, category: 'phys' },
       { id: 'fire-blast', fr: 'Déflagration', en: 'Fire Blast', type: 'fire', power: 95, category: 'spec' },
     ],
   };
-  return [cofagrigus, bisharp, kyurem, hydreigon];
+  return [cofagrigus, eelektross, toxicroak, seismitoad, drapion, hydreigon];
 }
 
 export function createUnovaBattle(
@@ -572,6 +724,22 @@ export function createUnovaBattle(
     player,
     enemy: buildNSquad(path),
     playerIdx: clampedLead,
+    enemyIdx: 0,
+    bag: { fullRestore: 2, maxRevive: 1 },
+    needsSwitch: false,
+    turn: 1,
+    status: 'ongoing',
+  };
+}
+
+export function startKyuremPhase(state: UnovaBattleState): UnovaBattleState {
+  return {
+    path: state.path,
+    starter: state.starter,
+    phase: 'kyurem',
+    player: state.player.map((m) => ({ ...m, hp: m.maxHp })),
+    enemy: buildKyuremBossSquad(state.path),
+    playerIdx: 0,
     enemyIdx: 0,
     bag: { fullRestore: 2, maxRevive: 1 },
     needsSwitch: false,
@@ -837,7 +1005,7 @@ export function executeUnovaTurn(
 
   let status: UnovaBattleState['status'] = 'ongoing';
   if (enemy.every((m) => m.hp <= 0)) {
-    status = prev.phase === 'n' ? 'n_defeated' : 'victory';
+    status = prev.phase === 'n' ? 'n_defeated' : prev.phase === 'kyurem' ? 'kyurem_defeated' : 'victory';
     needsSwitch = false;
   } else if (player.every((m) => m.hp <= 0)) {
     status = 'defeat';

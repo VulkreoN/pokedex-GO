@@ -569,10 +569,8 @@ export function playUnovaTrack(
   id: UnovaTrackId,
   opts?: { loop?: boolean; volume?: number; keepIfSame?: boolean; force?: boolean; onEnded?: () => void },
 ): () => void {
-  if (!opts?.force && !soundsAllowed()) {
-    stopUnovaMusic();
-    return () => {};
-  }
+  // Full-length OSTs (C-Gear Jukebox & Quests) are explicit music with their own Mute/Stop controls —
+  // never silently killed by the short UI click-tick preference `fx-sounds` (same rule as `cry.ts`).
   if (typeof window === 'undefined' || typeof Audio === 'undefined') return () => {};
 
   // Ensure Sinnoh Jukebox pauses cleanly if it was playing

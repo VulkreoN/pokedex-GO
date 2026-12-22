@@ -48,6 +48,7 @@ export function UnovaFarewellSheet({ open, mode, onClose }: Props) {
   const [phase, setPhase] = useState<'ready' | 'soaring' | 'revealed'>('ready');
   const [captionIdx, setCaptionIdx] = useState(0);
   const [sealShown, setSealShown] = useState(false);
+  const [muted, setMuted] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const startRef = useRef(0);
@@ -90,6 +91,7 @@ export function UnovaFarewellSheet({ open, mode, onClose }: Props) {
     setPhase('ready');
     setCaptionIdx(0);
     setSealShown(false);
+    setMuted(false);
     startRef.current = 0;
   }, [clearTimers]);
 
@@ -432,10 +434,25 @@ export function UnovaFarewellSheet({ open, mode, onClose }: Props) {
         <div className="relative overflow-hidden rounded-2xl border-2 border-amber-300/75 bg-[#071228] shadow-[0_0_32px_rgba(251,191,36,0.25)]">
           <canvas ref={canvasRef} className="block h-[335px] w-full sm:h-[380px]" />
 
-          {/* Top OST Tag */}
-          <span className="pointer-events-none absolute left-3 top-2.5 z-20 rounded bg-black/60 px-2 py-0.5 font-mono text-[10px] font-black tracking-widest text-amber-200">
-            ♪ {fr ? 'Les Adieux de N · Aube d’Unys' : "N's Farewell · Unova Dawn"}
-          </span>
+          {/* Top OST Tag + Mute Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !muted;
+              setMuted(next);
+              if (next) {
+                stopMusicRef.current?.();
+                stopMusicRef.current = null;
+              } else {
+                stopMusicRef.current = playUnovaTrack('farewell', { keepIfSame: true });
+              }
+            }}
+            aria-label={muted ? (fr ? 'Activer la musique' : 'Unmute music') : fr ? 'Couper la musique' : 'Mute music'}
+            className="absolute left-3 top-2.5 z-20 flex cursor-pointer items-center gap-1.5 rounded bg-black/65 px-2 py-0.5 font-mono text-[10px] font-black tracking-widest text-amber-200 hover:bg-black/85 active:scale-95"
+          >
+            <span>{muted ? '🔇' : '♪'}</span>
+            <span>{fr ? 'Les Adieux de N · Aube d’Unys' : "N's Farewell · Unova Dawn"}</span>
+          </button>
 
           {/* Scene 1 & Early Ascent: N + Animated Dragon on the Shattered Breach */}
           {!sealShown && (

@@ -54,6 +54,7 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
   const [chosen, setChosen] = useState<UnovaPath>('truth');
   const [charge, setCharge] = useState(0);
   const [dragonShown, setDragonShown] = useState(false);
+  const [muted, setMuted] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const phaseRef = useRef<FerrisPhase>('board');
@@ -106,6 +107,7 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
     setChosen('truth');
     setCharge(0);
     setDragonShown(false);
+    setMuted(false);
     climbStartRef.current = 0;
     awakenStartRef.current = 0;
     pulseAtRef.current = 0;
@@ -482,7 +484,7 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
     awakenStartRef.current = performance.now();
     setPhase('awaken');
     playG5BattleSfx('awaken');
-    stopMusicRef.current = playUnovaTrack('dragon-awakes', { loop: false });
+    if (!muted) stopMusicRef.current = playUnovaTrack('dragon-awakes', { loop: false });
     completeUnovaFerris(chosen);
     feedback('milestone');
     playUnovaChime('tao');
@@ -523,10 +525,28 @@ export function UnovaFerrisWheelSheet({ open, mode, onClose }: Props) {
         <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-400/60 bg-[#030614] shadow-[0_0_30px_rgba(16,185,129,0.22)]">
           <canvas ref={canvasRef} className="block h-[290px] w-full sm:h-[330px]" />
 
-          {/* Top OST Badge */}
-          <span className="pointer-events-none absolute left-3 top-2.5 z-20 rounded bg-black/65 px-2 py-0.5 font-mono text-[10px] font-black tracking-wider text-emerald-300">
-            ♪ {phase === 'awaken' ? (fr ? 'L’Éveil du Dragon' : 'The Dragon Awakes') : fr ? 'Grande Roue · Méanville' : 'Ferris Wheel · Nimbasa'}
-          </span>
+          {/* Top OST Badge + Mute Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !muted;
+              setMuted(next);
+              if (next) {
+                stopMusicRef.current?.();
+                stopMusicRef.current = null;
+              } else {
+                stopMusicRef.current = playUnovaTrack(phase === 'awaken' ? 'dragon-awakes' : 'ferris-wheel', {
+                  loop: phase !== 'awaken',
+                  keepIfSame: true,
+                });
+              }
+            }}
+            aria-label={muted ? (fr ? 'Activer la musique' : 'Unmute music') : fr ? 'Couper la musique' : 'Mute music'}
+            className="absolute left-3 top-2.5 z-20 flex cursor-pointer items-center gap-1.5 rounded bg-black/70 px-2 py-0.5 font-mono text-[10px] font-black tracking-wider text-emerald-300 hover:bg-black/85 active:scale-95"
+          >
+            <span>{muted ? '🔇' : '♪'}</span>
+            <span>{phase === 'awaken' ? (fr ? 'L’Éveil du Dragon' : 'The Dragon Awakes') : fr ? 'Grande Roue · Méanville' : 'Ferris Wheel · Nimbasa'}</span>
+          </button>
 
           {/* N Artwork on Left during Boarding / Climb / Pick */}
           {(phase === 'board' || phase === 'climb' || phase === 'pick') && (

@@ -22,6 +22,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-v1-12-5',
+    version: '1.12.5',
+    date: '2026-12-22',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'Audio : les musiques d’ambiance des mini-jeux jouent désormais normalement même lorsque les petits effets sonores d’interface sont désactivés dans Moi → Préférences, avec un bouton muet dédié sur chaque fenêtre.',
+        'Harmonisation visuelle, musicale et équipes complètes dans les mini-jeux de l’application.',
+      ],
+      en: [
+        'Audio: mini-game music now plays properly even when UI click sound effects are turned off in Me → Preferences, with a dedicated mute toggle on each window.',
+        'Harmonized sprites, music cues, and full rosters inside the app’s mini-games.',
+      ],
+    },
+  },
+  {
     id: '2026-12-22-v1-12-4',
     version: '1.12.4',
     date: '2026-12-22',

@@ -227,16 +227,14 @@ describe('ostPlayer direct gesture-safe audio engine', () => {
     expect(winListeners.get('click')?.size).toBe(0);
   });
 
-  it('honors fx-sounds by default and allows explicit force override on Play/Unmute', async () => {
+  it('still plays full-length OST tracks even when UI click sounds (fx-sounds) are disabled', async () => {
     expect(ostSoundsAllowed()).toBe(true);
     storage.set('fx-sounds', '0');
     expect(ostSoundsAllowed()).toBe(false);
 
-    playSinnohTrack('underground');
-    expect(FakeAudio.instances).toHaveLength(0);
-
-    playSinnohTrack('underground', { force: true });
+    playSinnohTrack('underground', { keepIfSame: true });
     await Promise.resolve();
     expect(FakeAudio.instances).toHaveLength(1);
+    expect(FakeAudio.instances[0]!.src).toBe('/sounds/sinnoh/underground.mp3');
   });
 });
