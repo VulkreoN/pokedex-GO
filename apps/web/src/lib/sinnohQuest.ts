@@ -37,6 +37,7 @@ import {
   type SinnohProgress,
 } from '@mydexpogo/shared';
 import { api } from './api.js';
+import { primeOstAudio } from './ostPlayer.js';
 import { isReleasedTeam, lockTeam } from './team.js';
 
 export {
@@ -220,6 +221,7 @@ export function useSinnohQuest(): SinnohProgress {
 /* ── Mini-game & cinematic launchers ── */
 
 export function openSinnohUnderground(mode?: SinnohDigMode) {
+  primeOstAudio();
   const resolved: SinnohDigMode = mode ?? (getSinnohQuest().stage >= SINNOH_LAKES_STAGE ? 'free' : 'quest');
   digListeners.forEach((l) => l(resolved));
 }
@@ -230,6 +232,7 @@ export function onOpenSinnohUnderground(l: (mode: SinnohDigMode) => void): () =>
 }
 
 export function openSinnohDistortion(mode?: SinnohDistortionMode) {
+  primeOstAudio();
   const resolved: SinnohDistortionMode = mode ?? (getSinnohQuest().stage >= SINNOH_CYNTHIA_STAGE ? 'replay' : 'quest');
   distortionListeners.forEach((l) => l(resolved));
 }
@@ -240,6 +243,7 @@ export function onOpenSinnohDistortion(l: (mode: SinnohDistortionMode) => void):
 }
 
 export function openCynthiaBattle(mode?: SinnohCynthiaMode) {
+  primeOstAudio();
   const resolved: SinnohCynthiaMode = mode ?? (getSinnohQuest().stage >= SINNOH_EPILOGUE_STAGE ? 'rematch' : 'quest');
   cynthiaListeners.forEach((l) => l(resolved));
 }
@@ -250,6 +254,7 @@ export function onOpenCynthiaBattle(l: (mode: SinnohCynthiaMode) => void): () =>
 }
 
 export function openSinnohSpearPillar(mode?: SinnohEpilogueMode) {
+  primeOstAudio();
   const resolved: SinnohEpilogueMode = mode ?? (getSinnohQuest().stage >= SINNOH_DONE_STAGE ? 'replay' : 'quest');
   spearPillarListeners.forEach((l) => l(resolved));
 }

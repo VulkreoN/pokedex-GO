@@ -70,6 +70,7 @@ export function SinnohSpearPillarSheet({
   useEffect(() => {
     if (open) {
       resetScene();
+      playSinnohTrack('spear-pillar', { keepIfSame: true });
     } else {
       clearTimers();
       if (!keepMusicRef.current) stopSinnohMusic();

@@ -22,6 +22,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-v1-12-3',
+    version: '1.12.3',
+    date: '2026-12-22',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'Audio & PWA : fiabilisation de la lecture des musiques dans les fenêtres interactives (pré-déverrouillage au clic, reprise automatique si le navigateur bloque l’autoplay, streaming HTTP Range natif sans interférence du Service Worker sur Safari/mobile).',
+      ],
+      en: [
+        'Audio & PWA: made music playback reliable inside interactive overlays (gesture pre-unlock on tap, automatic resume if the browser blocks autoplay, and native HTTP Range streaming bypassing Service Worker interference on Safari/mobile).',
+      ],
+    },
+  },
+  {
     id: '2026-12-22-v1-12-2',
     version: '1.12.2',
     date: '2026-12-22',

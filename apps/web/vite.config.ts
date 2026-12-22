@@ -55,9 +55,19 @@ export default defineConfig({
             options: { cacheName: 'app-icons', expiration: { maxEntries: 64, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [0, 200] } },
           },
           {
-            urlPattern: ({ url }) => url.pathname.startsWith('/sounds/'),
+            // Small standalone egg clips stay CacheFirst with Range support; full-length Sinnoh/Unova OST MP3s
+            // bypass SW interception so Safari/iOS/Chrome stream native HTTP 206 Partial Content directly from Caddy.
+            urlPattern: ({ url }) =>
+              url.pathname.startsWith('/sounds/') &&
+              !url.pathname.startsWith('/sounds/sinnoh/') &&
+              !url.pathname.startsWith('/sounds/unova/'),
             handler: 'CacheFirst',
-            options: { cacheName: 'egg-sounds', expiration: { maxEntries: 128, maxAgeSeconds: 90 * 86400 }, cacheableResponse: { statuses: [0, 200] } },
+            options: {
+              cacheName: 'egg-sounds',
+              rangeRequests: true,
+              expiration: { maxEntries: 32, maxAgeSeconds: 90 * 86400 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
           },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/fonts/'),

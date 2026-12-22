@@ -372,7 +372,10 @@ export function SinnohUndergroundSheet({
       stopSinnohMusic();
       return;
     }
-    playSinnohTrack('underground');
+    playSinnohTrack('underground', { keepIfSame: true });
+    return () => {
+      stopSinnohMusic();
+    };
   }, [open, muted]);
 
   const unearthedIds = useMemo(

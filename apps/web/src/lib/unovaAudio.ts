@@ -7,6 +7,9 @@
  * - Short crisp Nintendo DS Gen 5 Rotation Battle & C-Gear SFX (`playG5BattleSfx`) stay lightweight via Web Audio.
  */
 import { useSyncExternalStore } from 'react';
+import { ostSoundsAllowed, primeOstAudio, startOstTrack, stopOstTrack, type OstHandle } from './ostPlayer.js';
+
+export { primeOstAudio as primeUnovaAudio };
 
 export type UnovaTrackCategory = 'boss' | 'town' | 'route';
 
@@ -474,8 +477,7 @@ function readStoredVol(): number {
 
 let snapshot: UnovaAudioState = { id: null, playing: false, volume: readStoredVol() };
 const listeners = new Set<() => void>();
-let activeCleanup: (() => void) | null = null;
-let activeAudioEl: HTMLAudioElement | null = null;
+let activeHandle: OstHandle | null = null;
 let activeTrackId: UnovaTrackId | null = null;
 let playbackSeq = 0;
 
@@ -511,16 +513,12 @@ export function setUnovaVolume(vol: number) {
   try {
     localStorage.setItem(VOL_KEY, String(clamped));
   } catch {}
-  if (activeAudioEl) activeAudioEl.volume = clamped;
+  activeHandle?.setVolume(clamped);
   setSnapshot({ volume: clamped });
 }
 
 function soundsAllowed(): boolean {
-  try {
-    return localStorage.getItem('pref:sounds') !== '0';
-  } catch {
-    return true;
-  }
+  return ostSoundsAllowed();
 }
 
 function getCtx(): AudioContext | null {
@@ -549,9 +547,9 @@ function getNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
 /** Stops any currently playing Unova C-Gear / Quest OST track cleanly. */
 export function stopUnovaMusic() {
   playbackSeq += 1;
-  activeCleanup?.();
-  activeCleanup = null;
-  activeAudioEl = null;
+  activeHandle?.stop();
+  activeHandle = null;
+  stopOstTrack('unova');
   activeTrackId = null;
   if (snapshot.playing || snapshot.id !== null) {
     setSnapshot({ id: null, playing: false });
@@ -584,9 +582,9 @@ export function playUnovaTrack(
     window.dispatchEvent(new CustomEvent(OST_STOP_EVENT, { detail: 'unova' }));
   } catch {}
 
-  if (opts?.keepIfSame && activeTrackId === id && activeAudioEl && !activeAudioEl.ended) {
-    if (opts.volume !== undefined) activeAudioEl.volume = Math.max(0, Math.min(1, opts.volume));
-    if (activeAudioEl.paused) void activeAudioEl.play().catch(() => {});
+  if (opts?.keepIfSame && activeTrackId === id && activeHandle && !activeHandle.isEnded()) {
+    if (opts.volume !== undefined) activeHandle.setVolume(opts.volume);
+    activeHandle.resumeIfPaused();
     const curSeq = playbackSeq;
     return () => {
       if (curSeq === playbackSeq) stopUnovaMusic();
@@ -599,67 +597,40 @@ export function playUnovaTrack(
   if (!meta) return () => {};
 
   const seq = ++playbackSeq;
-  const audio = new Audio();
-  audio.preload = 'auto';
-  audio.loop = opts?.loop ?? (meta.loop ?? true);
-  audio.volume = Math.max(0, Math.min(1, opts?.volume ?? snapshot.volume));
-
-  let stopped = false;
-  const cleanup = () => {
-    if (stopped) return;
-    stopped = true;
-    audio.onerror = null;
-    audio.onended = null;
-    try {
-      audio.pause();
-      audio.src = '';
-    } catch {}
-  };
-
   const finishSelf = () => {
     if (seq === playbackSeq) {
-      activeCleanup = null;
-      activeAudioEl = null;
+      activeHandle = null;
       activeTrackId = null;
       setSnapshot({ id: null, playing: false });
     }
   };
 
-  audio.onended = () => {
-    if (!audio.loop && !stopped) {
+  activeTrackId = id;
+  const handle = startOstTrack({
+    owner: 'unova',
+    src: meta.file,
+    loop: opts?.loop ?? (meta.loop ?? true),
+    volume: opts?.volume ?? snapshot.volume,
+    onPlay: () => {
+      if (seq === playbackSeq) setSnapshot({ id, playing: true });
+    },
+    onEnded: () => {
       finishSelf();
       opts?.onEnded?.();
-    }
-  };
-  audio.onerror = () => {
-    cleanup();
-    finishSelf();
-  };
-
-  activeCleanup = cleanup;
-  activeAudioEl = audio;
-  activeTrackId = id;
-  audio.src = meta.file;
-
-  const p = audio.play();
-  if (p && typeof p.then === 'function') {
-    p.then(() => {
-      if (stopped || seq !== playbackSeq) {
-        cleanup();
-        return;
-      }
-      setSnapshot({ id, playing: true });
-    }).catch(() => {
-      cleanup();
+    },
+    onError: () => {
       finishSelf();
-    });
-  } else {
-    setSnapshot({ id, playing: true });
+    },
+  });
+  activeHandle = handle;
+  if (!handle) {
+    finishSelf();
+    return () => {};
   }
 
   return () => {
     if (seq === playbackSeq) stopUnovaMusic();
-    else cleanup();
+    else handle.stop();
   };
 }
 
