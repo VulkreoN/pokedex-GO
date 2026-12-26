@@ -18,6 +18,8 @@ export const SOURCES = {
 export const ASSET_BASE = 'https://trade.pokemongopro.com/assets/pokemons/';
 /** Mega / Primal pictures are not mirrored there; PokeMiners' raw files are used for those (no API call needed). */
 export const MEGA_BASE = 'https://raw.githubusercontent.com/PokeMiners/pogo_assets/master/Images/Pokemon%20-%20256x256/Addressable%20Assets/';
+/** Leek Duck CDN icons: fallback for newly released costumes/forms before PokeMiners / pokemongopro upload them. */
+export const LEEKDUCK_ICON_BASE = 'https://cdn.leekduck.com/assets/img/pokemon_icons/';
 export const BACKGROUND_IMAGE_BASE = 'https://trade.pokemongopro.com/assets/backgrounds/';
 export const POKEAPI_ARTWORK = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/';
 /** PokeAPI's Pokémon HOME renders, for the few forms whose official shiny artwork is missing. */
@@ -94,10 +96,10 @@ export async function fetchPictureList(opts: FetchOptions): Promise<string[]> {
  * Which of these picture URLs exist, asked once per URL (HEAD) and remembered in the cache: an answer does not
  * change. Offline, only what the cache knows.
  */
-export async function existingUrls(name: string, urls: string[], opts: FetchOptions): Promise<Set<string>> {
+export async function existingUrls(name: string, urls: string[], opts: FetchOptions, recheckMissing = false): Promise<Set<string>> {
   const file = path.join(opts.cacheDir, `${name}.json`);
   const known: Record<string, boolean> = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'));
-  const ask = opts.offline ? [] : urls.filter((u) => !(u in known));
+  const ask = opts.offline ? [] : urls.filter((u) => (recheckMissing ? known[u] !== true : !(u in known)));
   for (let i = 0; i < ask.length; i += 8) {
     await Promise.all(
       ask.slice(i, i + 8).map(async (u) => {

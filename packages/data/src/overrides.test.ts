@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '@mydexpogo/shared';
-import { applyManualOverrides } from './build.js';
+import { applyManualOverrides, kindOf } from './build.js';
 import overrides from './overrides.json' with { type: 'json' };
 
 function sampleDataset(): Dataset {
@@ -130,6 +130,20 @@ describe('overrides.json data integrity', () => {
     }
     for (const key of ['774.fORANGE', '774.fINDIGO', '774.fVIOLET']) {
       expect(status[key], `${key} should remain datamined until its shower starts`).toBe('datamined');
+    }
+  });
+
+  it('defines Winter Holiday 2026 costumes (Tangela, Tangrowth, Paldean Wooper, Clodsire) and classifies regional costumes correctly', () => {
+    expect(kindOf('PALDEA_WINTER_2026_01', null, false, 194)).toBe('costume');
+    expect(kindOf('PALDEA', null, false, 194)).toBe('regional');
+    expect(kindOf('WINTER_2026_01', null, false, 114)).toBe('costume');
+    const labels = overrides.labels as Record<string, { en: string; fr?: string }>;
+    const status = overrides.status as Record<string, string>;
+    const genders = overrides.genders as Record<string, string[]>;
+    for (const key of ['114.fWINTER_2026_01', '465.fWINTER_2026_01', '194.fPALDEA_WINTER_2026_01', '980.fWINTER_2026_01']) {
+      expect(status[key], `${key} should be released`).toBe('released');
+      expect(labels[key]?.fr, `${key} should have a French label`).toBeTruthy();
+      expect(genders[key], `${key} should have both genders`).toEqual(['m', 'f']);
     }
   });
 });

@@ -1100,6 +1100,11 @@ const UNOVA_POLE_KEY = 'unova-pole';
 const UNOVA_SEASON_KEY = 'unova-season';
 const CGEAR_HIDDEN_KEY = 'cgear-hidden';
 const CGEAR_SKIN_KEY = 'cgear-skin';
+const CGEAR_SKIN_RANDOM_KEY = 'cgear-skin-random';
+const CGEAR_SKIN_ROLLED_KEY = 'cgear-skin-rolled';
+
+export type CgearSkinRandomMode = 'off' | 'session' | 'tab';
+export const CGEAR_SKIN_RANDOM_MODES: readonly CgearSkinRandomMode[] = ['off', 'session', 'tab'];
 
 export type UnovaSeason = 'spring' | 'summer' | 'autumn' | 'winter';
 export type UnovaSeasonPref = 'auto' | UnovaSeason;
@@ -1153,11 +1158,54 @@ export function getCgearSkin(): CgearSkin {
   return 'kyurem-black-b2w2';
 }
 
-export function setCgearSkin(skin: CgearSkin) {
+export function getCgearSkinRandomMode(): CgearSkinRandomMode {
+  try {
+    const v = localStorage.getItem(CGEAR_SKIN_RANDOM_KEY) as CgearSkinRandomMode | null;
+    if (v && (CGEAR_SKIN_RANDOM_MODES as readonly string[]).includes(v)) return v;
+  } catch {}
+  return 'off';
+}
+
+export function setCgearSkin(skin: CgearSkin, opts?: { keepRandomMode?: boolean }) {
   try {
     localStorage.setItem(CGEAR_SKIN_KEY, skin);
+    if (!opts?.keepRandomMode) localStorage.removeItem(CGEAR_SKIN_RANDOM_KEY);
   } catch {}
   listeners.forEach((l) => l());
+}
+
+export function rollRandomCgearSkin(pool: readonly CgearSkin[] = CGEAR_SKIN_LIST.map((s) => s.id), rand = Math.random): CgearSkin {
+  const cur = getCgearSkin();
+  const list = pool.length ? pool : CGEAR_SKIN_LIST.map((s) => s.id);
+  const candidates = list.length > 1 ? list.filter((id) => id !== cur) : list;
+  const pick = candidates[Math.min(candidates.length - 1, Math.floor(rand() * candidates.length))] ?? cur;
+  setCgearSkin(pick, { keepRandomMode: true });
+  return pick;
+}
+
+export function setCgearSkinRandomMode(mode: CgearSkinRandomMode, rand = Math.random): CgearSkin | null {
+  try {
+    if (mode === 'off') {
+      localStorage.removeItem(CGEAR_SKIN_RANDOM_KEY);
+      sessionStorage.removeItem(CGEAR_SKIN_ROLLED_KEY);
+    } else {
+      localStorage.setItem(CGEAR_SKIN_RANDOM_KEY, mode);
+      sessionStorage.setItem(CGEAR_SKIN_ROLLED_KEY, '1');
+    }
+  } catch {}
+  if (mode !== 'off') return rollRandomCgearSkin(undefined, rand);
+  listeners.forEach((l) => l());
+  return null;
+}
+
+/** Rolls a fresh DS C-Gear skin once per browser session when random mode is `'session'` (or `'tab'`). */
+export function ensureRandomCgearSkinForSession(rand = Math.random): CgearSkin | null {
+  if (getCgearSkinRandomMode() === 'off') return null;
+  try {
+    if (sessionStorage.getItem(CGEAR_SKIN_ROLLED_KEY)) return null;
+    sessionStorage.setItem(CGEAR_SKIN_ROLLED_KEY, '1');
+  } catch {}
+  return rollRandomCgearSkin(undefined, rand);
 }
 
 export const useCgearSkin = () =>
@@ -1167,7 +1215,17 @@ export const useCgearSkin = () =>
       return () => listeners.delete(l);
     },
     getCgearSkin,
-    () => 'cyan' as CgearSkin,
+    () => 'kyurem-black-b2w2' as CgearSkin,
+  );
+
+export const useCgearSkinRandomMode = () =>
+  useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    getCgearSkinRandomMode,
+    () => 'off' as CgearSkinRandomMode,
   );
 
 export function getUnovaPolePref(): UnovaPolePref {

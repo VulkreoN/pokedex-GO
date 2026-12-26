@@ -9,7 +9,9 @@ import { audit } from './lib/audit.js';
 import { hashToken, newId, newSessionToken } from './lib/ids.js';
 
 export const SESSION_COOKIE = 'sid';
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 90;
+/** Active sessions are extended (DB + cookie) at most once a day so regular players never get logged out. */
+const SESSION_RENEW_AFTER_MS = 24 * 3600_000;
 
 export type Role = 'user' | 'manager' | 'admin';
 export type AuthUser = { id: string; username: string; friendCode: string; role: Role; createdAt: Date; onboardedAt?: Date | null; medalsMaxed?: boolean; medalsResetAt?: Date | null };
@@ -22,10 +24,7 @@ export async function verifyPassword(stored: string, password: string): Promise<
   return verify(stored, password).catch(() => false);
 }
 
-export async function createSession(c: Context, userId: string): Promise<void> {
-  const token = newSessionToken();
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await db.insert(schema.sessions).values({ id: hashToken(token), userId, expiresAt, userAgent: c.req.header('user-agent')?.slice(0, 300) ?? null, lastUsedAt: new Date() });
+function setSessionCookie(c: Context, token: string, expiresAt: Date): void {
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'Lax',
@@ -33,6 +32,13 @@ export async function createSession(c: Context, userId: string): Promise<void> {
     path: '/',
     expires: expiresAt,
   });
+}
+
+export async function createSession(c: Context, userId: string): Promise<void> {
+  const token = newSessionToken();
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
+  await db.insert(schema.sessions).values({ id: hashToken(token), userId, expiresAt, userAgent: c.req.header('user-agent')?.slice(0, 300) ?? null, lastUsedAt: new Date() });
+  setSessionCookie(c, token, expiresAt);
 }
 
 export async function destroySession(c: Context): Promise<void> {
@@ -52,7 +58,8 @@ export async function userFromRequest(c: Context): Promise<AuthUser | null> {
     .limit(1);
   const row = rows[0];
   if (!row) return null;
-  if (row.expiresAt.getTime() < Date.now()) {
+  const now = Date.now();
+  if (row.expiresAt.getTime() < now) {
     await db.delete(schema.sessions).where(eq(schema.sessions.id, row.sid));
     return null;
   }
@@ -60,8 +67,17 @@ export async function userFromRequest(c: Context): Promise<AuthUser | null> {
   if (row.user.suspendedAt && !(await liftEndedSuspension(row.user))) return null;
   // Sessions opened before devices were recorded learn theirs on their next request.
   const ua = !row.userAgent ? c.req.header('user-agent')?.slice(0, 300) : undefined;
-  if (ua || !row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 3600_000) {
-    void db.update(schema.sessions).set({ lastUsedAt: new Date(), ...(ua ? { userAgent: ua } : {}) }).where(eq(schema.sessions.id, row.sid)).catch(() => {});
+  const needsRenew = row.expiresAt.getTime() - now < SESSION_DAYS * 86_400_000 - SESSION_RENEW_AFTER_MS;
+  if (needsRenew) {
+    const nextExpires = new Date(now + SESSION_DAYS * 86_400_000);
+    await db
+      .update(schema.sessions)
+      .set({ expiresAt: nextExpires, lastUsedAt: new Date(now), ...(ua ? { userAgent: ua } : {}) })
+      .where(eq(schema.sessions.id, row.sid))
+      .catch(() => {});
+    setSessionCookie(c, token, nextExpires);
+  } else if (ua || !row.lastUsedAt || now - row.lastUsedAt.getTime() > 3600_000) {
+    void db.update(schema.sessions).set({ lastUsedAt: new Date(now), ...(ua ? { userAgent: ua } : {}) }).where(eq(schema.sessions.id, row.sid)).catch(() => {});
   }
   const { id, username, friendCode, role, createdAt, lastSeenAt, onboardedAt, medalsMaxed, medalsResetAt } = row.user;
   // Hourly, and at the first request of a new day, so every day of visit is noted (Loyal medal).

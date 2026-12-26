@@ -556,4 +556,19 @@ describe('exact & pre-evolution hunt matching (Vipezarre & user regressions)', (
     expect(m.matchOf(capture, 'Minior (Red Core)', 'wild', false)).toBe('exact');
     expect(m.matchOf(capture, 'Minior (Blue Core)', 'wild', false)).toBeNull();
   });
+
+  it('links Holiday 2026 Paldean Wooper to Holiday 2026 Clodsire via safePreEvolutions', () => {
+    const index = buildHuntIndex({
+      species: [
+        { dex: 194, id: 'WOOPER', gen: 2, name: { en: 'Wooper', fr: 'Axoloto' }, types: ['water', 'ground'], rarity: 'normal', family: 'FAMILY_WOOPER', genderDiff: true, shinyReleased: true, released: true },
+        { dex: 980, id: 'CLODSIRE', gen: 9, name: { en: 'Clodsire', fr: 'Terraiste' }, types: ['poison', 'ground'], rarity: 'normal', family: 'FAMILY_WOOPER', genderDiff: false, shinyReleased: true, released: true, parent: 194 },
+      ],
+      variants: [
+        { key: '194.fPALDEA_WINTER_2026_01', dex: 194, form: 'PALDEA_WINTER_2026_01', costume: null, gender: null, kind: 'costume', label: { en: 'Paldean · Holiday attire (2026)', fr: 'de Paldea · Tenue de fêtes 2026' }, img: 'https://cdn.leekduck.com/assets/img/pokemon_icons/pm194.fPALDEA_WINTER_2026_01.icon.png', hasShiny: true, datamined: false, inGameMaster: false },
+        { key: '980.fWINTER_2026_01', dex: 980, form: 'WINTER_2026_01', costume: null, gender: null, kind: 'costume', label: { en: 'Holiday attire (2026)', fr: 'Tenue de fêtes 2026' }, img: 'https://cdn.leekduck.com/assets/img/pokemon_icons/pm980.fWINTER_2026_01.icon.png', hasShiny: true, datamined: false, inGameMaster: false },
+      ],
+    });
+    expect(safePreEvolutions(index, '980.fWINTER_2026_01')).toEqual(['194.fPALDEA_WINTER_2026_01']);
+    expect(resolveLiveKey('https://cdn.leekduck.com/assets/img/pokemon_icons/pm194.fPALDEA_WINTER_2026_01.icon.png', 'Paldean Wooper (Holiday Attire)', index)).toBe('194.fPALDEA_WINTER_2026_01');
+  });
 });

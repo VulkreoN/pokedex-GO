@@ -3,7 +3,7 @@
  *
  * Authentic Pokémon Black 2 & White 2 + Black & White fusion set-piece (`plasma-frigate.mp3` -> `league-besieged.mp3`):
  * - Real 60fps Canvas top-down Neo-Team Plasma Frigate armored deck (13×9 grid) featuring:
- *     * Official B2W2 Nate (Mélis) DS overworld sprite (`/icons/unova-ow-nate.png`) with smooth tile-to-tile movement
+ *     * Official B2W2 Rosa (Écho) DS overworld sprite (`/icons/unova-ow-rosa.png`) with smooth tile-to-tile movement
  *       via click/tap (auto-BFS pathfinding!), Arrow/WASD/ZQSD keyboard, or tactile mobile D-Pad!
  *     * 2 Patrolling B2W2 Neo-Team Plasma Grunts (`/icons/unova-ow-neoplasma-m.png` & `/icons/unova-ow-neoplasma-f.png`) sweeping live crimson laser vision beams
  *       (duck behind steel cover crates; getting spotted flashes `! ALERTE` and bounces you to the airlock
@@ -527,7 +527,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
   const unlockedRef = useRef(false);
   const stopMusicRef = useRef<(() => void) | null>(null);
   const spritesRef = useRef<{
-    nate?: HTMLImageElement;
+    rosa?: HTMLImageElement;
     gruntM?: HTMLImageElement;
     gruntF?: HTMLImageElement;
     splicers?: HTMLImageElement;
@@ -551,10 +551,10 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
   // Preload official B2W2 DS overworld sprites once
   useEffect(() => {
     if (!open) return;
-    if (!spritesRef.current.nate) {
+    if (!spritesRef.current.rosa) {
       const img = new Image();
-      img.src = '/icons/unova-ow-nate.png';
-      spritesRef.current.nate = img;
+      img.src = '/icons/unova-ow-rosa.png';
+      spritesRef.current.rosa = img;
     }
     if (!spritesRef.current.gruntM) {
       const img = new Image();
@@ -1057,7 +1057,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
         }
       }
 
-      // ── 6. Playable Official B2W2 Nate (Mélis) DS Overworld Sprite! ──
+      // ── 6. Playable Official B2W2 Rosa (Écho) DS Overworld Sprite! ──
       const hx = (visualPosRef.current.x + 0.5) * tw;
       const hy = (visualPosRef.current.y + 0.5) * th;
       const moving =
@@ -1069,7 +1069,7 @@ export function UnovaNsRoomSheet({ open, mode, onClose }: Props) {
       ctx.ellipse(hx, hy + th * 0.35, tw * 0.3, th * 0.15, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const hImg = spritesRef.current.nate;
+      const hImg = spritesRef.current.rosa;
       if (hImg && hImg.complete && hImg.naturalWidth > 0) {
         const sz = Math.min(tw, th) * 1.12;
         const bob = moving ? Math.abs(Math.sin(t * 14)) * 3 : 0;

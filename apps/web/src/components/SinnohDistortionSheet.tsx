@@ -835,12 +835,13 @@ export function SinnohDistortionSheet({
     if (list.length > 140) list.splice(0, list.length - 140);
   }, []);
 
-  // Preload official Platinum Giratina Origin Forme & Griseous Orb sprites (no crossOrigin to avoid cache CORS block)
+  // Preload official Platinum Giratina Origin Forme, Griseous Orb & Dawn (Aurore) overworld sprites
   useEffect(() => {
     if (!open) return;
     const entries: readonly [string, string, string?][] = [
       ['giratina', GIRATINA_ORIGIN_PLATINUM_URL, DPPT_SPRITE(487)],
       ['griseous-orb', ITEM_SPRITE('griseous-orb')],
+      ['dawn', '/icons/sinnoh-ow-dawn.png'],
     ];
     for (const [k, url, fallback] of entries) {
       if (spritesRef.current[k]) continue;
@@ -1758,54 +1759,38 @@ export function SinnohDistortionSheet({
           ctx.ellipse(0, 0, r * 0.88, r * 0.42, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          const bodyY = -liftPx;
-          const headY = bodyY - r * 1.12;
+          const dawnImg = spritesRef.current['dawn'];
+          if (dawnImg && dawnImg.complete && dawnImg.naturalWidth > 0) {
+            const sprSize = Math.max(28, r * 3.7);
+            const hopPx = Math.max(0, liftPx - r * 0.55) * 0.5;
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(dawnImg, -sprSize * 0.5, -sprSize * 0.92 - hopPx, sprSize, sprSize);
+            ctx.imageSmoothingEnabled = true;
+          } else {
+            const bodyY = -liftPx;
+            const headY = bodyY - r * 1.12;
 
-          // Platinum winter coat + red scarf
-          ctx.fillStyle = '#1e293b';
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.roundRect(-r * 0.7, bodyY - r * 0.45, r * 1.4, r * 1.08, r * 0.34);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#e11d48';
-          ctx.beginPath();
-          ctx.roundRect(-r * 0.74, bodyY - r * 0.56, r * 1.48, r * 0.4, r * 0.18);
-          ctx.fill();
+            // Fallback chibi Platinum winter coat + red scarf while sprite loads
+            ctx.fillStyle = '#1e293b';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.7, bodyY - r * 0.45, r * 1.4, r * 1.08, r * 0.34);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#e11d48';
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.74, bodyY - r * 0.56, r * 1.48, r * 0.4, r * 0.18);
+            ctx.fill();
 
-          // Chibi head
-          ctx.fillStyle = '#fde2c4';
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(0, headY, r * 0.76, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#0f172a';
-          ctx.beginPath();
-          ctx.arc(0, headY - r * 0.08, r * 0.76, Math.PI * 1.05, Math.PI * 1.95);
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(-r * 0.25, headY + r * 0.12, r * 0.13, 0, Math.PI * 2);
-          ctx.arc(r * 0.25, headY + r * 0.12, r * 0.13, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Iconic Red Platinum Beret with White Crest
-          ctx.fillStyle = '#dc2626';
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.ellipse(0, headY - r * 0.52, r * 0.94, r * 0.5, -0.05, Math.PI, Math.PI * 2);
-          ctx.lineTo(r * 0.94, headY - r * 0.36);
-          ctx.ellipse(0, headY - r * 0.36, r * 0.94, r * 0.24, 0, 0, Math.PI);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(0, headY - r * 0.54, r * 0.26, Math.PI, Math.PI * 2);
-          ctx.fill();
+            ctx.fillStyle = '#fde2c4';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, headY, r * 0.76, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
           ctx.restore();
         },
       });

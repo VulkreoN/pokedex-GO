@@ -5751,6 +5751,26 @@ html:not(.dark) .dx-amb { opacity: 0.62; }
     linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
 }
+@keyframes pk-sonar-ring {
+  0% { transform: translate(-50%, -50%) scale(0.15); opacity: 0.92; }
+  100% { transform: translate(-50%, -50%) scale(1.7); opacity: 0; }
+}
+.pk-sonar-ring {
+  animation: pk-sonar-ring 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes pk-coin-toss {
+  0% { transform: translateY(0) scaleY(1); }
+  18% { transform: translateY(-30px) scaleY(0.15); }
+  36% { transform: translateY(-42px) scaleY(-1); }
+  54% { transform: translateY(-32px) scaleY(0.15); }
+  72% { transform: translateY(-10px) scaleY(1); }
+  84% { transform: translateY(2px) scaleY(0.88); }
+  92% { transform: translateY(-4px) scaleY(1.03); }
+  100% { transform: translateY(0) scaleY(1); }
+}
+.pk-coin-toss {
+  animation: pk-coin-toss 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
 
 /* ── Authentic Pokémon Platinum (DPPt) Dual-Screen Nintendo DS Battle UI ── */
 .dpp-shell {

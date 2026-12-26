@@ -584,9 +584,29 @@
     "1013.fUNREMARKABLE": {
       "en": "Unremarkable Form",
       "fr": "Forme Médiocre"
+    },
+    "114.fWINTER_2026_01": {
+      "en": "Holiday attire (2026)",
+      "fr": "Tenue de fêtes 2026"
+    },
+    "465.fWINTER_2026_01": {
+      "en": "Holiday attire (2026)",
+      "fr": "Tenue de fêtes 2026"
+    },
+    "194.fPALDEA_WINTER_2026_01": {
+      "en": "Paldean · Holiday attire (2026)",
+      "fr": "de Paldea · Tenue de fêtes 2026"
+    },
+    "980.fWINTER_2026_01": {
+      "en": "Holiday attire (2026)",
+      "fr": "Tenue de fêtes 2026"
     }
   },
   "status": {
+    "114.fWINTER_2026_01": "released",
+    "465.fWINTER_2026_01": "released",
+    "194.fPALDEA_WINTER_2026_01": "released",
+    "980.fWINTER_2026_01": "released",
     "68.fWILDAREA_2026_01": "released",
     "25.fHALLOWEEN_2026": "released",
     "25.fHALLOWEEN_2026.g2": "released",
@@ -652,6 +672,7 @@
     "801": "datamined"
   },
   "statusNotes": {
+    "2026-12-26": "Winter Holiday 2026 (22-28 déc. 2026) : Saquedeneud (#114), Bouldeneu (#465), Axoloto de Paldea (#194) et Terraiste (#980) en tenue de fêtes (shinies sortis). Absents de pokemongopro/PokeMiners pour l'instant, récupérés automatiquement depuis Leek Duck.",
     "2026-12-13": "Météno (#774) : Noyau Vert (Orionids, oct. 2026), Noyau Jaune (Leonids, nov. 2026), Noyau Rouge (hémisphère Nord) et Noyau Bleu (hémisphère Sud, Geminids, 11 déc. 2026) sortis ; Noyaux Orange, Indigo et Violet encore non sortis (datamined, bascule auto via eventReleases dès leur Pluie de Météno).",
     "2026-12-04": "Concombaffe (#771 Pyukumuku) sorti le 1er déc. 2026 dans l'événement Tropical Paradise.",
     "2026-11-14": "Halloween 2026 part I (27 oct.): Pikachu chapeau+cape, Nosferapti/Nostenfer/Nosferalto haut-de-forme, Théffroi/Polthégeist noeud. GO Wild Area 2026 (14 nov.): Mackogneur veste moderne en raids 3*. Game master PokeMiners en retard (29 août).",
@@ -666,6 +687,22 @@
     "609.fMEGA"
   ],
   "genders": {
+    "114.fWINTER_2026_01": [
+      "m",
+      "f"
+    ],
+    "465.fWINTER_2026_01": [
+      "m",
+      "f"
+    ],
+    "194.fPALDEA_WINTER_2026_01": [
+      "m",
+      "f"
+    ],
+    "980.fWINTER_2026_01": [
+      "m",
+      "f"
+    ],
     "169.fHALLOWEEN_2026_01": [
       "m",
       "f"

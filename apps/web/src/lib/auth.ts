@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PublicUser } from '@mydexpogo/shared';
 import { disablePush } from './social.js';
-import { api } from './api.js';
+import { api, ApiError } from './api.js';
 import { forgetDeviceCache } from './persist.js';
 
 export function useMe() {
@@ -9,6 +9,9 @@ export function useMe() {
     queryKey: ['me'],
     queryFn: () => api<{ user: PublicUser | null }>('/auth/me').then((r) => r.user),
     staleTime: 60_000,
+    // Retry network blips and transient 5xx/429 during rolling deploys before giving up.
+    retry: (count, err) => (!(err instanceof ApiError) || err.status >= 500 || err.status === 429 || err.status === 408) && count < 3,
+    retryDelay: (attempt) => Math.min(4000, 600 * 2 ** attempt),
   });
 }
 

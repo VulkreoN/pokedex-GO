@@ -24,7 +24,7 @@ import {
   type Variant,
   type VariantKind,
 } from '@mydexpogo/shared';
-import { ASSET_BASE, BACKGROUND_IMAGE_BASE, MEGA_BASE, POKEAPI_ARTWORK, POKEAPI_HOME, SOURCES, existingUrls, fetchJson, fetchPictureList, type FetchOptions } from './sources.js';
+import { ASSET_BASE, BACKGROUND_IMAGE_BASE, LEEKDUCK_ICON_BASE, MEGA_BASE, POKEAPI_ARTWORK, POKEAPI_HOME, SOURCES, existingUrls, fetchJson, fetchPictureList, type FetchOptions } from './sources.js';
 import { gameFormLabel, humanizeToken, localizeHumanized, looksLikeCostume } from './labels.js';
 import { updateEventArchive } from './events.js';
 import { extractTools, UNRELEASED_SHADOW_FORMS } from './tools.js';
@@ -126,13 +126,13 @@ function textsToMap(t: Texts): Map<string, string> {
   return m;
 }
 
-function kindOf(form: string | null, costume: string | null, isGmCostume: boolean, dex?: number): VariantKind {
+export function kindOf(form: string | null, costume: string | null, isGmCostume: boolean, dex?: number): VariantKind {
   if (costume) return 'costume';
   if (!form) return 'base';
   if (/^(MEGA(?:_[A-Z0-9_]+)?|PRIMAL)$/.test(form)) return 'mega';
   if (/^(GIGANTAMAX|ETERNAMAX)$/.test(form)) return 'gmax';
-  if (/^(ALOLA|GALAR|HISUI|PALDEA)/.test(form)) return 'regional';
   if (isGmCostume || looksLikeCostume(form, dex)) return 'costume';
+  if (/^(ALOLA|GALAR|HISUI|PALDEA)/.test(form)) return 'regional';
   return 'form';
 }
 
@@ -392,7 +392,45 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     addressable(`pm${m[1]}.f${m[2]}.s.icon.png`, MEGA_BASE);
     megaCount++;
   }
-  log(`pictures: ${groups.size} variant pictures (${megaCount} mega/primal from the game master + overrides)`);
+  // Newly released costumes / forms listed by Leek Duck before PokeMiners / pokemongopro mirror their icons.
+  const todaySlash = new Date().toISOString().slice(0, 10).replace(/-/g, '/');
+  const leekDuckReleased = new Set<string>();
+  const leekDuckCandidates: { aaFn: string; key: string; normalUrl: string; shinyUrl: string }[] = [];
+  for (const f of shinyForms ?? []) {
+    if (f.released_date && f.released_date > todaySlash) continue;
+    const m = /^pm(\d+)((?:\.[fc][A-Za-z0-9_]+)+)$/.exec(f.aa_fn);
+    if (!m) continue;
+    const dex = Number(m[1]);
+    let form: string | null = null;
+    let costume: string | null = null;
+    for (const tok of m[2]!.split('.').filter(Boolean)) {
+      if (tok.startsWith('f')) form = tok.slice(1);
+      else if (tok.startsWith('c')) costume = tok.slice(1).toUpperCase();
+    }
+    if (form && /^(?:MEGA(?:_[A-Z0-9_]+)?|PRIMAL)$/.test(form)) continue;
+    if (form && /DYNAMAX/.test(form)) continue;
+    const key = makeVariantKey({ dex, form, costume, gender: null });
+    if (groups.has(key) || groups.has(`${key}.g2`)) continue;
+    leekDuckCandidates.push({
+      aaFn: f.aa_fn,
+      key,
+      normalUrl: `${LEEKDUCK_ICON_BASE}${f.aa_fn}.icon.png`,
+      shinyUrl: `${LEEKDUCK_ICON_BASE}${f.aa_fn}.s.icon.png`,
+    });
+  }
+  let leekDuckCount = 0;
+  if (leekDuckCandidates.length) {
+    const urls = leekDuckCandidates.flatMap((c) => [c.normalUrl, c.shinyUrl]);
+    const available = await existingUrls('leekduck-icons', urls, fetchOpts, true);
+    for (const c of leekDuckCandidates) {
+      if (!available.has(c.normalUrl)) continue;
+      addressable(`${c.aaFn}.icon.png`, LEEKDUCK_ICON_BASE);
+      if (available.has(c.shinyUrl)) addressable(`${c.aaFn}.s.icon.png`, LEEKDUCK_ICON_BASE);
+      leekDuckReleased.add(c.key);
+      leekDuckCount++;
+    }
+  }
+  log(`pictures: ${groups.size} variant pictures (${megaCount} mega/primal from the game master + overrides${leekDuckCount ? `, ${leekDuckCount} from Leek Duck` : ''})`);
 
   /* Variants */
   const variants: Variant[] = [];
@@ -451,7 +489,7 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
     else if (costume) inGameMaster = costumeByProto.has(costume);
     else if (form) inGameMaster = sp.gmForms.has(form);
     else inGameMaster = true;
-    let datamined = !inGameMaster || !g?.normal;
+    let datamined = (!inGameMaster && !leekDuckReleased.has(neutralKey(key))) || !g?.normal;
     if (statusOverrides[key]) datamined = statusOverrides[key] === 'datamined';
     const m = manual[key];
     if (m && m.released !== null && m.released !== undefined) datamined = !m.released;
@@ -469,7 +507,8 @@ export async function buildDataset(options: BuildOptions): Promise<BuildResult> 
       inGameMaster,
     };
     if (g?.shiny && /^https?:/.test(g.shiny)) v.shinyImg = g.shiny;
-    const types = form ? formTypes.get(`${sp.dex}:${form}`) : undefined;
+    const regionBase = form ? /^(ALOLA|GALARIAN|HISUIAN|PALDEA)_/.exec(form)?.[1] : undefined;
+    const types = form ? (formTypes.get(`${sp.dex}:${form}`) ?? (regionBase ? formTypes.get(`${sp.dex}:${regionBase}`) : undefined)) : undefined;
     if (types && types.join() !== sp.types.join()) v.types = types;
     // Only costumes are marked, and only when the plain Pokémon evolves (or Mega Evolves) and this one cannot:
     // a last stage "not evolving" says nothing. A costume form has its own game master entry; a "_NOEVOLVE" costume

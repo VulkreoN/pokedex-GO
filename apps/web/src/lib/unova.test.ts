@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  resolveUnovaPole,
-  resolveUnovaSeason,
-  setCgearSkin,
-  setUnovaPolePref,
-  setUnovaSeasonPref,
+  ensureRandomCgearSkinForSession,
   getCgearSkin,
+  getCgearSkinRandomMode,
   getUnovaPolePref,
   getUnovaSeasonPref,
+  resolveUnovaPole,
+  resolveUnovaSeason,
+  rollRandomCgearSkin,
+  setCgearSkin,
+  setCgearSkinRandomMode,
+  setUnovaPolePref,
+  setUnovaSeasonPref,
 } from './team.js';
 import {
   UNOVA_BATTLE_STAGE,
@@ -83,6 +87,40 @@ describe('Unova Legends theme poles, seasons & C-Gear state', () => {
 
     setCgearSkin('genesect');
     expect(getCgearSkin()).toBe('genesect');
+    expect(getCgearSkinRandomMode()).toBe('off');
+  });
+
+  it('supports fixed, per-session and per-tab C-Gear DS skin randomizer modes', () => {
+    const sess = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => sess.get(k) ?? null,
+      setItem: (k: string, v: string) => void sess.set(k, String(v)),
+      removeItem: (k: string) => void sess.delete(k),
+      clear: () => sess.clear(),
+    });
+    setCgearSkin('genesect');
+    expect(ensureRandomCgearSkinForSession()).toBeNull();
+
+    const firstRoll = setCgearSkinRandomMode('session', () => 0);
+    expect(firstRoll).toBeTruthy();
+    expect(firstRoll).not.toBe('genesect');
+    expect(getCgearSkinRandomMode()).toBe('session');
+    // Already rolled this session -> does not reroll until a new session starts.
+    expect(ensureRandomCgearSkinForSession()).toBeNull();
+    sess.clear();
+    const nextSessionRoll = ensureRandomCgearSkinForSession(() => 0.5);
+    expect(nextSessionRoll).toBeTruthy();
+    expect(nextSessionRoll).not.toBe(firstRoll);
+
+    // Explicit reroll keeps random mode enabled; manual skin pick returns to fixed mode.
+    setCgearSkinRandomMode('tab', () => 0.1);
+    const rerolled = rollRandomCgearSkin(['genesect', 'victini'], () => 0);
+    expect(['genesect', 'victini']).toContain(rerolled);
+    expect(getCgearSkinRandomMode()).toBe('tab');
+
+    setCgearSkin('reshiram');
+    expect(getCgearSkin()).toBe('reshiram');
+    expect(getCgearSkinRandomMode()).toBe('off');
   });
 });
 

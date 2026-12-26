@@ -12,7 +12,11 @@
 # SITE_ADDRESS is ":80" when DOMAIN is empty (local / behind your own proxy), or the domain itself:
 # Caddy then provisions and renews the HTTPS certificate automatically (ports 80/443 must be reachable).
 {$SITE_ADDRESS} {
-	encode zstd gzip
+	# Compress static & JSON responses, but never SSE (/api/stream): zstd/gzip buffers event chunks.
+	@compressible {
+		not path /api/stream
+	}
+	encode @compressible zstd gzip
 	root * /srv
 	# Defaults only ("?"): the API sends its own security headers, which must not be doubled ("nosniff, nosniff").
 	header {
@@ -20,6 +24,14 @@
 		?X-Frame-Options "DENY"
 		?Referrer-Policy "strict-origin-when-cross-origin"
 		?Permissions-Policy "camera=(self), microphone=(), geolocation=(self)"
+	}
+
+	handle /api/stream {
+		reverse_proxy api:3000 {
+			header_up X-Forwarded-For {client_ip}
+			header_up -Accept-Encoding
+			flush_interval -1
+		}
 	}
 
 	handle /api/* {

@@ -22,6 +22,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-26-v1-12-6',
+    version: '1.12.6',
+    date: '2026-12-26',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'Ajout des costumes Fêtes 2026 (Saquedeneud, Bouldeneu, Axoloto de Paldea et Terraiste).',
+        'Sessions prolongées automatiquement tant que tu utilises l’appli (90 jours glissants) et meilleure tolérance aux coupures réseau pour éviter les déconnexions inattendues après une mise à jour ou sur iPhone.',
+        'Flux temps réel (notifications et mises à jour en direct) stabilisé derrière le proxy et mis en pause quand l’app passe en arrière-plan.',
+        'Sprites mis à jour dans deux mini-jeux d’exploration.',
+      ],
+      en: [
+        'Added Winter Holiday 2026 costumes (Tangela, Tangrowth, Paldean Wooper, and Clodsire).',
+        'Active sessions now renew automatically (rolling 90 days) and tolerate transient network hiccups so players are no longer logged out unexpectedly after updates or on iPhone.',
+        'Stabilized live updates (SSE) behind the reverse proxy and paused background reconnect loops when the app is hidden.',
+        'Updated overworld character sprites in two exploration mini-games.',
+      ],
+    },
+  },
+  {
     id: '2026-12-22-v1-12-5',
     version: '1.12.5',
     date: '2026-12-22',

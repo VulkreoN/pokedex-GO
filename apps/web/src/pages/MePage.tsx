@@ -142,6 +142,20 @@ export function MePage() {
                     <Button tone="ghost" onClick={() => { setPwError(null); setChanging(true); }}>{t.change_password}</Button>
                   </div>
                 </section>
+              ) : me.isPending ? (
+                <section className="card p-6 text-center text-sm text-ink-2">…</section>
+              ) : me.isError ? (
+                <section className="card p-4">
+                  <p className="font-bold">{lang === 'fr' ? 'Connexion au serveur interrompue' : 'Connection interrupted'}</p>
+                  <p className="mt-1 text-sm text-ink-2">
+                    {lang === 'fr'
+                      ? 'Impossible de vérifier ta session pour le moment.'
+                      : 'Unable to check your session right now.'}
+                  </p>
+                  <Button tone="primary" className="mt-3" onClick={() => void me.refetch()}>
+                    {lang === 'fr' ? 'Réessayer' : 'Try again'}
+                  </Button>
+                </section>
               ) : (
                 <section className="sky-header rounded-card p-4">
                   <h2 className="text-[22px] font-bold leading-tight">{t.welcome_title}</h2>

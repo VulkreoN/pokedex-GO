@@ -23,9 +23,18 @@ export function errorId(message: string, stack?: string): string {
   return createHash('sha256').update(`${message}\n${frame.trim()}`).digest('hex').slice(0, 24);
 }
 
+/** Known search/AI crawlers whose JS errors shouldn't clutter the real-player error log (never matches Playwright). */
+const BOT_UA_RE = /\b(bot|crawler|spider|slurp|bingpreview|facebookexternalhit|reflectionbot|gptbot|claudebot|bytespider|ahrefsbot|semrushbot|yandex|baiduspider|duckduckbot|googlebot|bingbot|applebot|petalbot)\b/i;
+
+export function isBotUserAgent(ua: string | undefined): boolean {
+  return !!ua && BOT_UA_RE.test(ua);
+}
+
 /** JavaScript errors from players' browsers: anyone can report (rate-limited), admins read and clear. */
 export const clientErrorRoutes = new Hono<AuthEnv>()
   .post('/', rateLimit({ windowMs: 10 * 60_000, max: 20 }), zValidator('json', report), async (c) => {
+    const ua = c.req.header('user-agent');
+    if (isBotUserAgent(ua)) return c.json({ ok: true });
     const r = c.req.valid('json');
     // Only the path: a query string or a share token has no place in an error log.
     let url: string | null = null;
@@ -37,7 +46,7 @@ export const clientErrorRoutes = new Hono<AuthEnv>()
       message: r.message,
       stack: r.stack ?? null,
       url,
-      userAgent: c.req.header('user-agent')?.slice(0, 300) ?? null,
+      userAgent: ua?.slice(0, 300) ?? null,
       appVersion: r.appVersion ?? null,
     };
     await db

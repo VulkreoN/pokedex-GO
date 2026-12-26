@@ -98,39 +98,80 @@ export function useRealtime(loggedIn: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!loggedIn || typeof EventSource === 'undefined') return;
-    const es = new EventSource('/api/stream', { withCredentials: true });
-    es.addEventListener('ready', () => {
-      // A mark for tests (and dev tools): this page now gets live events.
-      document.documentElement.dataset.live = 'ready';
-      // Whatever happened between the page load and this connection (or during a reconnect) sent no event here:
-      // re-read everything social. Only what is on screen is fetched again, the rest is just marked stale.
-      for (const k of ['lists', 'friends-lists', 'friends', 'friend-requests', 'notifications', 'list', 'friend-lists', 'postcards-discover']) void qc.invalidateQueries({ queryKey: [k] });
-    });
-    es.addEventListener('live', (msg) => {
-      const e = JSON.parse((msg as MessageEvent<string>).data) as LiveEvent;
-      if (e.type === 'list') {
-        void qc.invalidateQueries({ queryKey: ['list', e.listId] });
-        void qc.invalidateQueries({ queryKey: ['lists'] });
-        void qc.invalidateQueries({ queryKey: ['lists-membership'] });
-        void qc.invalidateQueries({ queryKey: ['friends-lists'] });
-        void qc.invalidateQueries({ queryKey: ['friend-lists', e.ownerId] });
-        void qc.invalidateQueries({ queryKey: ['postcards-discover'] });
-      } else if (e.type === 'friends') {
-        for (const k of ['friends', 'friend-requests', 'friends-lists', 'friend-lists', 'postcards-discover', 'friends-directory']) void qc.invalidateQueries({ queryKey: [k] });
-      } else if (e.type === 'notification') {
-        void qc.invalidateQueries({ queryKey: ['notifications'] });
-      } else if (e.type === 'announcement') {
-        void qc.invalidateQueries({ queryKey: ['announcement'] });
-      } else if (e.type === 'dataset') {
-        void qc.invalidateQueries({ queryKey: ['dataset'] });
-        void qc.invalidateQueries({ queryKey: ['overrides'] });
-        // A shiny or a form marked out (or not yet) moves collections' "waiting" counts.
-        void qc.invalidateQueries({ queryKey: ['lists'] });
+    let es: EventSource | null = null;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const close = () => {
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
       }
-    });
-    return () => {
-      es.close();
+      if (es) {
+        es.close();
+        es = null;
+      }
       delete document.documentElement.dataset.live;
+    };
+
+    const connect = () => {
+      if (es || document.visibilityState === 'hidden') return;
+      const next = new EventSource('/api/stream', { withCredentials: true });
+      es = next;
+      next.addEventListener('ready', () => {
+        if (es !== next) return;
+        // A mark for tests (and dev tools): this page now gets live events.
+        document.documentElement.dataset.live = 'ready';
+        // Whatever happened between the page load and this connection (or during a reconnect) sent no event here:
+        // re-read everything social. Only what is on screen is fetched again, the rest is just marked stale.
+        for (const k of ['lists', 'friends-lists', 'friends', 'friend-requests', 'notifications', 'list', 'friend-lists', 'postcards-discover']) void qc.invalidateQueries({ queryKey: [k] });
+      });
+      next.addEventListener('live', (msg) => {
+        if (es !== next) return;
+        const e = JSON.parse((msg as MessageEvent<string>).data) as LiveEvent;
+        if (e.type === 'list') {
+          void qc.invalidateQueries({ queryKey: ['list', e.listId] });
+          void qc.invalidateQueries({ queryKey: ['lists'] });
+          void qc.invalidateQueries({ queryKey: ['lists-membership'] });
+          void qc.invalidateQueries({ queryKey: ['friends-lists'] });
+          void qc.invalidateQueries({ queryKey: ['friend-lists', e.ownerId] });
+          void qc.invalidateQueries({ queryKey: ['postcards-discover'] });
+        } else if (e.type === 'friends') {
+          for (const k of ['friends', 'friend-requests', 'friends-lists', 'friend-lists', 'postcards-discover', 'friends-directory']) void qc.invalidateQueries({ queryKey: [k] });
+        } else if (e.type === 'notification') {
+          void qc.invalidateQueries({ queryKey: ['notifications'] });
+        } else if (e.type === 'announcement') {
+          void qc.invalidateQueries({ queryKey: ['announcement'] });
+        } else if (e.type === 'dataset') {
+          void qc.invalidateQueries({ queryKey: ['dataset'] });
+          void qc.invalidateQueries({ queryKey: ['overrides'] });
+          // A shiny or a form marked out (or not yet) moves collections' "waiting" counts.
+          void qc.invalidateQueries({ queryKey: ['lists'] });
+        }
+      });
+    };
+
+    // Pause SSE while the tab/PWA stays backgrounded (prevents iOS Safari 4s reconnect storms on suspended sockets),
+    // and reconnect immediately when visible again (triggering `ready` to catch up).
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        if (!hideTimer) hideTimer = setTimeout(close, 10_000);
+      } else {
+        if (hideTimer) {
+          clearTimeout(hideTimer);
+          hideTimer = null;
+        }
+        connect();
+      }
+    };
+    const onPageHide = () => close();
+
+    connect();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      close();
     };
   }, [loggedIn, qc]);
 }

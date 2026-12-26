@@ -17,7 +17,8 @@ export interface FriendProfileStats {
   secretMedals?: { medals: SecretMedal[]; hiddenTiers?: MedalTier[]; total: number };
 }
 
-export const useLists = () => useQuery({ queryKey: ['lists'], queryFn: () => api<{ lists: ListSummary[] }>('/lists').then((r) => r.lists) });
+export const useLists = (enabled = true) =>
+  useQuery({ queryKey: ['lists'], queryFn: () => api<{ lists: ListSummary[] }>('/lists').then((r) => r.lists), enabled });
 
 export const useMembership = (enabled = true) =>
   useQuery({ queryKey: ['lists-membership'], queryFn: () => api<{ entries: MembershipEntry[] }>('/lists/membership').then((r) => r.entries), enabled });

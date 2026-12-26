@@ -1,15 +1,19 @@
 /**
  * Ultra-faithful collapsible Nintendo DS *Pokémon Platinum* Pokémontre (Pokétch) widget!
  *
- * Designed strictly around high-utility, fan-loved Gen 4 tools (zero filler):
+ * Designed strictly around high-utility, authentic Gen 4 apps (zero filler):
  *   01. Horloge & Mes Collections : Platinum digital clock + live Caught / Shiny stats + live personal collection progress bars
  *   02. Jukebox OST DPPt          : Persistent background OST player (keeps playing when Pokétch is closed & across tabs!)
  *                                   with 33 genuine full-length official DPPt OST tracks across Boss, Towns & Routes
- *   03. Pôles 4G                  : Live sub-theme switcher (Auto per tab + Creation, Distortion, Eclipse, Aura & League)
- *   04. Couleur LCD               : Authentic Pokémon Platinum Pokétch Color Changer (8 classic LCD phosphor colors)
- *   05. Expéditions               : Instant launcher for Grand Underground Free-Dig, Cynthia 6v6 Rematch & 3D Distortion World
+ *   03. Cherch'Objet (App #13)    : Authentic LCD Dowsing Machine sonar that scans live Raids, Events, Research & Eggs
+ *                                   for Pokémon missing from your own collections!
+ *   04. Pile ou Face (App #15)    : Authentic monochrome LCD Magikarp / Poké Ball animated Coin Toss with session tally
+ *   05. Pôles 4G                  : Live sub-theme switcher (Auto per tab + Creation, Distortion, Eclipse, Aura & League, 3 Lakes)
+ *   06. Couleur LCD               : Authentic Pokémon Platinum Pokétch Color Changer (8 classic LCD phosphor colors)
+ *   07. Expéditions               : Instant launcher for Grand Underground Free-Dig, Cynthia 6v6 Rematch, 3D Distortion & Spear Pillar
  */
-import { useEffect, useMemo, useState } from 'react';
+import { buildHuntMatcher } from '@mydexpogo/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useMe } from '../lib/auth.js';
 import {
@@ -22,9 +26,21 @@ import {
   type SinnohTrackCategory,
   type SinnohTrackId,
 } from '../lib/cynthiaAudio.js';
+import { useDataset } from '../lib/dataset.js';
 import { playPoketchBeep, playSinnohFlute } from '../lib/feedback.js';
 import { useLang } from '../lib/i18n.js';
 import { useLists, useMembership } from '../lib/lists.js';
+import {
+  currentRaidBosses,
+  eventStatus,
+  liveName,
+  useEggs,
+  useEvents,
+  useRaids,
+  useResearch,
+  useRichEvents,
+  type RaidTier,
+} from '../lib/live.js';
 import {
   DPPT_SPRITE,
   openCynthiaBattle,
@@ -60,6 +76,8 @@ const POLE_LABELS: Record<SinnohPolePref, { fr: string; en: string }> = {
 const APP_TITLES = [
   { fr: 'COLLECTIONS', en: 'COLLECTIONS' },
   { fr: 'JUKEBOX DPPt', en: 'DPPt JUKEBOX' },
+  { fr: 'CHERCH’OBJET', en: 'DOWSING RADAR' },
+  { fr: 'PILE OU FACE', en: 'COIN TOSS' },
   { fr: 'PÔLES 4G', en: 'GEN 4 POLES' },
   { fr: 'COULEUR LCD', en: 'LCD COLOR' },
   { fr: 'EXPÉDITIONS', en: 'EXPEDITIONS' },
@@ -73,6 +91,59 @@ const JUKEBOX_FILTERS: readonly { id: JukeboxFilter; fr: string; en: string }[] 
   { id: 'town', fr: 'Villes', en: 'Towns' },
   { id: 'route', fr: 'Routes', en: 'Routes' },
 ];
+
+function bossHuntSource(tier: RaidTier) {
+  return tier === 'mega' ? 'megaRaid' : tier.startsWith('shadow') ? 'shadowRaid' : 'raid';
+}
+
+/** Authentic monochrome LCD Coin Toss SVG (Magikarp Heads vs Poké Ball Tails — DPPt Pokétch App #15!). */
+function PoketchCoinSvg({ side }: { side: 'heads' | 'tails' }) {
+  return (
+    <svg viewBox="0 0 36 36" className="pk-pixel h-16 w-16" aria-hidden="true">
+      {/* Outer beveled coin rim */}
+      <circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" strokeWidth="2.4" />
+      <circle cx="18" cy="18" r="13" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="2 1.5" opacity="0.65" />
+      {side === 'heads' ? (
+        /* Pixel-art Magikarp profile (iconic DPPt Coin Toss Heads face!) */
+        <g fill="currentColor">
+          {/* Iconic 3-point dorsal crown fin */}
+          <rect x="14" y="7" width="2" height="3" />
+          <rect x="17" y="6" width="2" height="4" />
+          <rect x="20" y="7" width="2" height="3" />
+          {/* Fish body */}
+          <rect x="11" y="11" width="12" height="10" rx="2" />
+          <rect x="9" y="13" width="3" height="6" />
+          {/* Mouth / snout */}
+          <rect x="7" y="15" width="2" height="3" />
+          {/* Whisker barbel */}
+          <rect x="8" y="19" width="2" height="4" />
+          <rect x="6" y="22" width="2" height="2" />
+          {/* Tail fin */}
+          <rect x="23" y="13" width="2" height="6" />
+          <rect x="25" y="11" width="3" height="3" />
+          <rect x="25" y="18" width="3" height="3" />
+          {/* Ventral fin */}
+          <rect x="15" y="21" width="5" height="2" />
+          {/* Wide blank Magikarp eye cutout */}
+          <rect x="12" y="13" width="4" height="4" fill="var(--pk-lcd-bg, #95b86c)" />
+          <rect x="13" y="14" width="2" height="2" />
+          {/* Gill & side fin line */}
+          <rect x="17" y="13" width="1.5" height="6" fill="var(--pk-lcd-bg, #95b86c)" opacity="0.85" />
+          <rect x="19" y="16" width="3" height="2" fill="var(--pk-lcd-bg, #95b86c)" opacity="0.85" />
+        </g>
+      ) : (
+        /* Iconic monochrome LCD Poké Ball (Tails face!) */
+        <g>
+          <path d="M8 18 A10 10 0 0 1 28 18 Z" fill="currentColor" opacity="0.85" />
+          <circle cx="18" cy="18" r="10" fill="none" stroke="currentColor" strokeWidth="2" />
+          <line x1="8" y1="18" x2="28" y2="18" stroke="currentColor" strokeWidth="2.2" />
+          <circle cx="18" cy="18" r="3.4" fill="var(--pk-lcd-bg, #95b86c)" stroke="currentColor" strokeWidth="2" />
+          <circle cx="18" cy="18" r="1.2" fill="currentColor" />
+        </g>
+      )}
+    </svg>
+  );
+}
 
 export function PoketchWidget() {
   const team = useTeam();
@@ -88,7 +159,7 @@ export function PoketchWidget() {
   const me = useMe();
   const enabled = !!me.data && team === 'sinnoh';
   const membership = useMembership(enabled);
-  const lists = useLists();
+  const lists = useLists(enabled);
   const audio = useSinnohAudio();
 
   const [open, setOpen] = useState(false);
@@ -96,6 +167,23 @@ export function PoketchWidget() {
   const [selectedTrack, setSelectedTrack] = useState<SinnohTrackId>('lake');
   const [catFilter, setCatFilter] = useState<JukeboxFilter>('all');
   const [now, setNow] = useState(() => new Date());
+
+  // App #03 Dowsing Machine / Hunt Radar state (lazy-loads live feeds ONLY while this app is open!)
+  const radarOpen = open && appIdx === 2;
+  const [sonarPing, setSonarPing] = useState<{ seq: number; x: number; y: number } | null>(null);
+  const dataset = useDataset();
+  const raids = useRaids(radarOpen);
+  const events = useEvents(radarOpen);
+  const richEvents = useRichEvents(radarOpen);
+  const research = useResearch(radarOpen);
+  const eggs = useEggs(radarOpen);
+
+  // App #04 Coin Toss state (authentic Magikarp Heads vs Poké Ball Tails)
+  const [coinSide, setCoinSide] = useState<'heads' | 'tails'>('heads');
+  const [coinFlipping, setCoinFlipping] = useState(false);
+  const [coinFlipKey, setCoinFlipKey] = useState(0);
+  const [coinCounts, setCoinCounts] = useState({ heads: 0, tails: 0 });
+  const coinTimer = useRef<number | null>(null);
 
   // Stop clock & collapse only when switching away from Sinnoh theme (NEVER stop Jukebox when closing Pokétch!)
   useEffect(() => {
@@ -106,6 +194,12 @@ export function PoketchWidget() {
     const id = window.setInterval(() => setNow(new Date()), open ? 1000 : 15_000);
     return () => window.clearInterval(id);
   }, [team, open]);
+
+  useEffect(() => {
+    return () => {
+      if (coinTimer.current) window.clearTimeout(coinTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (audio.id) setSelectedTrack(audio.id);
@@ -140,6 +234,75 @@ export function PoketchWidget() {
     return { caught: caught.size, shiny: shiny.size, myLists, totalLists: (lists.data ?? []).length, completedLists };
   }, [membership.data, lists.data]);
 
+  const radar = useMemo(() => {
+    if (!radarOpen) return null;
+    const nowMs = now.getTime();
+    const idx = dataset.data;
+    const matcher = me.data && membership.data?.length
+      ? buildHuntMatcher(idx?.hunt ?? null, membership.data)
+      : null;
+    const activeBosses = currentRaidBosses(raids.data ?? [], events.data ?? [], nowMs);
+    const activeEvents = (events.data ?? []).filter((e) => eventStatus(e, nowMs) === 'current');
+    const activeRich = (richEvents.data ?? []).filter((e) => eventStatus(e, nowMs) === 'current');
+
+    const raidHits: string[] = [];
+    const eventHits = new Set<string>();
+    const researchHits = new Set<string>();
+    const eggHits = new Set<string>();
+
+    if (matcher?.hasMissing) {
+      for (const b of activeBosses) {
+        if (matcher.isWanted(b.image, b.name, bossHuntSource(b.tier), b.canBeShiny)) {
+          const label = liveName(b.name, b.image, idx, lang);
+          if (!raidHits.includes(label)) raidHits.push(label);
+        }
+      }
+      for (const ev of activeRich) {
+        const mons = [
+          ...ev.featured,
+          ...ev.spawnGroups.flatMap((g) => g.mons),
+          ...(ev.incenseGroups ?? []).flatMap((g) => g.mons),
+        ];
+        for (const m of mons) {
+          if (matcher.isWanted(m.image, m.name, 'wild', m.canBeShiny)) {
+            eventHits.add(liveName(m.name, m.image, idx, lang));
+          }
+        }
+      }
+      for (const cat of research.data ?? []) {
+        for (const task of cat.tasks) {
+          for (const rw of task.rewards) {
+            if (rw.kind === 'encounter' && matcher.isWanted(rw.image, rw.name, 'research', rw.canBeShiny)) {
+              researchHits.add(liveName(rw.name, rw.image, idx, lang));
+            }
+          }
+        }
+      }
+      for (const egg of eggs.data ?? []) {
+        if (matcher.isWanted(egg.image, egg.name, 'egg', egg.canBeShiny)) {
+          eggHits.add(liveName(egg.name, egg.image, idx, lang));
+        }
+      }
+    }
+
+    const totalHits = raidHits.length + eventHits.size + researchHits.size + eggHits.size;
+    const sampleNames = [...new Set([...raidHits, ...eventHits, ...researchHits, ...eggHits])].slice(0, 3);
+    const loading = raids.isPending || events.isPending;
+
+    return {
+      hasMissing: !!matcher?.hasMissing,
+      raids: raidHits.length,
+      events: eventHits.size,
+      research: researchHits.size,
+      eggs: eggHits.size,
+      totalHits,
+      activeRaidsTotal: activeBosses.length,
+      activeEventsTotal: activeEvents.length,
+      sampleNames,
+      loading,
+    };
+  }, [radarOpen, now, dataset.data, me.data, membership.data, raids.data, raids.isPending, events.data, events.isPending, richEvents.data, research.data, eggs.data, lang]);
+
   if (team !== 'sinnoh' || !visible) return null;
 
   const hh = String(now.getHours()).padStart(2, '0');
@@ -147,9 +310,11 @@ export function PoketchWidget() {
   const ss = String(now.getSeconds()).padStart(2, '0');
 
   const colorMeta = POKETCH_COLOR_META[lcdColor];
+  const lcdBg = dark ? colorMeta.darkBg : colorMeta.bg;
   const lcdStyle: React.CSSProperties = {
-    backgroundColor: dark ? colorMeta.darkBg : colorMeta.bg,
+    backgroundColor: lcdBg,
     color: dark ? colorMeta.darkInk : colorMeta.ink,
+    ['--pk-lcd-bg' as string]: lcdBg,
     boxShadow: dark
       ? `inset 0 2px 8px rgba(0,0,0,0.72), inset 0 0 0 2px ${colorMeta.darkBorder}, 0 0 12px -4px ${colorMeta.darkInk}44`
       : `inset 0 2px 6px rgba(15,28,8,0.34), inset 0 0 0 2px ${colorMeta.border}`,
@@ -159,6 +324,29 @@ export function PoketchWidget() {
     // Switching apps or closing NEVER stops Jukebox music!
     playPoketchBeep(delta > 0 ? 'next' : 'prev');
     setAppIdx((i) => (i + delta + APP_TITLES.length) % APP_TITLES.length);
+  };
+
+  const triggerSonar = (x = 50, y = 50) => {
+    playPoketchBeep('tap');
+    setSonarPing((p) => ({ seq: (p?.seq ?? 0) + 1, x, y }));
+    if (radar && radar.totalHits > 0) {
+      window.setTimeout(() => playPoketchBeep('next'), 160);
+    }
+  };
+
+  const flipCoin = () => {
+    if (coinFlipping) return;
+    playPoketchBeep('next');
+    const next: 'heads' | 'tails' = Math.random() < 0.5 ? 'heads' : 'tails';
+    setCoinFlipping(true);
+    setCoinFlipKey((k) => k + 1);
+    if (coinTimer.current) window.clearTimeout(coinTimer.current);
+    coinTimer.current = window.setTimeout(() => {
+      setCoinSide(next);
+      setCoinCounts((c) => ({ ...c, [next]: c[next] + 1 }));
+      setCoinFlipping(false);
+      playPoketchBeep('tap');
+    }, 680);
   };
 
   const currentTrackMeta = TRACK_BY_ID.get(audio.id ?? selectedTrack) ?? SINNOH_JUKEBOX_TRACKS[0]!;
@@ -277,7 +465,7 @@ export function PoketchWidget() {
       {/* Main LCD Screen + iconic Platinum physical UP / DOWN side buttons */}
       <div className="flex items-stretch gap-2">
         <div
-          className="pk-lcd flex min-h-[224px] flex-1 flex-col justify-between rounded-lg p-2.5 font-mono"
+          className="pk-lcd flex min-h-[228px] flex-1 flex-col justify-between rounded-lg p-2.5 font-mono"
           style={lcdStyle}
         >
           <div className="flex items-center justify-between border-b border-current/25 pb-1 text-[10px] font-black tracking-wider">
@@ -479,8 +667,175 @@ export function PoketchWidget() {
             </div>
           )}
 
-          {/* APP 03: 5 Gen 4 Poles Sub-Theme Switcher (Auto + 5 Poles) */}
+          {/* APP 03: Authentic DPPt #13 Cherch'Objet (Dowsing Machine Live Hunt Sonar!) */}
           {appIdx === 2 && (
+            <div className="my-1.5 space-y-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = Math.round(((e.clientX - rect.left) / Math.max(1, rect.width)) * 100);
+                  const y = Math.round(((e.clientY - rect.top) / Math.max(1, rect.height)) * 100);
+                  triggerSonar(x || 50, y || 50);
+                }}
+                aria-label={fr ? 'Scanner le radar des chasses' : 'Scan hunt radar'}
+                className="relative block h-[82px] w-full cursor-pointer overflow-hidden rounded border-2 border-current/45 bg-black/8 text-left transition active:scale-[0.99]"
+              >
+                {/* Authentic LCD crosshairs & concentric sonar grid */}
+                <span className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-current/30" aria-hidden="true" />
+                <span className="pointer-events-none absolute inset-y-0 left-1/2 border-l border-dashed border-current/30" aria-hidden="true" />
+                <span className="pointer-events-none absolute left-1/2 top-1/2 h-11 w-11 -translate-x-1/2 -translate-y-1/2 rounded-full border border-current/25" aria-hidden="true" />
+                <span className="pointer-events-none absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-current/25" aria-hidden="true" />
+
+                {/* Expanding sonar rings on tap */}
+                {sonarPing && (
+                  <>
+                    <span
+                      key={`a-${sonarPing.seq}`}
+                      className="pk-sonar-ring pointer-events-none absolute h-16 w-16 rounded-full border-2 border-current"
+                      style={{ left: `${sonarPing.x}%`, top: `${sonarPing.y}%` }}
+                    />
+                    <span
+                      key={`b-${sonarPing.seq}`}
+                      className="pk-sonar-ring pointer-events-none absolute h-16 w-16 rounded-full border border-current"
+                      style={{ left: `${sonarPing.x}%`, top: `${sonarPing.y}%`, animationDelay: '0.16s' }}
+                    />
+                  </>
+                )}
+
+                {/* Detected live hunt target blips on radar */}
+                {radar && radar.raids > 0 && (
+                  <span className="pointer-events-none absolute left-[24%] top-[28%] h-2.5 w-2.5 animate-ping rounded-full bg-current" aria-hidden="true" />
+                )}
+                {radar && radar.events > 0 && (
+                  <span className="pointer-events-none absolute left-[72%] top-[30%] h-2.5 w-2.5 animate-ping rounded-full bg-current" style={{ animationDelay: '0.3s' }} aria-hidden="true" />
+                )}
+                {radar && radar.research > 0 && (
+                  <span className="pointer-events-none absolute left-[32%] top-[72%] h-2.5 w-2.5 animate-ping rounded-full bg-current" style={{ animationDelay: '0.6s' }} aria-hidden="true" />
+                )}
+                {radar && radar.eggs > 0 && (
+                  <span className="pointer-events-none absolute left-[76%] top-[68%] h-2.5 w-2.5 animate-ping rounded-full bg-current" style={{ animationDelay: '0.9s' }} aria-hidden="true" />
+                )}
+
+                <span className="pointer-events-none absolute left-1.5 top-1 text-[8px] font-black opacity-80">
+                  {radar?.loading
+                    ? fr ? 'SCAN EN COURS…' : 'SCANNING…'
+                    : radar?.hasMissing
+                      ? radar.totalHits > 0
+                        ? fr ? `● ${radar.totalHits} CIBLE${radar.totalHits > 1 ? 'S' : ''} DÉTECTÉE${radar.totalHits > 1 ? 'S' : ''}` : `● ${radar.totalHits} TARGET${radar.totalHits > 1 ? 'S' : ''} FOUND`
+                        : fr ? '○ AUCUNE CHASSE ACTIVE' : '○ NO ACTIVE HUNTS'
+                      : fr ? `📡 ${radar?.activeRaidsTotal ?? 0} RAIDS · ${radar?.activeEventsTotal ?? 0} EVENTS` : `📡 ${radar?.activeRaidsTotal ?? 0} RAIDS · ${radar?.activeEventsTotal ?? 0} EVENTS`}
+                </span>
+                <span className="pointer-events-none absolute bottom-1 right-1.5 rounded border border-current/35 bg-black/10 px-1 text-[7.5px] font-black">
+                  {fr ? 'TOUCHER = SONAR' : 'TAP = SONAR'}
+                </span>
+              </button>
+
+              {/* 4 clickable LCD category counters -> direct jump to Game Hunts */}
+              <div className="grid grid-cols-4 gap-1 text-center text-[8.5px] font-black">
+                {[
+                  { tab: 'raids', icon: '⚔', label: 'RAID', count: radar?.hasMissing ? radar.raids : (radar?.activeRaidsTotal ?? 0) },
+                  { tab: 'events', icon: '★', label: 'EVNT', count: radar?.hasMissing ? radar.events : (radar?.activeEventsTotal ?? 0) },
+                  { tab: 'research', icon: '📋', label: fr ? 'QUÊT' : 'TASK', count: radar?.research ?? 0 },
+                  { tab: 'eggs', icon: '🥚', label: fr ? 'ŒUF' : 'EGG', count: radar?.eggs ?? 0 },
+                ].map((c) => (
+                  <button
+                    key={c.tab}
+                    type="button"
+                    onClick={() => {
+                      playPoketchBeep('next');
+                      setOpen(false);
+                      void navigate(radar?.hasMissing && radar.totalHits > 0 ? '/game?tab=hunts' : `/game?tab=${c.tab}`);
+                    }}
+                    className={`cursor-pointer rounded border px-1 py-1 transition active:scale-95 ${
+                      c.count > 0 ? 'border-current bg-current/20' : 'border-current/25 bg-black/5 opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="leading-none">{c.icon}</div>
+                    <div className="tnum mt-0.5 text-[10px] leading-none">{c.count}</div>
+                    <div className="mt-0.5 text-[7px] opacity-75">{c.label}</div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-1 text-[8.5px] font-bold">
+                <span className="truncate opacity-85">
+                  {radar?.sampleNames.length
+                    ? `▸ ${radar.sampleNames.join(' · ')}`
+                    : me.data
+                      ? fr ? 'Ouvre Jeu → Pour moi' : 'Open Game → For me'
+                      : fr ? 'Connecte-toi pour tes chasses' : 'Sign in to scan your lists'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playPoketchBeep('next');
+                    setOpen(false);
+                    void navigate(radar?.hasMissing ? '/game?tab=hunts' : '/game');
+                  }}
+                  className="shrink-0 cursor-pointer rounded border border-current/40 px-1.5 py-0.5 text-[8px] font-black hover:bg-current/15"
+                >
+                  {fr ? 'VOIR ▶' : 'VIEW ▶'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* APP 04: Authentic DPPt #15 Pile ou Face (Magikarp / Poké Ball Coin Toss!) */}
+          {appIdx === 3 && (
+            <div className="my-1.5 flex flex-1 flex-col items-center justify-between py-0.5">
+              <button
+                type="button"
+                onClick={flipCoin}
+                disabled={coinFlipping}
+                aria-label={fr ? 'Lancer la pièce Magicarpe' : 'Toss Magikarp coin'}
+                className="flex cursor-pointer flex-col items-center justify-center rounded-xl px-4 py-1 transition hover:bg-current/10 active:scale-95 disabled:cursor-wait"
+              >
+                <div key={coinFlipKey} className={coinFlipping ? 'pk-coin-toss' : ''}>
+                  <PoketchCoinSvg side={coinSide} />
+                </div>
+                <span className="mt-1 text-[10px] font-black tracking-wider">
+                  {coinFlipping
+                    ? fr ? 'LANCER…' : 'FLIPPING…'
+                    : coinSide === 'heads'
+                      ? fr ? 'FACE · MAGICARPE !' : 'HEADS · MAGIKARP!'
+                      : fr ? 'PILE · POKÉ BALL !' : 'TAILS · POKÉ BALL!'}
+                </span>
+              </button>
+
+              <div className="flex w-full items-center justify-between gap-1 border-t border-current/20 pt-1.5 text-[9px] font-black">
+                <span className="tnum">
+                  {fr ? 'FACE' : 'H'}:{coinCounts.heads} · {fr ? 'PILE' : 'T'}:{coinCounts.tails}
+                </span>
+                <div className="flex items-center gap-1">
+                  {(coinCounts.heads > 0 || coinCounts.tails > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playPoketchBeep('prev');
+                        setCoinCounts({ heads: 0, tails: 0 });
+                      }}
+                      aria-label={fr ? 'Réinitialiser le compteur' : 'Reset tally'}
+                      className="cursor-pointer rounded border border-current/30 px-1.5 py-0.5 text-[8.5px] hover:bg-current/15"
+                    >
+                      ↺
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={flipCoin}
+                    disabled={coinFlipping}
+                    className="cursor-pointer rounded border border-current/45 bg-current/15 px-2 py-0.5 text-[9px] hover:bg-current/25 active:scale-95"
+                  >
+                    🪙 {fr ? 'LANCER' : 'TOSS'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* APP 05: 5 Gen 4 Poles Sub-Theme Switcher (Auto + 5 Poles) */}
+          {appIdx === 4 && (
             <div className="my-1.5 space-y-1">
               <button
                 type="button"
@@ -542,8 +897,8 @@ export function PoketchWidget() {
             </div>
           )}
 
-          {/* APP 04: Authentic Pokémon Platinum Pokétch LCD Color Changer (8 colors) */}
-          {appIdx === 3 && (
+          {/* APP 06: Authentic Pokémon Platinum Pokétch LCD Color Changer (8 colors) */}
+          {appIdx === 5 && (
             <div className="my-1.5 space-y-2">
               <p className="text-[9.5px] font-bold opacity-85">
                 {fr ? 'Couleur de l’écran LCD Platine :' : 'Platinum LCD screen phosphor:'}
@@ -578,8 +933,8 @@ export function PoketchWidget() {
             </div>
           )}
 
-          {/* APP 05: Expeditions Replay Launcher */}
-          {appIdx === 4 && (
+          {/* APP 07: Expeditions Replay Launcher */}
+          {appIdx === 6 && (
             <div className="my-1.5 flex flex-col gap-1.5 text-[10px] font-black">
               <button
                 type="button"
@@ -632,12 +987,30 @@ export function PoketchWidget() {
             </div>
           )}
 
-          {/* LCD Footer */}
-          <div className="flex items-center justify-between border-t border-current/20 pt-1 text-[9px] font-bold opacity-80">
+          {/* LCD Footer with clickable app-dot quick switcher */}
+          <div className="flex items-center justify-between gap-1 border-t border-current/20 pt-1 text-[9px] font-bold opacity-85">
             <span className="truncate">
               {fr ? SINNOH_POLE_META[activePole].zoneFr : SINNOH_POLE_META[activePole].zoneEn}
             </span>
-            <span className="shrink-0">▲▼ APPS</span>
+            <div className="flex shrink-0 items-center gap-1" role="tablist" aria-label="Pokétch apps">
+              {APP_TITLES.map((a, idx) => (
+                <button
+                  key={a.en}
+                  type="button"
+                  role="tab"
+                  aria-selected={appIdx === idx}
+                  aria-label={fr ? a.fr : a.en}
+                  title={fr ? a.fr : a.en}
+                  onClick={() => {
+                    playPoketchBeep(idx > appIdx ? 'next' : 'prev');
+                    setAppIdx(idx);
+                  }}
+                  className={`h-2 w-2 cursor-pointer rounded-full border border-current transition ${
+                    appIdx === idx ? 'scale-110 bg-current' : 'bg-transparent opacity-55 hover:opacity-100'
+                  }`}
+                />
+              ))}
+            </div>
           </div>
         </div>
 

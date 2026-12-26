@@ -66,16 +66,45 @@ function prefetchPages() {
   else setTimeout(run, 3000);
 }
 
+const isTransientError = (err: unknown) => {
+  if (!(err instanceof Error) || !('status' in err)) return true;
+  const status = (err as { status?: unknown }).status;
+  return typeof status !== 'number' || status >= 500 || status === 429 || status === 408;
+};
+
 const queryClient = new QueryClient({
   // Data less than 30 s old is not asked again on each page or each return to the app; live events and the
   // player's own actions refresh it at once anyway.
-  defaultOptions: { queries: { retry: (count, err) => !(err instanceof Error && 'status' in err) && count < 2, refetchOnWindowFocus: true, staleTime: 30_000 } },
+  defaultOptions: { queries: { retry: (count, err) => isTransientError(err) && count < 2, refetchOnWindowFocus: true, staleTime: 30_000 } },
 });
+
+function SessionRetry({ onRetry }: { onRetry: () => void }) {
+  const fr = detectLang() === 'fr';
+  return (
+    <main className="mx-auto max-w-sm px-6 py-20 text-center">
+      <h1 className="text-lg font-bold">{fr ? 'Connexion interrompue' : 'Connection interrupted'}</h1>
+      <p className="mt-2 text-sm text-ink-2">
+        {fr
+          ? 'Impossible de vérifier ta session pour le moment. Ta connexion est conservée : réessaie dans un instant.'
+          : 'Unable to check your session right now. Your login is kept — try again in a moment.'}
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-sky px-4 py-2 font-semibold text-white"
+      >
+        {fr ? 'Réessayer' : 'Try again'}
+      </button>
+    </main>
+  );
+}
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const me = useMe();
   const location = useLocation();
   if (me.isPending) return <Spinner />;
+  // Never kick a signed-in player to /login on a transient network/5xx error — only when the server confirms null.
+  if (me.isError && !me.data) return <SessionRetry onRetry={() => void me.refetch()} />;
   if (!me.data) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <>{children}</>;
 }
@@ -94,6 +123,7 @@ function ScrollToTop() {
 function Home() {
   const me = useMe();
   if (me.isPending) return <Spinner />;
+  if (me.isError && !me.data) return <SessionRetry onRetry={() => void me.refetch()} />;
   return <Navigate to={me.data ? getStartPage() : '/login'} replace />;
 }
 
