@@ -222,6 +222,7 @@ function readMons(body: string, out: EventMon[]) {
 }
 
 async function pageOf(link: string): Promise<PageMons> {
+  if (!/^https:\/\/(?:www\.)?leekduck\.com\//i.test(link)) return { featured: [], spawns: [], raids: [], eggs: [], research: [], rocket: [] };
   const hit = pages.get(link);
   if (hit && Date.now() - hit.at < 3600_000) return hit;
   let pending = pagesInFlight.get(link);

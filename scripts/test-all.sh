@@ -4,7 +4,7 @@
 #   2. a throwaway API (port 3100) on a fresh database "mydex_test" in the dev Postgres container
 #   3. API integration tests against it
 #   4. browser end-to-end tests (Playwright) against the production build served on port 4173
-#   5. read-only checks of the deployed stack, when DEPLOY_URL is set (e.g. DEPLOY_URL=http://192.168.1.29:8080)
+#   5. read-only checks of the deployed stack, when DEPLOY_URL is set (e.g. DEPLOY_URL=http://localhost:8080)
 # Everything it starts is stopped and the test database is dropped at the end, even on failure.
 #
 # Usage: scripts/test-all.sh [--no-e2e] [--keep]   (--keep leaves the test API, preview and database up for debugging)

@@ -13,6 +13,8 @@ import { PageTourButton, PageTourSheet } from '../components/PageTour.js';
 import { useToast } from '../components/toast.js';
 import { api } from '../lib/api.js';
 import { useLogout, useMe } from '../lib/auth.js';
+import { clearAccountClientState } from '../lib/persist.js';
+import { disablePush } from '../lib/social.js';
 import { useLang, useT } from '../lib/i18n.js';
 import { useFriends, useLists, useMyPostcards } from '../lib/lists.js';
 import { applyTheme, getTheme, useTheme, type Theme } from '../lib/theme.js';
@@ -614,8 +616,10 @@ export function MePage() {
               onConfirm={async () => {
                 setDelError(null);
                 try {
+                  await disablePush().catch(() => {});
                   await api('/auth/me', { method: 'DELETE', body: { password } });
-                  qc.clear();
+                  await clearAccountClientState(qc);
+                  qc.setQueryData(['me'], null);
                   setDeleting(false);
                   navigate('/');
                 } catch (err) {

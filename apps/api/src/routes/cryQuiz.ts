@@ -80,45 +80,32 @@ export const cryQuizRoutes = new Hono<AuthEnv>()
     const { mode, score } = c.req.valid('json');
     const now = new Date();
 
-    const [existing] = await db
-      .select()
-      .from(schema.cryQuizScores)
-      .where(and(eq(schema.cryQuizScores.userId, me.id), eq(schema.cryQuizScores.mode, mode)))
-      .limit(1);
-
-    let bestScore: number;
-    let gamesPlayed: number;
-    let achievedAt: Date;
-    let isNewBest: boolean;
-
-    if (!existing) {
-      bestScore = score;
-      gamesPlayed = 1;
-      achievedAt = now;
-      isNewBest = score > 0;
-      await db.insert(schema.cryQuizScores).values({
+    // Atomic upsert prevents 23505 PK races or lost increments on concurrent score submissions.
+    const [saved] = await db
+      .insert(schema.cryQuizScores)
+      .values({
         userId: me.id,
         mode,
-        bestScore,
-        gamesPlayed,
-        achievedAt,
+        bestScore: score,
+        gamesPlayed: 1,
+        achievedAt: now,
         updatedAt: now,
-      });
-    } else {
-      isNewBest = score > existing.bestScore;
-      bestScore = isNewBest ? score : existing.bestScore;
-      gamesPlayed = existing.gamesPlayed + 1;
-      achievedAt = isNewBest ? now : existing.achievedAt;
-      await db
-        .update(schema.cryQuizScores)
-        .set({
-          bestScore,
-          gamesPlayed,
-          achievedAt,
+      })
+      .onConflictDoUpdate({
+        target: [schema.cryQuizScores.userId, schema.cryQuizScores.mode],
+        set: {
+          bestScore: sql`greatest(${schema.cryQuizScores.bestScore}, ${score})`,
+          gamesPlayed: sql`${schema.cryQuizScores.gamesPlayed} + 1`,
+          achievedAt: sql`case when ${score} > ${schema.cryQuizScores.bestScore} then ${now} else ${schema.cryQuizScores.achievedAt} end`,
           updatedAt: now,
-        })
-        .where(and(eq(schema.cryQuizScores.userId, me.id), eq(schema.cryQuizScores.mode, mode)));
-    }
+        },
+      })
+      .returning();
+
+    const bestScore = saved!.bestScore;
+    const gamesPlayed = saved!.gamesPlayed;
+    const achievedAt = saved!.achievedAt;
+    const isNewBest = score > 0 && bestScore === score && achievedAt.getTime() === now.getTime();
 
     let rank: number | null = null;
     if (bestScore > 0) {

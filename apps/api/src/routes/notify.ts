@@ -1,19 +1,24 @@
 import { zValidator } from '@hono/zod-validator';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import type { AppNotification, LiveEvent } from '@mydexpogo/shared';
-import { requireAuth, type AuthEnv } from '../auth.js';
+import { isSessionActive, requireAuth, type AuthEnv } from '../auth.js';
 import { db, schema } from '../db/index.js';
 import { env } from '../env.js';
+import { rateLimit } from '../lib/ratelimit.js';
 import { hub } from '../notify/hub.js';
-import { sentLog, vapidKeys } from '../notify/push.js';
+import { isAllowedPushEndpoint, sentLog, vapidKeys } from '../notify/push.js';
 
 const actor = alias(schema.users, 'actor');
 const DEFAULT_NOTIFY_PREFS = { friend_request: true, friend_accepted: true, offer: true, offer_caught: true, raid: true, spawn: true, quest: true, announcement: true, admin: true };
 const MAX_SSE_PER_USER = 15;
+const MAX_SSE_QUEUE = 200;
+const SSE_HEARTBEAT_MS = 25_000;
+const SSE_RECHECK_TICKS = 12; // ~5 minutes between periodic session re-validations
+const MAX_PUSH_SUBS_PER_USER = 10;
 
 /** Inbox and push notification settings. */
 export const notificationRoutes = new Hono<AuthEnv>()
@@ -81,20 +86,31 @@ export const notificationRoutes = new Hono<AuthEnv>()
   });
 
 const subscription = z.object({
-  endpoint: z.string().url().max(1000).refine((u) => u.startsWith('https://'), 'https only'),
+  endpoint: z.string().url().max(1000).refine((u) => isAllowedPushEndpoint(u), 'invalid push endpoint'),
   keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(8).max(100) }),
 });
 
 export const pushRoutes = new Hono<AuthEnv>()
   .get('/key', async (c) => c.json({ publicKey: (await vapidKeys()).publicKey }))
-  .post('/subscribe', requireAuth, zValidator('json', subscription), async (c) => {
+  .post('/subscribe', requireAuth, rateLimit({ windowMs: 60_000, max: 20 }), zValidator('json', subscription), async (c) => {
     const me = c.get('user');
     const { endpoint, keys } = c.req.valid('json');
-    // A device belongs to whoever is logged in on it now.
-    await db
-      .insert(schema.pushSubscriptions)
-      .values({ endpoint, userId: me.id, p256dh: keys.p256dh, auth: keys.auth })
-      .onConflictDoUpdate({ target: schema.pushSubscriptions.endpoint, set: { userId: me.id, p256dh: keys.p256dh, auth: keys.auth } });
+    // A device belongs to whoever is logged in on it now; cap subscriptions per user (evict oldest).
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(schema.pushSubscriptions)
+        .values({ endpoint, userId: me.id, p256dh: keys.p256dh, auth: keys.auth })
+        .onConflictDoUpdate({ target: schema.pushSubscriptions.endpoint, set: { userId: me.id, p256dh: keys.p256dh, auth: keys.auth, createdAt: new Date() } });
+      const rows = await tx
+        .select({ endpoint: schema.pushSubscriptions.endpoint })
+        .from(schema.pushSubscriptions)
+        .where(eq(schema.pushSubscriptions.userId, me.id))
+        .orderBy(asc(schema.pushSubscriptions.createdAt));
+      if (rows.length > MAX_PUSH_SUBS_PER_USER) {
+        const drop = rows.slice(0, rows.length - MAX_PUSH_SUBS_PER_USER).map((r) => r.endpoint);
+        await tx.delete(schema.pushSubscriptions).where(inArray(schema.pushSubscriptions.endpoint, drop));
+      }
+    });
     return c.json({ ok: true }, 201);
   })
   .post('/unsubscribe', requireAuth, zValidator('json', z.object({ endpoint: z.string().max(1000) })), async (c) => {
@@ -118,27 +134,55 @@ export const streamRoutes = new Hono<AuthEnv>().use(requireAuth).get('/', (c) =>
   return streamSSE(c, async (stream) => {
     const queue: LiveEvent[] = [];
     let wake: (() => void) | null = null;
-    const off = hub.subscribe(me.id, (e) => {
-      queue.push(e);
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      closed = true;
       wake?.();
-    });
+    };
+    const off = hub.subscribe(
+      me.id,
+      (e) => {
+        if (queue.length >= MAX_SSE_QUEUE) {
+          stop();
+          return;
+        }
+        queue.push(e);
+        wake?.();
+      },
+      { sidHash: me.sidHash, onClose: stop },
+    );
     stream.onAbort(() => {
       off();
-      wake?.();
+      stop();
     });
-    await stream.writeSSE({ event: 'ready', data: '{}' });
-    while (!stream.aborted) {
-      while (queue.length) await stream.writeSSE({ event: 'live', data: JSON.stringify(queue.shift()) });
-      // Wait for an event or send a heartbeat every 25 s so proxies keep the connection open.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await new Promise<void>((ok) => {
-        wake = ok;
-        timer = setTimeout(ok, 25_000);
-      });
+    try {
+      await stream.writeSSE({ event: 'ready', data: '{}' });
+      let ticks = 0;
+      while (!stream.aborted && !closed) {
+        while (queue.length && !stream.aborted && !closed) {
+          await stream.writeSSE({ event: 'live', data: JSON.stringify(queue.shift()) });
+        }
+        if (stream.aborted || closed) break;
+        // Wait for an event or send a heartbeat every 25 s so proxies keep the connection open.
+        await new Promise<void>((ok) => {
+          wake = ok;
+          timer = setTimeout(ok, SSE_HEARTBEAT_MS);
+        });
+        clearTimeout(timer);
+        timer = undefined;
+        wake = null;
+        if (!queue.length && !stream.aborted && !closed) {
+          ticks++;
+          if (me.sidHash && ticks % SSE_RECHECK_TICKS === 0) {
+            if (!(await isSessionActive(me.sidHash).catch(() => true))) break;
+          }
+          await stream.write(': ping\n\n');
+        }
+      }
+    } finally {
       clearTimeout(timer);
-      wake = null;
-      if (!queue.length && !stream.aborted) await stream.write(': ping\n\n');
+      off();
     }
-    off();
   });
 });

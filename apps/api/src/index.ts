@@ -1,11 +1,13 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
-import type { AuthEnv } from './auth.js';
+import { pruneExpiredSessions, type AuthEnv } from './auth.js';
 import { env } from './env.js';
+import { csrfGuard } from './lib/csrf.js';
 import { authRoutes } from './routes/auth.js';
 import { friendRoutes } from './routes/friends.js';
 import { listRoutes, sharedRoutes } from './routes/lists.js';
@@ -23,9 +25,9 @@ import { vapidKeys } from './notify/push.js';
 import { migrateStoredGenders } from './lists/genders.js';
 import { migrateAliases } from './lists/aliases.js';
 import { sql } from './db/index.js';
-import { clientErrorRoutes } from './routes/clientErrors.js';
+import { clientErrorRoutes, pruneClientErrors } from './routes/clientErrors.js';
 import { pvpLogRoutes } from './routes/pvpLogs.js';
-import { pvpTelemetryRoutes } from './routes/pvpTelemetry.js';
+import { prunePvpTelemetry, pvpTelemetryRoutes } from './routes/pvpTelemetry.js';
 import { pvpPokemonRoutes } from './routes/pvpPokemon.js';
 import { pvpTeamRoutes } from './routes/pvpTeams.js';
 import { adminRoutes, announcementRoutes, reportRoutes } from './routes/admin.js';
@@ -42,7 +44,9 @@ const app = new Hono<AuthEnv>().basePath('/api');
 
 if (!env.isProd) app.use(logger());
 app.use(secureHeaders());
-if (env.corsOrigin) app.use(cors({ origin: env.corsOrigin.split(','), credentials: true }));
+app.use(bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: 'payload_too_large' }, 413) }));
+if (env.corsOrigins.length) app.use(cors({ origin: env.corsOrigins, credentials: true }));
+app.use(csrfGuard(env.corsOrigins));
 
 // The deploy job checks this version to know the new release is the one answering.
 app.get('/health', (c) => c.json({ ok: true, version: env.appVersion, commit: env.appCommit }));
@@ -115,8 +119,9 @@ void dataService.start().then(() => {
   if (!env.pushDryRun) startRaidAlerts();
 });
 setInterval(() => void pruneNotifications().catch(() => {}), 24 * 3600_000).unref();
-// Deleted collections older than 30 days leave the trash.
-const purge = () => void Promise.all([purgeTrash(), purgeAccountTrash()]).catch(() => {});
+// Deleted collections/accounts older than 30 days leave the trash; expired sessions & stale telemetry are also purged.
+const purge = () =>
+  void Promise.all([purgeTrash(), purgeAccountTrash(), pruneExpiredSessions(), pruneClientErrors(), prunePvpTelemetry()]).catch(() => {});
 purge();
 setInterval(purge, 24 * 3600_000).unref();
 // Admins hear about a data update that fails.

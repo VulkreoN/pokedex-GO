@@ -42,15 +42,19 @@ export function buildSpeciesSpriteLookup(): SpeciesSpriteLookup | undefined {
   }
   return map;
 }
+const ALLOWED_GITHUB_PREFIXES = ['/bigfoott/ScrapedDuck/', '/PokeMiners/', '/PokeAPI/', '/pvpoke/', '/SuperAwesomeG0/'];
 const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
 const MAX_ASSET_BYTES = 3 * 1024 * 1024;
 
-function parseAllowedAssetUrl(raw: string | undefined): URL | null {
+export function parseAllowedAssetUrl(raw: string | undefined): URL | null {
   if (!raw || raw.length > 500) return null;
   try {
     const u = new URL(raw);
-    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    if (u.protocol !== 'https:' || u.port !== '' || u.username || u.password) return null;
     if (!ALLOWED_ASSET_HOSTS.has(u.hostname)) return null;
+    if (u.hostname === 'raw.githubusercontent.com' && !ALLOWED_GITHUB_PREFIXES.some((p) => u.pathname.startsWith(p))) {
+      return null;
+    }
     return u;
   } catch {
     return null;
@@ -63,7 +67,8 @@ export const gameRoutes = new Hono<AuthEnv>()
     try {
       return c.json({ codes: await getPromoCodes() });
     } catch (e) {
-      return c.json({ codes: [], error: (e as Error).message });
+      console.error('game/promo-codes', e);
+      return c.json({ codes: [], error: 'upstream_failed' });
     }
   })
   /** What appears in the wild during current and upcoming events. */
@@ -71,7 +76,8 @@ export const gameRoutes = new Hono<AuthEnv>()
     try {
       return c.json({ events: await getEventSpawns() });
     } catch (e) {
-      return c.json({ events: [], error: (e as Error).message }, 502);
+      console.error('game/event-spawns', e);
+      return c.json({ events: [], error: 'upstream_failed' }, 502);
     }
   })
   /** Same-origin CORS-safe proxy for event bonus icons, banners & sprites during PNG/PDF infographic export. */
@@ -148,7 +154,8 @@ export const gameRoutes = new Hono<AuthEnv>()
     try {
       return c.json({ events: withCatalogBackgrounds(await getRichEvents(buildSpeciesSpriteLookup()), dataService.rawDataset) });
     } catch (e) {
-      return c.json({ events: [], error: (e as Error).message }, 502);
+      console.error('game/events', e);
+      return c.json({ events: [], error: 'upstream_failed' }, 502);
     }
   })
   /** On-demand rich event detail for any event clicked from the weekly timeline (including raids, GBL, regional, past events). */
@@ -165,7 +172,8 @@ export const gameRoutes = new Hono<AuthEnv>()
       }
       return c.json({ event: withCatalogBackgrounds([event], dataService.rawDataset)[0] });
     } catch (e) {
-      return c.json({ error: (e as Error).message }, 502);
+      console.error('game/events/:id', e);
+      return c.json({ error: 'upstream_failed' }, 502);
     }
   })
   .get('/research', async (c) => {
@@ -185,7 +193,8 @@ export const gameRoutes = new Hono<AuthEnv>()
       );
       return c.json({ categories });
     } catch (e) {
-      return c.json({ categories: [], error: (e as Error).message }, 502);
+      console.error('game/research', e);
+      return c.json({ categories: [], error: 'upstream_failed' }, 502);
     }
   })
   .get('/pvp-rankings', async (c) => {
@@ -193,7 +202,8 @@ export const gameRoutes = new Hono<AuthEnv>()
       c.header('cache-control', 'public, max-age=3600');
       return c.json(await getPvpRankings());
     } catch (e) {
-      return c.json({ great: [], ultra: [], error: (e as Error).message }, 502);
+      console.error('game/pvp-rankings', e);
+      return c.json({ great: [], ultra: [], error: 'upstream_failed' }, 502);
     }
   })
   .get('/pvp-rankings/:dex{[0-9]+}', async (c) => {
@@ -201,7 +211,8 @@ export const gameRoutes = new Hono<AuthEnv>()
       c.header('cache-control', 'public, max-age=3600');
       return c.json(await getPvpDetails(Number(c.req.param('dex'))));
     } catch (e) {
-      return c.json({ rankings: [], error: (e as Error).message }, 502);
+      console.error('game/pvp-rankings/:dex', e);
+      return c.json({ rankings: [], error: 'upstream_failed' }, 502);
     }
   })
   .get('/pvp-battle/:dex{[0-9]+}', async (c) => {
@@ -209,7 +220,8 @@ export const gameRoutes = new Hono<AuthEnv>()
       c.header('cache-control', 'public, max-age=3600');
       return c.json(await getBattleData(Number(c.req.param('dex'))));
     } catch (e) {
-      return c.json({ species: [], moves: [], recommended: {}, error: (e as Error).message }, 502);
+      console.error('game/pvp-battle/:dex', e);
+      return c.json({ species: [], moves: [], recommended: {}, error: 'upstream_failed' }, 502);
     }
   })
   .get('/pvp-teams/:league', async (c) => {
@@ -219,10 +231,11 @@ export const gameRoutes = new Hono<AuthEnv>()
       c.header('cache-control', 'public, max-age=3600');
       return c.json(await getPopularTeams(league));
     } catch (e) {
-      return c.json({ updated: null, teams: [], error: (e as Error).message }, 502);
+      console.error('game/pvp-teams', e);
+      return c.json({ updated: null, teams: [], error: 'upstream_failed' }, 502);
     }
   })
-  .get('/pvp-cup/:cup/:cp{[0-9]+}', async (c) => {
+  .get('/pvp-cup/:cup/:cp{[0-9]+}', rateLimit({ windowMs: 60_000, max: 60 }), async (c) => {
     const cup = c.req.param('cup');
     const cp = Number(c.req.param('cp'));
     if (!/^[a-z0-9_-]{1,40}$/.test(cup) || !VALID_CPS.has(cp)) return c.json({ error: 'not_found' }, 404);
@@ -230,10 +243,11 @@ export const gameRoutes = new Hono<AuthEnv>()
       c.header('cache-control', 'public, max-age=3600');
       return c.json(await getCupRankings(cup, cp));
     } catch (e) {
-      return c.json({ cup, cp, rankings: [], error: (e as Error).message }, 502);
+      console.error('game/pvp-cup', e);
+      return c.json({ cup, cp, rankings: [], error: 'upstream_failed' }, 502);
     }
   })
-  .get('/pvp-meta/:league', async (c) => {
+  .get('/pvp-meta/:league', rateLimit({ windowMs: 60_000, max: 60 }), async (c) => {
     const rawLeague = c.req.param('league');
     const defaultCp = rawLeague === 'great' ? 1500 : rawLeague === 'ultra' ? 2500 : rawLeague === 'master' ? 10000 : 0;
     const cup = c.req.query('cup') ?? 'all';
@@ -244,6 +258,7 @@ export const gameRoutes = new Hono<AuthEnv>()
       c.header('cache-control', 'public, max-age=3600');
       return c.json(await getPvpMeta(cup, cp, limit));
     } catch (e) {
-      return c.json({ cup, cp, entries: [], species: [], moves: [], error: (e as Error).message }, 502);
+      console.error('game/pvp-meta', e);
+      return c.json({ cup, cp, entries: [], species: [], moves: [], error: 'upstream_failed' }, 502);
     }
   });

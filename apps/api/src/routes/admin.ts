@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { and, desc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { randomBytes } from 'node:crypto';
 import { allSecretMedalsMaxed, isSecretEggId, isSecretMedalId, isValidVariantKey } from '@mydexpogo/shared';
@@ -18,6 +18,7 @@ import { resetResearchCache } from '../game/research.js';
 import { audit } from '../lib/audit.js';
 import { sourceHealth, type SourceName } from '../lib/health.js';
 import { hashToken, newFriendCode, newId, normalizeFriendCode } from '../lib/ids.js';
+import { sameOriginGetOnly } from '../lib/csrf.js';
 import { rateLimit } from '../lib/ratelimit.js';
 import { getSetting, setSetting } from '../lib/settings.js';
 import { hub } from '../notify/hub.js';
@@ -31,6 +32,8 @@ import { alias } from 'drizzle-orm/pg-core';
 import { fixValueProblem, fixesWithHistory, undoFixEntry, writeFix } from '../lib/houseFixes.js';
 import { TRASH_DAYS, restoreList, trashList } from '../lib/trash.js';
 import { restoreAccount, trashAccount } from '../lib/accountTrash.js';
+
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
 
 /** Accounts, collections, Pokédex corrections, or the rest of the admin work. */
 function auditWhere(kind: string | undefined) {
@@ -141,7 +144,7 @@ export const adminRoutes = new Hono<AuthEnv>()
       hunts: () => runHuntAlerts(),
       feed: () => feedService.poll(`manual by ${me.username}`),
     };
-    if (!run[source]) return c.json({ error: 'not_found' }, 404);
+    if (!Object.hasOwn(run, source) || !run[source]) return c.json({ error: 'not_found' }, 404);
     try {
       await run[source]!();
     } catch (e) {
@@ -321,6 +324,7 @@ export const adminRoutes = new Hono<AuthEnv>()
     const [u] = await db.select({ username: schema.users.username }).from(schema.users).where(eq(schema.users.id, id)).limit(1);
     if (!u) return c.json({ error: 'not_found' }, 404);
     const gone = await db.delete(schema.sessions).where(eq(schema.sessions.userId, id)).returning({ id: schema.sessions.id });
+    hub.disconnectUser(id);
     await audit(c.get('user').id, 'user.logout_all', 'user', id, { username: u.username, sessions: gone.length });
     await notifyAccount(id, c.get('user').id, 'logout_all');
     return c.json({ ok: true, sessions: gone.length });
@@ -384,11 +388,17 @@ export const adminRoutes = new Hono<AuthEnv>()
     const me = c.get('user');
     const id = c.req.param('id');
     if (id === me.id) return c.json({ error: 'self' }, 400);
+    const [target] = await db.select({ role: schema.users.role }).from(schema.users).where(eq(schema.users.id, id)).limit(1);
+    if (!target) return c.json({ error: 'not_found' }, 404);
+    if (target.role === 'admin') return c.json({ error: 'admin' }, 400); // demote first, matching DELETE /users/:id
     const { suspended, reason, days } = c.req.valid('json');
     const until = suspended && days ? new Date(Date.now() + days * 86400_000) : null;
     const [u] = await db.update(schema.users).set({ suspendedAt: suspended ? new Date() : null, suspendedUntil: until }).where(eq(schema.users.id, id)).returning({ username: schema.users.username, role: schema.users.role });
     if (!u) return c.json({ error: 'not_found' }, 404);
-    if (suspended) await db.delete(schema.sessions).where(eq(schema.sessions.userId, id));
+    if (suspended) {
+      await db.delete(schema.sessions).where(eq(schema.sessions.userId, id));
+      hub.disconnectUser(id);
+    }
     await audit(me.id, suspended ? 'user.suspend' : 'user.unsuspend', 'user', id, { username: u.username, reason: reason || null, ...(suspended ? { days: days ?? null, until: until?.toISOString() ?? null } : {}) });
     if (!suspended) await notifyAccount(id, me.id, 'unsuspended');
     return c.json({ ok: true });
@@ -402,6 +412,7 @@ export const adminRoutes = new Hono<AuthEnv>()
     if (u.role === 'admin') return c.json({ error: 'admin' }, 400); // demote first: no admin removes another by mistake
     // Kept 30 days in the trash, then gone for good.
     await trashAccount(id, me.id);
+    hub.disconnectUser(id);
     await audit(me.id, 'user.delete', 'user', id, { username: u.username });
     return c.json({ ok: true });
   })
@@ -450,7 +461,7 @@ export const adminRoutes = new Hono<AuthEnv>()
     const q = (c.req.query('q') ?? '').trim();
     const kindCond = auditWhere(c.req.query('kind'));
     const searchCond = q
-      ? sql`lower(coalesce(${schema.users.username}, '') || ' ' || ${schema.auditLog.action} || ' ' || coalesce(${schema.auditLog.targetId}, '') || ' ' || ${schema.auditLog.data}::text) like lower(${'%' + q + '%'})`
+      ? sql`lower(coalesce(${schema.users.username}, '') || ' ' || ${schema.auditLog.action} || ' ' || coalesce(${schema.auditLog.targetId}, '') || ' ' || ${schema.auditLog.data}::text) like lower(${'%' + escapeLike(q) + '%'}) escape '\\'`
       : undefined;
     const where = kindCond && searchCond ? and(kindCond, searchCond) : kindCond ?? searchCond;
     const rows = await db
@@ -471,11 +482,11 @@ export const adminRoutes = new Hono<AuthEnv>()
     });
   })
   /** The whole journal (or one filter of it) as a spreadsheet, newest first, at most 20,000 lines. */
-  .get('/audit.csv', async (c) => {
+  .get('/audit.csv', sameOriginGetOnly(), async (c) => {
     const q = (c.req.query('q') ?? '').trim();
     const kindCond = auditWhere(c.req.query('kind'));
     const searchCond = q
-      ? sql`lower(coalesce(${schema.users.username}, '') || ' ' || ${schema.auditLog.action} || ' ' || coalesce(${schema.auditLog.targetId}, '') || ' ' || ${schema.auditLog.data}::text) like lower(${'%' + q + '%'})`
+      ? sql`lower(coalesce(${schema.users.username}, '') || ' ' || ${schema.auditLog.action} || ' ' || coalesce(${schema.auditLog.targetId}, '') || ' ' || ${schema.auditLog.data}::text) like lower(${'%' + escapeLike(q) + '%'}) escape '\\'`
       : undefined;
     const where = kindCond && searchCond ? and(kindCond, searchCond) : kindCond ?? searchCond;
     const rows = await db
@@ -488,7 +499,7 @@ export const adminRoutes = new Hono<AuthEnv>()
     const cell = (v: unknown) => {
       const s = v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v);
       // Quoted, and no formula can run when the file opens in a spreadsheet.
-      return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+      return `"${(/^[\s]*[=+\-@]|^[\t\r\n]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
     };
     const lines = [['date', 'auteur', 'action', 'cible', 'id cible', 'détails', 'annulé le'].map(cell).join(',')];
     for (const { a, actor } of rows) lines.push([a.createdAt.toISOString(), actor ?? (a.data as { username?: string }).username ?? '', a.action, a.targetType, a.targetId, a.data, a.undoneAt?.toISOString()].map(cell).join(','));
@@ -571,8 +582,12 @@ export const adminRoutes = new Hono<AuthEnv>()
     hub.emit(await everyone(), { type: 'announcement' });
     let pushed = 0;
     if (b.push) {
-      // Each account once, and only accounts that kept announcements on.
-      const accounts = await db.selectDistinct({ id: schema.pushSubscriptions.userId, prefs: schema.users.notifyPrefs }).from(schema.pushSubscriptions).innerJoin(schema.users, eq(schema.users.id, schema.pushSubscriptions.userId));
+      // Each account once, only non-suspended accounts that kept announcements on.
+      const accounts = await db
+        .selectDistinct({ id: schema.pushSubscriptions.userId, prefs: schema.users.notifyPrefs })
+        .from(schema.pushSubscriptions)
+        .innerJoin(schema.users, eq(schema.users.id, schema.pushSubscriptions.userId))
+        .where(isNull(schema.users.suspendedAt));
       for (const a of accounts) {
         if (a.prefs.announcement === false) continue;
         pushed += await pushToUser(a.id, { title: 'MyDexPoGo', body: b.message, url: b.link ?? '/', tag: `announcement-${id}` }).catch(() => 0);

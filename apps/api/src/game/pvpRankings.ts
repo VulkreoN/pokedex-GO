@@ -406,16 +406,17 @@ async function loadCup(cup: string, cp: number, now: number): Promise<{ d: Loade
     if (cp === 2500) return { d, list: d.leagues.ultra };
     if (cp === 10000) return { d, list: d.leagues.master };
   }
+  if (cup !== 'all' && cup !== 'mega' && d.cups.length > 0 && !d.cups.some((c) => c.name === cup)) {
+    return { d, list: [] };
+  }
   const key = `${cup}:${cp}`;
   const hit = cupCache.get(key);
   if (hit && now - hit.at < 12 * 3600_000) return { d, list: hit.list };
   const leagueTag: League = cp >= 10000 ? 'master' : cp >= 2500 ? 'ultra' : 'great';
   const raw = await getJson<Ranking[]>(`rankings/${cup}/overall/rankings-${cp}.json`).catch(() => null);
   const list = raw ? rankLeague(leagueTag, raw, d.byId, d.moves) : [];
-  if (list.length) {
-    if (cupCache.size > 30) cupCache.clear();
-    cupCache.set(key, { at: now, list });
-  }
+  if (cupCache.size > 50) cupCache.clear();
+  cupCache.set(key, { at: now, list });
   return { d, list };
 }
 

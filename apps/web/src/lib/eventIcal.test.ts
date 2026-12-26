@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RichGameEvent } from '@mydexpogo/shared';
 import { buildEventIcs } from './eventIcal.js';
+import { safeAppPath, safeHttpUrl } from './safeUrl.js';
 
 const baseEvent = (over: Partial<RichGameEvent> = {}): RichGameEvent => ({
   eventID: 'clefable-super-mega-raid-day-2026',
@@ -68,5 +69,16 @@ describe('eventIcal', () => {
 
   it('returns null when an event has no start date', () => {
     expect(buildEventIcs(baseEvent({ start: null }), undefined, 'fr')).toBeNull();
+  });
+
+  it('blocks CRLF property injection and non-HTTP URLs in event links', () => {
+    const injected = buildEventIcs(baseEvent({ link: 'https://leekduck.com/ok\r\nATTENDEE:mailto:evil@example.com' }), undefined, 'fr');
+    expect(injected).not.toBeNull();
+    expect(injected!.ics).not.toContain('ATTENDEE:');
+    expect(injected!.ics).not.toContain('URL:');
+    expect(safeHttpUrl('javascript:alert(1)')).toBeNull();
+    expect(safeHttpUrl('https://leekduck.com/events/foo')).toBe('https://leekduck.com/events/foo');
+    expect(safeAppPath('//evil.example/phish')).toBeNull();
+    expect(safeAppPath('/lists/123')).toBe('/lists/123');
   });
 });

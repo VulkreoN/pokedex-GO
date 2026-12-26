@@ -15,7 +15,6 @@ resources:
 configMapGenerator:
   - name: mydexpogo-config
     literals:
-      - ADMIN_USERNAMES=vulk
       # The Pokédex data is rebuilt at these hours, Paris time.
       - DATA_REFRESH_AT=0,6,12,18
       - DATA_TIME_ZONE=Europe/Paris

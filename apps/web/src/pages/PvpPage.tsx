@@ -23,6 +23,7 @@ import { eventStatus, useEvents } from '../lib/live.js';
 import { useDeleteMyPvp, useMyPvp, useSaveMyPvp, type MyPvpPokemon } from '../lib/myPvp.js';
 import { normalize, useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { errorMessage } from '../lib/errors.js';
+import { safeHttpUrl } from '../lib/safeUrl.js';
 import { localized, typeName, useLang, useT } from '../lib/i18n.js';
 import { noteCaterpiePvp101010 } from '../lib/viridianQuest.js';
 import { HiddenLeaf, useViridianPageFound } from '../components/ViridianNotebook.js';
@@ -713,7 +714,7 @@ function PvpSearch() {
                       activeCup
                         ? pvpokeCupUrl(activeCup.slug, activeCup.cp)
                         : activeSeason === 'preview' && preview
-                          ? preview.url
+                          ? (safeHttpUrl(preview.url) ?? PVPOKE_URL)
                           : PVPOKE_URL
                     }
                     target="_blank"

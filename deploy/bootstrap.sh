@@ -32,15 +32,25 @@ ufw --force enable
 # Security updates install themselves.
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
-# The user CI deploys with: Docker access, nothing else.
+# The user CI deploys with: Docker access, restricted SSH key options.
 id deploy >/dev/null 2>&1 || useradd -m -s /bin/bash deploy
 usermod -aG docker deploy
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-grep -qxF "$DEPLOY_KEY" /home/deploy/.ssh/authorized_keys 2>/dev/null || echo "$DEPLOY_KEY" >> /home/deploy/.ssh/authorized_keys
+RESTRICTED_KEY="no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ${DEPLOY_KEY}"
+grep -qxF "$RESTRICTED_KEY" /home/deploy/.ssh/authorized_keys 2>/dev/null || echo "$RESTRICTED_KEY" >> /home/deploy/.ssh/authorized_keys
 chown deploy:deploy /home/deploy/.ssh/authorized_keys
 chmod 600 /home/deploy/.ssh/authorized_keys
 
-install -d -o deploy -g deploy /opt/mydexpogo
+# Harden SSH daemon (key-only auth, no root login).
+install -d -m 755 /etc/ssh/sshd_config.d
+cat > /etc/ssh/sshd_config.d/99-mydexpogo-hardening.conf <<'EOF'
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+EOF
+systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+
+install -d -m 700 -o deploy -g deploy /opt/mydexpogo
 echo "30 3 * * * deploy /opt/mydexpogo/backup.sh nightly >> /opt/mydexpogo/backups.log 2>&1" > /etc/cron.d/mydexpogo-backup
 
 echo

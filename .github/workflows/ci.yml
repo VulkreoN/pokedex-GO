@@ -6,17 +6,15 @@ name: CI / CD
 #     ArgoCD rolls it out. Variable K8S_RELEASE=true.
 #   A VPS with Docker Compose (deploy/README.md): over SSH. Secrets VPS_HOST, VPS_USER, VPS_SSH_KEY,
 #     VPS_KNOWN_HOSTS, optional VPS_PORT.
-# Either way, with the variable DOMAIN set, read-only checks then run against the live site once it serves the
-# new version. Without any of these settings the release jobs are skipped, so forks and first pushes stay green.
+# Either way, with the variable DOMAIN set, read-only checks then run in a separate zero-privilege job once
+# the live site serves the new version. Without any of these settings the release jobs are skipped, so forks
+# and first pushes stay green.
 
 on:
   push:
   pull_request:
   workflow_dispatch:
 
-# A newer push cancels the run still going on the same branch, main included: only the latest commit is tested and
-# released (it holds the earlier ones), instead of every push queueing a full run behind the previous one. A run
-# cancelled during its release is harmless: the image tags are per commit, and release-k8s never rolls back.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -45,6 +43,8 @@ jobs:
       TEST_PG_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -91,6 +91,7 @@ jobs:
         with:
           # The whole history: the version's last number counts the changes since VERSION changed.
           fetch-depth: 0
+          persist-credentials: false
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -149,6 +150,8 @@ jobs:
     concurrency:
       group: deploy-production
       cancel-in-progress: false
+    outputs:
+      released: ${{ steps.tag.outputs.released }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -171,28 +174,17 @@ jobs:
           exit 1
       - name: Wait for the new version to answer
         if: vars.DOMAIN != '' && steps.tag.outputs.released == 'true'
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
         run: |
           for i in $(seq 1 120); do
-            if curl -fsS --max-time 5 "https://${{ vars.DOMAIN }}/api/health" | grep -q "\"commit\":\"${GITHUB_SHA}\""; then
+            if curl -fsS --max-time 5 "https://${DOMAIN}/api/health" | grep -qF "\"commit\":\"${GITHUB_SHA}\""; then
               echo "live: ${GITHUB_SHA}"; exit 0
             fi
             sleep 10
           done
-          echo "::error::https://${{ vars.DOMAIN }} still does not serve ${GITHUB_SHA} after 20 minutes: check the app in ArgoCD"
+          echo "::error::https://${DOMAIN} still does not serve ${GITHUB_SHA} after 20 minutes: check the app in ArgoCD"
           exit 1
-      - if: vars.DOMAIN != '' && steps.tag.outputs.released == 'true'
-        uses: pnpm/action-setup@v4
-      - if: vars.DOMAIN != '' && steps.tag.outputs.released == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 26
-          cache: pnpm
-      - name: Checks against the live site (read-only)
-        if: vars.DOMAIN != '' && steps.tag.outputs.released == 'true'
-        run: |
-          pnpm install --frozen-lockfile --filter @mydexpogo/e2e
-          pnpm --filter @mydexpogo/e2e exec playwright install --with-deps --only-shell chromium
-          DEPLOY_URL=https://${{ vars.DOMAIN }} pnpm --filter @mydexpogo/e2e e2e:deploy
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -205,6 +197,8 @@ jobs:
     concurrency:
       group: deploy-production
       cancel-in-progress: false
+    outputs:
+      released: ${{ steps.vps.outputs.released }}
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
     steps:
@@ -212,6 +206,8 @@ jobs:
         run: echo "::notice::No VPS_HOST secret yet, deploy skipped."
       - if: env.VPS_HOST != ''
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: SSH key
         if: env.VPS_HOST != ''
         env:
@@ -222,25 +218,49 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
       - name: Release on the VPS
+        id: vps
         if: env.VPS_HOST != ''
         env:
           USER_AT: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
           PORT: ${{ secrets.VPS_PORT || '22' }}
           IMAGE_PREFIX: ghcr.io/${{ github.repository }}
         run: |
-          SSH="ssh -i ~/.ssh/id_deploy -p $PORT -o BatchMode=yes"
+          SSH=(ssh -i ~/.ssh/id_deploy -p "$PORT" -o BatchMode=yes)
           scp -i ~/.ssh/id_deploy -P "$PORT" -o BatchMode=yes deploy/docker-compose.prod.yml deploy/deploy.sh deploy/backup.sh "$USER_AT:/opt/mydexpogo/"
-          $SSH "$USER_AT" "cd /opt/mydexpogo && chmod +x deploy.sh backup.sh && IMAGE_PREFIX=${IMAGE_PREFIX,,} ./deploy.sh ${{ github.sha }}"
-      - if: env.VPS_HOST != '' && vars.DOMAIN != ''
-        uses: pnpm/action-setup@v4
-      - if: env.VPS_HOST != '' && vars.DOMAIN != ''
-        uses: actions/setup-node@v4
+          "${SSH[@]}" "$USER_AT" "cd /opt/mydexpogo && chmod +x deploy.sh backup.sh && IMAGE_PREFIX=${IMAGE_PREFIX,,} ./deploy.sh ${GITHUB_SHA}"
+          echo "released=true" >> "$GITHUB_OUTPUT"
+      - name: Wipe SSH key
+        if: always()
+        run: rm -rf ~/.ssh/id_deploy
+
+  # Read-only live verification isolated in a zero-privilege job (no deploy SSH keys or contents:write token on disk).
+  verify-live:
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.DOMAIN != '' &&
+      (needs.release-k8s.outputs.released == 'true' || needs.deploy.outputs.released == 'true') &&
+      needs.release-k8s.result != 'failure' &&
+      needs.deploy.result != 'failure'
+    needs: [release-k8s, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 26
           cache: pnpm
       - name: Checks against the live site (read-only)
-        if: env.VPS_HOST != '' && vars.DOMAIN != ''
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
         run: |
           pnpm install --frozen-lockfile --filter @mydexpogo/e2e
-          pnpm --filter @mydexpogo/e2e exec playwright install --with-deps chromium
-          DEPLOY_URL=https://${{ vars.DOMAIN }} pnpm --filter @mydexpogo/e2e e2e:deploy
+          pnpm --filter @mydexpogo/e2e exec playwright install --with-deps --only-shell chromium
+          DEPLOY_URL="https://${DOMAIN}" pnpm --filter @mydexpogo/e2e e2e:deploy

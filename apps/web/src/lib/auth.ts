@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PublicUser } from '@mydexpogo/shared';
 import { disablePush } from './social.js';
 import { api, ApiError } from './api.js';
-import { forgetDeviceCache } from './persist.js';
+import { clearAccountClientState, getLastUserId, setLastUserId } from './persist.js';
 
 export function useMe() {
   return useQuery({
@@ -19,7 +19,12 @@ export function useAuthMutation(kind: 'login' | 'register') {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: { username: string; password: string; invite?: string }) => api<{ user: PublicUser }>(`/auth/${kind}`, { body }),
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
+      const prevUid = getLastUserId();
+      if (prevUid && prevUid !== r.user.id) {
+        await clearAccountClientState(qc);
+      }
+      setLastUserId(r.user.id);
       qc.setQueryData(['me'], r.user);
       qc.invalidateQueries();
     },
@@ -41,7 +46,7 @@ export function useLogout() {
     // This device stops receiving the account's push notifications before the session ends.
     mutationFn: async () => {
       await disablePush().catch(() => {});
-      await forgetDeviceCache();
+      await clearAccountClientState(qc);
       return api<{ ok: true }>('/auth/logout', { method: 'POST' });
     },
     onSuccess: () => {

@@ -6,6 +6,7 @@
 # Run from the folder with the compose file: ./deploy/export-compose-data.sh [compose file] -> mydexpogo-export-<date>.tar.gz
 # The archive holds password hashes: hand it over privately, delete it once imported.
 set -euo pipefail
+umask 077
 FILE="${1:-docker-compose.yml}"
 COMPOSE=(docker compose -f "$FILE")
 OUT="mydexpogo-export-$(date +%Y%m%d-%H%M)"

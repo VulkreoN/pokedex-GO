@@ -22,6 +22,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-26-v1-12-7',
+    version: '1.12.7',
+    date: '2026-12-26',
+    banner: false,
+    fr: [],
+    en: [],
+    fixes: {
+      fr: [
+        'Renforcement général de la sécurité et de la confidentialité de l’application.',
+      ],
+      en: [
+        'General security and privacy hardening across the app.',
+      ],
+    },
+  },
+  {
     id: '2026-12-26-v1-12-6',
     version: '1.12.6',
     date: '2026-12-26',

@@ -4,11 +4,18 @@
 # Replaces the database contents and the history files, then restarts the API. Run it once, right after the first
 # sync, before people start using the new address (anything created there in between is replaced).
 set -euo pipefail
+umask 077
 ARCHIVE="${1:?usage: import.sh <export.tar.gz> [namespace]}"
 NS="${2:-mydexpogo}"
 K=(kubectl -n "$NS")
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+
+# Reject path traversal or absolute paths in archive members before extracting.
+if tar -tzf "$ARCHIVE" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+  echo "import: unsafe path in archive $ARCHIVE" >&2
+  exit 1
+fi
 tar -xzf "$ARCHIVE" -C "$TMP"
 DIR="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)"
 test -f "$DIR/db.sql.gz" || { echo "import: no db.sql.gz in $ARCHIVE"; exit 1; }
@@ -22,10 +29,11 @@ gunzip -c "$DIR/db.sql.gz" | "${K[@]}" exec -i db-0 -- sh -c 'psql -v ON_ERROR_S
 
 echo "import: history files"
 POD="$("${K[@]}" get pod -l app=api -o jsonpath='{.items[0].metadata.name}')"
-for f in "$DIR"/data/*.json; do
-  [ -e "$f" ] || continue
-  "${K[@]}" exec -i "$POD" -- sh -c "cat > /data/$(basename "$f")" < "$f"
-  echo "  $(basename "$f")"
+for name in events-archive.json first-seen.json seen-species.json vapid.json; do
+  f="$DIR/data/$name"
+  [ -f "$f" ] && [ ! -L "$f" ] || continue
+  "${K[@]}" exec -i "$POD" -- sh -c 'umask 077 && cat > "/data/$1"' _ "$name" < "$f"
+  echo "  $name"
 done
 
 echo "import: restarting the API"

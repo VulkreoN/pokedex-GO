@@ -2,7 +2,7 @@
  * The managers' corrections ("trad maison") kept in memory for the server's own translations and readings (spawn,
  * research and raid alerts): loaded at start, after each change here, and every few minutes for the other replicas.
  */
-import { fixTagsProblem, setHouseFixes, type HouseFix, type HouseFixKind } from '@mydexpogo/shared';
+import { fixModelProblem, fixTagsProblem, setHouseFixes, type HouseFix, type HouseFixKind } from '@mydexpogo/shared';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { audit } from './audit.js';
@@ -50,6 +50,8 @@ const whereKey = (k: FixKey) =>
 /** Why a value cannot be saved for this fix (tags the source lacks, a bad variant key), or null. */
 export function fixValueProblem(k: FixKey, value: string): { error: string; tags?: string[] } | null {
   if (k.kind === 'text') {
+    const modelErr = fixModelProblem(k.source);
+    if (modelErr) return { error: `fix_${modelErr}` };
     const missing = fixTagsProblem(k.source, value);
     return missing.length ? { error: 'fix_tags', tags: missing } : null;
   }

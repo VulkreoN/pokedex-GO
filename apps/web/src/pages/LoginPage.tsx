@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { Button, PasswordField, TextField } from '../components/ui.js';
 import { useAuthMutation, useMe } from '../lib/auth.js';
+import { clearAccountClientState, getLastUserId, setLastUserId } from '../lib/persist.js';
 import { api } from '../lib/api.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useT } from '../lib/i18n.js';
@@ -43,7 +44,10 @@ export function LoginPage() {
       if (mode === 'reset') {
         setResetting(true);
         try {
-          const r = await api<{ user: unknown }>('/auth/reset', { body: { username: username.trim(), code: code.trim(), password } });
+          const r = await api<{ user: { id: string } }>('/auth/reset', { body: { username: username.trim(), code: code.trim(), password } });
+          const prevUid = getLastUserId();
+          if (prevUid && prevUid !== r.user.id) await clearAccountClientState(qc);
+          setLastUserId(r.user.id);
           qc.setQueryData(['me'], r.user);
           qc.invalidateQueries();
         } finally {

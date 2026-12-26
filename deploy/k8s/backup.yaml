@@ -16,13 +16,16 @@ metadata:
 spec:
   schedule: "30 3 * * *"
   concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 2
   failedJobsHistoryLimit: 2
   jobTemplate:
     spec:
       backoffLimit: 2
+      activeDeadlineSeconds: 1800
       template:
         spec:
+          automountServiceAccountToken: false
           restartPolicy: OnFailure
           containers:
             - name: dump
@@ -38,6 +41,7 @@ spec:
                 - -c
                 - >-
                   set -e;
+                  umask 077;
                   f=/backups/mydex-$(date +%Y%m%d-%H%M).sql.gz;
                   rm -f "$f.tmp";
                   pg_dump -h db -U mydex -Z 6 -f "$f.tmp" mydex;
@@ -45,6 +49,12 @@ spec:
                   mv "$f.tmp" "$f";
                   ls -1t /backups/mydex-*.sql.gz | tail -n +15 | xargs -r rm --;
                   ls -lh /backups
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 512Mi
               volumeMounts:
                 - name: backups
                   mountPath: /backups

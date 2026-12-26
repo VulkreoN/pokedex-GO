@@ -231,7 +231,9 @@ describe('roles', () => {
     const v = after.variants.find((x) => x.key === target.key)!;
     expect(v.datamined).toBe(false);
     expect(v.label).toEqual({ en: 'Test label', fr: 'Libellé test' });
-    const listed = (await anon.get('/overrides')).body.overrides.find((o: any) => o.variantKey === target.key);
+    const anonListed = (await anon.get('/overrides')).body.overrides.find((o: any) => o.variantKey === target.key);
+    expect(anonListed.updatedBy).toBeNull();
+    const listed = (await manager.get('/overrides')).body.overrides.find((o: any) => o.variantKey === target.key);
     expect(listed.updatedBy).toBe(manager.user.username);
 
     expect((await manager.del(`/overrides/${encodeURIComponent(target.key)}`)).status).toBe(200);

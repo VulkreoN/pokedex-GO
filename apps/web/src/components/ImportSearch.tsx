@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { importFromSearch, parseGameSearch, type ListDetail, type Variant } from '@mydexpogo/shared';
 import { InitialStatusField } from './AddToList.js';
 import { useAddPrefs } from '../lib/addPrefs.js';
@@ -23,7 +23,8 @@ export function ImportSearch({ idx, list, onDone }: { idx: DatasetIndex; list: L
   const [extras, setExtras] = useState<Partial<Record<Extra, boolean>>>({});
   const [error, setError] = useState<string | null>(null);
 
-  const parsed = useMemo(() => parseGameSearch(text, idx.ds.species), [text, idx]);
+  const deferredText = useDeferredValue(text);
+  const parsed = useMemo(() => parseGameSearch(deferredText, idx.ds.species), [deferredText, idx]);
   // Costumes, Megas and Gigantamax come only when the search asks for them or when ticked.
   // Not released yet: only when ticked.
   const on = (k: Extra) => extras[k] ?? (k !== 'datamined' && parsed.wants.has(k === 'gmax' ? 'gigantamax' : k));
@@ -60,6 +61,7 @@ export function ImportSearch({ idx, list, onDone }: { idx: DatasetIndex; list: L
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
+          maxLength={20000}
           rows={4}
           placeholder="1-151&!costume&!shiny"
           autoCapitalize="none"

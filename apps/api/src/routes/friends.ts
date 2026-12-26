@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator';
 import { MEDAL_MIN_LIST_ENTRIES, VIVILLON_PATTERNS, isVivillonPattern, parseVivillonPins, vivillonPatternFromKey, type PostcardFriendSuggestion, type UserPostcard, type VivillonPattern, type VivillonPinsMap } from '@mydexpogo/shared';
-import { and, asc, desc, eq, inArray, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireAuth, type AuthEnv } from '../auth.js';
@@ -22,6 +22,9 @@ const notifyAccepted = (requesterId: string, accepter: { id: string; username: s
   });
 
 const pub = (u: typeof schema.users.$inferSelect) => ({ id: u.id, username: u.username, friendCode: u.friendCode, createdAt: u.createdAt.toISOString(), ...(u.medalsMaxed ? { medalsMaxed: true } : {}) });
+/** Pending requests omit `friendCode` so a stranger cannot harvest a directory trainer's code before acceptance. */
+const pubPending = (u: typeof schema.users.$inferSelect) => ({ id: u.id, username: u.username, createdAt: u.createdAt.toISOString(), ...(u.medalsMaxed ? { medalsMaxed: true } : {}) });
+const REQUEST_COOLDOWN_MS = 10 * 60_000;
 
 /** Not suspended (or a suspension for a set time that is over). */
 const activeUser = () => or(isNull(schema.users.suspendedAt), lt(schema.users.suspendedUntil, new Date()));
@@ -381,7 +384,7 @@ export const friendRoutes = new Hono<AuthEnv>()
       .orderBy(desc(schema.friendRequests.createdAt));
     const ids = [...new Set(rows.flatMap((r) => [r.fromId, r.toId]))];
     const users = ids.length ? await db.select().from(schema.users).where(inArray(schema.users.id, ids)) : [];
-    const byId = new Map(users.map((u) => [u.id, pub(u)]));
+    const byId = new Map(users.map((u) => [u.id, pubPending(u)]));
     return c.json({
       requests: rows
         .filter((r) => byId.has(r.fromId) && byId.has(r.toId))
@@ -415,9 +418,10 @@ export const friendRoutes = new Hono<AuthEnv>()
       .where(and(eq(schema.friendRequests.fromId, target.id), eq(schema.friendRequests.toId, me.id), eq(schema.friendRequests.status, 'pending')))
       .limit(1);
     if (reverse) {
-      await acceptRequest(reverse.id, target.id, me.id);
-      await notifyAccepted(target.id, me);
-      hub.emit([me.id, target.id], { type: 'friends' });
+      if (await acceptRequest(reverse.id, target.id, me.id)) {
+        await notifyAccepted(target.id, me);
+        hub.emit([me.id, target.id], { type: 'friends' });
+      }
       return c.json({ accepted: true, friend: pub(target) });
     }
     const [existing] = await db
@@ -426,22 +430,37 @@ export const friendRoutes = new Hono<AuthEnv>()
       .where(and(eq(schema.friendRequests.fromId, me.id), eq(schema.friendRequests.toId, target.id), eq(schema.friendRequests.status, 'pending')))
       .limit(1);
     if (existing) return c.json({ error: 'already_requested' }, 409);
+    // Prevent cancel/resend notification spam against the same trainer.
+    const [recentDeclined] = await db
+      .select({ id: schema.friendRequests.id })
+      .from(schema.friendRequests)
+      .where(
+        and(
+          eq(schema.friendRequests.fromId, me.id),
+          eq(schema.friendRequests.toId, target.id),
+          eq(schema.friendRequests.status, 'declined'),
+          gt(schema.friendRequests.respondedAt, new Date(Date.now() - REQUEST_COOLDOWN_MS)),
+        ),
+      )
+      .limit(1);
+    if (recentDeclined) return c.json({ error: 'too_many_requests' }, 429);
     await db.insert(schema.friendRequests).values({ id: newId(), fromId: me.id, toId: target.id });
     await notify({
       userId: target.id,
       type: 'friend_request',
       actorId: me.id,
+      merge: (prev) => prev,
       push: () => ({ title: `${me.username} veut être ton ami`, body: 'Accepte pour voir vos collections.', url: '/friends', tag: `friend-request-${me.id}` }),
     });
     hub.emit([me.id, target.id], { type: 'friends' });
-    return c.json({ accepted: false, to: pub(target) }, 201);
+    return c.json({ accepted: false, to: pubPending(target) }, 201);
     },
   )
   .post('/requests/:id/accept', async (c) => {
     const me = c.get('user');
     const [req] = await db.select().from(schema.friendRequests).where(eq(schema.friendRequests.id, c.req.param('id'))).limit(1);
     if (!req || req.toId !== me.id || req.status !== 'pending') return c.json({ error: 'not_found' }, 404);
-    await acceptRequest(req.id, req.fromId, req.toId);
+    if (!(await acceptRequest(req.id, req.fromId, req.toId))) return c.json({ error: 'not_found' }, 404);
     await notifyAccepted(req.fromId, me);
     hub.emit([req.fromId, req.toId], { type: 'friends' });
     return c.json({ ok: true });
@@ -538,9 +557,14 @@ export const friendRoutes = new Hono<AuthEnv>()
     });
   });
 
-async function acceptRequest(requestId: string, fromId: string, toId: string) {
-  await db.transaction(async (tx) => {
-    await tx.update(schema.friendRequests).set({ status: 'accepted', respondedAt: new Date() }).where(eq(schema.friendRequests.id, requestId));
+async function acceptRequest(requestId: string, fromId: string, toId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const claimed = await tx
+      .update(schema.friendRequests)
+      .set({ status: 'accepted', respondedAt: new Date() })
+      .where(and(eq(schema.friendRequests.id, requestId), eq(schema.friendRequests.status, 'pending')))
+      .returning({ id: schema.friendRequests.id });
+    if (!claimed.length) return false;
     await tx
       .insert(schema.friendships)
       .values([
@@ -548,5 +572,6 @@ async function acceptRequest(requestId: string, fromId: string, toId: string) {
         { userId: toId, friendId: fromId },
       ])
       .onConflictDoNothing();
+    return true;
   });
 }

@@ -858,6 +858,7 @@ async function fetchOneEvent(base: LiveEvent): Promise<RichGameEvent> {
   if (!pending) {
     pending = (async () => {
       const get = async (url: string) => {
+        if (!/^https:\/\/(?:www\.)?leekduck\.com\//i.test(url)) throw new Error(`event detail ${base.eventID}: invalid host`);
         const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15_000) });
         if (!res.ok) throw new Error(`event detail ${base.eventID}: HTTP ${res.status}`);
         return res.text();

@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { desc, lt } from 'drizzle-orm';
+import { desc, lt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireRole, type AuthEnv } from '../auth.js';
@@ -7,9 +7,14 @@ import { db, schema } from '../db/index.js';
 import { newId } from '../lib/ids.js';
 import { rateLimit } from '../lib/ratelimit.js';
 
-/** Retain anonymous Human-vs-Bot match telemetry for 90 days. */
+/** Retain anonymous Human-vs-Bot match telemetry for 90 days (hard-capped to prevent unbounded DB growth). */
 const KEEP_DAYS = 90;
+const MAX_TELEMETRY_ROWS = 20_000;
 const speciesToken = z.string().trim().min(1).max(60).regex(/^[a-z0-9_.-]+$/i);
+
+export async function prunePvpTelemetry(): Promise<void> {
+  await db.delete(schema.pvpBotMatches).where(lt(schema.pvpBotMatches.createdAt, new Date(Date.now() - KEEP_DAYS * 86_400_000)));
+}
 
 export const telemetryPayloadSchema = z.object({
   league: z.enum(['great', 'ultra', 'master']),
@@ -108,6 +113,12 @@ export function summarizeTelemetry(rows: (typeof schema.pvpBotMatches.$inferSele
 /** Anonymous Human-vs-Bot live arena telemetry: anyone can post (rate-limited), admins read and clear. */
 export const pvpTelemetryRoutes = new Hono<AuthEnv>()
   .post('/', rateLimit({ windowMs: 10 * 60_000, max: 60 }), zValidator('json', telemetryPayloadSchema), async (c) => {
+    const [total] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(schema.pvpBotMatches);
+    if ((total?.n ?? 0) >= MAX_TELEMETRY_ROWS) {
+      await prunePvpTelemetry();
+      const [after] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(schema.pvpBotMatches);
+      if ((after?.n ?? 0) >= MAX_TELEMETRY_ROWS) return c.json({ ok: true }, 202);
+    }
     const b = c.req.valid('json');
     await db.insert(schema.pvpBotMatches).values({
       id: newId(),
@@ -129,7 +140,7 @@ export const pvpTelemetryRoutes = new Hono<AuthEnv>()
     return c.json({ ok: true }, 201);
   })
   .get('/', requireRole('admin'), async (c) => {
-    await db.delete(schema.pvpBotMatches).where(lt(schema.pvpBotMatches.createdAt, new Date(Date.now() - KEEP_DAYS * 86_400_000)));
+    await prunePvpTelemetry();
     const rows = await db
       .select()
       .from(schema.pvpBotMatches)

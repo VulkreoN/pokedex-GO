@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { bonusFr, eventTextFr, eventTitle, fixFiller } from './eventNames.js';
-import { applyModelToFrench, fixTagsProblem, houseMon, houseText, sampleModelPreview, setHouseFixes, suggestModel, unusedSourceTags, withoutHouseFixes, type HouseFix } from './houseFixes.js';
+import { applyModelToFrench, fixModelProblem, fixTagsProblem, houseMon, houseText, sampleModelPreview, setHouseFixes, suggestModel, unusedSourceTags, withoutHouseFixes, type HouseFix } from './houseFixes.js';
 import { resolveLiveKey } from './huntMatch.js';
 
 const species = new Map(
@@ -117,5 +117,19 @@ describe('house fixes (trad maison)', () => {
     expect(houseMon(img, 'Minior  (Meteor Form)')).toBe('774.fUNKNOWN');
     expect(resolveLiveKey(img, 'Minior (Meteor Form)')).toBe('774.fUNKNOWN');
     expect(resolveLiveKey(img, 'Minior (Blue Core)')).not.toBe('774.fUNKNOWN');
+  });
+
+  it('rejects ReDoS-prone sentence models (too many tags or adjacent wildcards) and skips oversized inputs', () => {
+    expect(fixModelProblem('$(pokemon) $(texte)')).toBe('adjacent_tags');
+    expect(fixModelProblem('$(pokemon)$(forme)')).toBe('adjacent_tags');
+    expect(fixModelProblem('$(nombre) $(type)-type')).toBeNull();
+    expect(fixModelProblem('a $(pokemon) b $(pokemon) c $(pokemon) d $(pokemon) e $(pokemon) f $(pokemon)')).toBe('too_many_tags');
+    setHouseFixes([
+      text('$(pokemon) $(texte)', 'ignored'),
+      text('Catch $(pokemon)', 'Attrape $(pokemon)'),
+    ]);
+    expect(houseText('Pikachu something')).toBeUndefined();
+    expect(houseText(`Catch ${'a'.repeat(600)}`)).toBeUndefined();
+    expect(houseText('Catch Pikachu')).toBe('Attrape Pikachu');
   });
 });

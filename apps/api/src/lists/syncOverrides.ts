@@ -46,11 +46,15 @@ async function notifyListsUpdated(listIds: Iterable<string>) {
   const now = new Date();
   await db.update(schema.lists).set({ updatedAt: now }).where(inArray(schema.lists.id, ids));
   const lists = await db
-    .select({ id: schema.lists.id, ownerId: schema.lists.ownerId })
+    .select({ id: schema.lists.id, ownerId: schema.lists.ownerId, visibility: schema.lists.visibility })
     .from(schema.lists)
     .where(inArray(schema.lists.id, ids));
   const friendsCache = new Map<string, string[]>();
   for (const l of lists) {
+    if (l.visibility === 'private') {
+      hub.emit([l.ownerId], { type: 'list', listId: l.id, ownerId: l.ownerId });
+      continue;
+    }
     let friends = friendsCache.get(l.ownerId);
     if (!friends) {
       friends = await friendIdsOf(l.ownerId);

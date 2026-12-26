@@ -8,9 +8,9 @@ import { DeoxysAmbience } from './components/DeoxysAmbience.js';
 import { ThemeAmbience } from './components/ThemeAmbience.js';
 import { EasterEggs } from './components/EasterEggs.js';
 import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, useQueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { persistOptions } from './lib/persist.js';
+import { clearAccountClientState, getLastUserId, persistOptions, setLastUserId } from './lib/persist.js';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import type { Lang } from '@mydexpogo/shared';
 import { ToastProvider } from './components/toast.js';
@@ -174,6 +174,21 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 /** One live connection while logged in: friends' edits, friend requests and notifications show up without reloading. */
 function Realtime() {
   const me = useMe();
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (me.isPending) return;
+    if (me.data?.id) {
+      const prev = getLastUserId();
+      if (prev && prev !== me.data.id) {
+        void clearAccountClientState(qc).then(() => setLastUserId(me.data!.id));
+      } else if (!prev) {
+        setLastUserId(me.data.id);
+      }
+    } else if (me.isSuccess && me.data === null && getLastUserId()) {
+      // Session expired or revoked remotely: purge cached private data & local quests on shared devices.
+      void clearAccountClientState(qc);
+    }
+  }, [me.data?.id, me.isPending, me.isSuccess, qc]);
   useRealtime(!!me.data);
   // The managers' corrections of the sources, in force everywhere from the start.
   useHouseFixes();

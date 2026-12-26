@@ -79,18 +79,39 @@ const SUGGEST_NUMBER_WORDS_RE = new RegExp(
 const TYPE_BEFORE_DASH_RE =
   /\b(normal|fire|water|grass|electric|ice|fighting|poison|ground|flying|psychic|bug|rock|ghost|dragon|dark|steel|fairy)(?=-type\b)/gi;
 
+/** Maximum dynamic tags allowed in a sentence model (prevents polynomial ReDoS backtracking). */
+export const MAX_MODEL_TAGS = 5;
+
 const TAG_RE: Record<FixTag, string> = {
-  pokemon: '(.+?)',
-  forme: '(.+?)',
-  attaque: '(.+?)',
-  type: '(.+?)',
-  objet: '(.+?)',
-  nombre: `(\\d[\\d,.]*|\\b(?:${NUMBER_WORDS_PATTERN})\\b)`,
+  pokemon: '(.{1,120}?)',
+  forme: '(.{1,120}?)',
+  attaque: '(.{1,120}?)',
+  type: '(.{1,120}?)',
+  objet: '(.{1,120}?)',
+  nombre: `(\\d[\\d,.]{0,20}|\\b(?:${NUMBER_WORDS_PATTERN})\\b)`,
   heure: '(\\d{1,2}(?::\\d{2})?\\s*(?:[ap]\\.?\\s?m\\.?)?)',
-  date: '(.+?)',
-  texte: '(.+?)',
+  date: '(.{1,120}?)',
+  texte: '(.{1,120}?)',
 };
 const TAG_IN_TEXT = /\$\((pokemon|forme|attaque|type|objet|nombre|heure|date|texte)\)/g;
+const MAX_MODEL_INPUT_LEN = 500;
+
+const WILDCARD_TAGS = new Set<FixTag>(['pokemon', 'forme', 'attaque', 'type', 'objet', 'date', 'texte']);
+
+/** Returns why a sentence-model source is unsafe to compile (too many tags or adjacent wildcards), or null. */
+export function fixModelProblem(source: string): 'too_many_tags' | 'adjacent_tags' | null {
+  const src = source.replace(/\s+/g, ' ').trim();
+  const matches = [...src.matchAll(TAG_IN_TEXT)];
+  if (matches.length > MAX_MODEL_TAGS) return 'too_many_tags';
+  for (let i = 1; i < matches.length; i++) {
+    const prev = matches[i - 1]!;
+    const cur = matches[i]!;
+    if (!WILDCARD_TAGS.has(prev[1] as FixTag) || !WILDCARD_TAGS.has(cur[1] as FixTag)) continue;
+    const between = src.slice(prev.index! + prev[0].length, cur.index!);
+    if (!/\S/.test(between)) return 'adjacent_tags';
+  }
+  return null;
+}
 
 /** How a source text is matched: spaces folded, case ignored. */
 export const textFixKey = (raw: string) => raw.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -130,7 +151,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function compileModel(f: HouseFix): Model | null {
   const src = f.source.replace(/\s+/g, ' ').trim();
   const tags = tagsOf(src);
-  if (!tags.length) return null;
+  if (!tags.length || fixModelProblem(src)) return null;
   let pattern = '';
   let last = 0;
   for (const m of src.matchAll(TAG_IN_TEXT)) {
@@ -187,6 +208,7 @@ export function findTextFix(raw: string, ctx?: FixContext | null): { fix: HouseF
   const exact = (ctx?.eventId ? texts.get(`${ctx.eventId}\u0000${k}`) : undefined) ?? texts.get(`\u0000${k}`);
   if (exact) return { fix: exact, match: null };
   const folded = raw.replace(/\s+/g, ' ').trim();
+  if (folded.length > MAX_MODEL_INPUT_LEN) return undefined;
   for (const md of models) {
     if (md.eventId && md.eventId !== ctx?.eventId) continue;
     const m = md.re.exec(folded);
@@ -217,7 +239,9 @@ function fillModel(md: Model, m: RegExpExecArray | null, fill?: FixFiller): stri
 export function previewFix(source: string, value: string, raw: string, fill?: FixFiller): string | null {
   const md = compileModel({ kind: 'text', source, eventId: '', value: value.replace(/\s+/g, ' ').trim() });
   if (!md) return textFixKey(source) === textFixKey(raw) ? value : null;
-  const m = md.re.exec(raw.replace(/\s+/g, ' ').trim());
+  const folded = raw.replace(/\s+/g, ' ').trim();
+  if (folded.length > MAX_MODEL_INPUT_LEN) return null;
+  const m = md.re.exec(folded);
   return m ? fillModel(md, m, fill) : null;
 }
 

@@ -2,7 +2,7 @@ import { GenderReview } from '../components/GenderReview.js';
 import { Reports } from './AdminPage.js';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { neutralKey } from '@mydexpogo/shared';
 import { Sprite } from '../components/Sprite.js';
 import { useToast } from '../components/toast.js';
@@ -12,6 +12,7 @@ import { useBulkOverride, useOverrides, type Override } from '../lib/admin.js';
 import { useMe } from '../lib/auth.js';
 import { useDataset, type DatasetIndex } from '../lib/dataset.js';
 import { localized, useLang, useT } from '../lib/i18n.js';
+import { safeHttpUrl } from '../lib/safeUrl.js';
 
 interface FeedItem {
   id: string;
@@ -37,7 +38,8 @@ export function ReviewPage() {
   const me = useMe();
   const dataset = useDataset();
   const [status, setStatus] = useState<Status>('new');
-  const q = useQuery({ queryKey: ['feed', status], queryFn: () => api<{ items: FeedItem[]; status: FeedStatus }>(`/feed?status=${status}`) });
+  const isStaff = me.data?.role === 'manager' || me.data?.role === 'admin';
+  const q = useQuery({ queryKey: ['feed', status], queryFn: () => api<{ items: FeedItem[]; status: FeedStatus }>(`/feed?status=${status}`), enabled: isStaff });
   const [picked, setPicked] = useState<Record<string, Set<string>>>({});
   const act = useMutation({
     mutationFn: (vars: { id: string; action: 'apply' | 'ignore' | 'reopen'; variantKeys?: string[] }) =>
@@ -61,6 +63,9 @@ export function ReviewPage() {
     });
 
   const sourceLabel = (s: string) => (s.startsWith('news') ? t.src_news : s);
+
+  if (me.isPending) return <Spinner />;
+  if (!isStaff) return <Navigate to="/me" replace />;
 
   return (
     <>
@@ -101,7 +106,7 @@ export function ReviewPage() {
                 <Badge tone="grass">{sourceLabel(item.source)}</Badge>
                 <span>{new Date(item.postedAt).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })}</span>
                 {item.auto && <Badge tone="muted">{t.review_auto}</Badge>}
-                {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="ml-auto font-semibold text-sky">{t.review_open}</a>}
+                {safeHttpUrl(item.url) && <a href={safeHttpUrl(item.url)!} target="_blank" rel="noreferrer" className="ml-auto font-semibold text-sky">{t.review_open}</a>}
               </div>
               {item.title && <h2 className="mt-1 text-[17px] font-bold leading-tight">{item.title}</h2>}
               {imageUrl && <img src={imageUrl} alt="" loading="lazy" className="mt-2 max-h-56 w-full rounded-xl object-cover" />}

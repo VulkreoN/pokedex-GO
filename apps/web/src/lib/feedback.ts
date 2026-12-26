@@ -157,7 +157,11 @@ const isRocket = () => typeof document !== 'undefined' && document.documentEleme
 const isGameboy = () => typeof document !== 'undefined' && document.documentElement?.dataset?.team === 'gameboy';
 const isDarkMode = () => typeof document !== 'undefined' && !!document.documentElement?.classList?.contains('dark');
 const isFrench = () => typeof document !== 'undefined' && (document.documentElement?.lang || 'fr').startsWith('fr');
-const activeDeoxysForm = () => (typeof document !== 'undefined' && document.documentElement?.dataset?.deoxysForm) || 'normal';
+const DEOXYS_FORMS = new Set(['normal', 'attack', 'defense', 'speed']);
+const activeDeoxysForm = () => {
+  const raw = typeof document !== 'undefined' ? document.documentElement?.dataset?.deoxysForm : undefined;
+  return raw && DEOXYS_FORMS.has(raw) ? raw : 'normal';
+};
 
 const canBurstAtTap = () =>
   !!lastTap &&

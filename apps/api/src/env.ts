@@ -5,7 +5,8 @@ export const env = {
   appVersion: process.env.APP_VERSION ?? 'dev',
   appCommit: process.env.APP_COMMIT ?? 'dev',
   corsOrigin: process.env.CORS_ORIGIN ?? '',
-  cookieSecure: process.env.COOKIE_SECURE === 'true',
+  corsOrigins: (process.env.CORS_ORIGIN ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+  cookieSecure: process.env.COOKIE_SECURE !== undefined ? process.env.COOKIE_SECURE === 'true' : process.env.NODE_ENV === 'production',
   isProd: process.env.NODE_ENV === 'production',
   /** Where the generated dataset, event archive and source cache live (a Docker volume in production). */
   dataDir: process.env.DATA_DIR ?? new URL('../.data', import.meta.url).pathname,

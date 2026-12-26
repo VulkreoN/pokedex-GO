@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { isValidVariantKey, neutralKey } from '@mydexpogo/shared';
 import { z } from 'zod';
-import { requireRole, type AuthEnv } from '../auth.js';
+import { requireRole, userFromRequest, type AuthEnv } from '../auth.js';
 import { dataService } from '../data/service.js';
 import { feedService } from '../feed/service.js';
 import { db, schema } from '../db/index.js';
@@ -28,6 +28,8 @@ export const overrideState = (o: typeof schema.variantOverrides.$inferSelect) =>
   hidden: o.hidden,
   abilities: o.abilities,
 });
+
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
 
 /** Public: the generated dataset, the event archive, and the freshness status. */
 export const dataRoutes = new Hono<AuthEnv>()
@@ -54,7 +56,18 @@ export const dataRoutes = new Hono<AuthEnv>()
     c.header('content-type', 'application/json; charset=utf-8');
     return c.body(dataService.getEventsBody());
   })
-  .get('/status', (c) => c.json({ ...dataService.getStatus(), feed: feedService.status }))
+  .get('/status', async (c) => {
+    const viewer = await userFromRequest(c);
+    const isStaff = viewer?.role === 'admin' || viewer?.role === 'manager';
+    const ds = dataService.getStatus();
+    const feed = feedService.status;
+    if (isStaff) return c.json({ ...ds, feed });
+    return c.json({
+      ...ds,
+      lastError: ds.lastError ? 'error' : null,
+      feed: { ...feed, lastError: feed.lastError ? 'error' : null },
+    });
+  })
   .post('/refresh', requireRole('admin'), async (c) => {
     const started = await dataService.refresh(`manual by ${c.get('user').username}`);
     return c.json({ started, status: dataService.getStatus() }, started ? 202 : 409);
@@ -86,6 +99,8 @@ const overrideBody = z.object({
 /** Managers: force a variant released / not released, rename it, or remove/restore bogus variants. */
 export const overrideRoutes = new Hono<AuthEnv>()
   .get('/', async (c) => {
+    const viewer = await userFromRequest(c);
+    const isStaff = viewer?.role === 'admin' || viewer?.role === 'manager';
     const rows = await db
       .select({ o: schema.variantOverrides, by: schema.users.username })
       .from(schema.variantOverrides)
@@ -104,7 +119,7 @@ export const overrideRoutes = new Hono<AuthEnv>()
         hidden: o.hidden,
         abilities: o.abilities,
         meta: dataService.rawVariantMeta(o.variantKey),
-        updatedBy: by,
+        updatedBy: isStaff ? by : null,
         updatedAt: o.updatedAt.toISOString(),
       })),
     });
@@ -278,6 +293,7 @@ export const overrideRoutes = new Hono<AuthEnv>()
   })
   .delete('/:key', requireRole('manager'), async (c) => {
     const key = c.req.param('key');
+    if (!isValidVariantKey(key)) return c.json({ error: 'invalid_variant_key' }, 400);
     const [before] = await db.select().from(schema.variantOverrides).where(eq(schema.variantOverrides.variantKey, key)).limit(1);
     const was = await dataService.shownState(key);
     await db.delete(schema.variantOverrides).where(eq(schema.variantOverrides.variantKey, key));
@@ -302,10 +318,12 @@ export const userRoutes = new Hono<AuthEnv>()
 
     const conds = [];
     if (q) {
+      const escapedQ = escapeLike(q);
+      const escapedDigits = escapeLike(digits);
       conds.push(
         digits.length >= 4
-          ? sql`(lower(${schema.users.username}) like lower(${'%' + q + '%'}) or ${schema.users.friendCode} like ${'%' + digits + '%'})`
-          : sql`lower(${schema.users.username}) like lower(${'%' + q + '%'})`,
+          ? sql`(lower(${schema.users.username}) like lower(${'%' + escapedQ + '%'}) escape '\\' or ${schema.users.friendCode} like ${'%' + escapedDigits + '%'} escape '\\')`
+          : sql`lower(${schema.users.username}) like lower(${'%' + escapedQ + '%'}) escape '\\'`,
       );
     }
     if (filter === 'staff') conds.push(sql`${schema.users.role} in ('admin', 'manager')`);
@@ -350,12 +368,17 @@ export const userRoutes = new Hono<AuthEnv>()
   })
   /** Issues a one-time reset code (shown once to the admin, valid 24h). */
   .post('/:id/reset-code', async (c) => {
+    const me = c.get('user');
     const id = c.req.param('id');
+    const [target] = await db.select({ username: schema.users.username, role: schema.users.role, suspendedAt: schema.users.suspendedAt }).from(schema.users).where(eq(schema.users.id, id)).limit(1);
+    if (!target) return c.json({ error: 'not_found' }, 404);
+    if (target.role === 'admin' && id !== me.id) return c.json({ error: 'admin' }, 400);
+    if (target.suspendedAt) return c.json({ error: 'suspended' }, 400);
     const code = randomBytes(6).toString('hex').toUpperCase().match(/.{1,4}/g)!.join('-'); // XXXX-XXXX-XXXX
     const [u] = await db.update(schema.users).set({ resetHash: hashToken(code.replace(/-/g, '')), resetExpiresAt: new Date(Date.now() + 24 * 3600_000) }).where(eq(schema.users.id, id)).returning({ username: schema.users.username });
     if (!u) return c.json({ error: 'not_found' }, 404);
-    await audit(c.get('user').id, 'user.reset_code', 'user', id, { username: u.username });
-    await notifyAccount(id, c.get('user').id, 'reset_code');
+    await audit(me.id, 'user.reset_code', 'user', id, { username: u.username });
+    await notifyAccount(id, me.id, 'reset_code');
     return c.json({ username: u.username, code, expiresInHours: 24 });
   })
   .patch('/:id/role', zValidator('json', z.object({ role: z.enum(['user', 'manager', 'admin']) })), async (c) => {

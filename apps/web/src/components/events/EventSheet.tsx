@@ -12,6 +12,7 @@ import { fallbackBonusIcon, resolveBonusIcon } from '../../lib/bonusIcons.js';
 import { useLang, useT } from '../../lib/i18n.js';
 import { countdownOf, dexFromImage, formatHours, sourceSite, formatLocationBadge, isLocalEvent, liveName, splitLiveLabel } from '../../lib/live.js';
 import { canCopyPicture, canSharePictures, copyPicture, downloadBlob, sharePictures } from '../../lib/shareImage.js';
+import { safeHttpUrl } from '../../lib/safeUrl.js';
 import { useTools } from '../../lib/tools.js';
 import { useFromImage, useMissingHunts } from '../GameTools.js';
 import { Sparkle } from '../Sprite.js';
@@ -762,9 +763,9 @@ export function EventInfographicSheet({
                   {inApp.label}
                 </Link>
               )}
-              {event.link && (
-                <a href={event.link} target="_blank" rel="noreferrer" className={buttonClass('quiet', `${inApp ? 'shrink-0' : 'flex-1'} text-sm`)}>
-                  {t.open_source(sourceSite(event.link))} ↗
+              {safeHttpUrl(event.link) && (
+                <a href={safeHttpUrl(event.link)!} target="_blank" rel="noreferrer" className={buttonClass('quiet', `${inApp ? 'shrink-0' : 'flex-1'} text-sm`)}>
+                  {t.open_source(sourceSite(event.link!))} ↗
                 </a>
               )}
               <Button tone={inApp ? 'quiet' : 'primary'} className="shrink-0 text-sm" onClick={onClose}>{t.close}</Button>

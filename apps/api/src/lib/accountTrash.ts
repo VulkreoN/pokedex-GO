@@ -49,7 +49,7 @@ export async function trashAccount(userId: string, deletedBy: string | null): Pr
       tx.select().from(schema.userPostcards).where(eq(schema.userPostcards.userId, userId)),
       tx.select().from(schema.deletedLists).where(eq(schema.deletedLists.ownerId, userId)),
     ]);
-    const snapshot: Snapshot = { user, lists, entries, events, offers, unfollows, favorites, friendships, requests, pvp, pvpTeams, postcards, trashedLists };
+    const snapshot: Snapshot = { user: { ...user, resetHash: null, resetExpiresAt: null }, lists, entries, events, offers, unfollows, favorites, friendships, requests, pvp, pvpTeams, postcards, trashedLists };
     const values = { username: user.username, friendCode: user.friendCode, deletedBy, deletedAt: new Date(), snapshot: snapshot as unknown as Record<string, unknown> };
     await tx.insert(schema.deletedUsers).values({ id: user.id, ...values }).onConflictDoUpdate({ target: schema.deletedUsers.id, set: values });
     await tx.delete(schema.users).where(eq(schema.users.id, userId));
@@ -73,7 +73,17 @@ export async function restoreAccount(id: string): Promise<RestoreResult> {
     if (codeTaken) return { ok: false, error: 'friend_code_taken' } as const;
 
     const u = s.user;
-    await tx.insert(schema.users).values({ ...u, resetExpiresAt: at(u.resetExpiresAt), createdAt: at(u.createdAt)!, lastSeenAt: at(u.lastSeenAt), onboardedAt: at(u.onboardedAt), suspendedAt: at(u.suspendedAt), suspendedUntil: at(u.suspendedUntil) });
+    await tx.insert(schema.users).values({
+      ...u,
+      resetHash: null,
+      resetExpiresAt: null,
+      createdAt: at(u.createdAt)!,
+      lastSeenAt: at(u.lastSeenAt),
+      onboardedAt: at(u.onboardedAt),
+      suspendedAt: at(u.suspendedAt),
+      suspendedUntil: at(u.suspendedUntil),
+      medalsResetAt: at(u.medalsResetAt),
+    });
     // Only links to players still here.
     const others = [
       ...new Set([

@@ -7,6 +7,7 @@ import { bonusFr, eventTextFr, eventTitle, type Lang, type RichGameEvent, type T
 import type { DatasetIndex } from './dataset.js';
 import { formatLocationBadge } from './live.js';
 import { fileSlug } from './pdf.js';
+import { safeHttpUrl } from './safeUrl.js';
 import { downloadBlob } from './shareImage.js';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -79,7 +80,8 @@ export function buildEventIcs(
         .join('\n')}`,
     );
   }
-  if (event.link) descParts.push(event.link);
+  const safeLink = safeHttpUrl(event.link);
+  if (safeLink) descParts.push(safeLink);
   descParts.push('MyDexPoGo');
 
   const uidSafe = event.eventID.replace(/[^a-zA-Z0-9._-]/g, '-') || fileSlug(title);
@@ -108,7 +110,7 @@ export function buildEventIcs(
   const loc = formatLocationBadge(event.location, lang) ?? event.location;
   if (loc) lines.push(`LOCATION:${escapeIcsText(loc)}`);
   if (descParts.length > 0) lines.push(`DESCRIPTION:${escapeIcsText(descParts.join('\n\n'))}`);
-  if (event.link && /^https?:\/\//i.test(event.link)) lines.push(`URL:${event.link}`);
+  if (safeLink) lines.push(`URL:${safeLink}`);
 
   if (!allDayOngoing) {
     lines.push(

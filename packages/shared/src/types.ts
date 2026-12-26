@@ -538,10 +538,17 @@ export interface PublicUser {
 
 export type FriendRequestStatus = 'pending' | 'accepted' | 'declined';
 
+export type PendingUser = {
+  id: string;
+  username: string;
+  createdAt: string;
+  medalsMaxed?: boolean;
+};
+
 export interface FriendRequest {
   id: string;
-  from: PublicUser;
-  to: PublicUser;
+  from: PendingUser;
+  to: PendingUser;
   status: FriendRequestStatus;
   createdAt: string;
 }

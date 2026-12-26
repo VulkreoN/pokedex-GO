@@ -3,9 +3,14 @@
 set -euo pipefail
 API=${API:-http://localhost:3000}
 S=$(mktemp -d)
+trap 'rm -rf "$S"' EXIT
 A="$S/a.jar"; B="$S/b.jar"
 U="smoke$RANDOM"
-j() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval('d'+sys.argv[1]))" "$1"; }
+j() { python3 -c 'import json,re,sys; d=json.load(sys.stdin)
+for tok in re.findall(r"\[([^]]+)\]", sys.argv[1]):
+    k = tok.strip("\x27\"")
+    d = d[int(k)] if k.isdigit() else d[k]
+print(d)' "$1"; }
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 expect() { local want=$1; shift; local got; got=$(status "$@"); [ "$got" = "$want" ] || { echo "expected $want got $got for $*"; exit 1; }; }
 

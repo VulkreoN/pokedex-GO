@@ -30,6 +30,7 @@ spec:
       labels:
         app: web
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: web
           image: ghcr.io/vulkreon/pokedex-go-web

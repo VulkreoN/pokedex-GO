@@ -2,5 +2,15 @@
 **/dist
 **/.cache
 .git
+.pnpm-store
 **/.env
+**/.env.*
+apps/api/.data
+deploy
+e2e
+docs
+.claude
 tools
+*.sql
+*.sql.gz
+*.tar.gz

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { requireAuth, userFromRequest, type AuthEnv, type AuthUser } from '../auth.js';
 import { db, schema } from '../db/index.js';
 import { newId, newShareToken } from '../lib/ids.js';
+import { rateLimit } from '../lib/ratelimit.js';
 import { hub } from '../notify/hub.js';
 import { notify } from '../notify/service.js';
 import { GenderError, normalizeEntries } from '../lists/genders.js';
@@ -15,14 +16,29 @@ import { trashList } from '../lib/trash.js';
 import { listHistory, recordListEvent, undoListEvent } from '../lists/history.js';
 import { noteListUpdate, noteOffer } from '../lib/secretMedals.js';
 
+const MAX_LISTS_PER_USER = 150;
+const MAX_ENTRIES_PER_LIST = 15_000;
+const MAX_TEMPLATE_KEYS = 10_000;
+/** Tracks already-notified deferred offers per (listId|userId|entryId) for 30 min to block replay spam. */
+const notifiedOffers = new Map<string, number>();
+const OFFER_NOTIFY_DEDUPE_MS = 30 * 60_000;
+const offerDedupeKey = (listId: string, userId: string, e: { variantKey: string; gender: string; shiny: boolean; tag: string }) =>
+  `${listId}|${userId}|${e.variantKey}|${e.shiny ? 1 : 0}|${e.tag}|${e.gender}`;
+function pruneOfferDedupe(now: number) {
+  if (notifiedOffers.size < 5_000) return;
+  for (const [k, exp] of notifiedOffers) if (exp <= now) notifiedOffers.delete(k);
+  if (notifiedOffers.size > 20_000) notifiedOffers.clear();
+}
+
 export async function friendIdsOf(userId: string): Promise<string[]> {
   const rows = await db.select({ id: schema.friendships.friendId }).from(schema.friendships).where(eq(schema.friendships.userId, userId));
   return rows.map((r) => r.id);
 }
 
-/** Tells the owner's other tabs and every friend that this list changed. */
-async function broadcastList(list: { id: string; ownerId: string }, deleted = false) {
-  hub.emit([list.ownerId, ...(await friendIdsOf(list.ownerId))], { type: 'list', listId: list.id, ownerId: list.ownerId, ...(deleted ? { deleted } : {}) });
+/** Tells the owner's other tabs — and friends only when the collection is visible to them — that this list changed. */
+async function broadcastList(list: { id: string; ownerId: string; visibility?: string }, deleted = false, notifyFriends = list.visibility !== 'private') {
+  const recipients = notifyFriends ? [list.ownerId, ...(await friendIdsOf(list.ownerId))] : [list.ownerId];
+  hub.emit(recipients, { type: 'list', listId: list.id, ownerId: list.ownerId, ...(deleted ? { deleted } : {}) });
 }
 
 const entryId = (e: { variantKey: string; shiny: boolean; tag: string; gender: string }) => `${e.variantKey}|${e.shiny}|${e.tag}|${e.gender}`;
@@ -48,10 +64,22 @@ const entryBody = z.object({
   note: z.string().trim().max(200).nullable().optional(),
 });
 
-export async function listSummaries(where: SQL): Promise<ListSummary[]> {
+export async function listSummaries(where: SQL, opts?: { includeShareToken?: boolean }): Promise<ListSummary[]> {
+  const includeShareToken = opts?.includeShareToken ?? false;
+  // Project only template id/tag (never the potentially large template.keys array) and redact shareToken for non-owners.
   const rows = await db
     .select({
-      list: schema.lists,
+      id: schema.lists.id,
+      name: schema.lists.name,
+      description: schema.lists.description,
+      visibility: schema.lists.visibility,
+      ownerId: schema.lists.ownerId,
+      createdAt: schema.lists.createdAt,
+      updatedAt: schema.lists.updatedAt,
+      shareToken: schema.lists.shareToken,
+      alertPreEvolutions: schema.lists.alertPreEvolutions,
+      templateId: sql<string | null>`${schema.lists.template}->>'id'`,
+      templateTag: sql<string | null>`${schema.lists.template}->>'tag'`,
       ownerName: schema.users.username,
       entryCount: sql<number>`(select count(*) from ${schema.listEntries} e where e.list_id = ${schema.lists.id})`.mapWith(Number),
       doneCount: sql<number>`(select count(*) from ${schema.listEntries} e where e.list_id = ${schema.lists.id} and e.done)`.mapWith(Number),
@@ -61,8 +89,23 @@ export async function listSummaries(where: SQL): Promise<ListSummary[]> {
     .where(where)
     // The owner's order, which friends see too.
     .orderBy(schema.lists.position, desc(schema.lists.updatedAt));
-  const waiting = await waitingCounts(rows.map((r) => r.list.id));
-  return rows.map((r) => ({ ...toSummary(r.list, r.ownerName, r.entryCount, r.doneCount), ...(waiting.get(r.list.id) ? { waitingCount: waiting.get(r.list.id) } : {}) }));
+  const waiting = await waitingCounts(rows.map((r) => r.id));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    visibility: r.visibility,
+    ownerId: r.ownerId,
+    ownerName: r.ownerName,
+    entryCount: r.entryCount,
+    doneCount: r.doneCount,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+    shareToken: includeShareToken ? r.shareToken : null,
+    alertPreEvolutions: r.alertPreEvolutions,
+    ...(r.templateId ? { autoTemplate: { id: r.templateId, tag: (r.templateTag ?? '') as EntryTag } } : {}),
+    ...(waiting.get(r.id) ? { waitingCount: waiting.get(r.id) } : {}),
+  }));
 }
 
 /**
@@ -93,27 +136,9 @@ async function waitingCounts(listIds: string[]): Promise<Map<string, number>> {
   return out;
 }
 
-function toSummary(l: typeof schema.lists.$inferSelect, ownerName: string, entryCount: number, doneCount: number): ListSummary {
-  return {
-    id: l.id,
-    name: l.name,
-    description: l.description,
-    visibility: l.visibility,
-    ownerId: l.ownerId,
-    ownerName,
-    entryCount,
-    doneCount,
-    createdAt: l.createdAt.toISOString(),
-    updatedAt: l.updatedAt.toISOString(),
-    shareToken: l.shareToken,
-    alertPreEvolutions: l.alertPreEvolutions,
-    ...(l.template ? { autoTemplate: { id: l.template.id, tag: l.template.tag } } : {}),
-  };
-}
-
 /** viewerId: who is looking. The owner sees every friend's "I have it", a friend only their own. */
 async function listDetail(id: string, viewerIsOwner: boolean, viewerId: string | null = null): Promise<ListDetail | null> {
-  const [summary] = await listSummaries(eq(schema.lists.id, id));
+  const [summary] = await listSummaries(eq(schema.lists.id, id), { includeShareToken: viewerIsOwner });
   if (!summary) return null;
   const entries = await db
     .select()
@@ -173,12 +198,16 @@ async function topPosition(ownerId: string): Promise<number> {
 
 /** Copies a list (entries reset to "not done") into the viewer's account. */
 async function copyList(source: typeof schema.lists.$inferSelect, owner: AuthUser) {
+  const [count] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(schema.lists).where(eq(schema.lists.ownerId, owner.id));
+  if ((count?.n ?? 0) >= MAX_LISTS_PER_USER) return null;
   const id = newId();
   await db.transaction(async (tx) => {
     await tx.insert(schema.lists).values({ id, ownerId: owner.id, name: source.name.slice(0, 60), description: source.description, visibility: 'friends', alertPreEvolutions: source.ownerId === owner.id ? source.alertPreEvolutions : false, position: await topPosition(owner.id) });
-    const entries = await tx.select().from(schema.listEntries).where(eq(schema.listEntries.listId, source.id));
+    const entries = await tx.select().from(schema.listEntries).where(eq(schema.listEntries.listId, source.id)).limit(MAX_ENTRIES_PER_LIST);
     if (entries.length) {
-      await tx.insert(schema.listEntries).values(entries.map((e) => ({ listId: id, variantKey: e.variantKey, gender: e.gender, shiny: e.shiny, tag: e.tag, done: false, note: null, position: e.position })));
+      for (const chunk of chunks(entries, 500)) {
+        await tx.insert(schema.listEntries).values(chunk.map((e) => ({ listId: id, variantKey: e.variantKey, gender: e.gender, shiny: e.shiny, tag: e.tag, done: false, note: null, position: e.position })));
+      }
     }
   });
   await recordListEvent(id, owner.id, 'created', [], { copiedFrom: source.name });
@@ -187,7 +216,7 @@ async function copyList(source: typeof schema.lists.$inferSelect, owner: AuthUse
 
 export const listRoutes = new Hono<AuthEnv>()
   .use(requireAuth)
-  .get('/', async (c) => c.json({ lists: await listSummaries(eq(schema.lists.ownerId, c.get('user').id)) }))
+  .get('/', async (c) => c.json({ lists: await listSummaries(eq(schema.lists.ownerId, c.get('user').id), { includeShareToken: true }) }))
   /** Compact index of every entry across my collections, for "already in list" badges in the Pokédex. */
   .get('/membership', async (c) => {
     const me = c.get('user');
@@ -221,7 +250,7 @@ export const listRoutes = new Hono<AuthEnv>()
     return c.json({ lists: lists.map((l) => ({ ...l, favorite: favLists.has(l.id), ownerFavorite: favFriends.has(l.ownerId) })) });
   })
   /** My collections in the order I want them (friends see the same order). */
-  .put('/order', zValidator('json', z.object({ ids: z.array(z.string()).min(1).max(500) })), async (c) => {
+  .put('/order', rateLimit({ windowMs: 60_000, max: 60 }), zValidator('json', z.object({ ids: z.array(z.string().max(40)).min(1).max(200) })), async (c) => {
     const me = c.get('user');
     const { ids } = c.req.valid('json');
     await db.transaction(async (tx) => {
@@ -229,7 +258,7 @@ export const listRoutes = new Hono<AuthEnv>()
     });
     const friends = await friendIdsOf(me.id);
     hub.emit([me.id, ...friends], { type: 'list', listId: ids[0]!, ownerId: me.id });
-    return c.json({ lists: await listSummaries(eq(schema.lists.ownerId, me.id)) });
+    return c.json({ lists: await listSummaries(eq(schema.lists.ownerId, me.id), { includeShareToken: true }) });
   })
   /** Pin a friend's collection to the top, or unpin it. */
   .put('/:id/favorite', zValidator('json', z.object({ on: z.boolean() })), async (c) => {
@@ -240,8 +269,10 @@ export const listRoutes = new Hono<AuthEnv>()
     else await db.delete(schema.listFavorites).where(and(eq(schema.listFavorites.userId, me.id), eq(schema.listFavorites.listId, list.id)));
     return c.json({ ok: true });
   })
-  .post('/', zValidator('json', listBody), async (c) => {
+  .post('/', rateLimit({ windowMs: 60_000, max: 30 }), zValidator('json', listBody), async (c) => {
     const me = c.get('user');
+    const [count] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(schema.lists).where(eq(schema.lists.ownerId, me.id));
+    if ((count?.n ?? 0) >= MAX_LISTS_PER_USER) return c.json({ error: 'too_many_lists' }, 400);
     const body = c.req.valid('json');
     const id = newId();
     await db.insert(schema.lists).values({ id, ownerId: me.id, name: body.name, description: body.description ?? null, visibility: body.visibility ?? 'friends', alertPreEvolutions: body.alertPreEvolutions ?? false, template: body.template ? { ...body.template, keys: [] } : null, position: await topPosition(me.id) });
@@ -292,7 +323,10 @@ export const listRoutes = new Hono<AuthEnv>()
       .where(eq(schema.lists.id, list.id));
     if (body.name !== undefined && body.name !== list.name) await recordListEvent(list.id, me.id, 'renamed', [], { from: list.name, to: body.name }, { from: list.name, to: body.name });
     if (body.visibility !== undefined && body.visibility !== list.visibility) await recordListEvent(list.id, me.id, 'visibility', [], { from: list.visibility, to: body.visibility }, { from: list.visibility, to: body.visibility });
-    void broadcastList(list);
+    const nextVis = body.visibility ?? list.visibility;
+    // Notify friends only if the list is (or just stopped being) visible to them; never broadcast edits on private lists.
+    const becamePrivate = list.visibility !== 'private' && nextVis === 'private';
+    void broadcastList({ ...list, visibility: nextVis }, becamePrivate, nextVis !== 'private' || becamePrivate);
     return c.json({ list: await listDetail(list.id, true, me.id) });
   })
   /** What happened lately, for whoever can see the collection. */
@@ -353,6 +387,8 @@ export const listRoutes = new Hono<AuthEnv>()
       entries = entries.filter((e) => !before.has(entryId(e)));
       if (!entries.length) return c.json({ list: await listDetail(list.id, true, me.id) });
     }
+    const newCount = entries.filter((e) => !before.has(entryId(e))).length;
+    if (before.size + newCount > MAX_ENTRIES_PER_LIST) return c.json({ error: 'too_many_entries' }, 400);
     const [row] = await db.select({ max: sql<number>`coalesce(max(position), 0)`.mapWith(Number) }).from(schema.listEntries).where(eq(schema.listEntries.listId, list.id));
     let position = row?.max ?? 0;
     await db.transaction(async (tx) => {
@@ -391,7 +427,7 @@ export const listRoutes = new Hono<AuthEnv>()
     void broadcastList(list);
     return c.json({ list: await listDetail(list.id, true, me.id) });
   })
-  .delete('/:id/entries', zValidator('json', z.object({ entries: z.array(z.object({ variantKey: z.string(), shiny: z.boolean(), tag: z.string().refine(isEntryTag, 'invalid tag').default(''), gender: gender.optional() })).min(1).max(3000) })), async (c) => {
+  .delete('/:id/entries', rateLimit({ windowMs: 60_000, max: 60 }), zValidator('json', z.object({ entries: z.array(z.object({ variantKey: z.string().refine(isValidVariantKey, 'invalid variant key'), shiny: z.boolean(), tag: z.string().refine(isEntryTag, 'invalid tag').default(''), gender: gender.optional() })).min(1).max(3000) })), async (c) => {
     const me = c.get('user');
     const list = await getList(c.req.param('id'));
     if (!list || list.ownerId !== me.id) return c.json({ error: 'not_found' }, 404);
@@ -441,22 +477,29 @@ export const listRoutes = new Hono<AuthEnv>()
    * A collection kept up with its template: the app sends every Pokémon the template gives today, the server answers
    * with the ones it never brought before (to add) and remembers them all, so one the player removed stays removed.
    */
-  .post('/:id/template/sync', zValidator('json', z.object({ keys: z.array(z.string().refine(isValidVariantKey)).max(5000), baseline: z.boolean().optional() })), async (c) => {
+  .post('/:id/template/sync', rateLimit({ windowMs: 60_000, max: 30 }), zValidator('json', z.object({ keys: z.array(z.string().refine(isValidVariantKey)).max(5000), baseline: z.boolean().optional() })), async (c) => {
     const me = c.get('user');
     const list = await getList(c.req.param('id'));
     if (!list || list.ownerId !== me.id) return c.json({ error: 'not_found' }, 404);
     if (!list.template) return c.json({ fresh: [] });
-    const known = new Set(list.template.keys);
-    const fresh = [...new Set(c.req.valid('json').keys.map(neutralKey))].filter((k) => !known.has(k));
-    if (fresh.length) {
-      await db.update(schema.lists).set({ template: { ...list.template, keys: [...known, ...fresh] } }).where(eq(schema.lists.id, list.id));
+    const variants = await dataService.variants();
+    const validNeutral = variants ? new Set([...variants.keys()].map(neutralKey)) : null;
+    const known = new Set(list.template.keys.slice(0, MAX_TEMPLATE_KEYS));
+    const fresh = [...new Set(c.req.valid('json').keys.map(neutralKey))].filter(
+      (k) => !known.has(k) && (!validNeutral || validNeutral.has(k)),
+    );
+    const room = Math.max(0, MAX_TEMPLATE_KEYS - known.size);
+    const toStore = fresh.slice(0, room);
+    if (toStore.length) {
+      await db.update(schema.lists).set({ template: { ...list.template, keys: [...known, ...toStore] } }).where(eq(schema.lists.id, list.id));
     }
     // Baseline: an existing collection starts following a template; what exists today counts as seen, nothing is added.
-    return c.json({ fresh: c.req.valid('json').baseline ? [] : fresh });
+    return c.json({ fresh: c.req.valid('json').baseline ? [] : toStore });
   })
   /** Retags one or many existing entries in place (merging cleanly when the destination tag already exists). */
   .patch(
     '/:id/entries/tag',
+    rateLimit({ windowMs: 60_000, max: 30 }),
     zValidator(
       'json',
       z.object({
@@ -640,6 +683,7 @@ export const listRoutes = new Hono<AuthEnv>()
           });
         }
       } else {
+        notifiedOffers.delete(offerDedupeKey(list.id, me.id, b));
         await db
           .delete(schema.listOffers)
           .where(and(eq(schema.listOffers.listId, list.id), eq(schema.listOffers.variantKey, b.variantKey), eq(schema.listOffers.gender, b.gender), eq(schema.listOffers.shiny, b.shiny), eq(schema.listOffers.tag, b.tag), eq(schema.listOffers.userId, me.id)));
@@ -651,6 +695,7 @@ export const listRoutes = new Hono<AuthEnv>()
   /** Sends a single batched notification for deferred "I have it" marks still active when the friend leaves the list page. */
   .post(
     '/:id/offers/notify',
+    rateLimit({ windowMs: 60_000, max: 30 }),
     zValidator(
       'json',
       z.object({
@@ -683,12 +728,16 @@ export const listRoutes = new Hono<AuthEnv>()
         .from(schema.listOffers)
         .where(and(eq(schema.listOffers.listId, list.id), eq(schema.listOffers.userId, me.id)));
       const activeSet = new Set(currentOffers.map(entryId));
+      const now = Date.now();
+      pruneOfferDedupe(now);
       const seen = new Set<string>();
       const active: { variantKey: string; gender: EntryGender; shiny: boolean; tag: EntryTag }[] = [];
       for (const v of b.variants) {
         const k = entryId(v);
-        if (seen.has(k) || !activeSet.has(k)) continue;
+        const dk = offerDedupeKey(list.id, me.id, v);
+        if (seen.has(k) || !activeSet.has(k) || (notifiedOffers.get(dk) ?? 0) > now) continue;
         seen.add(k);
+        notifiedOffers.set(dk, now + OFFER_NOTIFY_DEDUPE_MS);
         active.push({ variantKey: v.variantKey, gender: v.gender, shiny: v.shiny, tag: v.tag as EntryTag });
       }
       if (!active.length) return c.json({ ok: true, notified: 0 });
@@ -735,12 +784,14 @@ export const listRoutes = new Hono<AuthEnv>()
     await db.update(schema.lists).set({ shareToken: null }).where(eq(schema.lists.id, list.id));
     return c.json({ ok: true });
   })
-  .post('/:id/copy', async (c) => {
+  .post('/:id/copy', rateLimit({ windowMs: 60_000, max: 20 }), async (c) => {
     const me = c.get('user');
     const list = await getList(c.req.param('id'));
     if (!list) return c.json({ error: 'not_found' }, 404);
     if ((await accessOf(list, me)) === 'none') return c.json({ error: 'forbidden' }, 403);
-    return c.json({ list: await copyList(list, me) }, 201);
+    const copied = await copyList(list, me);
+    if (!copied) return c.json({ error: 'too_many_lists' }, 400);
+    return c.json({ list: copied }, 201);
   });
 
 /** Lists reachable through a share link. No login needed to read, login needed to copy. */
@@ -751,10 +802,12 @@ export const sharedRoutes = new Hono<AuthEnv>()
     const viewer = await userFromRequest(c);
     return c.json({ list: await listDetail(list.id, viewer?.id === list.ownerId, viewer?.id === list.ownerId ? viewer.id : null), access: viewer?.id === list.ownerId ? 'owner' : 'link' });
   })
-  .post('/:token/copy', requireAuth, async (c) => {
+  .post('/:token/copy', requireAuth, rateLimit({ windowMs: 60_000, max: 20 }), async (c) => {
     const [list] = await db.select().from(schema.lists).where(eq(schema.lists.shareToken, c.req.param('token'))).limit(1);
     if (!list || list.visibility === 'private') return c.json({ error: 'not_found' }, 404);
-    return c.json({ list: await copyList(list, c.get('user')) }, 201);
+    const copied = await copyList(list, c.get('user'));
+    if (!copied) return c.json({ error: 'too_many_lists' }, 400);
+    return c.json({ list: copied }, 201);
   });
 
 async function isUnfollowed(userId: string, listId: string) {
